@@ -61,3 +61,14 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 - Price filters appear to be EUR: verified with mostly EUR listings. MKD input in smart search is converted at the pegged rate 61.5 MKD/EUR (rounding); confirm against mixed-currency results before trusting it for financial copy.
 - Worker egress: local `wrangler dev` (workerd) returned 200 for `GetTotalAdCount` with both `Reklama5App/2` and a browser UA. Production Worker egress still needs confirmation on first staging deploy.
 - Smart search implementation lives in `src/lib/smart-search.ts`. `SearchStrip` and `FilterForm` canonicalize queries client-side; `getSearchPageData` applies the same parser server-side for no-JS/direct URLs.
+
+## Production Worker deployment check (2026-12-15)
+
+`bun run deploy` succeeded and published `https://reklama55.antonioivanovski.workers.dev` (version `9cfa9d58-93aa-4b1f-8a7f-a82fae909cab`), but **production Worker `fetch()` to `reklama5.mk` is challenged**:
+
+- `wrangler tail` shows `{"message":"upstream challenged","path":"GetCategories","status":403}`. Pages render the route error boundary with HTTP 500 because no upstream data is available.
+- A temporary probe Worker confirmed `403` + `cf-mitigated: challenge` for `reklama5.mk`, `www.reklama5.mk`, `m.reklama5.mk`, `http://`, and with app/Chrome/plain UAs plus browser-like `Origin`/`Referer`/`Sec-Fetch-*` headers. All production Worker egress paths tested are challenged.
+- A `cloudflare:sockets` TLS probe to `reklama5.mk:443` is rejected by the Workers runtime (`proxy request failed, cannot connect to the specified address`, HTTP-based service hint), so raw HTTP/1.1 over sockets is not a workaround.
+- Local workerd dev succeeds, so the difference is the production edge egress/fingerprint, not application code.
+
+**Implication:** production needs a transport proxy that reaches Reklama5 with a non-challenged HTTP/1.1 client (for example a tiny proxy on Cloudflare Containers, a VPS, or another host). Keep `upstreamRequest` as the single transport seam so a `UPSTREAM_PROXY_URL` mode can be added without touching services.
