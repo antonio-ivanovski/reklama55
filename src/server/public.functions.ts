@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
 import { parseSearchUrl, searchStateToParams, type SearchUrlState } from '#/lib/search-params'
+import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 
 import { getAdById, getSimilarAds } from './services/ads.server'
 import { getHomeData } from './services/home.server'
@@ -16,11 +17,10 @@ export const getHomePageData = createServerFn({ method: 'GET' }).handler(async (
 export const getSearchPageData = createServerFn({ method: 'GET' })
   .validator((data: SearchUrlState): SearchUrlState => parseSearchUrl(data))
   .handler(async ({ data }) => {
-    const [result, taxonomy] = await Promise.all([
-      searchAds(searchStateToParams(data)),
-      getTaxonomy(),
-    ])
-    return { result, taxonomy, state: data }
+    const taxonomy = await getTaxonomy()
+    const effective = cleanSearchState(applySmartQuery(data, taxonomy))
+    const result = await searchAds(searchStateToParams(effective))
+    return { result, taxonomy, state: effective }
   })
 
 const adPageInput = z.object({

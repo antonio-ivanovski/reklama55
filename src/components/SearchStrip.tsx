@@ -1,8 +1,12 @@
+import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, Search } from 'lucide-react'
+import type { FormEvent } from 'react'
 
 import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import type { City, Locale, Taxonomy } from '#/lib/domain'
 import { t } from '#/lib/i18n'
+import type { SearchUrlState } from '#/lib/search-params'
+import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 
 export function topLevelCategories(taxonomy: Taxonomy) {
   return taxonomy.categories
@@ -57,11 +61,28 @@ export function SearchStrip({
 }: SearchStripProps) {
   const categories = topLevelCategories(taxonomy)
   const cities = rootCities(taxonomy)
+  const navigate = useNavigate()
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const raw: SearchUrlState = {}
+    const qEntry = form.get('q')
+    const q = typeof qEntry === 'string' ? qEntry.trim() : ''
+    const cat = Number(form.get('cat') ?? '')
+    const city = Number(form.get('city') ?? '')
+    if (q) raw.q = q
+    if (Number.isInteger(cat) && cat > 0) raw.cat = cat
+    if (Number.isInteger(city) && city > 0) raw.city = city
+    const effective = cleanSearchState(applySmartQuery(raw, taxonomy))
+    void navigate({ to: '/$locale/search', params: { locale }, search: effective })
+  }
 
   return (
     <form
       action={`/${locale}/search`}
       method="get"
+      onSubmit={handleSubmit}
       aria-label={t(locale, 'home.searchLabel')}
       className="border-ink bg-surface shadow-card focus-within:shadow-lift rounded-[22px] border-2 p-2 transition-shadow md:flex md:items-center md:rounded-full"
     >

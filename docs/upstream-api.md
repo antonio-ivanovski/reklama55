@@ -53,3 +53,11 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 - Confirm whether price filters are EUR for MKD-denominated listings.
 - Confirm car model dependency mapping: `GetSearchProperties` models have `parentId`; verify against `/Search/GetCarModelList?parentID=<brand>`.
 - Verify production Worker egress (not only local workerd) on first staging deploy.
+
+## Additional verification (2026-12-15, implementation session)
+
+- `GetAdById/{id}` for a missing ad returns HTTP 200 with `{ status: false, errorCode: 404, message: "Не е пронајден оглас", values: [], userDetails: [] }`. Treat `errorCode: 404` as not-found rather than an upstream failure.
+- `Search` works when `city`, `cat`, or `q` are omitted; omitted is equivalent to empty for our queries.
+- Price filters appear to be EUR: verified with mostly EUR listings. MKD input in smart search is converted at the pegged rate 61.5 MKD/EUR (rounding); confirm against mixed-currency results before trusting it for financial copy.
+- Worker egress: local `wrangler dev` (workerd) returned 200 for `GetTotalAdCount` with both `Reklama5App/2` and a browser UA. Production Worker egress still needs confirmation on first staging deploy.
+- Smart search implementation lives in `src/lib/smart-search.ts`. `SearchStrip` and `FilterForm` canonicalize queries client-side; `getSearchPageData` applies the same parser server-side for no-JS/direct URLs.

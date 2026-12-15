@@ -1,9 +1,11 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import type { FormEvent } from 'react'
 
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { t } from '#/lib/i18n'
 import type { SearchUrlState } from '#/lib/search-params'
+import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 
 import { categoryOptionLabel, rootCities, topLevelCategories } from './SearchStrip'
 
@@ -27,6 +29,7 @@ function SelectShell({ children }: { children: React.ReactNode }) {
 }
 
 export function FilterForm({ locale, taxonomy, state, idPrefix }: FilterFormProps) {
+  const navigate = useNavigate()
   const roots = topLevelCategories(taxonomy)
   const cities = rootCities(taxonomy)
   const childrenByParent = new Map<number, typeof taxonomy.categories>()
@@ -37,8 +40,33 @@ export function FilterForm({ locale, taxonomy, state, idPrefix }: FilterFormProp
     childrenByParent.set(category.parentId, siblings)
   }
 
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const raw: SearchUrlState = {}
+    if (state.sort === 'price_asc') raw.sort = 'price_asc'
+    const qEntry = form.get('q')
+    const q = typeof qEntry === 'string' ? qEntry.trim() : ''
+    if (q) raw.q = q
+    const cat = Number(form.get('cat') ?? '')
+    const city = Number(form.get('city') ?? '')
+    const priceFrom = Number(form.get('priceFrom') ?? '')
+    const priceTo = Number(form.get('priceTo') ?? '')
+    if (Number.isInteger(cat) && cat > 0) raw.cat = cat
+    if (Number.isInteger(city) && city > 0) raw.city = city
+    if (Number.isFinite(priceFrom) && priceFrom > 0) raw.priceFrom = priceFrom
+    if (Number.isFinite(priceTo) && priceTo > 0) raw.priceTo = priceTo
+    const effective = cleanSearchState(applySmartQuery(raw, taxonomy))
+    void navigate({ to: '/$locale/search', params: { locale }, search: effective })
+  }
+
   return (
-    <form action={`/${locale}/search`} method="get" className="flex flex-col gap-5">
+    <form
+      action={`/${locale}/search`}
+      method="get"
+      onSubmit={handleSubmit}
+      className="flex flex-col gap-5"
+    >
       {state.sort === 'price_asc' && <input type="hidden" name="sort" value="price_asc" />}
 
       <div className="flex flex-col gap-2">
