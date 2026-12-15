@@ -1,56 +1,49 @@
-import { Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, ChevronDown, SlidersHorizontal, X } from 'lucide-react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { ArrowLeft, ArrowRight, Grid3x3, List, SlidersHorizontal, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 import { AdCard } from '#/components/AdCard'
 import { FilterForm } from '#/components/FilterForm'
-import { categoryOptionLabel } from '#/components/SearchStrip'
+import { FilterSheet } from '#/components/FilterSheet'
 import { SearchEmpty } from '#/components/StatePanels'
+import {
+  categoryBreadcrumb,
+  categoryChildren,
+  categoryOptionLabel,
+  topLevelCategories,
+} from '#/lib/categories'
 import { cn } from '#/lib/cn'
-import type { Locale, SearchResult, Taxonomy } from '#/lib/domain'
+import type { Locale, RowEnrichment, SearchResult, Taxonomy } from '#/lib/domain'
+import { describeActiveFilters, removeFilterFromState, type FilterSchema } from '#/lib/filters'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
-import type { SearchUrlState } from '#/lib/search-params'
-import { activeFilterCount } from '#/lib/search-params'
+import {
+  activeFilterCount,
+  buildSearchQueryString,
+  withoutPropertyFilters,
+  type SearchUrlState,
+} from '#/lib/search-params'
+import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
+import { readStoredView, writeStoredView } from '#/lib/view-preference'
+
+import { ResultRow } from './ResultRow'
+import { useRowEnrichments } from './use-row-enrichments'
 
 interface SearchPageProps {
   locale: Locale
   state: SearchUrlState
   result: SearchResult
   taxonomy: Taxonomy
+  filterSchema: FilterSchema
+  enrichments: Record<string, RowEnrichment>
+  urlView?: 'grid'
 }
 
-interface Chip {
-  key: keyof SearchUrlState
+interface ChipLink {
+  id: string
   label: string
-}
-
-function buildChips(state: SearchUrlState, taxonomy: Taxonomy, locale: Locale): Chip[] {
-  const chips: Chip[] = []
-  if (state.q) chips.push({ key: 'q', label: `„${state.q}“` })
-  if (state.cat) {
-    const category = taxonomy.categories.find((item) => item.id === state.cat)
-    chips.push({
-      key: 'cat',
-      label: category ? categoryOptionLabel(locale, category) : `#${state.cat}`,
-    })
-  }
-  if (state.city) {
-    const city = taxonomy.cities.find((item) => item.id === state.city)
-    chips.push({ key: 'city', label: city?.name ?? `#${state.city}` })
-  }
-  if (state.priceFrom) {
-    chips.push({
-      key: 'priceFrom',
-      label: `${t(locale, 'search.priceFrom')}: €${formatNumber(state.priceFrom, locale)}`,
-    })
-  }
-  if (state.priceTo) {
-    chips.push({
-      key: 'priceTo',
-      label: `${t(locale, 'search.priceTo')}: €${formatNumber(state.priceTo, locale)}`,
-    })
-  }
-  return chips
+  fallback?: boolean
+  search: SearchUrlState
 }
 
 type PageItem = { kind: 'page'; page: number } | { kind: 'gap'; after: number }
@@ -104,14 +97,86 @@ function SortTabs({ locale, state }: { locale: Locale; state: SearchUrlState }) 
   )
 }
 
-export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps) {
-  const chips = buildChips(state, taxonomy, locale)
-  const filterCount = activeFilterCount(state)
+function ViewToggle({
+  locale,
+  view,
+  onChange,
+}: {
+  locale: Locale
+  view: 'rows' | 'grid'
+  onChange: (view: 'rows' | 'grid') => void
+}) {
+  const listLabel = locale === 'mk' ? 'Прикажи како листа' : 'Show as list'
+  const gridLabel = locale === 'mk' ? 'Прикажи како мрежа' : 'Show as grid'
+  return (
+    <fieldset className="border-line bg-surface m-0 inline-flex rounded-full border p-1">
+      <legend className="sr-only">{locale === 'mk' ? 'Начин на приказ' : 'View mode'}</legend>
+      <button
+        type="button"
+        aria-label={listLabel}
+        aria-pressed={view === 'rows'}
+        onClick={() => onChange('rows')}
+        className={cn(
+          'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-colors',
+          view === 'rows' ? 'bg-ink text-surface' : 'text-muted hover:text-ink',
+        )}
+      >
+        <List aria-hidden="true" className="size-4" />
+        <span className="hidden sm:inline">{locale === 'mk' ? 'Листа' : 'List'}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={gridLabel}
+        aria-pressed={view === 'grid'}
+        onClick={() => onChange('grid')}
+        className={cn(
+          'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-colors',
+          view === 'grid' ? 'bg-ink text-surface' : 'text-muted hover:text-ink',
+        )}
+      >
+        <Grid3x3 aria-hidden="true" className="size-4" />
+        <span className="hidden sm:inline">{locale === 'mk' ? 'Мрежа' : 'Grid'}</span>
+      </button>
+    </fieldset>
+  )
+}
+
+export function SearchPage({
+  locale,
+  state,
+  result,
+  taxonomy,
+  filterSchema,
+  enrichments,
+  urlView,
+}: SearchPageProps) {
+  const navigate = useNavigate()
+  const view: 'rows' | 'grid' = urlView === 'grid' ? 'grid' : 'rows'
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const { requestEnrichment } = useRowEnrichments(enrichments)
+
+  useEffect(() => {
+    if (urlView === 'grid') return
+    if (readStoredView() === 'grid') {
+      void navigate({
+        to: '/$locale/search',
+        params: { locale },
+        search: (previous) => ({ ...previous, view: 'grid' }),
+        replace: true,
+      })
+    }
+  }, [locale, navigate, urlView])
+
+  const linkState: SearchUrlState = view === 'grid' ? { ...state, view: 'grid' } : { ...state }
+  const breadcrumb = categoryBreadcrumb(taxonomy.categories, state.cat ?? null)
+  const category = breadcrumb[breadcrumb.length - 1] ?? null
+  const children = category
+    ? categoryChildren(taxonomy.categories, category.id)
+    : topLevelCategories(taxonomy)
+  const filterCount = activeFilterCount(linkState)
   const hasAnyResults = result.items.length > 0
   const page = state.page ?? 1
   const pages = pageItems(page, result.totalPages)
-
-  const category = state.cat ? taxonomy.categories.find((item) => item.id === state.cat) : null
   const heading = state.q
     ? locale === 'mk'
       ? `Огласи за „${state.q}“`
@@ -120,9 +185,102 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
       ? categoryOptionLabel(locale, category)
       : t(locale, 'search.title')
 
+  function categoryState(categoryId: number): SearchUrlState {
+    const cleared = withoutPropertyFilters(linkState)
+    return cleanSearchState(
+      applySmartQuery({ ...cleared, cat: categoryId, page: undefined }, taxonomy),
+    )
+  }
+
+  function changeView(next: 'rows' | 'grid') {
+    writeStoredView(next)
+    void navigate({
+      to: '/$locale/search',
+      params: { locale },
+      search: { ...linkState, view: next === 'grid' ? 'grid' : undefined },
+    })
+  }
+
+  const chips: ChipLink[] = []
+  if (state.q) {
+    chips.push({
+      id: 'q',
+      label: `„${state.q}“`,
+      search: { ...linkState, q: undefined, page: undefined },
+    })
+  }
+  if (state.cat && category) {
+    chips.push({
+      id: 'cat',
+      label: categoryOptionLabel(locale, category),
+      search: cleanSearchState({
+        ...withoutPropertyFilters(linkState),
+        cat: undefined,
+        page: undefined,
+      }),
+    })
+  }
+  if (state.city) {
+    const city = taxonomy.cities.find((item) => item.id === state.city)
+    chips.push({
+      id: 'city',
+      label: city?.name ?? `#${state.city}`,
+      search: { ...linkState, city: undefined, page: undefined },
+    })
+  }
+  if (state.priceFrom) {
+    chips.push({
+      id: 'priceFrom',
+      label: `${t(locale, 'search.priceFrom')}: €${formatNumber(state.priceFrom, locale)}`,
+      search: { ...linkState, priceFrom: undefined, page: undefined },
+    })
+  }
+  if (state.priceTo) {
+    chips.push({
+      id: 'priceTo',
+      label: `${t(locale, 'search.priceTo')}: €${formatNumber(state.priceTo, locale)}`,
+      search: { ...linkState, priceTo: undefined, page: undefined },
+    })
+  }
+  for (const chip of describeActiveFilters(linkState, filterSchema, locale)) {
+    chips.push({
+      id: chip.id,
+      label: chip.label,
+      fallback: chip.fallback,
+      search: removeFilterFromState(linkState, filterSchema, chip.controlKey),
+    })
+  }
+
+  const clearAllSearch: SearchUrlState = {}
+  if (state.sort === 'price_asc') clearAllSearch.sort = 'price_asc'
+  if (view === 'grid') clearAllSearch.view = 'grid'
+
+  const listClass =
+    view === 'grid'
+      ? 'grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3'
+      : 'flex w-full max-w-[980px] flex-col gap-4'
+
+  function renderResults(items: SearchResult['items'], basePriority: number) {
+    if (view === 'grid') {
+      return items.map((ad, index) => (
+        <AdCard key={ad.id} ad={ad} locale={locale} priority={index < basePriority} />
+      ))
+    }
+    return items.map((ad, index) => (
+      <ResultRow
+        key={ad.id}
+        ad={ad}
+        locale={locale}
+        priority={index < basePriority}
+        initialEnrichment={enrichments[String(ad.id)]}
+        requestEnrichment={requestEnrichment}
+      />
+    ))
+  }
+
   return (
-    <div className="mx-auto w-full max-w-[1320px] px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
-      <div className="mb-6 flex flex-col gap-3">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mb-5 flex flex-col gap-3">
         <nav
           aria-label="Патека"
           className="text-muted flex flex-wrap items-center gap-1.5 text-sm font-semibold"
@@ -131,17 +289,35 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
             {t(locale, 'nav.home')}
           </Link>
           <span aria-hidden="true">/</span>
-          <span className="text-ink">{t(locale, 'nav.search')}</span>
-          {category && (
-            <>
-              <span aria-hidden="true">/</span>
-              <span className="text-ink">{categoryOptionLabel(locale, category)}</span>
-            </>
-          )}
+          <Link to="/$locale/search" params={{ locale }} className="hover:text-ink">
+            {t(locale, 'nav.search')}
+          </Link>
+          {breadcrumb.map((item, index) => {
+            const isLast = index === breadcrumb.length - 1
+            return (
+              <span key={item.id} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true">/</span>
+                {isLast ? (
+                  <span aria-current="page" className="text-ink">
+                    {categoryOptionLabel(locale, item)}
+                  </span>
+                ) : (
+                  <Link
+                    to="/$locale/search"
+                    params={{ locale }}
+                    search={categoryState(item.id)}
+                    className="hover:text-ink"
+                  >
+                    {categoryOptionLabel(locale, item)}
+                  </Link>
+                )}
+              </span>
+            )
+          })}
         </nav>
 
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <h1 className="font-display text-[clamp(1.75rem,3.2vw,2.55rem)] leading-tight font-extrabold tracking-[-0.045em]">
               {heading}
             </h1>
@@ -156,72 +332,93 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
               )}
             </p>
           </div>
-          <SortTabs locale={locale} state={state} />
+          <div className="flex flex-wrap items-center gap-2">
+            <SortTabs locale={locale} state={linkState} />
+            <ViewToggle locale={locale} view={view} onChange={changeView} />
+          </div>
+        </div>
+      </div>
+
+      <div className="border-line/80 bg-canvas/95 sticky top-[68px] z-30 -mx-4 mb-5 flex items-center gap-2 border-y px-4 py-2.5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={sheetOpen}
+          onClick={() => setSheetOpen(true)}
+          className="bg-ink text-surface shadow-tag inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-extrabold"
+        >
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          {t(locale, 'search.filters')}
+          {filterCount > 0 && (
+            <span className="bg-butter text-ink grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold">
+              {filterCount}
+            </span>
+          )}
+        </button>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+          {children.map((child) => (
+            <Link
+              key={child.id}
+              to="/$locale/search"
+              params={{ locale }}
+              search={categoryState(child.id)}
+              className="border-line bg-surface text-ink hover:border-ink inline-flex h-9 shrink-0 items-center rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors"
+            >
+              {categoryOptionLabel(locale, child)}
+            </Link>
+          ))}
         </div>
       </div>
 
       <div className="grid items-start gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <div className="flex flex-col gap-3 lg:sticky lg:top-24">
-          <details className="group rounded-card border-ink/10 bg-surface shadow-card border lg:hidden">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-extrabold [&::-webkit-details-marker]:hidden">
-              <span className="inline-flex items-center gap-2">
-                <SlidersHorizontal aria-hidden="true" className="text-cobalt size-4" />
-                {t(locale, 'search.filters')}
-                {filterCount > 0 && (
-                  <span className="bg-cobalt text-surface grid size-5 place-items-center rounded-full text-[11px] font-extrabold">
-                    {filterCount}
-                  </span>
-                )}
+        <aside className="rounded-card border-ink/10 bg-surface shadow-card hidden border p-5 lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+          <h2 className="flex items-center gap-2 text-base font-extrabold tracking-[-0.01em]">
+            <SlidersHorizontal aria-hidden="true" className="text-cobalt size-4" />
+            {t(locale, 'search.filters')}
+            {filterCount > 0 && (
+              <span className="bg-cobalt text-surface grid size-5 place-items-center rounded-full text-[11px] font-extrabold">
+                {filterCount}
               </span>
-              <ChevronDown
-                aria-hidden="true"
-                className="text-muted size-4 transition-transform group-open:rotate-180"
-              />
-            </summary>
-            <div className="border-line/80 border-t p-5">
-              <FilterForm locale={locale} taxonomy={taxonomy} state={state} idPrefix="mobile" />
-            </div>
-          </details>
-
-          <aside className="rounded-card border-ink/10 bg-surface shadow-card hidden border p-5 lg:block">
-            <h2 className="flex items-center gap-2 text-base font-extrabold tracking-[-0.01em]">
-              <SlidersHorizontal aria-hidden="true" className="text-cobalt size-4" />
-              {t(locale, 'search.filters')}
-              {filterCount > 0 && (
-                <span className="bg-cobalt text-surface grid size-5 place-items-center rounded-full text-[11px] font-extrabold">
-                  {filterCount}
-                </span>
-              )}
-            </h2>
-            <div className="mt-5">
-              <FilterForm locale={locale} taxonomy={taxonomy} state={state} idPrefix="desktop" />
-            </div>
-          </aside>
-        </div>
+            )}
+          </h2>
+          <div className="mt-5">
+            <FilterForm
+              key={buildSearchQueryString(state)}
+              locale={locale}
+              taxonomy={taxonomy}
+              state={linkState}
+              schema={filterSchema}
+              idPrefix="desktop"
+              variant="desktop"
+            />
+          </div>
+        </aside>
 
         <div className="min-w-0">
           {chips.length > 0 && (
             <div className="mb-6 flex flex-wrap items-center gap-2">
               {chips.map((chip) => (
                 <Link
-                  key={chip.key}
+                  key={chip.id}
                   to="/$locale/search"
                   params={{ locale }}
-                  search={{ ...state, [chip.key]: undefined, page: undefined }}
+                  search={chip.search}
                   aria-label={`${locale === 'mk' ? 'Отстрани' : 'Remove'} ${chip.label}`}
                   className="border-ink bg-surface text-ink shadow-tag inline-flex items-center gap-1.5 rounded-full border-2 py-1.5 pr-2 pl-3.5 text-[13px] font-bold transition-transform hover:-translate-y-0.5"
                 >
-                  {chip.label}
+                  <span lang={chip.fallback && locale === 'en' ? 'mk' : undefined}>
+                    {chip.label}
+                  </span>
                   <span className="bg-ink text-surface grid size-5 place-items-center rounded-full">
                     <X aria-hidden="true" className="size-3" />
                   </span>
                 </Link>
               ))}
-              {chips.length > 1 && (
+              {chips.length > 0 && (
                 <Link
                   to="/$locale/search"
                   params={{ locale }}
-                  search={{ sort: state.sort }}
+                  search={clearAllSearch}
                   className="text-muted decoration-line hover:text-ink ml-1 text-[13px] font-semibold underline underline-offset-4"
                 >
                   {t(locale, 'search.clearFilters')}
@@ -246,11 +443,7 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
                       </span>
                     </h2>
                   </div>
-                  <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
-                    {result.promoted.map((ad, index) => (
-                      <AdCard key={ad.id} ad={ad} locale={locale} priority={index < 3} />
-                    ))}
-                  </div>
+                  <div className={listClass}>{renderResults(result.promoted, 2)}</div>
                 </section>
               )}
 
@@ -261,15 +454,8 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
                       {t(locale, 'search.organic')}
                     </h2>
                   )}
-                  <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
-                    {result.organic.map((ad, index) => (
-                      <AdCard
-                        key={ad.id}
-                        ad={ad}
-                        locale={locale}
-                        priority={result.promoted.length === 0 && index < 3}
-                      />
-                    ))}
+                  <div className={listClass}>
+                    {renderResults(result.organic, result.promoted.length === 0 ? 2 : 0)}
                   </div>
                 </section>
               )}
@@ -291,7 +477,7 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
                     <Link
                       to="/$locale/search"
                       params={{ locale }}
-                      search={{ ...state, page: page - 1 === 1 ? undefined : page - 1 }}
+                      search={{ ...linkState, page: page - 1 === 1 ? undefined : page - 1 }}
                       rel="prev"
                       className="border-line bg-surface text-ink hover:border-ink inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-bold transition-colors"
                     >
@@ -320,14 +506,14 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
                           key={item.page}
                           to="/$locale/search"
                           params={{ locale }}
-                          search={{ ...state, page: item.page === 1 ? undefined : item.page }}
+                          search={{ ...linkState, page: item.page === 1 ? undefined : item.page }}
                           aria-label={`${t(locale, 'search.page')} ${item.page}`}
                           aria-current={item.page === page ? 'page' : undefined}
                           className={cn(
                             'grid size-10 place-items-center rounded-full text-sm font-bold transition-colors',
                             item.page === page
                               ? 'bg-ink text-surface'
-                              : 'border border-line bg-surface text-ink hover:border-ink',
+                              : 'border-line bg-surface text-ink hover:border-ink border',
                           )}
                         >
                           {item.page}
@@ -340,7 +526,7 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
                     <Link
                       to="/$locale/search"
                       params={{ locale }}
-                      search={{ ...state, page: page + 1 }}
+                      search={{ ...linkState, page: page + 1 }}
                       rel="next"
                       className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-extrabold transition-colors"
                     >
@@ -359,6 +545,15 @@ export function SearchPage({ locale, state, result, taxonomy }: SearchPageProps)
           )}
         </div>
       </div>
+
+      <FilterSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        locale={locale}
+        taxonomy={taxonomy}
+        state={linkState}
+        schema={filterSchema}
+      />
     </div>
   )
 }

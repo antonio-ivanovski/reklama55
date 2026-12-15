@@ -1,156 +1,263 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react'
-import type { FormEvent } from 'react'
+import { ChevronDown, ChevronRight, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
 
+import { CategoryPicker } from '#/components/filters/CategoryPicker'
+import { FilterControlField } from '#/components/filters/FilterControls'
+import { categoryChildren, categoryOptionLabel, rootCities } from '#/lib/categories'
+import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
-import { t } from '#/lib/i18n'
+import {
+  composeFilterState,
+  draftFromState,
+  setDraftFilterValue,
+  type FilterControl,
+  type FilterDraftValues,
+  type FilterSchema,
+} from '#/lib/filters'
 import type { SearchUrlState } from '#/lib/search-params'
 import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
-
-import { categoryOptionLabel, rootCities, topLevelCategories } from './SearchStrip'
 
 interface FilterFormProps {
   locale: Locale
   taxonomy: Taxonomy
   state: SearchUrlState
+  schema: FilterSchema
   idPrefix: string
+  variant: 'desktop' | 'sheet'
+  onApplied?: () => void
 }
 
-function SelectShell({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="relative flex min-w-0 items-center">
-      {children}
-      <ChevronDown
-        aria-hidden="true"
-        className="text-muted pointer-events-none absolute right-3 size-4"
-      />
-    </span>
-  )
+function hasFilterValue(control: FilterControl, filters: Record<string, string>): boolean {
+  if (control.kind === 'range') return Boolean(filters[control.fromKey] || filters[control.toKey])
+  return Boolean(filters[control.key])
 }
 
-export function FilterForm({ locale, taxonomy, state, idPrefix }: FilterFormProps) {
+export function FilterForm({
+  locale,
+  taxonomy,
+  state,
+  schema,
+  idPrefix,
+  variant,
+  onApplied,
+}: FilterFormProps) {
   const navigate = useNavigate()
-  const roots = topLevelCategories(taxonomy)
+  const [draft, setDraft] = useState<FilterDraftValues>(() => draftFromState(state))
+  const [showMore, setShowMore] = useState(() => {
+    const applied = draftFromState(state).filters
+    return schema.controls.some(
+      (control) => control.group === 'more' && hasFilterValue(control, applied),
+    )
+  })
+  const [showAllChildren, setShowAllChildren] = useState(false)
+  const [categoryLoading, setCategoryLoading] = useState(false)
+
+  const activeCategory = state.cat
+    ? (taxonomy.categories.find((category) => category.id === state.cat) ?? null)
+    : null
+  const children = activeCategory ? categoryChildren(taxonomy.categories, activeCategory.id) : []
+  const visibleChildren = showAllChildren ? children : children.slice(0, 10)
+  const primaryControls = schema.controls.filter((control) => control.group === 'primary')
+  const moreControls = schema.controls.filter((control) => control.group === 'more')
+  const activeMoreCount = moreControls.filter((control) =>
+    hasFilterValue(control, draft.filters),
+  ).length
   const cities = rootCities(taxonomy)
-  const childrenByParent = new Map<number, typeof taxonomy.categories>()
-  for (const category of taxonomy.categories) {
-    if (category.parentId == null) continue
-    const siblings = childrenByParent.get(category.parentId) ?? []
-    siblings.push(category)
-    childrenByParent.set(category.parentId, siblings)
+
+  function updateCore(field: 'q' | 'city' | 'priceFrom' | 'priceTo', value: string) {
+    setDraft((current) => ({ ...current, [field]: value }))
+  }
+
+  function updateFilter(key: string, value: string) {
+    setDraft((current) => ({
+      ...current,
+      filters: setDraftFilterValue(current.filters, schema, key, value),
+    }))
+  }
+
+  async function applyCategory(categoryId: number | null) {
+    setCategoryLoading(true)
+    try {
+      const raw = composeFilterState(
+        { ...state, cat: undefined },
+        { ...draft, filters: {} },
+        null,
+        { includeCategory: false, clearFilters: true },
+      )
+      if (categoryId) raw.cat = categoryId
+      const effective = cleanSearchState(applySmartQuery(raw, taxonomy))
+      await navigate({ to: '/$locale/search', params: { locale }, search: effective })
+    } finally {
+      setCategoryLoading(false)
+    }
+  }
+
+  async function submitSearch() {
+    const raw = composeFilterState(state, draft, schema)
+    const effective = cleanSearchState(applySmartQuery(raw, taxonomy))
+    await navigate({ to: '/$locale/search', params: { locale }, search: effective })
+    onApplied?.()
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const raw: SearchUrlState = {}
-    if (state.sort === 'price_asc') raw.sort = 'price_asc'
-    const qEntry = form.get('q')
-    const q = typeof qEntry === 'string' ? qEntry.trim() : ''
-    if (q) raw.q = q
-    const cat = Number(form.get('cat') ?? '')
-    const city = Number(form.get('city') ?? '')
-    const priceFrom = Number(form.get('priceFrom') ?? '')
-    const priceTo = Number(form.get('priceTo') ?? '')
-    if (Number.isInteger(cat) && cat > 0) raw.cat = cat
-    if (Number.isInteger(city) && city > 0) raw.city = city
-    if (Number.isFinite(priceFrom) && priceFrom > 0) raw.priceFrom = priceFrom
-    if (Number.isFinite(priceTo) && priceTo > 0) raw.priceTo = priceTo
-    const effective = cleanSearchState(applySmartQuery(raw, taxonomy))
-    void navigate({ to: '/$locale/search', params: { locale }, search: effective })
+    void submitSearch()
   }
+
+  const resetSearch: SearchUrlState = {}
+  if (state.sort === 'price_asc') resetSearch.sort = 'price_asc'
+  if (state.view === 'grid') resetSearch.view = 'grid'
+
+  const applyLabel = locale === 'mk' ? 'Прикажи резултати' : 'Show results'
+  const resetLabel = locale === 'mk' ? 'Исчисти' : 'Clear'
+  const moreLabel = locale === 'mk' ? 'Уште филтри' : 'More filters'
+  const subcategoriesLabel = locale === 'mk' ? 'Подкатегории' : 'Subcategories'
 
   return (
     <form
       action={`/${locale}/search`}
       method="get"
       onSubmit={handleSubmit}
-      className="flex flex-col gap-5"
+      className="flex min-w-0 flex-col gap-5"
+      noValidate
     >
       {state.sort === 'price_asc' && <input type="hidden" name="sort" value="price_asc" />}
+      {state.view === 'grid' && <input type="hidden" name="view" value="grid" />}
+      {state.cat && <input type="hidden" name="cat" value={String(state.cat)} />}
+      {Object.entries(draft.filters).map(([key, value]) => (
+        <input key={key} type="hidden" name={key} value={value} />
+      ))}
+
+      <div className="flex flex-col gap-2.5">
+        <CategoryPicker
+          locale={locale}
+          taxonomy={taxonomy}
+          activeId={state.cat ?? null}
+          onSelect={(categoryId) => {
+            void applyCategory(categoryId)
+          }}
+          variant={variant === 'sheet' ? 'inline' : 'popover'}
+          idPrefix={`${idPrefix}-picker`}
+        />
+
+        {children.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="text-muted text-[11px] font-bold tracking-[0.12em] uppercase">
+              {subcategoriesLabel}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {visibleChildren.map((child) => (
+                <button
+                  key={child.id}
+                  type="button"
+                  onClick={() => {
+                    void applyCategory(child.id)
+                  }}
+                  className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-left text-[13px] font-semibold transition-colors"
+                >
+                  <span className="max-w-[22ch] truncate">
+                    {categoryOptionLabel(locale, child)}
+                  </span>
+                  <ChevronRight aria-hidden="true" className="text-muted size-3.5 shrink-0" />
+                </button>
+              ))}
+              {children.length > 10 && (
+                <button
+                  type="button"
+                  aria-expanded={showAllChildren}
+                  onClick={() => setShowAllChildren((value) => !value)}
+                  className="text-muted hover:text-ink px-2 py-1.5 text-[13px] font-bold underline underline-offset-4"
+                >
+                  {showAllChildren
+                    ? locale === 'mk'
+                      ? 'Помалку'
+                      : 'Show less'
+                    : locale === 'mk'
+                      ? `Уште ${children.length - 10}`
+                      : `${children.length - 10} more`}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!state.cat && (
+          <p className="text-muted text-xs leading-relaxed">
+            {locale === 'mk'
+              ? 'Избери категорија за да отвориш филтри по мерка.'
+              : 'Choose a category to unlock specific filters.'}
+          </p>
+        )}
+
+        {state.cat && schema.controls.length === 0 && children.length > 0 && (
+          <p className="border-ink/10 bg-canvas/70 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed font-medium">
+            {locale === 'mk'
+              ? 'Избери подкатегорија за повеќе филтри.'
+              : 'Choose a subcategory for more filters.'}
+          </p>
+        )}
+        {state.cat && schema.controls.length === 0 && children.length === 0 && (
+          <p className="border-ink/10 bg-canvas/70 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed font-medium">
+            {locale === 'mk'
+              ? 'Оваа категорија нема дополнителни филтри. Користи ги основните филтри.'
+              : 'This category has no extra filters. Use the common filters.'}
+          </p>
+        )}
+      </div>
 
       <div className="flex flex-col gap-2">
         <label htmlFor={`${idPrefix}-q`} className="text-ink text-sm font-bold">
-          {t(locale, 'search.query')}
+          {locale === 'mk' ? 'Клучен збор' : 'Keyword'}
         </label>
         <input
           id={`${idPrefix}-q`}
           name="q"
           type="search"
-          defaultValue={state.q ?? ''}
-          placeholder={t(locale, 'search.queryPlaceholder')}
+          value={draft.q}
+          onChange={(event) => updateCore('q', event.target.value)}
+          placeholder={locale === 'mk' ? 'Пр. Volkswagen Golf' : 'E.g. Volkswagen Golf'}
           autoComplete="off"
           className="border-line bg-surface text-ink placeholder:text-muted/70 focus:border-cobalt h-12 w-full rounded-xl border px-3.5 text-base font-medium transition-colors outline-none"
         />
       </div>
 
       <div className="flex flex-col gap-2">
-        <label htmlFor={`${idPrefix}-cat`} className="text-ink text-sm font-bold">
-          {t(locale, 'search.category')}
-        </label>
-        <SelectShell>
-          <select
-            id={`${idPrefix}-cat`}
-            name="cat"
-            defaultValue={state.cat ? String(state.cat) : ''}
-            className="border-line bg-surface text-ink focus:border-cobalt h-12 w-full appearance-none rounded-xl border pr-9 pl-3.5 text-sm font-semibold transition-colors outline-none"
-          >
-            <option value="">{t(locale, 'search.allCategories')}</option>
-            {roots.map((root) => {
-              const children = childrenByParent.get(root.id) ?? []
-              if (children.length === 0) {
-                return (
-                  <option key={root.id} value={String(root.id)}>
-                    {categoryOptionLabel(locale, root)}
-                  </option>
-                )
-              }
-              return (
-                <optgroup key={root.id} label={categoryOptionLabel(locale, root)}>
-                  <option value={String(root.id)}>
-                    {categoryOptionLabel(locale, root)} — {locale === 'mk' ? 'сите' : 'all'}
-                  </option>
-                  {children.map((child) => (
-                    <option key={child.id} value={String(child.id)}>
-                      {child.title}
-                    </option>
-                  ))}
-                </optgroup>
-              )
-            })}
-          </select>
-        </SelectShell>
-      </div>
-
-      <div className="flex flex-col gap-2">
         <label htmlFor={`${idPrefix}-city`} className="text-ink text-sm font-bold">
-          {t(locale, 'search.city')}
+          {locale === 'mk' ? 'Локација' : 'Location'}
         </label>
-        <SelectShell>
+        <span className="relative flex min-w-0 items-center">
           <select
             id={`${idPrefix}-city`}
             name="city"
-            defaultValue={state.city ? String(state.city) : ''}
+            value={draft.city}
+            onChange={(event) => updateCore('city', event.target.value)}
             className="border-line bg-surface text-ink focus:border-cobalt h-12 w-full appearance-none rounded-xl border pr-9 pl-3.5 text-sm font-semibold transition-colors outline-none"
           >
-            <option value="">{t(locale, 'search.allCities')}</option>
+            <option value="">
+              {locale === 'mk' ? 'Цела Македонија' : 'All of North Macedonia'}
+            </option>
             {cities.map((city) => (
               <option key={city.id} value={String(city.id)}>
                 {city.name}
               </option>
             ))}
           </select>
-        </SelectShell>
+          <ChevronDown
+            aria-hidden="true"
+            className="text-muted pointer-events-none absolute right-3 size-4"
+          />
+        </span>
       </div>
 
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className="text-ink mb-2 text-sm font-bold">
           {locale === 'mk' ? 'Цена (€)' : 'Price (€)'}
         </legend>
         <div className="grid grid-cols-2 gap-2.5">
           <label className="flex flex-col gap-1.5">
             <span className="text-muted text-xs font-semibold">
-              {t(locale, 'search.priceFrom')}
+              {locale === 'mk' ? 'Од' : 'From'}
             </span>
             <input
               name="priceFrom"
@@ -158,43 +265,136 @@ export function FilterForm({ locale, taxonomy, state, idPrefix }: FilterFormProp
               inputMode="numeric"
               min={0}
               step={50}
-              defaultValue={state.priceFrom ?? ''}
+              value={draft.priceFrom}
+              onChange={(event) => updateCore('priceFrom', event.target.value)}
               placeholder="0"
-              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-12 w-full rounded-xl border px-3.5 text-base font-semibold tabular-nums transition-colors outline-none"
+              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors outline-none"
             />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className="text-muted text-xs font-semibold">{t(locale, 'search.priceTo')}</span>
+            <span className="text-muted text-xs font-semibold">
+              {locale === 'mk' ? 'До' : 'To'}
+            </span>
             <input
               name="priceTo"
               type="number"
               inputMode="numeric"
               min={0}
               step={50}
-              defaultValue={state.priceTo ?? ''}
+              value={draft.priceTo}
+              onChange={(event) => updateCore('priceTo', event.target.value)}
               placeholder="∞"
-              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-12 w-full rounded-xl border px-3.5 text-base font-semibold tabular-nums transition-colors outline-none"
+              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors outline-none"
             />
           </label>
         </div>
       </fieldset>
 
-      <div className="flex flex-col gap-2.5 pt-1">
+      {categoryLoading ? (
+        <output className="flex flex-col gap-4" aria-live="polite">
+          <span className="sr-only">{locale === 'mk' ? 'Се вчитува…' : 'Loading…'}</span>
+          {[0, 1, 2].map((item) => (
+            <div key={item} className="flex flex-col gap-2" aria-hidden="true">
+              <span className="bg-line/80 block h-3.5 w-24 animate-pulse rounded-full" />
+              <span className="bg-line/60 block h-10 w-full animate-pulse rounded-xl" />
+            </div>
+          ))}
+        </output>
+      ) : (
+        <>
+          {primaryControls.length > 0 && (
+            <div className="border-line/70 flex flex-col gap-5 border-t pt-5">
+              {primaryControls.map((control) => {
+                const controlId = control.kind === 'range' ? control.fromKey : control.key
+                return (
+                  <div key={controlId}>
+                    <FilterControlField
+                      control={control}
+                      controls={schema.controls}
+                      values={draft.filters}
+                      locale={locale}
+                      idPrefix={`${idPrefix}-${controlId}`}
+                      onChange={updateFilter}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {moreControls.length > 0 && (
+            <div className="border-line/70 flex flex-col gap-4 border-t pt-4">
+              <button
+                type="button"
+                aria-expanded={showMore}
+                onClick={() => setShowMore((value) => !value)}
+                className="text-ink hover:text-cobalt flex items-center justify-between gap-2 text-left text-sm font-extrabold transition-colors"
+              >
+                <span>
+                  {moreLabel}
+                  {activeMoreCount > 0 && (
+                    <span className="bg-ink text-surface ml-2 inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold">
+                      {activeMoreCount}
+                    </span>
+                  )}
+                </span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    'text-muted size-4 shrink-0 transition-transform',
+                    showMore && 'rotate-180',
+                  )}
+                />
+              </button>
+              {showMore && (
+                <div className="flex flex-col gap-5">
+                  {moreControls.map((control) => {
+                    const controlId = control.kind === 'range' ? control.fromKey : control.key
+                    return (
+                      <div key={controlId}>
+                        <FilterControlField
+                          control={control}
+                          controls={schema.controls}
+                          values={draft.filters}
+                          locale={locale}
+                          idPrefix={`${idPrefix}-${controlId}`}
+                          onChange={updateFilter}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      <div
+        className={cn(
+          'flex flex-col gap-2.5',
+          variant === 'sheet'
+            ? 'border-line bg-surface sticky bottom-0 z-20 -mx-5 mt-1 border-t px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]'
+            : 'border-line/70 border-t pt-4',
+        )}
+      >
         <button
           type="submit"
-          className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
+          disabled={categoryLoading}
+          className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors disabled:opacity-60"
         >
           <SlidersHorizontal aria-hidden="true" className="size-4" />
-          {t(locale, 'search.apply')}
+          {applyLabel}
         </button>
         <Link
           to="/$locale/search"
           params={{ locale }}
-          search={{}}
+          search={resetSearch}
+          onClick={() => onApplied?.()}
           className="text-muted hover:bg-canvas hover:text-ink inline-flex h-10 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors"
         >
           <RotateCcw aria-hidden="true" className="size-4" />
-          {t(locale, 'search.reset')}
+          {resetLabel}
         </Link>
       </div>
     </form>

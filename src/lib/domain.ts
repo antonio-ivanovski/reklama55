@@ -21,12 +21,19 @@ export interface AdBadges {
   urgent: boolean
 }
 
+export interface AdImageSet {
+  small: string
+  big: string
+}
+
 export interface AdSummary {
   id: number
   title: string
   price: Price
   imageUrl: string | null
   imageCount: number
+  /** Up to 12 normalized image sets; low-res first, full-res loaded lazily. */
+  images: AdImageSet[]
   cityId: number | null
   cityName: string | null
   categoryId: number | null
@@ -43,6 +50,11 @@ export interface AdSpec {
   value: string
 }
 
+export interface RowEnrichment {
+  descriptionExcerpt: string | null
+  specs: AdSpec[]
+}
+
 export interface Seller {
   id: number | null
   name: string
@@ -57,7 +69,7 @@ export interface Seller {
   logoUrl: string | null
 }
 
-export interface AdDetail extends Omit<AdSummary, 'specs'> {
+export interface AdDetail extends Omit<AdSummary, 'specs' | 'images'> {
   description: string
   specs: AdSpec[]
   images: string[]
@@ -105,6 +117,8 @@ export interface SearchResult {
 }
 
 export type SearchSort = 'newest' | 'price_asc'
+
+export type SearchView = 'rows' | 'grid'
 
 export interface SearchParams {
   q: string

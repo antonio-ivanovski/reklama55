@@ -112,6 +112,7 @@ describe('search query building', () => {
       },
       imageUrl: null,
       imageCount: 0,
+      images: [],
       cityId: null,
       cityName: null,
       categoryId: null,

@@ -1,4 +1,5 @@
 import type { AdSummary, SearchParams, SearchResult } from '#/lib/domain'
+import { FILTER_KEY_PATTERN, FILTER_VALUE_PATTERN } from '#/lib/search-params'
 import { cachedJson } from '#/server/cache.server'
 import { assertApiOk, upstreamRequest, type QueryValue } from '#/server/upstream/client.server'
 import { normalizeAdRow } from '#/server/upstream/normalize'
@@ -8,15 +9,13 @@ import { buildTaxonomyLookup, getTaxonomy } from './taxonomy.server'
 
 export const SEARCH_PAGE_SIZE = 45
 
-const FILTER_KEY = /^f\d{1,6}(?:_from|_to)?$/
-const FILTER_VALUE = /^-?\d{1,3}(?:[.,]\d{1,3})?$|^-?\d{1,9}$/
-
 export function sanitizeFilters(filters: Record<string, string>): Record<string, string> {
   const clean: Record<string, string> = {}
-  for (const [key, value] of Object.entries(filters)) {
-    if (!FILTER_KEY.test(key)) continue
+  for (const key of Object.keys(filters).toSorted()) {
+    if (!FILTER_KEY_PATTERN.test(key)) continue
+    const value = filters[key] ?? ''
     const trimmed = value.trim()
-    if (!FILTER_VALUE.test(trimmed)) continue
+    if (!FILTER_VALUE_PATTERN.test(trimmed)) continue
     clean[key] = trimmed
   }
   return clean

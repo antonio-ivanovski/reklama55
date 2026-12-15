@@ -2,35 +2,13 @@ import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, Search } from 'lucide-react'
 import type { FormEvent } from 'react'
 
-import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
-import type { City, Locale, Taxonomy } from '#/lib/domain'
+import { categoryOptionLabel, rootCities, topLevelCategories } from '#/lib/categories'
+import type { Locale, Taxonomy } from '#/lib/domain'
 import { t } from '#/lib/i18n'
 import type { SearchUrlState } from '#/lib/search-params'
 import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 
-export function topLevelCategories(taxonomy: Taxonomy) {
-  return taxonomy.categories
-    .filter((category) => category.parentId === null)
-    .toSorted((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'))
-}
-
-export function rootCities(taxonomy: Taxonomy): City[] {
-  return taxonomy.cities
-    .filter((city) => city.parentId === null)
-    .toSorted((a, b) => {
-      if (a.id === 1) return -1
-      if (b.id === 1) return 1
-      return a.name.localeCompare(b.name, 'mk')
-    })
-}
-
-export function categoryOptionLabel(
-  locale: Locale,
-  category: { id: number; title: string },
-): string {
-  const curated = getCuratedCategory(category.id)
-  return curated ? curatedCategoryTitle(curated, locale) : category.title
-}
+export { categoryOptionLabel, rootCities, topLevelCategories }
 
 function SelectShell({ children }: { children: React.ReactNode }) {
   return (

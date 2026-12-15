@@ -3,6 +3,7 @@ import { URL } from 'node:url'
 import type {
   AdBadges,
   AdDetail,
+  AdImageSet,
   AdSpec,
   AdSummary,
   Category,
@@ -178,6 +179,30 @@ export function sanitizeImageUrl(
   }
 }
 
+export const MAX_ROW_IMAGES = 12
+
+/** Builds low/full-res variants of one upstream photo URL (allowlisted host only). */
+export function buildImageSet(raw: string | null | undefined): AdImageSet | null {
+  const big = sanitizeImageUrl(raw, 'big')
+  if (!big) return null
+  const small = sanitizeImageUrl(big, 'small')
+  if (!small) return null
+  return { small, big }
+}
+
+export function buildImageSets(raw: string[]): AdImageSet[] {
+  const sets: AdImageSet[] = []
+  const seen = new Set<string>()
+  for (const image of raw) {
+    const set = buildImageSet(image)
+    if (!set || seen.has(set.big)) continue
+    seen.add(set.big)
+    sets.push(set)
+    if (sets.length >= MAX_ROW_IMAGES) break
+  }
+  return sets
+}
+
 export function buildBadges(raw: RawAdRow): AdBadges {
   return {
     promoted: raw.isTopAd || raw.showAsTopAd || raw.showAsPremiumAd,
@@ -203,16 +228,16 @@ export function cityDisplayName(
 
 export function normalizeAdRow(raw: RawAdRow, lookup?: NormalizeLookup): AdSummary | null {
   if (raw.id == null) return null
-  const imageUrl = sanitizeImageUrl(raw.mainImage, 'medium')
-  const images = raw.images
-    .map((image) => sanitizeImageUrl(image, 'big'))
-    .filter((image): image is string => Boolean(image))
+  const rawImages = raw.images.length > 0 ? raw.images : raw.mainImage ? [raw.mainImage] : []
+  const images = buildImageSets(rawImages)
+  const imageUrl = sanitizeImageUrl(images[0]?.big ?? raw.mainImage, 'medium')
   return {
     id: raw.id,
     title: toPlainLine(raw.title) || '—',
     price: parsePrice(raw.price, raw.currency, raw.priceWithoutDiscount),
     imageUrl,
     imageCount: Math.max(images.length, raw.multipleImages ? 1 : 0),
+    images,
     cityId: raw.cityId,
     cityName: cityDisplayName(raw.cityId, lookup),
     categoryId: raw.categoryId,

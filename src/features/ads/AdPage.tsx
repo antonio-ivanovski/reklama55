@@ -12,6 +12,7 @@ import {
 import { AdCard } from '#/components/AdCard'
 import { AdGallery } from '#/components/AdGallery'
 import { SellerContactCard } from '#/components/SellerContactCard'
+import { SpecGrid } from '#/components/SpecPills'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
 import { formatDate, formatDateTime, formatNumber, formatPrice } from '#/lib/format'
 import { t } from '#/lib/i18n'
@@ -144,17 +145,7 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
               <h2 className="font-display text-xl font-extrabold tracking-[-0.03em]">
                 {t(locale, 'ad.specs')}
               </h2>
-              <dl className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {ad.specs.map((spec) => (
-                  <div
-                    key={`${spec.propertyId ?? 'spec'}-${spec.label}-${spec.value}`}
-                    className="border-line/80 bg-canvas/55 rounded-xl border px-4 py-3"
-                  >
-                    <dt className="text-muted text-xs font-semibold">{spec.label}</dt>
-                    <dd className="text-ink mt-0.5 text-sm font-bold">{spec.value}</dd>
-                  </div>
-                ))}
-              </dl>
+              <SpecGrid specs={ad.specs} locale={locale} />
             </section>
           )}
 

@@ -63,6 +63,20 @@ export function splitSpecs(input: string | null | undefined): string[] {
     .filter(Boolean)
 }
 
+/**
+ * Collapses whitespace and trims text to a word boundary near `maxLength`,
+ * appending an ellipsis when shortened.
+ */
+export function toExcerpt(input: string | null | undefined, maxLength = 220): string | null {
+  const normalized = (input ?? '').replace(/\s+/g, ' ').trim()
+  if (!normalized) return null
+  if (normalized.length <= maxLength) return normalized
+  const slice = normalized.slice(0, maxLength)
+  const lastSpace = slice.lastIndexOf(' ')
+  const boundary = lastSpace > maxLength * 0.6 ? slice.slice(0, lastSpace) : slice
+  return `${boundary.replace(/[\s,.;:!?-]+$/u, '')}…`
+}
+
 export function slugify(input: string): string {
   return input
     .normalize('NFKD')

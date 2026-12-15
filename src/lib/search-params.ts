@@ -1,4 +1,4 @@
-import type { SearchParams, SearchSort } from './domain'
+import type { SearchParams, SearchSort, SearchView } from './domain'
 import { parseNumericAmount } from './money'
 
 export interface SearchUrlState {
@@ -8,8 +8,13 @@ export interface SearchUrlState {
   priceFrom?: number
   priceTo?: number
   sort?: SearchSort
+  view?: SearchView
   page?: number
+  [filter: `f${string}`]: string | undefined
 }
+
+export const FILTER_KEY_PATTERN = /^f\d{1,6}(?:_from|_to)?$/
+export const FILTER_VALUE_PATTERN = /^-?\d{1,9}(?:[.,]\d{1,3})?$/
 
 function parsePositiveInt(value: unknown): number | undefined {
   if (value === null || value === undefined || value === '') return undefined
@@ -32,6 +37,13 @@ function parsePrice(value: unknown): number | undefined {
   return Math.min(parsed, 1_000_000_000)
 }
 
+function parseFilterValue(value: unknown): string | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined
+  const trimmed = String(value).trim()
+  if (!FILTER_VALUE_PATTERN.test(trimmed)) return undefined
+  return trimmed
+}
+
 export function parseSearchUrl(search: object): SearchUrlState {
   const qValue = Reflect.get(search, 'q')
   const q = typeof qValue === 'string' ? qValue.trim().slice(0, 80) : ''
@@ -40,6 +52,8 @@ export function parseSearchUrl(search: object): SearchUrlState {
   const priceFrom = parsePrice(Reflect.get(search, 'priceFrom'))
   const priceTo = parsePrice(Reflect.get(search, 'priceTo'))
   const sort = Reflect.get(search, 'sort') === 'price_asc' ? 'price_asc' : undefined
+  const viewRaw = Reflect.get(search, 'view')
+  const view: SearchView | undefined = viewRaw === 'grid' ? 'grid' : undefined
   const page = Math.min(parsePositiveInt(Reflect.get(search, 'page')) ?? 1, 500)
 
   const state: SearchUrlState = {}
@@ -49,8 +63,33 @@ export function parseSearchUrl(search: object): SearchUrlState {
   if (priceFrom && priceFrom > 0) state.priceFrom = priceFrom
   if (priceTo && priceTo > 0) state.priceTo = priceTo
   if (sort) state.sort = sort
+  if (view) state.view = view
   if (page > 1) state.page = page
+
+  for (const [key, value] of Object.entries(search)) {
+    if (!FILTER_KEY_PATTERN.test(key)) continue
+    const parsed = parseFilterValue(value)
+    if (parsed !== undefined) state[key as `f${string}`] = parsed
+  }
   return state
+}
+
+export function extractFilters(state: SearchUrlState): Record<string, string> {
+  const filters: Record<string, string> = {}
+  for (const key of Object.keys(state).toSorted()) {
+    if (!FILTER_KEY_PATTERN.test(key)) continue
+    const value = state[key as `f${string}`]
+    if (typeof value === 'string' && value) filters[key] = value
+  }
+  return filters
+}
+
+export function withoutPropertyFilters(state: SearchUrlState): SearchUrlState {
+  const next: SearchUrlState = { ...state }
+  for (const key of Object.keys(next)) {
+    if (FILTER_KEY_PATTERN.test(key)) delete next[key as `f${string}`]
+  }
+  return next
 }
 
 export function searchStateToParams(state: SearchUrlState): SearchParams {
@@ -62,7 +101,7 @@ export function searchStateToParams(state: SearchUrlState): SearchParams {
     priceTo: state.priceTo ?? null,
     sort: state.sort ?? 'newest',
     page: state.page ?? 1,
-    filters: {},
+    filters: extractFilters(state),
   }
 }
 
@@ -74,15 +113,37 @@ export function buildSearchQueryString(state: SearchUrlState): string {
   if (state.priceFrom) params.set('priceFrom', String(state.priceFrom))
   if (state.priceTo) params.set('priceTo', String(state.priceTo))
   if (state.sort === 'price_asc') params.set('sort', 'price_asc')
+  if (state.view === 'grid') params.set('view', 'grid')
+  for (const [key, value] of Object.entries(extractFilters(state))) {
+    params.set(key, value)
+  }
   if (state.page && state.page > 1) params.set('page', String(state.page))
   const query = params.toString()
   return query ? `?${query}` : ''
 }
 
 export function hasActiveFilters(state: SearchUrlState): boolean {
-  return Boolean(state.cat || state.city || state.priceFrom || state.priceTo || state.q)
+  return Boolean(
+    state.cat ||
+    state.city ||
+    state.priceFrom ||
+    state.priceTo ||
+    state.q ||
+    Object.keys(extractFilters(state)).length > 0,
+  )
 }
 
+/** Counts applied filter controls; range pairs and base price bounds count once. */
 export function activeFilterCount(state: SearchUrlState): number {
-  return [state.cat, state.city, state.priceFrom, state.priceTo].filter(Boolean).length
+  const baseCount = [
+    Boolean(state.cat),
+    Boolean(state.city),
+    Boolean(state.priceFrom || state.priceTo),
+  ].filter(Boolean).length
+  const propertyIds = new Set<string>()
+  for (const key of Object.keys(state)) {
+    const match = key.match(/^f(\d{1,6})/)
+    if (match?.[1] && state[key as `f${string}`]) propertyIds.add(match[1])
+  }
+  return baseCount + propertyIds.size
 }

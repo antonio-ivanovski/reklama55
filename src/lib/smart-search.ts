@@ -1,7 +1,10 @@
 import { CURATED_CATEGORIES } from './catalog'
 import type { Taxonomy } from './domain'
 import { parseNumericAmount } from './money'
-import type { SearchUrlState } from './search-params'
+import { FILTER_KEY_PATTERN, FILTER_VALUE_PATTERN, type SearchUrlState } from './search-params'
+import { transliterateToLatin } from './search-text'
+
+export { transliterateToLatin } from './search-text'
 
 /**
  * Deterministic bilingual query understanding. No model calls: it extracts a
@@ -10,48 +13,6 @@ import type { SearchUrlState } from './search-params'
  */
 
 export const MKD_PER_EUR = 61.5
-
-const CYRILLIC_TO_LATIN: Record<string, string> = {
-  а: 'a',
-  б: 'b',
-  в: 'v',
-  г: 'g',
-  д: 'd',
-  ѓ: 'gj',
-  е: 'e',
-  ж: 'zh',
-  з: 'z',
-  ѕ: 'dz',
-  и: 'i',
-  ј: 'j',
-  к: 'k',
-  л: 'l',
-  љ: 'lj',
-  м: 'm',
-  н: 'n',
-  њ: 'nj',
-  о: 'o',
-  п: 'p',
-  р: 'r',
-  с: 's',
-  т: 't',
-  ќ: 'kj',
-  у: 'u',
-  ф: 'f',
-  х: 'h',
-  ц: 'c',
-  ч: 'ch',
-  џ: 'dj',
-  ш: 'sh',
-}
-
-export function transliterateToLatin(input: string): string {
-  let output = ''
-  for (const char of input.toLowerCase()) {
-    output += CYRILLIC_TO_LATIN[char] ?? char
-  }
-  return output
-}
 
 function normalizeWhitespace(input: string): string {
   return input.replace(/\s+/g, ' ').trim()
@@ -483,5 +444,16 @@ export function cleanSearchState(state: SearchUrlState): SearchUrlState {
   if (!next.priceFrom) delete next.priceFrom
   if (!next.priceTo) delete next.priceTo
   if (!next.page) delete next.page
+  if (next.view !== 'grid') delete next.view
+  for (const key of Object.keys(next)) {
+    if (!FILTER_KEY_PATTERN.test(key)) continue
+    const filterKey = key as `f${string}`
+    const value = next[filterKey]
+    if (typeof value === 'string' && value && FILTER_VALUE_PATTERN.test(value)) {
+      next[filterKey] = value
+    } else {
+      delete next[filterKey]
+    }
+  }
   return next
 }

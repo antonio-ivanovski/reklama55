@@ -1,0 +1,137 @@
+import { getCuratedCategory, curatedCategoryTitle } from './catalog'
+import type { Category, City, Locale, Taxonomy } from './domain'
+import { foldText, matchesFoldedQuery } from './search-text'
+
+export function topLevelCategories(taxonomy: Taxonomy): Category[] {
+  return taxonomy.categories
+    .filter((category) => category.parentId === null)
+    .toSorted((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'))
+}
+
+export function rootCities(taxonomy: Taxonomy): City[] {
+  return taxonomy.cities
+    .filter((city) => city.parentId === null)
+    .toSorted((a, b) => {
+      if (a.id === 1) return -1
+      if (b.id === 1) return 1
+      return a.name.localeCompare(b.name, 'mk')
+    })
+}
+
+export function categoryOptionLabel(
+  locale: Locale,
+  category: { id: number; title: string },
+): string {
+  const curated = getCuratedCategory(category.id)
+  return curated ? curatedCategoryTitle(curated, locale) : category.title
+}
+
+const childrenMapCache = new WeakMap<Category[], Map<number | null, Category[]>>()
+
+export function buildCategoryChildrenMap(categories: Category[]): Map<number | null, Category[]> {
+  const cached = childrenMapCache.get(categories)
+  if (cached) return cached
+  const map = new Map<number | null, Category[]>()
+  for (const category of categories) {
+    const siblings = map.get(category.parentId) ?? []
+    siblings.push(category)
+    map.set(category.parentId, siblings)
+  }
+  for (const siblings of map.values()) {
+    siblings.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'))
+  }
+  childrenMapCache.set(categories, map)
+  return map
+}
+
+export function categoryChildren(categories: Category[], parentId: number | null): Category[] {
+  return buildCategoryChildrenMap(categories).get(parentId) ?? []
+}
+
+export function categoryBreadcrumb(categories: Category[], id: number | null): Category[] {
+  if (id == null) return []
+  const byId = new Map(categories.map((category) => [category.id, category]))
+  const path: Category[] = []
+  let current = byId.get(id)
+  let guard = 0
+  while (current && guard < 10) {
+    path.unshift(current)
+    current = current.parentId != null ? byId.get(current.parentId) : undefined
+    guard += 1
+  }
+  return path
+}
+
+export interface CategoryIndexEntry {
+  id: number
+  title: string
+  path: string
+  level: number
+  hasChildren: boolean
+  /** Diacritic-free haystack used for tolerant search. */
+  haystack: string
+}
+
+function buildCategoryIndexUncached(categories: Category[], locale: Locale): CategoryIndexEntry[] {
+  const byId = new Map(categories.map((category) => [category.id, category]))
+  const index: CategoryIndexEntry[] = []
+  for (const category of categories) {
+    const path: Category[] = []
+    let current: Category | undefined = category
+    let guard = 0
+    while (current && guard < 10) {
+      path.unshift(current)
+      current = current.parentId != null ? byId.get(current.parentId) : undefined
+      guard += 1
+    }
+    const titles = path.map((item) => categoryOptionLabel(locale, item))
+    const title = categoryOptionLabel(locale, category)
+    index.push({
+      id: category.id,
+      title,
+      path: titles.join(' › '),
+      level: category.level,
+      hasChildren: category.hasChildren,
+      haystack: foldText(`${title} ${titles.slice(0, -1).join(' ')} ${category.title}`),
+    })
+  }
+  return index.toSorted(
+    (a, b) => a.level - b.level || a.title.localeCompare(b.title, locale === 'mk' ? 'mk' : 'en'),
+  )
+}
+
+const indexCache = new WeakMap<Category[], Map<Locale, CategoryIndexEntry[]>>()
+
+export function buildCategoryIndex(categories: Category[], locale: Locale): CategoryIndexEntry[] {
+  let byLocale = indexCache.get(categories)
+  if (!byLocale) {
+    byLocale = new Map()
+    indexCache.set(categories, byLocale)
+  }
+  const cached = byLocale.get(locale)
+  if (cached) return cached
+  const index = buildCategoryIndexUncached(categories, locale)
+  byLocale.set(locale, index)
+  return index
+}
+
+export function searchCategoryIndex(
+  index: CategoryIndexEntry[],
+  query: string,
+  limit = 60,
+): CategoryIndexEntry[] {
+  const trimmed = query.trim()
+  if (!trimmed) return index.slice(0, limit)
+  const folded = foldText(trimmed)
+  const scored: Array<{ entry: CategoryIndexEntry; score: number }> = []
+  for (const entry of index) {
+    if (!matchesFoldedQuery(entry.haystack, trimmed)) continue
+    const titleFolded = foldText(entry.title)
+    const score = titleFolded.startsWith(folded) ? 0 : titleFolded.includes(folded) ? 1 : 2
+    scored.push({ entry, score })
+  }
+  return scored
+    .toSorted((a, b) => a.score - b.score || a.entry.path.length - b.entry.path.length)
+    .slice(0, limit)
+    .map((item) => item.entry)
+}
