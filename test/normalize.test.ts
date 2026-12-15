@@ -1,0 +1,178 @@
+import { describe, expect, test } from 'bun:test'
+
+import { formatPrice } from '#/lib/format'
+import { splitSpecs, stripHtml } from '#/lib/text'
+import {
+  normalizeAdDetail,
+  normalizeAdRow,
+  parseAdDate,
+  parseAmount,
+  parsePrice,
+  sanitizeImageUrl,
+} from '#/server/upstream/normalize'
+import { adDetailRowSchema, adRowSchema, sellerRowSchema } from '#/server/upstream/raw'
+
+describe('parseAmount', () => {
+  test('handles thousands separators and decimals', () => {
+    expect(parseAmount('33.500')).toBe(33500)
+    expect(parseAmount('1.500')).toBe(1500)
+    expect(parseAmount('1.499,50')).toBe(1499.5)
+    expect(parseAmount('1,499.50')).toBe(1499.5)
+    expect(parseAmount('12.5')).toBe(12.5)
+    expect(parseAmount('40')).toBe(40)
+    expect(parseAmount('По договор')).toBeNull()
+    expect(parseAmount(null)).toBeNull()
+  })
+})
+
+describe('parsePrice', () => {
+  test('parses fixed, negotiable and unknown prices', () => {
+    expect(parsePrice('33.500', '€')).toEqual({
+      kind: 'fixed',
+      amount: 33500,
+      currency: 'EUR',
+      previousAmount: null,
+    })
+    expect(parsePrice('По договор', '€')).toEqual({
+      kind: 'negotiable',
+      amount: null,
+      currency: 'EUR',
+      previousAmount: null,
+    })
+    expect(parsePrice(null, '€').kind).toBe('unknown')
+    expect(parsePrice('1.500', 'ден').currency).toBe('MKD')
+  })
+
+  test('only keeps a discount when previous price is higher', () => {
+    expect(parsePrice('1.500', '€', '1.700').previousAmount).toBe(1700)
+    expect(parsePrice('1.500', '€', '1.490').previousAmount).toBeNull()
+  })
+})
+
+describe('parseAdDate', () => {
+  test('treats offset-less timestamps as Europe/Skopje time', () => {
+    expect(parseAdDate('2026-12-15T18:04:48.303')).toBe('2026-12-15T17:04:48.303Z')
+    expect(parseAdDate('2026-07-15T18:04:48')).toBe('2026-07-15T16:04:48.000Z')
+    expect(parseAdDate('15.12.2026, 13:00')).toBe('2026-12-15T12:00:00.000Z')
+    expect(parseAdDate('')).toBeNull()
+  })
+})
+
+describe('text and image sanitizing', () => {
+  test('strips markup and decodes entities', () => {
+    expect(stripHtml('2020 <b>•</b> 200,000 km &amp; more')).toBe('2020 • 200,000 km & more')
+    expect(splitSpecs('2020 <b>•</b> 200,000 km <b>•</b> 190 kW')).toEqual([
+      '2020',
+      '200,000 km',
+      '190 kW',
+    ])
+  })
+
+  test('allows only Reklama5 image hosts and upgrades protocol-relative URLs', () => {
+    expect(sanitizeImageUrl('//reklama5.mk/photos/big/abc.jpg', 'medium')).toBe(
+      'https://reklama5.mk/photos/medium/abc.jpg',
+    )
+    expect(sanitizeImageUrl('https://evil.example/x.jpg')).toBeNull()
+    expect(sanitizeImageUrl('javascript:alert(1)')).toBeNull()
+    expect(sanitizeImageUrl('/photos/small/a.jpg', 'big')).toBe(
+      'https://reklama5.mk/photos/big/a.jpg',
+    )
+  })
+})
+
+describe('ad normalizers', () => {
+  test('normalizes a search row', () => {
+    const raw = adRowSchema.parse({
+      id: 5907201,
+      title: ' BMW 118D <b>M</b> ',
+      price: '18.500',
+      currency: '€',
+      mainImage: '//reklama5.mk/photos/big/a.jpg',
+      images: ['//reklama5.mk/photos/big/a.jpg', '//reklama5.mk/photos/big/b.jpg'],
+      createdDate: '2026-12-14T15:39:03.177',
+      categoryId: 24,
+      cityId: 285,
+      isTopAd: true,
+      isHighLight: false,
+      isCompany: true,
+      isNew: false,
+      isUrgent: false,
+      subTitle: '2020 <b>•</b> 200,000 km',
+    })
+    const summary = normalizeAdRow(raw, {
+      cityNameById: { '285': 'Битола' },
+      categoryTitleById: { '24': 'Автомобили' },
+    })
+    expect(summary).not.toBeNull()
+    expect(summary?.title).toBe('BMW 118D M')
+    expect(summary?.price.amount).toBe(18500)
+    expect(summary?.imageUrl).toBe('https://reklama5.mk/photos/medium/a.jpg')
+    expect(summary?.imageCount).toBe(2)
+    expect(summary?.specs).toEqual(['2020', '200,000 km'])
+    expect(summary?.badges.promoted).toBe(true)
+    expect(summary?.cityName).toBe('Битола')
+    expect(summary?.publishedAt).toBe('2026-12-14T14:39:03.177Z')
+  })
+
+  test('normalizes ad detail with seller and specs', () => {
+    const raw = adDetailRowSchema.parse({
+      adId: 5928074,
+      createdDate: '15.12.2026, 13:00',
+      title: '252 m2 Villa',
+      price: '310.000',
+      currencyType: '€',
+      mainImage: '//reklama5.mk/photos/medium/a.jpg',
+      largeImageList: ['//reklama5.mk/photos/big/a.jpg', 'https://evil.example/x.jpg'],
+      fullCityText: 'Скопје > Зелениково',
+      fullCategoryName: 'Недвижности / Куќи / Вили',
+      description: 'Vila za prodažba\r\nPovršina 252 m²',
+      adProperties: [{ propertyId: 42, title: 'Површина', value: '252', valueDesc: '252 m²' }],
+    })
+    const detail = normalizeAdDetail(
+      raw,
+      sellerRowSchema.parse({
+        userId: 7,
+        userName: 'Murat S',
+        city: 'Скопје',
+        opstina: 'Бутел',
+        phone: '+389 70 000 000',
+        email: '',
+        isVerified: true,
+        isPremium: false,
+        userLogo: '~/Content/images/profilepic.jpg',
+        isCompany: false,
+      }),
+    )
+    expect(detail).not.toBeNull()
+    expect(detail?.images).toEqual(['https://reklama5.mk/photos/big/a.jpg'])
+    expect(detail?.specs).toEqual([{ propertyId: 42, label: 'Површина', value: '252 m²' }])
+    expect(detail?.description).toBe('Vila za prodažba\nPovršina 252 m²')
+    expect(detail?.locationText).toBe('Скопје › Зелениково')
+    expect(detail?.seller?.name).toBe('Murat S')
+    expect(detail?.seller?.logoUrl).toBeNull()
+    expect(detail?.originalUrl).toBe('https://reklama5.mk/AdDetails?ad=5928074')
+  })
+})
+
+describe('formatPrice', () => {
+  test('formats EUR, negotiable and unknown prices', () => {
+    expect(
+      formatPrice({ kind: 'fixed', amount: 33500, currency: 'EUR', previousAmount: null }, 'mk'),
+    ).toBe('33.500 €')
+    expect(
+      formatPrice({ kind: 'fixed', amount: 33500, currency: 'EUR', previousAmount: null }, 'en'),
+    ).toBe('€33,500')
+    expect(
+      formatPrice(
+        { kind: 'negotiable', amount: null, currency: 'EUR', previousAmount: null },
+        'mk',
+      ),
+    ).toBe('По договор')
+    expect(
+      formatPrice(
+        { kind: 'unknown', amount: null, currency: 'UNKNOWN', previousAmount: null },
+        'en',
+      ),
+    ).toBe('Price on request')
+  })
+})

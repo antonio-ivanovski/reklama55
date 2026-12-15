@@ -1,0 +1,157 @@
+import type { z } from 'zod'
+
+const API_BASE = 'https://reklama5.mk/apiWeb/'
+const UPSTREAM_TIMEOUT_MS = 8_000
+
+export type UpstreamErrorCode =
+  | 'UPSTREAM_BLOCKED'
+  | 'UPSTREAM_TIMEOUT'
+  | 'UPSTREAM_NETWORK'
+  | 'UPSTREAM_HTTP'
+  | 'UPSTREAM_BAD_RESPONSE'
+  | 'UPSTREAM_API_ERROR'
+
+export class UpstreamError extends Error {
+  readonly code: UpstreamErrorCode
+  readonly status: number | null
+  readonly retryable: boolean
+
+  constructor(
+    code: UpstreamErrorCode,
+    message: string,
+    options: { status?: number | null; retryable?: boolean; cause?: unknown } = {},
+  ) {
+    super(message, { cause: options.cause })
+    this.name = 'UpstreamError'
+    this.code = code
+    this.status = options.status ?? null
+    this.retryable = options.retryable ?? code !== 'UPSTREAM_BAD_RESPONSE'
+  }
+}
+
+export type QueryValue = string | number | null | undefined
+
+export function buildUpstreamUrl(path: string, query: Record<string, QueryValue> = {}): string {
+  const url = new URL(path.replace(/^\/+/, ''), API_BASE)
+  for (const [key, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue
+    const stringValue = String(value)
+    if (stringValue === '') continue
+    url.searchParams.set(key, stringValue)
+  }
+  return url.toString()
+}
+
+function isChallenge(response: Response): boolean {
+  return response.status === 403 || response.headers.get('cf-mitigated') === 'challenge'
+}
+
+export async function upstreamRequest<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  options: { query?: Record<string, QueryValue>; timeoutMs?: number } = {},
+): Promise<T> {
+  const url = buildUpstreamUrl(path, options.query)
+  const timeoutMs = options.timeoutMs ?? UPSTREAM_TIMEOUT_MS
+  let response: Response
+
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': 'mk-MK,mk;q=0.9,en;q=0.8',
+        'User-Agent': 'Reklama5App/2',
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (error) {
+    const isTimeout =
+      error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    const code = isTimeout ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_NETWORK'
+    console.error(
+      JSON.stringify({
+        message: 'upstream fetch failed',
+        path,
+        code,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    )
+    throw new UpstreamError(
+      code,
+      isTimeout ? 'Upstream request timed out' : 'Upstream network error',
+      { cause: error },
+    )
+  }
+
+  if (isChallenge(response)) {
+    console.error(JSON.stringify({ message: 'upstream challenged', path, status: response.status }))
+    throw new UpstreamError(
+      'UPSTREAM_BLOCKED',
+      `Upstream rejected the request (HTTP ${response.status})`,
+      {
+        status: response.status,
+        retryable: false,
+      },
+    )
+  }
+
+  if (!response.ok) {
+    console.error(JSON.stringify({ message: 'upstream http error', path, status: response.status }))
+    throw new UpstreamError('UPSTREAM_HTTP', `Upstream responded with HTTP ${response.status}`, {
+      status: response.status,
+      retryable: response.status >= 500 || response.status === 429,
+    })
+  }
+
+  let json: unknown
+  try {
+    json = await response.json()
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'upstream returned invalid json', path }))
+    throw new UpstreamError('UPSTREAM_BAD_RESPONSE', 'Upstream returned invalid JSON', {
+      cause: error,
+    })
+  }
+
+  const parsed = schema.safeParse(json)
+  if (!parsed.success) {
+    console.error(
+      JSON.stringify({
+        message: 'upstream schema mismatch',
+        path,
+        issues: parsed.error.issues
+          .slice(0, 4)
+          .map((issue) => ({ path: issue.path.join('.'), code: issue.code })),
+      }),
+    )
+    throw new UpstreamError('UPSTREAM_BAD_RESPONSE', 'Upstream response shape changed', {
+      retryable: false,
+      cause: parsed.error,
+    })
+  }
+
+  return parsed.data
+}
+
+export function assertApiOk(
+  envelope: { status?: boolean | null; errorCode?: number | null; message?: string | null },
+  path: string,
+): void {
+  if (envelope.status === false) {
+    console.error(
+      JSON.stringify({
+        message: 'upstream api error',
+        path,
+        errorCode: envelope.errorCode ?? null,
+      }),
+    )
+    throw new UpstreamError(
+      'UPSTREAM_API_ERROR',
+      envelope.message || 'Upstream returned an error',
+      {
+        retryable: true,
+      },
+    )
+  }
+}

@@ -1,0 +1,135 @@
+@import '@fontsource-variable/onest/index.css';
+@import '@fontsource-variable/unbounded/index.css';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Unbounded Variable', 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #f2f4ef;
+  --color-surface: #ffffff;
+  --color-ink: #101417;
+  --color-muted: #5b6562;
+  --color-line: #d7ded8;
+  --color-cobalt: #1f49ff;
+  --color-cobalt-deep: #1433c7;
+  --color-signal: #ff5a2a;
+  --color-butter: #ffd43b;
+  --color-skyblock: #b9d8ff;
+  --color-mintblock: #bfead5;
+  --color-peachblock: #ffc9ae;
+  --color-lilacblock: #d8ccff;
+  --color-success: #0e8f62;
+  --color-danger: #d92d20;
+
+  --radius-card: 1.25rem;
+  --radius-tag: 0.75rem;
+  --shadow-tag: 3px 3px 0 0 #101417;
+  --shadow-card: 0 1px 0 0 rgba(16, 20, 23, 0.04), 0 18px 40px -28px rgba(16, 20, 23, 0.28);
+  --shadow-lift: 0 2px 0 0 rgba(16, 20, 23, 0.05), 0 26px 50px -30px rgba(16, 20, 23, 0.42);
+
+  --animate-rise: rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-tag-settle: tag-settle 600ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  --animate-marquee: marquee 28s linear infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tag-settle {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) rotate(-5deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(-2deg) scale(1);
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: 'ss01' 1;
+  }
+
+  ::selection {
+    background: var(--color-butter);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-cobalt);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  img {
+    max-width: 100%;
+  }
+}
+
+@utility tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+@utility text-balance {
+  text-wrap: balance;
+}
+
+@utility perforated-tag {
+  background-image: radial-gradient(circle at 4px 4px, transparent 4px, var(--color-surface) 4.5px);
+  background-size: 16px 16px;
+}
+
+@utility pattern-grid {
+  background-image:
+    linear-gradient(to right, rgba(16, 20, 23, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 20, 23, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,122 @@
+import { Link } from '@tanstack/react-router'
+import { Images, MapPin } from 'lucide-react'
+
+import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
+import { cn } from '#/lib/cn'
+import type { AdSummary, Locale } from '#/lib/domain'
+import { formatAdAge, formatPrice } from '#/lib/format'
+import { t } from '#/lib/i18n'
+
+interface AdCardProps {
+  ad: AdSummary
+  locale: Locale
+  priority?: boolean
+  className?: string
+  showCategory?: boolean
+}
+
+export function AdCard({
+  ad,
+  locale,
+  priority = false,
+  className,
+  showCategory = true,
+}: AdCardProps) {
+  const curated = getCuratedCategory(ad.categoryId)
+  const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
+  const age = formatAdAge(ad, locale)
+  const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
+
+  return (
+    <article className={cn('group relative flex min-w-0 flex-col', className)}>
+      <Link
+        to="/$locale/ad/$adId"
+        params={{ locale, adId: String(ad.id) }}
+        className="rounded-card flex h-full flex-col focus-visible:outline-offset-4"
+      >
+        <div className="rounded-card border-ink/10 bg-line relative aspect-[4/3] overflow-hidden border">
+          {ad.imageUrl ? (
+            <img
+              src={ad.imageUrl}
+              alt={ad.title}
+              loading={priority ? 'eager' : 'lazy'}
+              decoding="async"
+              fetchPriority={priority ? 'high' : 'auto'}
+              className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="pattern-grid bg-mintblock/50 size-full transition-transform duration-700 group-hover:scale-[1.02]"
+            />
+          )}
+
+          <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {ad.badges.promoted && (
+                <span className="border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
+                  {t(locale, 'ad.promoted')}
+                </span>
+              )}
+              {ad.badges.isNew && (
+                <span className="border-ink/15 bg-surface/95 text-ink rounded-full border px-2.5 py-1 text-[11px] font-bold">
+                  {t(locale, 'ad.new')}
+                </span>
+              )}
+              {ad.badges.urgent && (
+                <span className="bg-signal text-ink rounded-full px-2.5 py-1 text-[11px] font-extrabold">
+                  {t(locale, 'ad.urgent')}
+                </span>
+              )}
+            </div>
+            {ad.imageCount > 1 && (
+              <span className="bg-ink/75 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+                <Images aria-hidden="true" className="size-3.5" />
+                {ad.imageCount}
+              </span>
+            )}
+          </div>
+
+          <div className="absolute right-3 bottom-3 origin-bottom-right -rotate-2 transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:rotate-0">
+            <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center border-2 px-3 py-1.5 text-[17px] leading-none font-extrabold tabular-nums">
+              {formatPrice(ad.price, locale)}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-2.5 px-1 pt-3.5 pb-1">
+          <div className="text-muted flex items-center justify-between gap-3 text-[12px] font-semibold">
+            <span className="truncate">
+              {showCategory && categoryLabel ? categoryLabel : formatAdAge(ad, locale)}
+            </span>
+            <span className="shrink-0">{age}</span>
+          </div>
+
+          <h3 className="text-ink group-hover:text-cobalt line-clamp-2 text-[16px] leading-snug font-bold tracking-[-0.01em] transition-colors">
+            {ad.title}
+          </h3>
+
+          {ad.specs.length > 0 && (
+            <p className="text-muted line-clamp-1 text-[13px] font-medium">
+              {ad.specs.join(' · ')}
+            </p>
+          )}
+
+          <div className="text-muted mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[13px]">
+            {ad.cityName && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <MapPin aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+                <span className="truncate">{ad.cityName}</span>
+              </span>
+            )}
+            {hasDiscount && (
+              <span className="text-success font-semibold">
+                {locale === 'mk' ? 'Намалена цена' : 'Price drop'}
+              </span>
+            )}
+          </div>
+        </div>
+      </Link>
+    </article>
+  )
+}

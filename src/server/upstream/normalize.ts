@@ -1,0 +1,356 @@
+import { URL } from 'node:url'
+
+import type {
+  AdBadges,
+  AdDetail,
+  AdSpec,
+  AdSummary,
+  Category,
+  City,
+  CurrencyCode,
+  Price,
+  Seller,
+} from '#/lib/domain'
+import { parseNumericAmount } from '#/lib/money'
+import { splitSpecs, stripHtml, toPlainLine } from '#/lib/text'
+
+import type {
+  RawAdDetailRow,
+  RawAdRow,
+  RawCategoriesResponse,
+  RawCitiesResponse,
+  RawSellerRow,
+} from './raw'
+
+const ALLOWED_IMAGE_HOSTS = ['reklama5.mk', 'r5.mk']
+
+export function normalizeCurrency(raw: string | null | undefined): CurrencyCode {
+  const value = (raw ?? '').trim().toLowerCase()
+  if (!value) return 'UNKNOWN'
+  if (
+    value === '€' ||
+    value === 'eur' ||
+    value === 'euro' ||
+    value === 'евра' ||
+    value === 'евро'
+  ) {
+    return 'EUR'
+  }
+  if (
+    value === 'ден' ||
+    value === 'ден.' ||
+    value === 'mkd' ||
+    value === 'den' ||
+    value === 'denari'
+  ) {
+    return 'MKD'
+  }
+  if (value === '$' || value === 'usd' || value === 'dollar' || value === 'долар') return 'USD'
+  return 'UNKNOWN'
+}
+
+export const parseAmount = parseNumericAmount
+
+export function parsePrice(
+  priceRaw: string | null | undefined,
+  currencyRaw: string | null | undefined,
+  previousRaw?: string | null,
+): Price {
+  const currency = normalizeCurrency(currencyRaw)
+  const raw = (priceRaw ?? '').trim()
+  if (!raw) return { kind: 'unknown', amount: null, currency, previousAmount: null }
+  if (/(договор|dogovor|negotiable|по\s*договор)/i.test(raw)) {
+    return { kind: 'negotiable', amount: null, currency, previousAmount: null }
+  }
+  const amount = parseAmount(raw)
+  if (amount === null) return { kind: 'unknown', amount: null, currency, previousAmount: null }
+  const previousAmount = parseAmount(previousRaw)
+  return {
+    kind: 'fixed',
+    amount,
+    currency,
+    previousAmount: previousAmount !== null && previousAmount > amount ? previousAmount : null,
+  }
+}
+
+function lastSundayUtc(year: number, monthIndex: number): number {
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0))
+  const day = lastDay.getUTCDate() - lastDay.getUTCDay()
+  return day
+}
+
+/** Europe/Skopje is UTC+1, or UTC+2 between the last Sundays of March and October. */
+function skopjeOffsetHours(
+  year: number,
+  monthIndex: number,
+  day: number,
+  hour: number,
+  minute: number,
+): number {
+  const dstStart = Date.UTC(year, 2, lastSundayUtc(year, 2), 1, 0, 0) + 3_600_000
+  const dstEnd = Date.UTC(year, 9, lastSundayUtc(year, 9), 1, 0, 0) + 3_600_000
+  const wallAsUtc = Date.UTC(year, monthIndex, day, hour, minute, 0)
+  return wallAsUtc >= dstStart && wallAsUtc < dstEnd ? 2 : 1
+}
+
+function fromSkopjeWallClock(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second = 0,
+  ms = 0,
+): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null
+  }
+  const offset = skopjeOffsetHours(year, month - 1, day, hour, minute)
+  const utc = Date.UTC(year, month - 1, day, hour - offset, minute, second, ms)
+  if (!Number.isFinite(utc)) return null
+  return new Date(utc).toISOString()
+}
+
+/**
+ * Upstream timestamps come without an offset (e.g. `2026-12-14T15:39:03.177`) or as
+ * `dd.mm.yyyy, HH:mm`. Treat them as Europe/Skopje wall time and store ISO UTC.
+ */
+export function parseAdDate(raw: string | null | undefined): string | null {
+  const value = (raw ?? '').trim()
+  if (!value) return null
+
+  const localIso = value.match(
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?$/,
+  )
+  if (localIso) {
+    const [, y = '', mo = '', d = '', h = '', mi = '', s = '0', frac = '0'] = localIso
+    const ms = Number(frac.padEnd(3, '0').slice(0, 3))
+    return fromSkopjeWallClock(
+      Number(y),
+      Number(mo),
+      Number(d),
+      Number(h),
+      Number(mi),
+      Number(s),
+      ms,
+    )
+  }
+
+  const dmY = value.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s+(\d{1,2}):(\d{2})/)
+  if (dmY) {
+    const [, d = '', mo = '', y = '', h = '', mi = ''] = dmY
+    return fromSkopjeWallClock(Number(y), Number(mo), Number(d), Number(h), Number(mi))
+  }
+
+  const parsed = Date.parse(value)
+  return Number.isNaN(parsed) ? null : new Date(parsed).toISOString()
+}
+
+function isAllowedImageHost(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return ALLOWED_IMAGE_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
+}
+
+export function sanitizeImageUrl(
+  raw: string | null | undefined,
+  size?: 'small' | 'medium' | 'big',
+): string | null {
+  const value = (raw ?? '').trim()
+  if (!value) return null
+  let candidate = value
+  if (candidate.startsWith('//')) candidate = `https:${candidate}`
+  else if (candidate.startsWith('/')) candidate = `https://reklama5.mk${candidate}`
+  else if (candidate.startsWith('http://'))
+    candidate = `https://${candidate.slice('http://'.length)}`
+  if (!candidate.startsWith('https://')) return null
+  try {
+    const url = new URL(candidate)
+    if (!isAllowedImageHost(url.hostname)) return null
+    if (size) {
+      url.pathname = url.pathname.replace(
+        /\/photos\/(?:big|medium|small|thumbs)\//,
+        `/photos/${size}/`,
+      )
+    }
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
+export function buildBadges(raw: RawAdRow): AdBadges {
+  return {
+    promoted: raw.isTopAd || raw.showAsTopAd || raw.showAsPremiumAd,
+    highlighted: raw.isHighLight,
+    company: raw.isCompany,
+    isNew: raw.isNew,
+    urgent: raw.isUrgent,
+  }
+}
+
+export interface NormalizeLookup {
+  cityNameById?: Record<string, string>
+  categoryTitleById?: Record<string, string>
+}
+
+export function cityDisplayName(
+  cityId: number | null,
+  lookup: NormalizeLookup | undefined,
+): string | null {
+  if (cityId == null) return null
+  return lookup?.cityNameById?.[String(cityId)] ?? null
+}
+
+export function normalizeAdRow(raw: RawAdRow, lookup?: NormalizeLookup): AdSummary | null {
+  if (raw.id == null) return null
+  const imageUrl = sanitizeImageUrl(raw.mainImage, 'medium')
+  const images = raw.images
+    .map((image) => sanitizeImageUrl(image, 'big'))
+    .filter((image): image is string => Boolean(image))
+  return {
+    id: raw.id,
+    title: toPlainLine(raw.title) || '—',
+    price: parsePrice(raw.price, raw.currency, raw.priceWithoutDiscount),
+    imageUrl,
+    imageCount: Math.max(images.length, raw.multipleImages ? 1 : 0),
+    cityId: raw.cityId,
+    cityName: cityDisplayName(raw.cityId, lookup),
+    categoryId: raw.categoryId,
+    categoryName:
+      raw.categoryId != null ? (lookup?.categoryTitleById?.[String(raw.categoryId)] ?? null) : null,
+    publishedAt: parseAdDate(raw.createdDate),
+    dateLabel: raw.date ? toPlainLine(raw.date) : null,
+    specs: splitSpecs(raw.subTitle),
+    badges: buildBadges(raw),
+  }
+}
+
+export function normalizeCategories(raw: RawCategoriesResponse): Category[] {
+  return raw.values
+    .flatMap((row) => {
+      if (row.id == null || row.id === 0) return []
+      return [
+        {
+          id: row.id,
+          parentId: row.parentId,
+          title: toPlainLine(row.title) || '—',
+          rank: row.rank ?? 0,
+          level: row.level ?? 1,
+          hasChildren: row.hasChilds,
+        },
+      ]
+    })
+    .toSorted((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'))
+}
+
+export function normalizeCities(raw: RawCitiesResponse): City[] {
+  return raw.values
+    .flatMap((row) => {
+      if (row.id == null) return []
+      return [
+        {
+          id: row.id,
+          parentId: row.parentId,
+          name: toPlainLine(row.name) || '—',
+          latitude: row.latitude,
+          longitude: row.longitude,
+          hasChildren: row.hasChilds,
+        },
+      ]
+    })
+    .toSorted((a, b) => a.name.localeCompare(b.name, 'mk'))
+}
+
+export function buildCityDisplayMap(cities: City[]): Record<string, string> {
+  const byId = new Map(cities.map((city) => [city.id, city]))
+  const display: Record<string, string> = {}
+  for (const city of cities) {
+    const parent = city.parentId != null ? byId.get(city.parentId) : undefined
+    display[String(city.id)] =
+      parent && parent.name !== city.name ? `${parent.name} · ${city.name}` : city.name
+  }
+  return display
+}
+
+export function normalizeSeller(raw: RawSellerRow | undefined): Seller | null {
+  if (!raw) return null
+  const name = toPlainLine(raw.userName)
+  if (!name && raw.userId == null) return null
+  const website = raw.website && /^https?:\/\//i.test(raw.website) ? raw.website : null
+  const logoCandidate =
+    raw.userLogo && !/profilepic\.jpg/i.test(raw.userLogo)
+      ? raw.userLogo.replace(/^~/, 'https://reklama5.mk')
+      : null
+  return {
+    id: raw.userId,
+    name: name || '—',
+    city: raw.city ? toPlainLine(raw.city) : null,
+    municipality: raw.opstina ? toPlainLine(raw.opstina) : null,
+    phone: raw.phone ? raw.phone.trim() : null,
+    email: raw.email ? raw.email.trim() : null,
+    website,
+    isVerified: raw.isVerified,
+    isPremium: raw.isPremium,
+    isCompany: raw.isCompany,
+    logoUrl: sanitizeImageUrl(logoCandidate, 'small'),
+  }
+}
+
+function normalizeSpecs(raw: RawAdDetailRow['adProperties']): AdSpec[] {
+  return raw
+    .map((property) => ({
+      propertyId: property.propertyId,
+      label: toPlainLine(property.title),
+      value: toPlainLine(property.valueDesc) || toPlainLine(property.value),
+    }))
+    .filter((property) => property.label && property.value)
+}
+
+export function normalizeAdDetail(raw: RawAdDetailRow, rawSeller?: RawSellerRow): AdDetail | null {
+  if (raw.adId == null) return null
+  const imagesFromLarge = raw.largeImageList
+    .map((image) => sanitizeImageUrl(image, 'big'))
+    .filter((image): image is string => Boolean(image))
+  const imagesFromSmall = raw.smallImageList
+    .map((image) => sanitizeImageUrl(image, 'big'))
+    .filter((image): image is string => Boolean(image))
+  const images = imagesFromLarge.length > 0 ? imagesFromLarge : imagesFromSmall
+  const imageUrl = sanitizeImageUrl(raw.mainImage, 'big') ?? images[0] ?? null
+  const specs = normalizeSpecs(raw.adProperties)
+  const locationText = raw.fullCityText
+    ? toPlainLine(raw.fullCityText).replace(/\s*>\s*/g, ' › ')
+    : null
+  return {
+    id: raw.adId,
+    title: toPlainLine(raw.title) || '—',
+    price: parsePrice(raw.price, raw.currencyType, raw.priceWithoutDiscount),
+    imageUrl,
+    imageCount: images.length,
+    cityId: raw.cityId,
+    cityName: locationText,
+    categoryId: null,
+    categoryName: raw.fullCategoryName
+      ? toPlainLine(raw.fullCategoryName).replace(/\s*\/\s*/g, ' / ')
+      : null,
+    publishedAt: parseAdDate(raw.createdDate),
+    dateLabel: null,
+    badges: {
+      promoted: false,
+      highlighted: false,
+      company: rawSeller?.isCompany === true,
+      isNew: raw.isNewAd || raw.isNewProduct,
+      urgent: false,
+    },
+    description: stripHtml(raw.description),
+    specs,
+    images,
+    latitude: raw.latitude,
+    longitude: raw.longitude,
+    locationText,
+    categoryText: raw.fullCategoryName ? toPlainLine(raw.fullCategoryName) : null,
+    seller: normalizeSeller(rawSeller),
+    originalUrl: `https://reklama5.mk/AdDetails?ad=${raw.adId}`,
+    videoUrl: raw.videoUrl && /^https?:\/\//i.test(raw.videoUrl) ? raw.videoUrl : null,
+    adType: raw.adType ? toPlainLine(raw.adType) : null,
+  }
+}
