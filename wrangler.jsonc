@@ -1,9 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "reklama55",
+  "main": "src/server.ts",
   "compatibility_date": "2026-12-15",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry",
   "upload_source_maps": true,
   "observability": {
     "enabled": true,
@@ -14,6 +14,35 @@
     "traces": {
       "enabled": true,
       "head_sampling_rate": 0.05,
+    },
+  },
+  "vars": {
+    "UPSTREAM_TRANSPORT": "proxy",
+  },
+  "containers": [
+    {
+      "name": "reklama55-upstream-proxy",
+      "class_name": "Reklama5ProxyContainer",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": {
+          "dockerfile": "./containers/upstream-proxy/Dockerfile",
+        },
+      },
+    },
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REKLAMA5_PROXY",
+        "class_name": "Reklama5ProxyContainer",
+      },
+    ],
+  },
+  "exports": {
+    "Reklama5ProxyContainer": {
+      "type": "durable-object",
+      "storage": "sqlite",
     },
   },
 }

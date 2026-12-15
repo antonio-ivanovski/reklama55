@@ -1,0 +1,4 @@
+# Local development defaults: call Reklama5 directly (workerd dev passes).
+# In production, wrangler.jsonc sets UPSTREAM_TRANSPORT=proxy and the token is a Worker secret.
+UPSTREAM_TRANSPORT=direct
+UPSTREAM_PROXY_TOKEN=replace-with-a-random-secret

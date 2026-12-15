@@ -59,6 +59,7 @@ Design direction lives in `docs/design.md`.
 - **Type checking:** `tsrs` (`tsrs --noEmit --fast`) primary; official `typescript` 7.x as parity check `typecheck:official`. Oxlint type-aware run uses `tsrs-lint` via `--type-aware --type-check`.
 - **Lint/format:** Oxlint + Oxfmt (`sortImports`, `sortTailwindcss`).
 - **Storage:** Cache API/KV for public caching when added; D1 for sessions/account-only app state once write protocol is verified. No cron.
+- **Production upstream transport:** Cloudflare Worker egress `fetch()` is challenged by Reklama5; a single `lite` Cloudflare Container runs an allowlisted Python HTTP/1.1 proxy (`containers/upstream-proxy`) behind a Durable Object (`REKLAMA5_PROXY`). Local dev uses direct fetch via `.dev.vars` (`UPSTREAM_TRANSPORT=direct`); production uses `UPSTREAM_TRANSPORT=proxy`.
 - Server entry: custom Worker entry will route `/api/*`, `/mcp`, `/openapi.json`, `/llms.txt` to Hono and everything else to the Start handler.
 
 ### Layers

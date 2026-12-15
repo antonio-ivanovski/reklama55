@@ -2,6 +2,23 @@ import type { z } from 'zod'
 
 const API_BASE = 'https://reklama5.mk/apiWeb/'
 const UPSTREAM_TIMEOUT_MS = 8_000
+const PROXY_TIMEOUT_MS = 65_000
+
+const DIRECT_HEADERS = {
+  Accept: 'application/json',
+  'Accept-Language': 'mk-MK,mk;q=0.9,en;q=0.8',
+  'User-Agent': 'Reklama5App/2',
+} as const
+
+async function getRuntimeEnv(): Promise<Env | null> {
+  try {
+    const mod = await import('cloudflare:workers')
+    return mod.env
+  } catch {
+    // Outside workerd (unit tests) there is no runtime env; callers fall back to direct fetch.
+    return null
+  }
+}
 
 export type UpstreamErrorCode =
   | 'UPSTREAM_BLOCKED'
@@ -53,18 +70,30 @@ export async function upstreamRequest<T>(
 ): Promise<T> {
   const url = buildUpstreamUrl(path, options.query)
   const timeoutMs = options.timeoutMs ?? UPSTREAM_TIMEOUT_MS
+  const runtimeEnv = await getRuntimeEnv()
+  const proxy =
+    runtimeEnv?.UPSTREAM_TRANSPORT === 'proxy' && runtimeEnv.REKLAMA5_PROXY
+      ? runtimeEnv.REKLAMA5_PROXY
+      : null
+  const mode = proxy ? 'proxy' : 'direct'
   let response: Response
 
   try {
-    response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'Accept-Language': 'mk-MK,mk;q=0.9,en;q=0.8',
-        'User-Agent': 'Reklama5App/2',
-      },
-      signal: AbortSignal.timeout(timeoutMs),
-    })
+    if (proxy) {
+      const proxyUrl = `https://proxy.internal/fetch?url=${encodeURIComponent(url)}`
+      const proxyRequest = new Request(proxyUrl, {
+        method: 'GET',
+        headers: { 'x-proxy-token': runtimeEnv?.UPSTREAM_PROXY_TOKEN ?? '' },
+        signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+      })
+      response = await proxy.getByName('reklama5').fetch(proxyRequest)
+    } else {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: DIRECT_HEADERS,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    }
   } catch (error) {
     const isTimeout =
       error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
@@ -73,6 +102,7 @@ export async function upstreamRequest<T>(
       JSON.stringify({
         message: 'upstream fetch failed',
         path,
+        mode,
         code,
         error: error instanceof Error ? error.message : String(error),
       }),
@@ -97,7 +127,24 @@ export async function upstreamRequest<T>(
   }
 
   if (!response.ok) {
-    console.error(JSON.stringify({ message: 'upstream http error', path, status: response.status }))
+    let proxyError: string | null = null
+    if (proxy && response.status >= 500) {
+      try {
+        const text = await response.text()
+        proxyError = text.slice(0, 140)
+      } catch {
+        proxyError = null
+      }
+    }
+    console.error(
+      JSON.stringify({
+        message: 'upstream http error',
+        path,
+        mode,
+        status: response.status,
+        ...(proxyError ? { proxyError } : {}),
+      }),
+    )
     throw new UpstreamError('UPSTREAM_HTTP', `Upstream responded with HTTP ${response.status}`, {
       status: response.status,
       retryable: response.status >= 500 || response.status === 429,

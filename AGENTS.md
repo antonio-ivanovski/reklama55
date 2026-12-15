@@ -18,8 +18,8 @@ bun run format         # oxfmt write
 bun run format:check   # oxfmt check
 bun run check          # format:check + lint + typecheck
 bun test               # Bun test + RTL (minimal, happy-path + regressions)
-bun run cf-typegen     # wrangler types -> worker-configuration.d.ts
-bun run deploy         # build + wrangler deploy (only when asked)
+bun run cf-typegen     # wrangler types -> worker-configuration.d.ts (rerun after binding/config changes)
+bun run deploy         # build + Docker image + wrangler deploy (only when asked)
 ```
 
 Use Bun for all package operations. Do not add Playwright or browser E2E suites in v1. Do not add cron/background jobs in v1.
@@ -30,14 +30,16 @@ Use Bun for all package operations. Do not add Playwright or browser E2E suites 
 - `src/components/` — design-system and feature components.
 - `src/features/` — client feature logic.
 - `src/lib/` — shared pure TypeScript: domain types, schemas, formatting, i18n, query parsing, URL helpers.
-- `src/server/` — server-only upstream client, normalizers, services, API/auth/agent backends. Never import server modules from client code.
+- `src/server/` — server-only upstream client, normalizers, services, API/auth/agent backends, and the `Reklama5ProxyContainer` Durable Object. Never import server modules from client code.
+- `src/server.ts` — custom Worker entry (exported Durable Object + Start handler).
+- `containers/upstream-proxy/` — Python HTTP/1.1 allowlisted upstream proxy container (no third-party deps).
 - `src/styles.css` — Tailwind v4 entry and design tokens.
 - `docs/` — spec, upstream API notes, design direction, skills definitions.
 - `.agents/skills/` — project-local skills; start with `docs/skills.md`.
 
 ## Hard rules
 
-- **Upstream:** all Reklama5 calls go through `src/server/upstream`. Use `User-Agent: Reklama5App/2`, HTTP-caching/politeness, and validate raw responses with tolerant Zod schemas. Local workerd egress returned 200 on 2026-12-15. Never build a full-catalog crawler.
+- **Upstream:** all Reklama5 calls go through `src/server/upstream`. Production Worker edge fetch is challenged by Reklama5, so production routes through the `REKLAMA5_PROXY` container binding (`UPSTREAM_TRANSPORT=proxy`); local dev sets `UPSTREAM_TRANSPORT=direct` in ignored `.dev.vars`. Never expose the container or proxy token publicly; keep the URL allowlist to `https://reklama5.mk/apiWeb/...`. Validate raw responses with tolerant Zod schemas and never build a full-catalog crawler.
 - **Untrusted content:** strip HTML from upstream titles/subtitles, sanitize descriptions, allowlist image/video hosts. Never inject raw upstream HTML.
 - **Secrets and auth:** server-only. Never expose upstream tokens or passwords to the client or logs. Account writes require captured, verified upstream protocol; never invent a local credential store.
 - **Workers:** keep compatibility date current, use platform bindings rather than REST calls, use WebCrypto randomness, no module-level mutable request state, await or `ctx.waitUntil()` background work, structured logs. Observability logs + traces are enabled in `wrangler.jsonc`.

@@ -71,4 +71,13 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 - A `cloudflare:sockets` TLS probe to `reklama5.mk:443` is rejected by the Workers runtime (`proxy request failed, cannot connect to the specified address`, HTTP-based service hint), so raw HTTP/1.1 over sockets is not a workaround.
 - Local workerd dev succeeds, so the difference is the production edge egress/fingerprint, not application code.
 
-**Implication:** production needs a transport proxy that reaches Reklama5 with a non-challenged HTTP/1.1 client (for example a tiny proxy on Cloudflare Containers, a VPS, or another host). Keep `upstreamRequest` as the single transport seam so a `UPSTREAM_PROXY_URL` mode can be added without touching services.
+**Resolution (same day): Cloudflare Container upstream proxy.**
+
+- `containers/upstream-proxy/` runs a tiny Python `urllib` HTTP/1.1 proxy (stdlib only) on port 8080. It allows only `https://reklama5.mk/apiWeb/...`, requires `x-proxy-token`, follows no redirects, and bounds request/response sizes and timeouts.
+- `src/server/reklama5-proxy.server.ts` defines `Reklama5ProxyContainer`, a Durable Object that owns a single `lite` container instance (`enableInternet: true`, 3 min inactivity timeout), checks the shared secret in constant time, starts the container lazily, waits for `/health`, and forwards `/fetch?url=...`.
+- `src/server.ts` is the custom Worker entry: exports the Durable Object class, satisfies `ExportedHandler<Env>`, and delegates requests to the TanStack Start handler.
+- `wrangler.jsonc` declares the container (`durable_object` scheduling policy, `images.base` built from `Dockerfile`), the `REKLAMA5_PROXY` binding, and the `exports.Reklama5ProxyContainer` SQLite Durable Object.
+- `src/server/upstream/client.server.ts` uses the proxy when `UPSTREAM_TRANSPORT=proxy` (production) and direct `fetch` when `UPSTREAM_TRANSPORT=direct` (local `.dev.vars`). Both share one `upstreamRequest` seam.
+- `UPSTREAM_PROXY_TOKEN` is a Worker secret in production (passed to the container at start) and a local placeholder in ignored `.dev.vars`.
+- Deployed 2026-12-15: `bun run deploy` built/pushed the image, provisioned `reklama55-upstream-proxy` (`ready`), and production pages returned 200 with live data (home, EN home, smart search, ad detail, 404 missing ad). Container logs show `proxied ... status 200`.
+- After a deploy, containers can take a few minutes to provision; local dev does not need the container (`UPSTREAM_TRANSPORT=direct`).
