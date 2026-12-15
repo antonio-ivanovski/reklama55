@@ -112,6 +112,66 @@ describe('ad normalizers', () => {
     expect(summary?.badges.promoted).toBe(true)
     expect(summary?.cityName).toBe('Битола')
     expect(summary?.publishedAt).toBe('2026-12-14T14:39:03.177Z')
+    expect(summary?.images).toEqual([
+      {
+        small: 'https://reklama5.mk/photos/small/a.jpg',
+        big: 'https://reklama5.mk/photos/big/a.jpg',
+      },
+      {
+        small: 'https://reklama5.mk/photos/small/b.jpg',
+        big: 'https://reklama5.mk/photos/big/b.jpg',
+      },
+    ])
+  })
+
+  test('builds image sets from big photos, caps at 12, rejects evil hosts and falls back to mainImage', () => {
+    const photos = Array.from(
+      { length: 14 },
+      (_, index) => `//reklama5.mk/photos/big/photo-${index + 1}.jpg`,
+    )
+    const raw = adRowSchema.parse({
+      id: 42,
+      title: 'Gallery test',
+      price: '100',
+      currency: '€',
+      mainImage: '//reklama5.mk/photos/big/main.jpg',
+      images: ['https://evil.example/x.jpg', ...photos],
+      multipleImages: true,
+    })
+    const summary = normalizeAdRow(raw)
+    expect(summary?.images).toHaveLength(12)
+    expect(summary?.images[0]).toEqual({
+      small: 'https://reklama5.mk/photos/small/photo-1.jpg',
+      big: 'https://reklama5.mk/photos/big/photo-1.jpg',
+    })
+    expect(summary?.images[10]?.big).toBe('https://reklama5.mk/photos/big/photo-11.jpg')
+    expect(summary?.images[11]?.big).toBe('https://reklama5.mk/photos/big/photo-12.jpg')
+    expect(
+      summary?.images.every(
+        (image) =>
+          image.small.startsWith('https://reklama5.mk/photos/small/') &&
+          image.big.startsWith('https://reklama5.mk/photos/big/'),
+      ),
+    ).toBe(true)
+    expect(summary?.images.some((image) => image.big.includes('evil.example'))).toBe(false)
+    expect(summary?.imageUrl).toBe('https://reklama5.mk/photos/medium/photo-1.jpg')
+
+    const fallbackRaw = adRowSchema.parse({
+      id: 43,
+      title: 'Main image fallback',
+      price: '100',
+      currency: '€',
+      mainImage: '//reklama5.mk/photos/big/main.jpg',
+      images: [],
+    })
+    const fallback = normalizeAdRow(fallbackRaw)
+    expect(fallback?.images).toEqual([
+      {
+        small: 'https://reklama5.mk/photos/small/main.jpg',
+        big: 'https://reklama5.mk/photos/big/main.jpg',
+      },
+    ])
+    expect(fallback?.imageUrl).toBe('https://reklama5.mk/photos/medium/main.jpg')
   })
 
   test('normalizes ad detail with seller and specs', () => {

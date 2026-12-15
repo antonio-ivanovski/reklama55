@@ -2,6 +2,8 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
+import { CategoryIconTile } from '#/components/CategoryIcon'
+import { categoryIconFor } from '#/lib/catalog'
 import {
   buildCategoryIndex,
   categoryBreadcrumb,
@@ -48,6 +50,9 @@ export function CategoryPicker({
     : locale === 'mk'
       ? 'Сите категории'
       : 'All categories'
+  const triggerIcon = activeCategory
+    ? categoryIconFor(activeCategory.id, activeCategory.title)
+    : { icon: 'shapes' as const, tone: 'butter' as const }
 
   const results = useMemo(() => searchCategoryIndex(index, query, 60), [index, query])
   const options: Array<CategoryIndexEntry | null> = useMemo(() => [null, ...results], [results])
@@ -121,6 +126,11 @@ export function CategoryPicker({
         }}
         className="border-line bg-surface text-ink hover:border-ink focus:border-cobalt flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-left text-sm font-semibold transition-colors"
       >
+        <CategoryIconTile
+          icon={triggerIcon.icon}
+          tone={triggerIcon.tone}
+          className="size-8 rounded-lg"
+        />
         <span className="min-w-0 flex-1 truncate">
           {activeCategory ? (
             <span className="flex min-w-0 flex-col">
@@ -196,6 +206,9 @@ export function CategoryPicker({
               const optionId = entry
                 ? `${idPrefix}-category-${entry.id}`
                 : `${idPrefix}-category-all`
+              const meta = entry
+                ? categoryIconFor(entry.id, `${entry.title} ${entry.path}`)
+                : { icon: 'shapes' as const, tone: 'butter' as const }
               return (
                 <li
                   key={entry?.id ?? 'all'}
@@ -206,28 +219,40 @@ export function CategoryPicker({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(entry ? entry.id : null)}
                   className={cn(
-                    'flex cursor-pointer items-start justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors',
+                    'flex cursor-pointer items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors',
                     isActive && 'bg-canvas',
                   )}
                 >
-                  <span className="min-w-0">
-                    <span className="text-ink block truncate font-semibold">
-                      {entry ? entry.title : locale === 'mk' ? 'Сите категории' : 'All categories'}
-                    </span>
-                    {entry && entry.path.includes('›') && (
-                      <span className="text-muted mt-0.5 block truncate text-[11px] font-medium">
-                        {entry.path.split(' › ').slice(0, -1).join(' › ')}
+                  <span className="flex min-w-0 items-start gap-2.5">
+                    <CategoryIconTile
+                      icon={meta.icon}
+                      tone={meta.tone}
+                      className="size-7 rounded-lg"
+                    />
+                    <span className="min-w-0">
+                      <span className="text-ink block truncate font-semibold">
+                        {entry
+                          ? entry.title
+                          : locale === 'mk'
+                            ? 'Сите категории'
+                            : 'All categories'}
                       </span>
-                    )}
+                      {entry && entry.path.includes('›') && (
+                        <span className="text-muted mt-0.5 block truncate text-[11px] font-medium">
+                          {entry.path.split(' › ').slice(0, -1).join(' › ')}
+                        </span>
+                      )}
+                    </span>
                   </span>
                   {isSelected && (
-                    <Check aria-hidden="true" className="text-cobalt mt-0.5 size-4 shrink-0" />
+                    <Check aria-hidden="true" className="text-cobalt mt-1.5 size-4 shrink-0" />
                   )}
                 </li>
               )
             })}
             {results.length === 0 && (
-              <li className="text-muted px-3 py-6 text-center text-sm">
+              <li className="text-muted flex items-center justify-center gap-2 px-3 py-6 text-center text-sm">
+                <Search aria-hidden="true" className="size-4 shrink-0" />
                 {locale === 'mk'
                   ? 'Нема категорија за тој поим. Пробај поинаку.'
                   : 'No category matches that. Try another term.'}

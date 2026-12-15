@@ -2,6 +2,7 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
+import { FilterIconTile, type FilterIconSubject } from '#/components/FilterIcon'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import {
@@ -29,6 +30,23 @@ function FieldLabel({
     <span lang={label.fallback && locale === 'en' ? 'mk' : undefined} className={className}>
       {label.text}
     </span>
+  )
+}
+
+function LabelWithIcon({
+  control,
+  label,
+  locale,
+}: {
+  control: FilterIconSubject
+  label: { text: string; fallback: boolean }
+  locale: Locale
+}) {
+  return (
+    <>
+      <FilterIconTile control={control} size="sm" />
+      <FieldLabel label={label} locale={locale} />
+    </>
   )
 }
 
@@ -363,10 +381,10 @@ function RangeControlField({
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className="text-ink mb-2 text-sm font-bold">
-        <FieldLabel label={label} locale={locale} />
-        {unitSuffix && (
-          <span className="text-muted ml-1.5 text-xs font-semibold">({unitSuffix})</span>
-        )}
+        <span className="inline-flex items-center gap-2">
+          <LabelWithIcon control={control} label={label} locale={locale} />
+          {unitSuffix && <span className="text-muted text-xs font-semibold">({unitSuffix})</span>}
+        </span>
       </legend>
       <div className="grid grid-cols-2 gap-2">
         <label className="relative">
@@ -476,7 +494,9 @@ export function FilterControlField({
     return (
       <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className="text-ink mb-2 text-sm font-bold">
-          <FieldLabel label={label} locale={locale} />
+          <span className="inline-flex items-center gap-2">
+            <LabelWithIcon control={control} label={label} locale={locale} />
+          </span>
         </legend>
         <ChipsSelect
           control={control}
@@ -509,8 +529,11 @@ export function FilterControlField({
         : control.options
     return (
       <div className="flex flex-col gap-2">
-        <label htmlFor={`${idPrefix}-${control.key}`} className="text-ink text-sm font-bold">
-          <FieldLabel label={label} locale={locale} />
+        <label
+          htmlFor={`${idPrefix}-${control.key}`}
+          className="text-ink inline-flex items-center gap-2 text-sm font-bold"
+        >
+          <LabelWithIcon control={control} label={label} locale={locale} />
         </label>
         <SearchableCombobox
           id={`${idPrefix}-${control.key}`}
@@ -534,8 +557,11 @@ export function FilterControlField({
 
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={`${idPrefix}-${control.key}`} className="text-ink text-sm font-bold">
-        <FieldLabel label={label} locale={locale} />
+      <label
+        htmlFor={`${idPrefix}-${control.key}`}
+        className="text-ink inline-flex items-center gap-2 text-sm font-bold"
+      >
+        <LabelWithIcon control={control} label={label} locale={locale} />
       </label>
       <input
         id={`${idPrefix}-${control.key}`}

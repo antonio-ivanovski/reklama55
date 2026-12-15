@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="mk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#F2F4EF" />
+    <title>Офлајн · reklama55</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #f2f4ef;
+        --surface: #ffffff;
+        --ink: #101417;
+        --muted: #5b6562;
+        --line: #d7ded8;
+        --cobalt: #1f49ff;
+        --cobalt-deep: #1433c7;
+        --butter: #ffd43b;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background-color: var(--canvas);
+        background-image:
+          linear-gradient(to right, rgba(16, 20, 23, 0.06) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(16, 20, 23, 0.06) 1px, transparent 1px);
+        background-size: 22px 22px;
+        color: var(--ink);
+        font-family: 'Onest', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .card {
+        width: 100%;
+        max-width: 440px;
+        padding: 28px 24px;
+        background: var(--surface);
+        border: 2px solid var(--ink);
+        border-radius: 24px;
+        box-shadow: 6px 6px 0 0 var(--ink);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .mark {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding-top: 6px;
+        border: 2px solid var(--ink);
+        border-radius: 12px;
+        background: var(--cobalt);
+        box-shadow: 3px 3px 0 0 var(--ink);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 900;
+        line-height: 1;
+        transform: rotate(-4deg);
+      }
+
+      .mark::before {
+        content: '';
+        position: absolute;
+        top: 6px;
+        left: 50%;
+        width: 6px;
+        height: 6px;
+        margin-left: -3px;
+        border-radius: 50%;
+        background: var(--canvas);
+      }
+
+      .word {
+        font-size: 19px;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+      }
+
+      .word span {
+        color: var(--cobalt);
+      }
+
+      .icon {
+        display: grid;
+        place-items: center;
+        width: 64px;
+        height: 64px;
+        margin: 28px 0 18px;
+        border: 2px solid var(--ink);
+        border-radius: 18px;
+        background: var(--butter);
+        box-shadow: 3px 3px 0 0 var(--ink);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+      }
+
+      p {
+        margin: 10px 0 0;
+        color: var(--muted);
+        font-size: 15px;
+        line-height: 1.55;
+      }
+
+      .en {
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px dashed var(--line);
+        font-size: 14px;
+      }
+
+      .en strong {
+        color: var(--ink);
+      }
+
+      .actions {
+        margin-top: 22px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        padding: 0 22px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--cobalt);
+        color: #ffffff;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 800;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition: background-color 150ms ease;
+      }
+
+      button:hover {
+        background: var(--cobalt-deep);
+      }
+
+      button:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand" aria-label="reklama55">
+        <span class="mark" aria-hidden="true">55</span>
+        <span class="word">reklama<span>55</span></span>
+      </div>
+      <div class="icon" aria-hidden="true">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="32"
+          height="32"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#101417"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M2 2l20 20" />
+          <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+          <path d="M5 13a10 10 0 0 1 5.24-2.76" />
+          <path d="M12 20h.01" />
+        </svg>
+      </div>
+      <h1>Нема интернет врска</h1>
+      <p>Провери ја врската и обиди се повторно. Зачуваните огласи се достапни и офлајн.</p>
+      <p class="en" lang="en">
+        <strong>You are offline.</strong> Check your connection and try again. Saved ads are
+        available offline.
+      </p>
+      <div class="actions">
+        <button type="button" onclick="location.reload()">Обиди се повторно / Try again</button>
+      </div>
+    </main>
+  </body>
+</html>

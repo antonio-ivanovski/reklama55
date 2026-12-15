@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { Images, MapPin } from 'lucide-react'
+import { Banknote, Clock, Images, MapPin, Sparkles, TrendingDown, Zap, ZoomIn } from 'lucide-react'
 
-import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
+import { CategoryIcon } from '#/components/CategoryIcon'
+import { categoryIconFor, getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
 import type { AdSummary, Locale } from '#/lib/domain'
 import { formatAdAge, formatPrice } from '#/lib/format'
@@ -24,6 +25,7 @@ export function AdCard({
 }: AdCardProps) {
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
+  const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryName ?? categoryLabel ?? '').icon
   const age = formatAdAge(ad, locale)
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
 
@@ -55,16 +57,19 @@ export function AdCard({
             <div className="flex flex-wrap items-center gap-1.5">
               {ad.badges.promoted && (
                 <span className="border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
+                  <Sparkles aria-hidden="true" className="size-3 shrink-0" />
                   {t(locale, 'ad.promoted')}
                 </span>
               )}
               {ad.badges.isNew && (
-                <span className="border-ink/15 bg-surface/95 text-ink rounded-full border px-2.5 py-1 text-[11px] font-bold">
+                <span className="border-ink/15 bg-surface/95 text-ink inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold">
+                  <Sparkles aria-hidden="true" className="size-3 shrink-0" />
                   {t(locale, 'ad.new')}
                 </span>
               )}
               {ad.badges.urgent && (
-                <span className="bg-signal text-ink rounded-full px-2.5 py-1 text-[11px] font-extrabold">
+                <span className="bg-signal text-ink inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold">
+                  <Zap aria-hidden="true" className="size-3 shrink-0" />
                   {t(locale, 'ad.urgent')}
                 </span>
               )}
@@ -77,8 +82,16 @@ export function AdCard({
             )}
           </div>
 
+          <span
+            aria-hidden="true"
+            className="border-ink/10 bg-surface/92 text-ink shadow-card pointer-events-none absolute bottom-3 left-3 hidden size-9 place-items-center rounded-full border opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:grid"
+          >
+            <ZoomIn className="size-4" />
+          </span>
+
           <div className="absolute right-3 bottom-3 origin-bottom-right -rotate-2 transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:rotate-0">
-            <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center border-2 px-3 py-1.5 text-[17px] leading-none font-extrabold tabular-nums">
+            <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1.5 border-2 px-3 py-1.5 text-[17px] leading-none font-extrabold tabular-nums">
+              <Banknote aria-hidden="true" className="size-4 shrink-0" />
               {formatPrice(ad.price, locale)}
             </span>
           </div>
@@ -86,10 +99,20 @@ export function AdCard({
 
         <div className="flex flex-1 flex-col gap-2.5 px-1 pt-3.5 pb-1">
           <div className="text-muted flex items-center justify-between gap-3 text-[12px] font-semibold">
-            <span className="truncate">
-              {showCategory && categoryLabel ? categoryLabel : formatAdAge(ad, locale)}
+            <span className="inline-flex min-w-0 items-center gap-1">
+              {showCategory && categoryLabel ? (
+                <>
+                  <CategoryIcon name={categoryIcon} className="size-3.5 shrink-0" />
+                  <span className="truncate">{categoryLabel}</span>
+                </>
+              ) : (
+                formatAdAge(ad, locale)
+              )}
             </span>
-            <span className="shrink-0">{age}</span>
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Clock aria-hidden="true" className="size-3.5 shrink-0" />
+              {age}
+            </span>
           </div>
 
           <h3 className="text-ink group-hover:text-cobalt line-clamp-2 text-[16px] leading-snug font-bold tracking-[-0.01em] transition-colors">
@@ -110,7 +133,8 @@ export function AdCard({
               </span>
             )}
             {hasDiscount && (
-              <span className="text-success font-semibold">
+              <span className="text-success inline-flex items-center gap-1 font-semibold">
+                <TrendingDown aria-hidden="true" className="size-3.5 shrink-0" />
                 {locale === 'mk' ? 'Намалена цена' : 'Price drop'}
               </span>
             )}

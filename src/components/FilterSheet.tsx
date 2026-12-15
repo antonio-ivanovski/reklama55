@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- bottom sheet is a custom modal dialog with focus trap */
-import { X } from 'lucide-react'
+import { SlidersHorizontal, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
 import { FilterForm } from '#/components/FilterForm'
@@ -42,7 +42,12 @@ export function FilterSheet({ open, onClose, locale, taxonomy, state, schema }: 
         className="bg-surface shadow-lift relative flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-t-[28px] focus:outline-none sm:h-[94dvh] sm:max-h-[94dvh] sm:rounded-t-3xl"
       >
         <div className="border-line/80 flex items-center justify-between gap-3 border-b px-5 py-4">
-          <h2 className="font-display text-lg font-extrabold tracking-[-0.03em]">{title}</h2>
+          <h2 className="font-display flex items-center gap-2 text-lg font-extrabold tracking-[-0.03em]">
+            <span className="border-ink/10 bg-skyblock/55 grid size-7 shrink-0 place-items-center rounded-lg border">
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+            </span>
+            {title}
+          </h2>
           <button
             data-autofocus
             type="button"

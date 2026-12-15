@@ -1,5 +1,5 @@
 import { Link, useRouter } from '@tanstack/react-router'
-import { AlertTriangle, Inbox, RotateCcw } from 'lucide-react'
+import { AlertTriangle, House, Inbox, RotateCcw } from 'lucide-react'
 
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
@@ -62,8 +62,9 @@ export function RouteErrorPanel({
         <Link
           to="/$locale"
           params={{ locale }}
-          className="border-line bg-surface text-ink hover:border-ink inline-flex h-11 items-center rounded-full border px-5 text-sm font-bold transition-colors"
+          className="border-line bg-surface text-ink hover:border-ink inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-bold transition-colors"
         >
+          <House aria-hidden="true" className="size-4 shrink-0" />
           {t(locale, 'nav.home')}
         </Link>
       </div>

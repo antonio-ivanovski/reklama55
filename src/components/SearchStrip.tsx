@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown, Search } from 'lucide-react'
+import { ChevronDown, LayoutGrid, MapPin, Search, type LucideIcon } from 'lucide-react'
 import type { FormEvent } from 'react'
 
 import { categoryOptionLabel, rootCities, topLevelCategories } from '#/lib/categories'
@@ -10,13 +10,17 @@ import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 
 export { categoryOptionLabel, rootCities, topLevelCategories }
 
-function SelectShell({ children }: { children: React.ReactNode }) {
+function SelectShell({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
   return (
     <span className="relative flex min-w-0 items-center">
+      <Icon
+        aria-hidden="true"
+        className="text-muted pointer-events-none absolute left-2.5 z-10 size-3.5"
+      />
       {children}
       <ChevronDown
         aria-hidden="true"
-        className="text-muted pointer-events-none absolute right-2.5 size-4"
+        className="text-muted pointer-events-none absolute right-2 size-3.5"
       />
     </span>
   )
@@ -82,7 +86,7 @@ export function SearchStrip({
       </div>
 
       <div className="border-line/80 md:border-line/80 grid grid-cols-2 gap-2 border-t p-2 md:flex md:items-center md:border-t-0 md:border-l md:py-1 md:pr-1 md:pl-2">
-        <SelectShell>
+        <SelectShell icon={LayoutGrid}>
           <label htmlFor="strip-category" className="sr-only">
             {t(locale, 'search.category')}
           </label>
@@ -90,7 +94,7 @@ export function SearchStrip({
             id="strip-category"
             name="cat"
             defaultValue={defaultCategoryId ? String(defaultCategoryId) : ''}
-            className="bg-canvas/70 text-ink hover:bg-canvas md:hover:bg-canvas/80 h-11 w-full appearance-none truncate rounded-xl pr-8 pl-3 text-sm font-semibold transition-colors outline-none md:w-[170px] md:rounded-full md:bg-transparent"
+            className="bg-canvas/70 text-ink hover:bg-canvas md:hover:bg-canvas/80 h-11 w-full appearance-none truncate rounded-xl pr-7 pl-8 text-sm font-semibold transition-colors outline-none md:w-[185px] md:rounded-full md:bg-transparent"
           >
             <option value="">{t(locale, 'search.allCategories')}</option>
             {categories.map((category) => (
@@ -101,7 +105,7 @@ export function SearchStrip({
           </select>
         </SelectShell>
 
-        <SelectShell>
+        <SelectShell icon={MapPin}>
           <label htmlFor="strip-city" className="sr-only">
             {t(locale, 'search.city')}
           </label>
@@ -109,7 +113,7 @@ export function SearchStrip({
             id="strip-city"
             name="city"
             defaultValue={defaultCityId ? String(defaultCityId) : ''}
-            className="bg-canvas/70 text-ink hover:bg-canvas md:hover:bg-canvas/80 h-11 w-full appearance-none truncate rounded-xl pr-8 pl-3 text-sm font-semibold transition-colors outline-none md:w-[160px] md:rounded-full md:bg-transparent"
+            className="bg-canvas/70 text-ink hover:bg-canvas md:hover:bg-canvas/80 h-11 w-full appearance-none truncate rounded-xl pr-7 pl-8 text-sm font-semibold transition-colors outline-none md:w-[175px] md:rounded-full md:bg-transparent"
           >
             <option value="">{t(locale, 'search.allCities')}</option>
             {cities.map((city) => (
@@ -124,6 +128,7 @@ export function SearchStrip({
           type="submit"
           className="bg-cobalt text-surface hover:bg-cobalt-deep col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-extrabold shadow-[0_2px_0_0_#101417] transition-all hover:-translate-y-0.5 active:translate-y-0 md:col-span-1 md:h-12 md:px-7"
         >
+          <Search aria-hidden="true" className="size-4 shrink-0" />
           {t(locale, 'home.searchButton')}
         </button>
       </div>

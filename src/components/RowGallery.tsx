@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-static-element-interactions, jsx-a11y/no-noninteractive-element-interactions -- carousel/dialog/backdrop roles and focus handlers have no native element equivalent here */
-import { ChevronLeft, ChevronRight, Images, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Images, X, ZoomIn } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -300,7 +300,7 @@ export function RowGallery({
       aria-roledescription="carousel"
       aria-label={title}
       onKeyDown={handleKeyDown}
-      className={cn('flex min-w-0 flex-col gap-2', className)}
+      className={cn('group flex min-w-0 flex-col gap-2', className)}
     >
       <div className="border-ink/10 bg-line relative aspect-[4/3] w-full overflow-hidden rounded-2xl border">
         <button
@@ -338,6 +338,13 @@ export function RowGallery({
             </button>
           </>
         )}
+
+        <span
+          aria-hidden="true"
+          className="border-ink/10 bg-surface/92 text-ink shadow-card pointer-events-none absolute right-2 bottom-2 z-10 hidden size-9 place-items-center rounded-full border opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:grid"
+        >
+          <ZoomIn className="size-4" />
+        </span>
 
         {total > 1 && (
           <span className="bg-ink/75 pointer-events-none absolute bottom-2 left-2 z-10 rounded-full px-2 py-1 text-[11px] font-semibold text-white tabular-nums backdrop-blur-sm">

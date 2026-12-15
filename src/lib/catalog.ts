@@ -16,6 +16,38 @@ export type CategoryIconName =
   | 'paw'
   | 'cooking-pot'
   | 'shapes'
+  | 'bike'
+  | 'truck'
+  | 'bus'
+  | 'tractor'
+  | 'trailer'
+  | 'cog'
+  | 'tyre'
+  | 'house'
+  | 'land'
+  | 'parking'
+  | 'door'
+  | 'bed'
+  | 'store'
+  | 'tablet'
+  | 'cpu'
+  | 'hard-drive'
+  | 'memory'
+  | 'tv'
+  | 'washing-machine'
+  | 'refrigerator'
+  | 'armchair'
+  | 'lamp'
+  | 'trees'
+  | 'flower'
+  | 'footprints'
+  | 'gem'
+  | 'hammer'
+  | 'drill'
+  | 'utensils'
+  | 'baby'
+  | 'book'
+  | 'music'
 
 export interface CuratedCategory {
   id: number
@@ -183,6 +215,113 @@ export function getCuratedCategoryBySlug(slug: string): CuratedCategory | null {
 
 export function curatedCategoryTitle(category: CuratedCategory, locale: 'mk' | 'en'): string {
   return locale === 'mk' ? category.mk : category.en
+}
+
+interface CategoryKeywordRule {
+  pattern: RegExp
+  icon: CategoryIconName
+}
+
+/**
+ * Ordered keyword fallback for the long tail of upstream categories (MK titles
+ * plus common Latin/English terms). First match wins; specific branches come
+ * before broader parent terms.
+ */
+const CATEGORY_KEYWORD_RULES: CategoryKeywordRule[] = [
+  // Vehicles
+  {
+    pattern: /мотоцикл|мотопед|скутер|мото опрема|motorcycle|motorbike|scooter|moped/,
+    icon: 'bike',
+  },
+  { pattern: /приколк|полуприколк|trailer|caravan/, icon: 'trailer' },
+  { pattern: /трактор|земјодел|tractor|agricultur|farm/, icon: 'tractor' },
+  { pattern: /автобус|\bbus\b/, icon: 'bus' },
+  { pattern: /камион|товарн|truck|lorry/, icon: 'truck' },
+  { pattern: /гуми|гума|tyre|tire|wheel/, icon: 'tyre' },
+  {
+    pattern:
+      /авто ?делови|резервни делови|делови за (?:возил|автомобил)|опрема за возил|auto ?part|spare ?part|car ?part/,
+    icon: 'cog',
+  },
+  { pattern: /автомобил|возило|\bcar\b|vehicle/, icon: 'car' },
+  // Property
+  { pattern: /земјиште|парцела|плац|\bland\b|plot/, icon: 'land' },
+  { pattern: /гараж|паркинг|garage|parking/, icon: 'parking' },
+  { pattern: /куќа|куќи|вила|house|villa/, icon: 'house' },
+  {
+    pattern: /канцелари|деловен простор|деловни простории|локал|дуќан|office|shop|commercial/,
+    icon: 'store',
+  },
+  { pattern: /соба|соби|\broom\b/, icon: 'door' },
+  {
+    pattern: /стан|станови|зграда|apartment|flat|building|недвижнин|property/,
+    icon: 'building',
+  },
+  // Electronics
+  { pattern: /таблет|tablet|ipad/, icon: 'tablet' },
+  { pattern: /телефон|phone|iphone|samsung|smartphone/, icon: 'smartphone' },
+  { pattern: /хард диск|\bssd\b|hard ?drive/, icon: 'hard-drive' },
+  { pattern: /меморија|\bram\b|memory/, icon: 'memory' },
+  {
+    pattern: /процесор|графичк|матичн|компонент|processor|graphic|component/,
+    icon: 'cpu',
+  },
+  { pattern: /лаптоп|компјутер|laptop|computer|\bpc\b|macbook/, icon: 'laptop' },
+  { pattern: /телевизор|\btv\b|television/, icon: 'tv' },
+  { pattern: /фото|камера|фотоапарат|camera|photo/, icon: 'camera' },
+  { pattern: /машина за перење|перил|washing/, icon: 'washing-machine' },
+  { pattern: /фрижидер|ладилник|fridge|refrigerator/, icon: 'refrigerator' },
+  { pattern: /бела техника|апарат|апарати|appliance/, icon: 'washing-machine' },
+  // Home & garden
+  { pattern: /софа|тросед|фотел|armchair/, icon: 'armchair' },
+  { pattern: /мебел|furniture/, icon: 'sofa' },
+  { pattern: /ламба|светил|осветлување|lamp|lighting/, icon: 'lamp' },
+  { pattern: /градина|растени|цвеќе|садниц|garden|plant|flower/, icon: 'flower' },
+  { pattern: /дрв|сад\b|tree|landscap/, icon: 'trees' },
+  // Fashion
+  { pattern: /обувк|чевли|патик|shoe|footwear/, icon: 'footprints' },
+  { pattern: /накит|прстен|ѓердан|jewel|\bring\b/, icon: 'gem' },
+  { pattern: /часовник|watch/, icon: 'watch' },
+  { pattern: /облека|мода|гардероб|shirt|cloth|fashion|apparel/, icon: 'shirt' },
+  // Sport
+  { pattern: /велосипед|bicycle|\bbike\b|cycling/, icon: 'bike' },
+  { pattern: /спорт|фитнес|теретана|sport|fitness|gym/, icon: 'dumbbell' },
+  // Jobs, services & business
+  { pattern: /вработување|работа|\bjob\b|employment/, icon: 'briefcase' },
+  { pattern: /услуг|сервис|service/, icon: 'wrench' },
+  { pattern: /градеж|construction|building ?work/, icon: 'hammer' },
+  { pattern: /алат|\btool\b/, icon: 'drill' },
+  { pattern: /бизнис|business/, icon: 'factory' },
+  // Food
+  { pattern: /храна|готвење|кујн|food|cook|kitchen/, icon: 'cooking-pot' },
+  { pattern: /пијал|drink|beverage/, icon: 'utensils' },
+  // Pets, kids, books & music
+  { pattern: /животн|миленик|\bpet\b|animal/, icon: 'paw' },
+  { pattern: /бебе|деца|детск|играчк|baby|\bkid\b|toy/, icon: 'baby' },
+  { pattern: /музик|гитар|инструмент|music|guitar|instrument/, icon: 'music' },
+  { pattern: /книг|\bbook\b/, icon: 'book' },
+  { pattern: /останато|разно|\bother\b|\bmisc\b/, icon: 'shapes' },
+]
+
+const CATEGORY_TONE_CYCLE: CategoryTone[] = ['butter', 'sky', 'mint', 'peach', 'lilac']
+
+/**
+ * Resolves a fitting icon + tone for any category, curated or long-tail.
+ * Non-curated tones cycle deterministically by id so tiles stay varied but stable.
+ */
+export function categoryIconFor(
+  id: number | null | undefined,
+  title?: string | null,
+): { icon: CategoryIconName; tone: CategoryTone } {
+  const curated = getCuratedCategory(id)
+  if (curated) return { icon: curated.icon, tone: curated.tone }
+  const haystack = (title ?? '').toLowerCase()
+  const matched = haystack
+    ? CATEGORY_KEYWORD_RULES.find((rule) => rule.pattern.test(haystack))
+    : undefined
+  const safeId = typeof id === 'number' && Number.isFinite(id) ? Math.abs(Math.trunc(id)) : 0
+  const tone = CATEGORY_TONE_CYCLE[safeId % CATEGORY_TONE_CYCLE.length] ?? 'lilac'
+  return { icon: matched?.icon ?? 'shapes', tone }
 }
 
 export const TONE_CLASS: Record<CategoryTone, { bg: string; soft: string; ring: string }> = {

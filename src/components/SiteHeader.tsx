@@ -1,5 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Globe2, Search } from 'lucide-react'
+import { Globe2, House, Search } from 'lucide-react'
 
 import { BrandMark } from '#/components/BrandMark'
 import type { Locale } from '#/lib/domain'
@@ -24,11 +24,22 @@ export function SiteHeader({ locale }: { locale: Locale }) {
           <BrandMark locale={locale} />
           <nav aria-label="Главна навигација" className="hidden items-center gap-1 md:flex">
             <Link
-              to="/$locale/search"
+              to="/$locale"
               params={{ locale }}
-              className="text-ink/80 hover:bg-surface hover:text-ink rounded-full px-3.5 py-2 text-sm font-semibold transition-colors"
+              activeOptions={{ exact: true }}
+              className="text-ink/80 hover:bg-surface hover:text-ink inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition-colors"
               activeProps={{ className: 'bg-surface text-ink shadow-sm' }}
             >
+              <House aria-hidden="true" className="size-4 shrink-0" />
+              {t(locale, 'nav.home')}
+            </Link>
+            <Link
+              to="/$locale/search"
+              params={{ locale }}
+              className="text-ink/80 hover:bg-surface hover:text-ink inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition-colors"
+              activeProps={{ className: 'bg-surface text-ink shadow-sm' }}
+            >
+              <Search aria-hidden="true" className="size-4 shrink-0" />
               {t(locale, 'nav.search')}
             </Link>
           </nav>

@@ -1,18 +1,27 @@
 import { Link } from '@tanstack/react-router'
 import {
   ArrowLeft,
+  Banknote,
   Building2,
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
+  FileText,
+  Images,
+  ListChecks,
+  Map,
   MapPin,
   ShieldCheck,
+  Sparkles,
   Tag,
 } from 'lucide-react'
 
 import { AdCard } from '#/components/AdCard'
 import { AdGallery } from '#/components/AdGallery'
+import { CategoryIcon } from '#/components/CategoryIcon'
 import { SellerContactCard } from '#/components/SellerContactCard'
 import { SpecGrid } from '#/components/SpecPills'
+import { categoryIconFor } from '#/lib/catalog'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
 import { formatDate, formatDateTime, formatNumber, formatPrice } from '#/lib/format'
 import { t } from '#/lib/i18n'
@@ -29,6 +38,7 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
       ? `https://www.openstreetmap.org/?mlat=${ad.latitude}&mlon=${ad.longitude}#map=15/${ad.latitude}/${ad.longitude}`
       : null
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
+  const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryText ?? ad.categoryName ?? '').icon
 
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
@@ -47,10 +57,11 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
         </Link>
         {ad.categoryText && (
           <>
-            <span aria-hidden="true" className="text-ink/25">
-              /
+            <ChevronRight aria-hidden="true" className="text-ink/25 size-3.5 shrink-0" />
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <CategoryIcon name={categoryIcon} className="text-ink/60 size-3.5 shrink-0" />
+              <span className="truncate">{ad.categoryText}</span>
             </span>
-            <span className="truncate">{ad.categoryText}</span>
           </>
         )}
       </nav>
@@ -104,7 +115,8 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
 
         <div className="shrink-0 lg:pb-1">
           <div className="border-ink bg-butter shadow-tag inline-flex -rotate-1 flex-col gap-1 rounded-[22px] border-2 px-5 py-4 sm:px-6">
-            <span className="text-ink/60 text-[11px] font-extrabold tracking-[0.14em] uppercase">
+            <span className="text-ink/60 inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.14em] uppercase">
+              <Banknote aria-hidden="true" className="size-3.5 shrink-0" />
               {locale === 'mk' ? 'Цена' : 'Price'}
             </span>
             <span className="font-display text-ink text-[clamp(1.7rem,3.2vw,2.35rem)] leading-none font-extrabold tracking-[-0.04em] tabular-nums">
@@ -131,7 +143,8 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
 
           {ad.description && (
             <section className="rounded-card border-ink/10 bg-surface shadow-card border p-5 sm:p-7">
-              <h2 className="font-display text-xl font-extrabold tracking-[-0.03em]">
+              <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+                <FileText aria-hidden="true" className="text-cobalt size-5 shrink-0" />
                 {t(locale, 'ad.description')}
               </h2>
               <p className="text-ink/85 mt-4 text-[15px] leading-[1.75] whitespace-pre-line">
@@ -142,7 +155,8 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
 
           {ad.specs.length > 0 && (
             <section className="rounded-card border-ink/10 bg-surface shadow-card border p-5 sm:p-7">
-              <h2 className="font-display text-xl font-extrabold tracking-[-0.03em]">
+              <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+                <ListChecks aria-hidden="true" className="text-cobalt size-5 shrink-0" />
                 {t(locale, 'ad.specs')}
               </h2>
               <SpecGrid specs={ad.specs} locale={locale} />
@@ -162,6 +176,7 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
                 rel="noopener noreferrer"
                 className="border-line bg-surface text-ink hover:border-ink mt-4 inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors"
               >
+                <Map aria-hidden="true" className="size-4 shrink-0" />
                 {locale === 'mk' ? 'Отвори на карта' : 'Open on map'}
               </a>
             )}
@@ -192,7 +207,10 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
               </dd>
             </div>
             <div>
-              <dt className="text-muted text-xs font-semibold">{t(locale, 'ad.images')}</dt>
+              <dt className="text-muted inline-flex items-center gap-1.5 text-xs font-semibold">
+                <Images aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+                {t(locale, 'ad.images')}
+              </dt>
               <dd className="text-ink mt-1 font-bold tabular-nums">
                 {formatNumber(ad.images.length, locale)}
               </dd>
@@ -203,7 +221,8 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
 
       {similar.length > 0 && (
         <section className="mt-16 sm:mt-20">
-          <h2 className="font-display text-[clamp(1.5rem,2.6vw,2.1rem)] font-extrabold tracking-[-0.04em]">
+          <h2 className="font-display flex items-center gap-2.5 text-[clamp(1.5rem,2.6vw,2.1rem)] font-extrabold tracking-[-0.04em]">
+            <Sparkles aria-hidden="true" className="text-signal size-5 shrink-0 sm:size-6" />
             {t(locale, 'ad.similar')}
           </h2>
           <div className="mt-6 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

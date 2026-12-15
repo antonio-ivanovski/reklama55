@@ -1,0 +1,533 @@
+{
+  "tools": [
+    {
+      "name": "search_ads",
+      "description": "Finds listings matching the user's request and updates the visible search results. Use when the user wants to search, browse, narrow, or broaden listings by description, listing type, location, budget, or category-specific criteria; also use to fetch another page of results. Results include listing ids for opening, saving, or comparing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Free-text keywords as the user said them; leave out category, place, and budget when supplied in their own fields."
+          },
+          "category": {
+            "type": "string",
+            "description": "Listing category name or id as the user said it (e.g. 'cars', 'apartments', '24'); the app resolves aliases and bilingual forms."
+          },
+          "city": {
+            "type": "string",
+            "description": "City name or id as the user said it (e.g. 'Skopje', 'Скопје', '1'); the app resolves bilingual spellings."
+          },
+          "price_min": {
+            "type": "string",
+            "description": "Minimum price as phrased, with currency if given (e.g. 'from 5000 evra', 'над 30000 денари'); the app parses currency."
+          },
+          "price_max": {
+            "type": "string",
+            "description": "Maximum price as phrased, with currency if given (e.g. 'under 10000 evra', 'до 30000 денари'); the app parses currency."
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Category filter choices keyed by keys from get_filter_options; values may be option labels or option values returned there."
+          },
+          "sort": {
+            "type": "string",
+            "enum": ["newest", "price_asc"],
+            "description": "Result order; use price_asc when the user asks for cheapest or lowest price first, otherwise newest."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Result page to show, starting at 1; each search page holds 45 listings and the tool returns up to 8 compact items."
+          }
+        },
+        "anyOf": [
+          { "required": ["query"] },
+          { "required": ["category"] },
+          { "required": ["city"] },
+          { "required": ["price_min"] },
+          { "required": ["price_max"] },
+          { "required": ["filters"] }
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "description": "Total listings matching the applied search"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Current search results page, starting at 1"
+          },
+          "page_size": {
+            "type": "integer",
+            "description": "Maximum compact listings returned per response"
+          },
+          "total_pages": {
+            "type": "integer",
+            "description": "Total result pages available for this search"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "Listing id passed to open_ad, toggle_saved_ad, or compare_ads"
+                },
+                "title": { "type": "string", "description": "Listing title" },
+                "price": { "type": "string", "description": "Formatted price text" },
+                "location": { "type": "string", "description": "City or place text" },
+                "category": { "type": "string", "description": "Category label" },
+                "specs": {
+                  "type": "string",
+                  "description": "Up to three key specifications joined on one compact line"
+                }
+              },
+              "required": ["id", "title", "price", "location", "category"]
+            }
+          },
+          "applied": {
+            "type": "object",
+            "properties": {
+              "query": { "type": "string", "description": "Keyword text applied" },
+              "category": { "type": "string", "description": "Resolved category label" },
+              "city": { "type": "string", "description": "Resolved city name" },
+              "price_from": { "type": "integer", "description": "Applied minimum price in euros" },
+              "price_to": { "type": "integer", "description": "Applied maximum price in euros" },
+              "sort": {
+                "type": "string",
+                "enum": ["newest", "price_asc"],
+                "description": "Applied result order"
+              },
+              "filters": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Applied category filter summaries"
+              }
+            },
+            "required": ["sort"]
+          },
+          "suggestions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Relaxation hints shown when no or few listings match"
+          },
+          "url": {
+            "type": "string",
+            "description": "Relative URL of the visible search results page"
+          }
+        },
+        "required": [
+          "total_count",
+          "page",
+          "page_size",
+          "total_pages",
+          "items",
+          "applied",
+          "url"
+        ]
+      },
+      "annotations": {
+        "untrustedContentHint": true
+      }
+    },
+    {
+      "name": "open_ad",
+      "description": "Opens a listing's detail page using an id from earlier results, the saved list, or comparison. Use when the user wants to inspect one specific listing, read its full description, or move to its page before further actions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ad_id": {
+            "type": "integer",
+            "description": "Listing id from search results, saved listings, comparison results, or the current page."
+          }
+        },
+        "required": ["ad_id"]
+      }
+    },
+    {
+      "name": "toggle_saved_ad",
+      "description": "Saves or unsaves a listing in the user's saved list and updates the visible controls. Use when the user asks to save, bookmark, shortlist, or remove a listing they have seen in results, on a listing page, or in saved items.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ad_id": {
+            "type": "integer",
+            "description": "Listing id from search results, the open listing, or the saved list."
+          }
+        },
+        "required": ["ad_id"]
+      }
+    },
+    {
+      "name": "compare_ads",
+      "description": "Sets the comparison list to the chosen listings and opens the side-by-side comparison page. Use when the user wants to compare specific listings they have seen in results, saved items, or the open listing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ad_ids": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "minItems": 1,
+            "maxItems": 4,
+            "description": "Listing ids to compare, in display order; use ids from search results, saved listings, or the open listing."
+          }
+        },
+        "required": ["ad_ids"]
+      }
+    },
+    {
+      "name": "get_filter_options",
+      "description": "Shows which refinements are available for a listing section and the choices inside one refinement. Use when the user asks what filters exist, needs help choosing a value such as a brand or model, or wants to narrow results in the current section.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Listing category name or id; defaults to the category of the current search results."
+          },
+          "control": {
+            "type": "string",
+            "description": "Filter key or label from the control list; omit to list available filters first."
+          },
+          "parent_value": {
+            "type": "string",
+            "description": "Parent filter option value or label when the chosen filter depends on another, such as choosing a brand before a model."
+          },
+          "option_query": {
+            "type": "string",
+            "description": "Optional text to match against option labels when listing a filter's choices."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Choices page to show when a filter is selected; defaults to 1."
+          }
+        }
+      },
+      "outputSchema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "category": { "type": "string", "description": "Resolved category label" },
+              "category_id": { "type": "integer", "description": "Resolved category id" },
+              "controls": {
+                "type": "array",
+                "description": "Available controls for the category, capped for length",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "Filter key passed in search_ads filters for a select control"
+                    },
+                    "from_key": {
+                      "type": "string",
+                      "description": "Range lower-bound key passed in search_ads filters"
+                    },
+                    "to_key": {
+                      "type": "string",
+                      "description": "Range upper-bound key passed in search_ads filters"
+                    },
+                    "label": { "type": "string", "description": "Filter label" },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["select", "range", "unknown"],
+                      "description": "Control kind"
+                    },
+                    "options_count": {
+                      "type": "integer",
+                      "description": "Number of choices for a select control"
+                    },
+                    "depends_on": {
+                      "type": "string",
+                      "description": "Key of the parent filter this control depends on"
+                    },
+                    "unit": {
+                      "type": "string",
+                      "description": "Unit shown for a range control"
+                    },
+                    "presets": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "description": "Quick value hints for a range control"
+                    }
+                  },
+                  "required": ["kind", "label"]
+                }
+              },
+              "total_controls": {
+                "type": "integer",
+                "description": "Total number of controls available for the category"
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "True when the controls list omits controls"
+              }
+            },
+            "required": ["category_id", "controls", "total_controls"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "category_id": { "type": "integer", "description": "Resolved category id" },
+              "control": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "Filter key for a select control"
+                  },
+                  "from_key": {
+                    "type": "string",
+                    "description": "Range lower-bound key for a range control"
+                  },
+                  "to_key": {
+                    "type": "string",
+                    "description": "Range upper-bound key for a range control"
+                  },
+                  "label": { "type": "string", "description": "Filter label" },
+                  "kind": {
+                    "type": "string",
+                    "enum": ["select", "range", "unknown"],
+                    "description": "Control kind"
+                  },
+                  "unit": { "type": "string", "description": "Unit for a range control" },
+                  "presets": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Quick value hints for a range control"
+                  },
+                  "depends_on": {
+                    "type": "string",
+                    "description": "Key of the parent filter this control depends on"
+                  },
+                  "options": {
+                    "type": "array",
+                    "description": "Choices for a select control on this page",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "string",
+                          "description": "Option value passed in search_ads filters"
+                        },
+                        "label": { "type": "string", "description": "Option label" },
+                        "parent_value": {
+                          "type": "string",
+                          "description": "Required parent option value for dependent choices"
+                        }
+                      },
+                      "required": ["value", "label"]
+                    }
+                  }
+                },
+                "required": ["kind", "label"]
+              },
+              "page": {
+                "type": "integer",
+                "description": "Current choices page, starting at 1"
+              },
+              "page_size": {
+                "type": "integer",
+                "description": "Maximum choices included per page"
+              },
+              "total_count": {
+                "type": "integer",
+                "description": "Total matching choices"
+              },
+              "total_pages": {
+                "type": "integer",
+                "description": "Total choice pages"
+              }
+            },
+            "required": [
+              "category_id",
+              "control",
+              "page",
+              "page_size",
+              "total_count",
+              "total_pages"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "untrustedContentHint": true
+      }
+    },
+    {
+      "name": "get_current_ad",
+      "description": "Returns the listing open on the current detail page, including its main facts, specifications, description excerpt, and seller display name without contact details. Use when the user asks about the listing they are viewing, its details, or whether it is saved.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Listing id passed to toggle_saved_ad or compare_ads"
+          },
+          "title": { "type": "string", "description": "Listing title" },
+          "url": { "type": "string", "description": "Relative URL of this listing page" },
+          "price": { "type": "string", "description": "Formatted price text" },
+          "location": { "type": "string", "description": "City or place text" },
+          "category": { "type": "string", "description": "Category label" },
+          "posted_at": {
+            "type": ["string", "null"],
+            "description": "ISO publish date, or null when unknown"
+          },
+          "specs": {
+            "type": "array",
+            "description": "Key specifications shown on the listing",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": { "type": "string", "description": "Specification name" },
+                "value": { "type": "string", "description": "Specification value" }
+              },
+              "required": ["label", "value"]
+            }
+          },
+          "description": {
+            "type": "string",
+            "description": "Plain-text description excerpt"
+          },
+          "seller_name": {
+            "type": ["string", "null"],
+            "description": "Seller display name, never phone or email"
+          },
+          "contact_available": {
+            "type": "boolean",
+            "description": "Whether reveal_seller_contact has a phone or email to show"
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "Whether the listing is in the local saved list"
+          },
+          "in_compare": {
+            "type": "boolean",
+            "description": "Whether the listing is in the comparison list"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "price",
+          "location",
+          "category",
+          "posted_at",
+          "specs",
+          "description",
+          "seller_name",
+          "contact_available",
+          "saved",
+          "in_compare"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "untrustedContentHint": true
+      }
+    },
+    {
+      "name": "reveal_seller_contact",
+      "description": "Reveals the seller's phone number and email on the current listing page and returns the available contact details. Use when the user asks how to contact the seller or wants the phone number or email for the open listing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "untrustedContentHint": true
+      }
+    },
+    {
+      "name": "list_saved_ads",
+      "description": "Lists the listings the user has saved, including any notes and named-list memberships. Use when the user wants to review saved listings, check what is on their shortlist, or find a saved listing to open or compare.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Saved listings page to list, starting at 1; each page contains up to 8 compact items."
+          },
+          "collection": {
+            "type": "string",
+            "description": "Named collection to filter by, as shown on the Saved page; omit to list all saved listings."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "description": "Total saved listings matching the request"
+          },
+          "page": { "type": "integer", "description": "Current page, starting at 1" },
+          "page_size": {
+            "type": "integer",
+            "description": "Maximum saved listings included per page"
+          },
+          "total_pages": { "type": "integer", "description": "Total pages available" },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "Listing id passed to open_ad, toggle_saved_ad, or compare_ads"
+                },
+                "title": { "type": "string", "description": "Listing title" },
+                "price": { "type": "string", "description": "Formatted price text" },
+                "location": { "type": "string", "description": "City or place text" },
+                "note": { "type": "string", "description": "User note for this saved listing" },
+                "collections": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "Named collections containing this listing"
+                }
+              },
+              "required": ["id", "title", "price", "location"]
+            }
+          },
+          "url": { "type": "string", "description": "Relative URL of the Saved page" }
+        },
+        "required": ["total_count", "page", "page_size", "total_pages", "items", "url"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "untrustedContentHint": true
+      }
+    },
+    {
+      "name": "run_saved_search",
+      "description": "Opens a saved search from the user's saved list and updates the visible search results. Use when the user wants to reopen or rerun a search they saved earlier.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "saved_search": {
+            "type": "string",
+            "description": "Saved search id or label as shown on the Saved page; partial labels are accepted when unambiguous."
+          }
+        },
+        "required": ["saved_search"]
+      },
+      "annotations": {
+        "untrustedContentHint": true
+      }
+    }
+  ]
+}

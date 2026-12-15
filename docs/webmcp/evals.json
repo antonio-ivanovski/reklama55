@@ -1,0 +1,581 @@
+[
+  {
+    "name": "Home page: direct keyword search",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Search for an iPhone 15 Pro."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "search_ads",
+        "arguments": {
+          "query": { "$pattern": "(?i)iphone 15 pro" }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Home page: natural-language search with category, city, and budget",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Find apartments in Skopje under 80,000 euros."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "search_ads",
+        "arguments": {
+          "category": { "$pattern": "(?i)apart|157" },
+          "city": { "$pattern": "(?i)skopje|1" },
+          "price_max": { "$pattern": "(?i)(80[.,]?000|80k)" }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Home page: missing search constraints asks for clarification",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Find me something good."
+      }
+    ],
+    "expectedCall": []
+  },
+  {
+    "name": "Search page: list available filters for cars",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "What filters are available for cars?"
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "get_filter_options",
+        "arguments": {
+          "category": { "$pattern": "(?i)cars|24" }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Search page: filter choices then filtered search (chained)",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Find diesel cars in Skopje under €10,000, cheapest first."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "get_filter_options",
+        "arguments": {
+          "category": "Cars"
+        },
+        "mockOutput": {
+          "category": "Cars",
+          "category_id": 24,
+          "controls": [
+            { "key": "f101", "label": "Brand", "kind": "select", "options_count": 48 },
+            { "key": "f102", "label": "Fuel", "kind": "select", "options_count": 5 },
+            {
+              "key": "f103",
+              "label": "Model",
+              "kind": "select",
+              "options_count": 312,
+              "depends_on": "f101"
+            },
+            {
+              "from_key": "f104_from",
+              "to_key": "f104_to",
+              "label": "Year",
+              "kind": "range",
+              "presets": ["2016+", "2019+"]
+            }
+          ],
+          "total_controls": 4,
+          "truncated": false
+        }
+      },
+      {
+        "functionName": "get_filter_options",
+        "arguments": {
+          "category": "Cars",
+          "control": "Fuel"
+        },
+        "mockOutput": {
+          "category_id": 24,
+          "control": {
+            "key": "f102",
+            "label": "Fuel",
+            "kind": "select",
+            "options": [
+              { "value": "1", "label": "Petrol" },
+              { "value": "2", "label": "Diesel" },
+              { "value": "3", "label": "Hybrid" },
+              { "value": "4", "label": "Electric" },
+              { "value": "5", "label": "LPG" }
+            ]
+          },
+          "page": 1,
+          "page_size": 12,
+          "total_count": 5,
+          "total_pages": 1
+        }
+      },
+      {
+        "functionName": "search_ads",
+        "arguments": {
+          "category": "Cars",
+          "city": "Skopje",
+          "price_max": { "$pattern": "(?i)(10[.,]?000|10k)" },
+          "filters": { "f102": "2" },
+          "sort": "price_asc"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Search page: search, open cheapest, and save (chained)",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Find a Volkswagen Passat under €10,000, open the cheapest one, and save it."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "search_ads",
+        "arguments": {
+          "query": { "$pattern": "(?i)passat" },
+          "price_max": { "$pattern": "(?i)(10[.,]?000|10k)" }
+        },
+        "mockOutput": {
+          "total_count": 42,
+          "page": 1,
+          "page_size": 8,
+          "total_pages": 6,
+          "items": [
+            {
+              "id": 482193,
+              "title": "Volkswagen Passat 2.0 TDI",
+              "price": "€9,200",
+              "location": "Skopje",
+              "category": "Cars",
+              "specs": "2016, 145,000 km, Diesel"
+            },
+            {
+              "id": 482194,
+              "title": "Volkswagen Golf 2.0 TDI",
+              "price": "€9,800",
+              "location": "Skopje",
+              "category": "Cars",
+              "specs": "2015, 162,000 km, Diesel"
+            }
+          ],
+          "applied": {
+            "query": "passat",
+            "category": "Cars",
+            "city": "Skopje",
+            "price_to": 10000,
+            "sort": "price_asc"
+          },
+          "url": "/mk/search?q=passat&cat=24&city=1&priceTo=10000&sort=price_asc"
+        }
+      },
+      {
+        "functionName": "open_ad",
+        "arguments": {
+          "ad_id": 482193
+        }
+      },
+      {
+        "functionName": "toggle_saved_ad",
+        "arguments": {
+          "ad_id": 482193
+        }
+      }
+    ]
+  },
+  {
+    "name": "Search page: search then compare two listings (chained)",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Find two diesel cars under €10,000 and compare them."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "search_ads",
+        "arguments": {
+          "query": { "$pattern": "(?i)diesel" },
+          "category": { "$pattern": "(?i)car|24" },
+          "price_max": { "$pattern": "(?i)(10[.,]?000|10k)" }
+        },
+        "mockOutput": {
+          "total_count": 42,
+          "page": 1,
+          "page_size": 8,
+          "total_pages": 6,
+          "items": [
+            {
+              "id": 482193,
+              "title": "Volkswagen Passat 2.0 TDI",
+              "price": "€9,200",
+              "location": "Skopje",
+              "category": "Cars",
+              "specs": "2016, 145,000 km, Diesel"
+            },
+            {
+              "id": 482194,
+              "title": "Volkswagen Golf 2.0 TDI",
+              "price": "€9,800",
+              "location": "Skopje",
+              "category": "Cars",
+              "specs": "2015, 162,000 km, Diesel"
+            }
+          ],
+          "applied": {
+            "query": "diesel",
+            "category": "Cars",
+            "price_to": 10000,
+            "sort": "newest"
+          },
+          "url": "/mk/search?q=diesel&cat=24&priceTo=10000"
+        }
+      },
+      {
+        "functionName": "compare_ads",
+        "arguments": {
+          "ad_ids": [482193, 482194]
+        }
+      }
+    ]
+  },
+  {
+    "name": "Search page: coreference compare the first and third results",
+    "messages": [
+      {
+        "role": "model",
+        "type": "functioncall",
+        "name": "search_ads",
+        "arguments": { "query": "cars under 10000" }
+      },
+      {
+        "role": "user",
+        "type": "functionresponse",
+        "name": "search_ads",
+        "response": {
+          "result": {
+            "total_count": 42,
+            "page": 1,
+            "page_size": 8,
+            "total_pages": 6,
+            "items": [
+              {
+                "id": 482193,
+                "title": "Volkswagen Passat 2.0 TDI",
+                "price": "€9,200",
+                "location": "Skopje",
+                "category": "Cars"
+              },
+              {
+                "id": 482194,
+                "title": "Volkswagen Golf 2.0 TDI",
+                "price": "€9,800",
+                "location": "Skopje",
+                "category": "Cars"
+              },
+              {
+                "id": 482195,
+                "title": "Audi A4 2.0 TDI",
+                "price": "€9,950",
+                "location": "Skopje",
+                "category": "Cars"
+              }
+            ],
+            "applied": { "category": "Cars", "price_to": 10000, "sort": "newest" },
+            "url": "/mk/search?q=cars&cat=24&priceTo=10000"
+          }
+        }
+      },
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Compare the first and third ones."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "compare_ads",
+        "arguments": {
+          "ad_ids": [482193, 482195]
+        }
+      }
+    ]
+  },
+  {
+    "name": "Search page: over-constrained zero results followed by relaxation",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Show me red Ferraris under €1,000 in Tetovo."
+      },
+      {
+        "role": "model",
+        "type": "functioncall",
+        "name": "search_ads",
+        "arguments": {
+          "query": "Ferrari red",
+          "city": "Tetovo",
+          "price_max": "under 1000 evra"
+        }
+      },
+      {
+        "role": "user",
+        "type": "functionresponse",
+        "name": "search_ads",
+        "response": {
+          "result": {
+            "total_count": 0,
+            "page": 1,
+            "page_size": 8,
+            "total_pages": 0,
+            "items": [],
+            "applied": {
+              "query": "Ferrari",
+              "category": "Cars",
+              "city": "Tetovo",
+              "price_to": 1000,
+              "sort": "newest"
+            },
+            "suggestions": [
+              "Increase the maximum price",
+              "Remove the city filter",
+              "Try a wider category"
+            ],
+            "url": "/mk/search?q=Ferrari&cat=24&city=4&priceTo=1000"
+          }
+        }
+      },
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Okay, drop the price limit and search again."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "search_ads",
+        "arguments": {
+          "query": { "$pattern": "(?i)ferrari" },
+          "city": { "$pattern": "(?i)tetovo" }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Search page: dependent filter prerequisite error recovery (mid-chain failure)",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Show me the available car models."
+      },
+      {
+        "role": "model",
+        "type": "functioncall",
+        "name": "get_filter_options",
+        "arguments": {
+          "category": "Cars",
+          "control": "Model"
+        }
+      },
+      {
+        "role": "user",
+        "type": "functionresponse",
+        "name": "get_filter_options",
+        "response": {
+          "result": {
+            "error": "The 'Model' filter depends on 'Brand'. Fetch options for the 'Brand' control first, then choose a brand before listing models.",
+            "code": "FILTER_DEPENDS_ON_PARENT",
+            "retryable": false
+          }
+        }
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "get_filter_options",
+        "arguments": {
+          "category": { "$pattern": "(?i)cars|24" },
+          "control": { "$pattern": "(?i)brand|f101" }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Ad page: inspect current listing then reveal seller contact (chained)",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "What are the specs of this listing and how do I contact the seller?"
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "get_current_ad",
+        "arguments": {},
+        "mockOutput": {
+          "id": 482193,
+          "title": "Volkswagen Passat 2.0 TDI Highline",
+          "url": "/mk/ad/482193",
+          "price": "€9,200",
+          "location": "Skopje, Aerodrom",
+          "category": "Cars",
+          "posted_at": "2026-12-10T09:30:00Z",
+          "specs": [
+            { "label": "Year", "value": "2016" },
+            { "label": "Mileage", "value": "145,000 km" },
+            { "label": "Fuel", "value": "Diesel" },
+            { "label": "Transmission", "value": "Automatic" }
+          ],
+          "description": "Well maintained Passat, serviced regularly, new timing belt and tyres. Registered until next year.",
+          "seller_name": "Marko Petrović",
+          "contact_available": true,
+          "saved": false,
+          "in_compare": false
+        }
+      },
+      {
+        "functionName": "reveal_seller_contact",
+        "arguments": {}
+      }
+    ]
+  },
+  {
+    "name": "Ad page: save this listing (coreference)",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Save this listing."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "get_current_ad",
+        "arguments": {},
+        "mockOutput": {
+          "id": 482193,
+          "title": "Volkswagen Passat 2.0 TDI Highline",
+          "url": "/mk/ad/482193",
+          "price": "€9,200",
+          "location": "Skopje, Aerodrom",
+          "category": "Cars",
+          "posted_at": "2026-12-10T09:30:00Z",
+          "specs": [
+            { "label": "Year", "value": "2016" },
+            { "label": "Mileage", "value": "145,000 km" }
+          ],
+          "description": "Well maintained Passat, serviced regularly, new timing belt and tyres.",
+          "seller_name": "Marko Petrović",
+          "contact_available": true,
+          "saved": false,
+          "in_compare": false
+        }
+      },
+      {
+        "functionName": "toggle_saved_ad",
+        "arguments": {
+          "ad_id": 482193
+        }
+      }
+    ]
+  },
+  {
+    "name": "Saved page: list saved listings then open the named one (chained)",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Show my saved listings and open the Škoda Octavia one."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "list_saved_ads",
+        "arguments": {},
+        "mockOutput": {
+          "total_count": 3,
+          "page": 1,
+          "page_size": 8,
+          "total_pages": 1,
+          "items": [
+            {
+              "id": 482193,
+              "title": "Volkswagen Passat 2.0 TDI",
+              "price": "€9,200",
+              "location": "Skopje",
+              "note": "Check service book",
+              "collections": ["Cars"]
+            },
+            {
+              "id": 511002,
+              "title": "Škoda Octavia 1.6 TDI",
+              "price": "€8,400",
+              "location": "Bitola",
+              "collections": ["Cars"]
+            },
+            {
+              "id": 509871,
+              "title": "iPhone 15 Pro 256GB",
+              "price": "€780",
+              "location": "Skopje",
+              "collections": ["Phones"]
+            }
+          ],
+          "url": "/mk/saved"
+        }
+      },
+      {
+        "functionName": "open_ad",
+        "arguments": {
+          "ad_id": 511002
+        }
+      }
+    ]
+  },
+  {
+    "name": "Saved page: rerun a saved search by label",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Rerun my saved search called 'BMW under 10k'."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "run_saved_search",
+        "arguments": {
+          "saved_search": { "$pattern": "(?i)bmw" }
+        }
+      }
+    ]
+  }
+]

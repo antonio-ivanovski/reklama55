@@ -1,5 +1,18 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, ArrowUpRight, Sparkles, TrendingUp } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Banknote,
+  Building2,
+  Car,
+  Clock,
+  Database,
+  LayoutGrid,
+  MapPin,
+  Smartphone,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react'
 
 import { AdCard } from '#/components/AdCard'
 import { CategoryIcon } from '#/components/CategoryIcon'
@@ -29,15 +42,17 @@ const QUICK_SEARCHES = [
     mk: 'BMW под 10.000 €',
     en: 'BMW under €10,000',
     search: { q: 'bmw', priceTo: 10000 },
+    icon: Car,
   },
   {
     key: 'stan',
     mk: 'Станови во Скопје',
     en: 'Apartments in Skopje',
     search: { cat: 157, city: 1 },
+    icon: Building2,
   },
-  { key: 'iphone', mk: 'iPhone', en: 'iPhone', search: { q: 'iphone' } },
-  { key: 'under', mk: 'До 5.000 €', en: 'Under €5,000', search: { priceTo: 5000 } },
+  { key: 'iphone', mk: 'iPhone', en: 'iPhone', search: { q: 'iphone' }, icon: Smartphone },
+  { key: 'under', mk: 'До 5.000 €', en: 'Under €5,000', search: { priceTo: 5000 }, icon: Banknote },
 ] as const
 
 function CategoryTile({ category, locale }: { category: CuratedCategory; locale: Locale }) {
@@ -131,7 +146,8 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
                   aria-hidden="true"
                   className="absolute inset-x-0 top-3 h-2 opacity-30 [background:radial-gradient(circle,var(--color-ink)_1.5px,transparent_1.8px)_0_0/14px_14px_repeat-x]"
                 />
-                <span className="rounded-tag border-ink bg-surface shadow-tag absolute -top-3 right-6 -rotate-3 border-2 px-3 py-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase">
+                <span className="rounded-tag border-ink bg-surface shadow-tag absolute -top-3 right-6 inline-flex -rotate-3 items-center gap-1.5 border-2 px-3 py-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase">
+                  <Database aria-hidden="true" className="size-3.5 shrink-0" />
                   {t(locale, 'home.trust.source')}
                 </span>
                 <p className="text-ink/65 mt-2 text-[11px] font-extrabold tracking-[0.16em] uppercase">
@@ -143,7 +159,8 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
                 <p className="text-ink/80 mt-2 text-base font-bold">{t(locale, 'home.liveAds')}</p>
                 <dl className="border-ink/25 mt-7 grid grid-cols-2 gap-4 border-t-2 border-dashed pt-4 text-sm">
                   <div>
-                    <dt className="text-ink/60 font-semibold">
+                    <dt className="text-ink/60 inline-flex items-center gap-1.5 font-semibold">
+                      <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
                       {locale === 'mk' ? 'Локации' : 'Locations'}
                     </dt>
                     <dd className="font-display mt-1 text-xl font-extrabold tabular-nums">
@@ -151,7 +168,8 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-ink/60 font-semibold">
+                    <dt className="text-ink/60 inline-flex items-center gap-1.5 font-semibold">
+                      <LayoutGrid aria-hidden="true" className="size-3.5 shrink-0" />
                       {locale === 'mk' ? 'Категории' : 'Categories'}
                     </dt>
                     <dd className="font-display mt-1 text-xl font-extrabold tabular-nums">
@@ -172,17 +190,21 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
               <TrendingUp aria-hidden="true" className="text-signal size-3.5" />
               {locale === 'mk' ? 'Често барано' : 'Popular now'}
             </span>
-            {QUICK_SEARCHES.map((item) => (
-              <Link
-                key={item.key}
-                to="/$locale/search"
-                params={{ locale }}
-                search={item.search}
-                className="border-line bg-surface/80 text-ink/80 hover:border-ink hover:bg-surface hover:text-ink rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors"
-              >
-                {locale === 'mk' ? item.mk : item.en}
-              </Link>
-            ))}
+            {QUICK_SEARCHES.map((item) => {
+              const Icon = item.icon
+              return (
+                <Link
+                  key={item.key}
+                  to="/$locale/search"
+                  params={{ locale }}
+                  search={item.search}
+                  className="border-line bg-surface/80 text-ink/80 hover:border-ink hover:bg-surface hover:text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors"
+                >
+                  <Icon aria-hidden="true" className="text-muted size-3.5 shrink-0" />
+                  {locale === 'mk' ? item.mk : item.en}
+                </Link>
+              )
+            })}
           </div>
         </div>
       </section>
@@ -247,7 +269,8 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
         <section className="mx-auto mt-16 w-full max-w-[1320px] px-4 sm:mt-20 sm:px-6 lg:px-8">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <p className="text-cobalt text-xs font-bold tracking-[0.14em] uppercase">
+              <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+                <Clock aria-hidden="true" className="size-3.5 shrink-0" />
                 {t(locale, 'home.latestEyebrow')}
               </p>
               <h2 className="font-display mt-2 text-[clamp(1.55rem,2.8vw,2.35rem)] leading-tight font-extrabold tracking-[-0.04em]">

@@ -1,10 +1,20 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Building2, MapPin } from 'lucide-react'
+import {
+  ArrowRight,
+  Banknote,
+  Building2,
+  Clock,
+  MapPin,
+  Sparkles,
+  TrendingDown,
+  Zap,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { CategoryIcon } from '#/components/CategoryIcon'
 import { RowGallery } from '#/components/RowGallery'
 import { SpecPills } from '#/components/SpecPills'
-import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
+import { categoryIconFor, getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 import { formatAdAge, formatPrice } from '#/lib/format'
 import { t } from '#/lib/i18n'
@@ -32,6 +42,7 @@ export function ListingRow({
 }: ListingRowProps) {
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
+  const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryName ?? categoryLabel ?? '').icon
   const age = formatAdAge(ad, locale)
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
   const pills = presentAdSpecs(ad, enrichment, locale)
@@ -50,7 +61,8 @@ export function ListingRow({
               priority={priority}
             />
             {ad.badges.promoted && (
-              <span className="border-ink bg-butter text-ink shadow-tag pointer-events-none absolute top-2 left-2 z-20 inline-flex -rotate-2 items-center rounded-full border-2 px-2.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
+              <span className="border-ink bg-butter text-ink shadow-tag pointer-events-none absolute top-2 left-2 z-20 inline-flex -rotate-2 items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
+                <Sparkles aria-hidden="true" className="size-3 shrink-0" />
                 {t(locale, 'ad.promoted')}
               </span>
             )}
@@ -59,9 +71,19 @@ export function ListingRow({
 
         <div className="order-2 min-w-0 px-4 pt-3.5 md:col-start-2 md:row-start-1 md:px-5 md:pt-4">
           <div className="text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] font-semibold">
-            {showCategory && categoryLabel && <span className="truncate">{categoryLabel}</span>}
+            {showCategory && categoryLabel && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <CategoryIcon name={categoryIcon} className="size-3.5 shrink-0" />
+                <span className="truncate">{categoryLabel}</span>
+              </span>
+            )}
             {showCategory && categoryLabel && age && <span aria-hidden="true">·</span>}
-            {age && <span className="shrink-0">{age}</span>}
+            {age && (
+              <span className="inline-flex shrink-0 items-center gap-1">
+                <Clock aria-hidden="true" className="size-3.5 shrink-0" />
+                {age}
+              </span>
+            )}
           </div>
           <h3 className="mt-1.5 text-[17px] leading-snug font-bold tracking-[-0.01em] text-balance">
             <Link
@@ -76,11 +98,13 @@ export function ListingRow({
 
         <div className="border-line/70 md:border-line/70 order-3 flex flex-wrap items-center justify-between gap-3 border-y px-4 py-3 md:col-start-3 md:row-span-3 md:row-start-1 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:border-y-0 md:border-l md:px-4 md:py-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:flex-col md:items-start md:gap-1.5">
-            <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex w-fit origin-left -rotate-2 items-center border-2 px-3 py-1.5 text-[18px] leading-none font-extrabold tabular-nums">
+            <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex w-fit origin-left -rotate-2 items-center gap-1.5 border-2 px-3 py-1.5 text-[18px] leading-none font-extrabold tabular-nums">
+              <Banknote aria-hidden="true" className="size-4 shrink-0" />
               {formatPrice(ad.price, locale)}
             </span>
             {hasDiscount && ad.price.previousAmount !== null && (
-              <span className="text-muted text-[11px] font-semibold tabular-nums line-through">
+              <span className="text-muted inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums line-through">
+                <TrendingDown aria-hidden="true" className="size-3 shrink-0" />
                 {formatPrice(
                   { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
                   locale,
@@ -129,17 +153,20 @@ export function ListingRow({
             </span>
           )}
           {ad.badges.isNew && (
-            <span className="text-ink bg-mintblock/70 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold">
+            <span className="text-ink bg-mintblock/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold">
+              <Sparkles aria-hidden="true" className="size-3 shrink-0" />
               {t(locale, 'ad.new')}
             </span>
           )}
           {ad.badges.urgent && (
-            <span className="bg-signal text-ink inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-extrabold">
+            <span className="bg-signal text-ink inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold">
+              <Zap aria-hidden="true" className="size-3 shrink-0" />
               {t(locale, 'ad.urgent')}
             </span>
           )}
           {hasDiscount && (
-            <span className="text-success font-semibold">
+            <span className="text-success inline-flex items-center gap-1 font-semibold">
+              <TrendingDown aria-hidden="true" className="size-3.5 shrink-0" />
               {locale === 'mk' ? 'Намалена цена' : 'Price drop'}
             </span>
           )}

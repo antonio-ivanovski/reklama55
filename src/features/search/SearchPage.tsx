@@ -1,11 +1,32 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, Grid3x3, List, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+  ArrowDownWideNarrow,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpNarrowWide,
+  Banknote,
+  ChevronRight,
+  Flame,
+  Grid3x3,
+  House,
+  Info,
+  Leaf,
+  List,
+  MapPin,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { AdCard } from '#/components/AdCard'
+import { CategoryIcon } from '#/components/CategoryIcon'
 import { FilterForm } from '#/components/FilterForm'
+import { FilterIcon } from '#/components/FilterIcon'
 import { FilterSheet } from '#/components/FilterSheet'
 import { SearchEmpty } from '#/components/StatePanels'
+import { categoryIconFor } from '#/lib/catalog'
 import {
   categoryBreadcrumb,
   categoryChildren,
@@ -44,6 +65,7 @@ interface ChipLink {
   label: string
   fallback?: boolean
   search: SearchUrlState
+  icon: ReactNode
 }
 
 type PageItem = { kind: 'page'; page: number } | { kind: 'gap'; after: number }
@@ -64,8 +86,16 @@ function pageItems(current: number, total: number): PageItem[] {
 function SortTabs({ locale, state }: { locale: Locale; state: SearchUrlState }) {
   const active = state.sort ?? 'newest'
   const options = [
-    { value: 'newest', label: locale === 'mk' ? 'Најнови' : 'Newest' },
-    { value: 'price_asc', label: locale === 'mk' ? 'Цена ↑' : 'Price ↑' },
+    {
+      value: 'newest',
+      label: locale === 'mk' ? 'Најнови' : 'Newest',
+      icon: ArrowDownWideNarrow,
+    },
+    {
+      value: 'price_asc',
+      label: locale === 'mk' ? 'Цена ↑' : 'Price ↑',
+      icon: ArrowUpNarrowWide,
+    },
   ] as const
 
   return (
@@ -73,6 +103,7 @@ function SortTabs({ locale, state }: { locale: Locale; state: SearchUrlState }) 
       <legend className="sr-only">{t(locale, 'search.sort')}</legend>
       {options.map((option) => {
         const isActive = active === option.value
+        const Icon = option.icon
         return (
           <Link
             key={option.value}
@@ -85,10 +116,11 @@ function SortTabs({ locale, state }: { locale: Locale; state: SearchUrlState }) 
             }}
             aria-current={isActive ? 'true' : undefined}
             className={cn(
-              'rounded-full px-3.5 py-1.5 text-[13px] font-bold transition-colors',
+              'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold transition-colors',
               isActive ? 'bg-ink text-surface' : 'text-muted hover:text-ink',
             )}
           >
+            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
             {option.label}
           </Link>
         )
@@ -207,6 +239,7 @@ export function SearchPage({
       id: 'q',
       label: `„${state.q}“`,
       search: { ...linkState, q: undefined, page: undefined },
+      icon: <Search aria-hidden="true" className="size-3.5 shrink-0" />,
     })
   }
   if (state.cat && category) {
@@ -218,6 +251,12 @@ export function SearchPage({
         cat: undefined,
         page: undefined,
       }),
+      icon: (
+        <CategoryIcon
+          name={categoryIconFor(category.id, category.title).icon}
+          className="size-3.5 shrink-0"
+        />
+      ),
     })
   }
   if (state.city) {
@@ -226,6 +265,7 @@ export function SearchPage({
       id: 'city',
       label: city?.name ?? `#${state.city}`,
       search: { ...linkState, city: undefined, page: undefined },
+      icon: <MapPin aria-hidden="true" className="size-3.5 shrink-0" />,
     })
   }
   if (state.priceFrom) {
@@ -233,6 +273,7 @@ export function SearchPage({
       id: 'priceFrom',
       label: `${t(locale, 'search.priceFrom')}: €${formatNumber(state.priceFrom, locale)}`,
       search: { ...linkState, priceFrom: undefined, page: undefined },
+      icon: <Banknote aria-hidden="true" className="size-3.5 shrink-0" />,
     })
   }
   if (state.priceTo) {
@@ -240,14 +281,26 @@ export function SearchPage({
       id: 'priceTo',
       label: `${t(locale, 'search.priceTo')}: €${formatNumber(state.priceTo, locale)}`,
       search: { ...linkState, priceTo: undefined, page: undefined },
+      icon: <Banknote aria-hidden="true" className="size-3.5 shrink-0" />,
     })
   }
   for (const chip of describeActiveFilters(linkState, filterSchema, locale)) {
+    const control = filterSchema.controls.find((item) =>
+      item.kind === 'range'
+        ? item.fromKey === chip.controlKey || item.toKey === chip.controlKey
+        : item.key === chip.controlKey,
+    )
     chips.push({
       id: chip.id,
       label: chip.label,
       fallback: chip.fallback,
       search: removeFilterFromState(linkState, filterSchema, chip.controlKey),
+      icon: (
+        <FilterIcon
+          control={control ?? { label: chip.label, kind: 'unknown' }}
+          className="size-3.5 shrink-0"
+        />
+      ),
     })
   }
 
@@ -285,29 +338,45 @@ export function SearchPage({
           aria-label="Патека"
           className="text-muted flex flex-wrap items-center gap-1.5 text-sm font-semibold"
         >
-          <Link to="/$locale" params={{ locale }} className="hover:text-ink">
+          <Link
+            to="/$locale"
+            params={{ locale }}
+            className="hover:text-ink inline-flex items-center gap-1.5"
+          >
+            <House aria-hidden="true" className="size-3.5 shrink-0" />
             {t(locale, 'nav.home')}
           </Link>
-          <span aria-hidden="true">/</span>
-          <Link to="/$locale/search" params={{ locale }} className="hover:text-ink">
+          <ChevronRight aria-hidden="true" className="text-ink/25 size-3.5 shrink-0" />
+          <Link
+            to="/$locale/search"
+            params={{ locale }}
+            className="hover:text-ink inline-flex items-center gap-1.5"
+          >
+            <Search aria-hidden="true" className="size-3.5 shrink-0" />
             {t(locale, 'nav.search')}
           </Link>
           {breadcrumb.map((item, index) => {
             const isLast = index === breadcrumb.length - 1
+            const itemIcon = categoryIconFor(item.id, item.title).icon
             return (
               <span key={item.id} className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true">/</span>
+                <ChevronRight aria-hidden="true" className="text-ink/25 size-3.5 shrink-0" />
                 {isLast ? (
-                  <span aria-current="page" className="text-ink">
-                    {categoryOptionLabel(locale, item)}
+                  <span
+                    aria-current="page"
+                    className="text-ink inline-flex min-w-0 items-center gap-1.5"
+                  >
+                    <CategoryIcon name={itemIcon} className="text-ink/70 size-3.5 shrink-0" />
+                    <span className="truncate">{categoryOptionLabel(locale, item)}</span>
                   </span>
                 ) : (
                   <Link
                     to="/$locale/search"
                     params={{ locale }}
                     search={categoryState(item.id)}
-                    className="hover:text-ink"
+                    className="hover:text-ink inline-flex items-center gap-1.5"
                   >
+                    <CategoryIcon name={itemIcon} className="text-ink/55 size-3.5 shrink-0" />
                     {categoryOptionLabel(locale, item)}
                   </Link>
                 )}
@@ -362,8 +431,12 @@ export function SearchPage({
               to="/$locale/search"
               params={{ locale }}
               search={categoryState(child.id)}
-              className="border-line bg-surface text-ink hover:border-ink inline-flex h-9 shrink-0 items-center rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors"
+              className="border-line bg-surface text-ink hover:border-ink inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors"
             >
+              <CategoryIcon
+                name={categoryIconFor(child.id, child.title).icon}
+                className="text-ink/65 size-3.5 shrink-0"
+              />
               {categoryOptionLabel(locale, child)}
             </Link>
           ))}
@@ -404,9 +477,13 @@ export function SearchPage({
                   params={{ locale }}
                   search={chip.search}
                   aria-label={`${locale === 'mk' ? 'Отстрани' : 'Remove'} ${chip.label}`}
-                  className="border-ink bg-surface text-ink shadow-tag inline-flex items-center gap-1.5 rounded-full border-2 py-1.5 pr-2 pl-3.5 text-[13px] font-bold transition-transform hover:-translate-y-0.5"
+                  className="border-ink bg-surface text-ink shadow-tag inline-flex max-w-full items-center gap-1.5 rounded-full border-2 py-1.5 pr-2 pl-3.5 text-[13px] font-bold transition-transform hover:-translate-y-0.5"
                 >
-                  <span lang={chip.fallback && locale === 'en' ? 'mk' : undefined}>
+                  <span className="text-ink/65 inline-flex shrink-0 items-center">{chip.icon}</span>
+                  <span
+                    lang={chip.fallback && locale === 'en' ? 'mk' : undefined}
+                    className="min-w-0 truncate"
+                  >
                     {chip.label}
                   </span>
                   <span className="bg-ink text-surface grid size-5 place-items-center rounded-full">
@@ -419,8 +496,9 @@ export function SearchPage({
                   to="/$locale/search"
                   params={{ locale }}
                   search={clearAllSearch}
-                  className="text-muted decoration-line hover:text-ink ml-1 text-[13px] font-semibold underline underline-offset-4"
+                  className="text-muted decoration-line hover:text-ink ml-1 inline-flex items-center gap-1.5 text-[13px] font-semibold underline underline-offset-4"
                 >
+                  <RotateCcw aria-hidden="true" className="size-3.5 shrink-0" />
                   {t(locale, 'search.clearFilters')}
                 </Link>
               )}
@@ -435,7 +513,8 @@ export function SearchPage({
                 <section aria-label={t(locale, 'search.promoted')}>
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="flex items-center gap-2.5 text-sm font-extrabold tracking-[0.1em] uppercase">
-                      <span className="border-ink bg-butter shadow-tag rounded-full border-2 px-2.5 py-1 text-[11px] tracking-[0.12em]">
+                      <span className="border-ink bg-butter shadow-tag inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] tracking-[0.12em]">
+                        <Flame aria-hidden="true" className="size-3 shrink-0" />
                         {t(locale, 'search.promoted')}
                       </span>
                       <span className="text-muted text-xs font-semibold tracking-normal normal-case">
@@ -450,7 +529,8 @@ export function SearchPage({
               {result.organic.length > 0 && (
                 <section aria-label={t(locale, 'search.organic')}>
                   {result.promoted.length > 0 && (
-                    <h2 className="text-muted mb-4 text-sm font-extrabold tracking-[0.1em] uppercase">
+                    <h2 className="text-muted mb-4 flex items-center gap-2 text-sm font-extrabold tracking-[0.1em] uppercase">
+                      <Leaf aria-hidden="true" className="size-4 shrink-0" />
                       {t(locale, 'search.organic')}
                     </h2>
                   )}
@@ -461,10 +541,13 @@ export function SearchPage({
               )}
 
               {result.organic.length === 0 && result.promoted.length > 0 && (
-                <p className="rounded-card border-line text-muted border border-dashed px-5 py-4 text-sm">
-                  {locale === 'mk'
-                    ? 'На оваа страница се прикажани само промотивни огласи. Отвори следна страница за органски резултати.'
-                    : 'This page only has promoted listings. Open the next page for organic results.'}
+                <p className="rounded-card border-line text-muted flex items-start gap-2 border border-dashed px-5 py-4 text-sm">
+                  <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  <span>
+                    {locale === 'mk'
+                      ? 'На оваа страница се прикажани само промотивни огласи. Отвори следна страница за органски резултати.'
+                      : 'This page only has promoted listings. Open the next page for organic results.'}
+                  </span>
                 </p>
               )}
 

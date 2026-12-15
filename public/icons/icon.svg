@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="108" fill="#1F49FF"/>
+  <g transform="rotate(-8 256 256)">
+    <rect x="130.6" y="151.0" width="297.0" height="261.1" rx="43.5" fill="#101417"/>
+    <rect x="107.5" y="125.4" width="297.0" height="261.1" rx="43.5" fill="#FFD43B" stroke="#101417" stroke-width="23.0"/>
+    <circle cx="153.6" cy="256" r="25.6" fill="#101417"/>
+    <circle cx="153.6" cy="256" r="14.3" fill="#F2F4EF"/>
+    <line x1="207.4" y1="194.6" x2="263.7" y2="194.6" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="207.4" y1="194.6" x2="207.4" y2="256.0" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="207.4" y1="256.0" x2="263.7" y2="256.0" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="263.7" y1="256.0" x2="263.7" y2="317.4" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="207.4" y1="317.4" x2="263.7" y2="317.4" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="299.5" y1="194.6" x2="355.8" y2="194.6" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="299.5" y1="194.6" x2="299.5" y2="256.0" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="299.5" y1="256.0" x2="355.8" y2="256.0" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="355.8" y1="256.0" x2="355.8" y2="317.4" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+    <line x1="299.5" y1="317.4" x2="355.8" y2="317.4" stroke="#101417" stroke-width="25.6" stroke-linecap="round"/>
+  </g>
+</svg>

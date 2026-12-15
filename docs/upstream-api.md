@@ -93,3 +93,42 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 - Range controls accept arbitrary numeric values, not just listed options: `cat=158&f42_from=111&f42_to=175` → 1,264; `cat=24&f33_from=2015&f33_to=2018` → 7,226.
 - Dependent options: car model control `f32` (2,514 items) has option `parentId` equal to brand values from `f31` (e.g. BMW brand value `84` → options „1-серии (сите)“ `10052`, „116“ `420`, „118“ `421`). Upstream accepts `f32` without `f31` (`f32=421` alone still returned 380 BMW 118D results), so dependency is a UX rule (brand required, model reset on brand change), not an API constraint.
 - There are no facet counts in search responses; only overall `totalAds`/`totalPages`.
+
+## Gate A — accounts/writes protocol capture (2026-12-15)
+
+**Status: NOT MET.** Milestone D account/write features remain gated; accounts and writes are disabled in `src/lib/capabilities.ts` (`ACCOUNTS_ENABLED = false`, `WRITES_ENABLED = false`).
+
+### Artifacts checked
+
+- APK 5.1.5 present at `/Users/antonio/Downloads/Reklama5_5.1.5_APKPure.xapk`. Static strings confirm Flutter auth classes (`LoginRequest`, `RegisterRequest`, `ForgotPasswordRequest`, `AuthController`) and `?token=` endpoints (`GetUserInfo`, `GetSavedAds`, `GetSavedSearches`, `GetMessagesForUser`, `GetPostedMessagesForUser`, `GetMessageCount`, `MyAdsList`, `GetAdForEdit?id=`, `GetPlaceAdForm?catId=`).
+- Upload targets found in strings: `https://m.reklama5.mk/PlaceAd/apiUploadFiles2` and `https://m.reklama5.mk/Home/UploadAttachment`.
+- No capture files (HAR/mitmproxy) exist; no emulator, mitmproxy or frida installed; no public API documentation found online.
+
+### Safe unauthenticated probes (2026-12-15)
+
+| Request | Result | Notes |
+| --- | --- | --- |
+| `GET GetPlaceAdForm?catId=24` | HTTP 200 | Public form schema; no auth required |
+| `GET GetAdForEdit?id=1` | HTTP 200 `{"status":false,"errorCode":400,"message":"Недостига параметар token"}` | Token required |
+| `GET GetUserInfo` | HTTP 400 `{"status":false,"errorCode":1,"message":"Missing token"}` | Token required |
+| `GET GetSavedAds` | HTTP 400 `{"status":false,"errorCode":1,"message":"Missing token"}` | Token required |
+
+### Verified vs unknown
+
+- **Verified:** endpoints exist and reject requests without a token; `GetPlaceAdForm` is readable anonymously; the Flutter client uses `?token=` (likely as a query parameter) and separate mobile upload hosts.
+- **Unknown:** login/register/forgot-password request paths and payloads; token issuance, lifetime and refresh; error codes; favorites/saved-search/message response shapes; ad form submit and multipart upload contract; whether writes use JSON or form bodies; rate limits.
+
+### Safe fallback implemented
+
+- `src/lib/capabilities.ts` exposes the account tiers W1–W5 with `available: false` and reasons, plus official-site links only (`/Register/Login`, `/Register/RegisterUser`, `/Register/ForgotPassword`, root).
+- `src/routes/$locale.account.tsx` renders a localized `/account` page: gate explanation, what works without an account, tier roadmap, external links to official Reklama5, and a security note. It collects no credentials and makes no auth/write calls.
+- Container proxy note: the Python allowlisted proxy supports HTTP methods beyond GET, but the Worker upstream client currently issues GET requests only; do not treat proxy method support as protocol approval.
+
+### Inputs needed to unblock Gate A
+
+1. Authorization to use a dedicated Reklama5 test account for capture.
+2. Captured traffic (HAR or mitmproxy) covering W1 identity, W2 favorites/saved searches sync, W3 messages, W4 my ads/posting, W5 profile.
+3. Explicit decision on allowlisting `m.reklama5.mk` upload hosts.
+4. Go/no-go decision per tier (W1–W5) after captured traffic is verified.
+
+**Tier go/no-go:** W1 pending, W2 pending, W3 pending, W4 pending, W5 pending.

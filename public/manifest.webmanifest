@@ -1,0 +1,80 @@
+{
+  "name": "reklama55 — огласи",
+  "short_name": "reklama55",
+  "description": "Огласи низ цела Македонија — автомобили, станови, техника и сè помеѓу. Пребарај паметно, спореди чесно и зачувај омилени.",
+  "start_url": "/mk",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F2F4EF",
+  "theme_color": "#F2F4EF",
+  "lang": "mk",
+  "dir": "ltr",
+  "categories": ["shopping", "classifieds"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Пребарај огласи",
+      "short_name": "Пребарај",
+      "description": "Отвори паметно пребарување низ сите категории",
+      "url": "/mk/search",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Зачувани огласи",
+      "short_name": "Зачувани",
+      "description": "Види ги зачуваните огласи, пребарувања и колекции",
+      "url": "/mk/saved",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Спореди огласи",
+      "short_name": "Спореди",
+      "description": "Спореди зачувани огласи еден до друг",
+      "url": "/mk/compare",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

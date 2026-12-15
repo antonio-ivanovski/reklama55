@@ -292,28 +292,29 @@ export function normalizeFilterSchema(
     if (matches.length === 1 && matches[0]) control.dependsOn = matches[0].key
   }
 
-  // Primary group: up to 6 upstream-ordered controls; dependents follow their parent.
+  // Primary group: first 5 standalone non-dependent controls plus all ranges;
+  // dependents follow their parent. Remaining controls collapse under "more".
   const groups = new Map<string, FilterGroup>()
-  let primaryCount = 0
+  let standalonePrimaryCount = 0
   for (const entry of pending) {
     const control = entry.control
     if (control.kind === 'unknown') {
       control.group = 'more'
-      groups.set(control.key, 'more')
       continue
     }
     if (control.kind === 'select' && control.dependsOn) {
       const parentGroup = groups.get(control.dependsOn) ?? 'more'
-      const group: FilterGroup = parentGroup === 'primary' && primaryCount < 6 ? 'primary' : 'more'
-      control.group = group
-      if (group === 'primary') primaryCount += 1
-      groups.set(control.key, group)
+      control.group = parentGroup
+      groups.set(control.key, parentGroup)
       continue
     }
-    const group: FilterGroup = primaryCount < 6 ? 'primary' : 'more'
+    const group: FilterGroup =
+      control.kind === 'range' || standalonePrimaryCount < 5 ? 'primary' : 'more'
     control.group = group
-    if (group === 'primary') primaryCount += 1
-    if (control.kind === 'select') groups.set(control.key, group)
+    if (control.kind === 'select') {
+      if (group === 'primary') standalonePrimaryCount += 1
+      groups.set(control.key, group)
+    }
   }
 
   return {
