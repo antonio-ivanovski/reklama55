@@ -1,0 +1,360 @@
+import { describe, expect, test } from 'bun:test'
+
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+import { JsonLd } from '#/components/JsonLd'
+import type { AdDetail, AdSummary, Seller } from '#/lib/domain'
+import {
+  SITE_URL,
+  absoluteUrl,
+  adBreadcrumbJsonLd,
+  adJsonLd,
+  breadcrumbJsonLd,
+  canonicalLinks,
+  localizedAlternateUrls,
+  ogLocale,
+  searchAlternateUrls,
+  searchItemListJsonLd,
+  searchPageUrl,
+  serializeJsonLd,
+  websiteJsonLd,
+} from '#/lib/seo'
+
+const seller: Seller = {
+  id: 7,
+  name: 'Auto Dealer',
+  city: 'Skopje',
+  municipality: null,
+  phone: null,
+  email: null,
+  website: null,
+  isVerified: true,
+  isPremium: false,
+  isCompany: true,
+  logoUrl: null,
+}
+
+function makeSummary(id: number, title = `Ad ${id}`): AdSummary {
+  return {
+    id,
+    title,
+    price: { kind: 'fixed', amount: 1000 + id, currency: 'EUR', previousAmount: null },
+    imageUrl: null,
+    imageCount: 0,
+    images: [],
+    cityId: 1,
+    cityName: 'Skopje',
+    categoryId: 24,
+    categoryName: 'Cars',
+    publishedAt: null,
+    dateLabel: null,
+    specs: [],
+    badges: { promoted: false, highlighted: false, company: false, isNew: false, urgent: false },
+  }
+}
+
+function makeAd(overrides: Partial<AdDetail> = {}): AdDetail {
+  return {
+    id: 42,
+    title: 'BMW 320d',
+    price: { kind: 'fixed', amount: 4500, currency: 'EUR', previousAmount: null },
+    imageUrl: 'https://cdn.example/1.jpg',
+    imageCount: 1,
+    cityId: 1,
+    cityName: 'Skopje',
+    categoryId: 24,
+    categoryName: 'Cars',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+    dateLabel: 'Today',
+    badges: { promoted: false, highlighted: false, company: true, isNew: false, urgent: false },
+    description: '<p>Clean <b>diesel</b> car</p>',
+    specs: [],
+    images: ['https://cdn.example/1.jpg'],
+    latitude: null,
+    longitude: null,
+    locationText: 'Skopje',
+    categoryText: 'Vehicles › Cars',
+    seller,
+    originalUrl: 'https://reklama5.mk/AdDetails/?ad=42',
+    videoUrl: null,
+    adType: null,
+    ...overrides,
+  }
+}
+
+describe('serializeJsonLd', () => {
+  test('escapes script-breaking characters while staying valid JSON', () => {
+    const hostile = {
+      title: '</script><script>alert("x")</script>',
+      note: 'a & b \u2028 c \u2029 d',
+    }
+    const serialized = serializeJsonLd(hostile)
+    expect(serialized).not.toContain('<')
+    expect(serialized).not.toContain('>')
+    expect(serialized).not.toContain('&')
+    expect(serialized).not.toContain('\u2028')
+    expect(serialized).not.toContain('\u2029')
+    expect(serialized).toContain('\\u003c/script\\u003e')
+    expect(serialized).toContain('\\u0026')
+    expect(serialized).toContain('\\u2028')
+    expect(serialized).toContain('\\u2029')
+    expect(JSON.parse(serialized)).toEqual(hostile)
+  })
+
+  test('returns an empty object for undefined', () => {
+    expect(serializeJsonLd(undefined)).toBe('{}')
+  })
+})
+
+describe('URL helpers', () => {
+  test('SITE_URL has no trailing slash and absoluteUrl normalizes paths', () => {
+    expect(SITE_URL.startsWith('https://')).toBe(true)
+    expect(SITE_URL.endsWith('/')).toBe(false)
+    expect(absoluteUrl('/mk')).toBe(`${SITE_URL}/mk`)
+    expect(absoluteUrl('mk/search?cat=24')).toBe(`${SITE_URL}/mk/search?cat=24`)
+    expect(absoluteUrl('https://cdn.example/a.jpg')).toBe('https://cdn.example/a.jpg')
+    expect(absoluteUrl('/')).toBe(SITE_URL)
+  })
+
+  test('ogLocale maps both locales', () => {
+    expect(ogLocale('mk')).toBe('mk_MK')
+    expect(ogLocale('en')).toBe('en_GB')
+  })
+
+  test('canonical and alternate links include x-default', () => {
+    const links = canonicalLinks(`${SITE_URL}/en/ad/42`, localizedAlternateUrls('/ad/42'))
+    expect(links).toEqual([
+      { rel: 'canonical', href: `${SITE_URL}/en/ad/42` },
+      { rel: 'alternate', hrefLang: 'mk', href: `${SITE_URL}/mk/ad/42` },
+      { rel: 'alternate', hrefLang: 'en', href: `${SITE_URL}/en/ad/42` },
+      { rel: 'alternate', hrefLang: 'x-default', href: `${SITE_URL}/mk/ad/42` },
+    ])
+  })
+})
+
+describe('search URLs', () => {
+  test('canonical strips view, preserves filters/query/category/page > 1', () => {
+    const url = searchPageUrl('mk', {
+      q: 'bmw',
+      cat: 24,
+      city: 1,
+      priceFrom: 5000,
+      priceTo: 10000,
+      sort: 'price_asc',
+      view: 'grid',
+      page: 2,
+      f12: '3',
+      f13_from: '2015',
+    })
+    expect(url).toBe(
+      `${SITE_URL}/mk/search?q=bmw&cat=24&city=1&priceFrom=5000&priceTo=10000&sort=price_asc&f12=3&f13_from=2015&page=2`,
+    )
+  })
+
+  test('drops view, first page and invalid filters', () => {
+    expect(searchPageUrl('en', { q: 'bmw', view: 'grid', page: 1 })).toBe(
+      `${SITE_URL}/en/search?q=bmw`,
+    )
+    expect(searchPageUrl('en', { f12: '<script>' })).toBe(`${SITE_URL}/en/search`)
+    expect(searchPageUrl('mk')).toBe(`${SITE_URL}/mk/search`)
+  })
+
+  test('alternates share the same canonical query per locale', () => {
+    const alternates = searchAlternateUrls({ q: 'bmw', cat: 24, view: 'grid' })
+    expect(alternates.mk).toBe(`${SITE_URL}/mk/search?q=bmw&cat=24`)
+    expect(alternates.en).toBe(`${SITE_URL}/en/search?q=bmw&cat=24`)
+    expect(alternates.mk).not.toBe(alternates.en)
+  })
+})
+
+describe('structured data builders', () => {
+  test('websiteJsonLd exposes WebSite, Organization and SearchAction', () => {
+    const mk = websiteJsonLd('mk')
+    expect(mk).toMatchObject({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      url: `${SITE_URL}/mk`,
+      name: 'reklama55',
+      inLanguage: 'mk-MK',
+      publisher: {
+        '@type': 'Organization',
+        name: 'reklama55',
+        url: SITE_URL,
+        logo: `${SITE_URL}/icons/icon-512.png`,
+      },
+    })
+    expect(mk.potentialAction).toMatchObject({
+      '@type': 'SearchAction',
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: `${SITE_URL}/mk/search?q={search_term_string}`,
+      },
+      'query-input': 'required name=search_term_string',
+    })
+    expect(websiteJsonLd('en')).toMatchObject({
+      url: `${SITE_URL}/en`,
+      inLanguage: 'en-GB',
+      potentialAction: {
+        target: { urlTemplate: `${SITE_URL}/en/search?q={search_term_string}` },
+      },
+    })
+  })
+
+  test('breadcrumbJsonLd uses absolute URLs and 1-based positions', () => {
+    const ld = breadcrumbJsonLd([
+      { name: 'Home', path: '/mk' },
+      { name: 'Cars', path: '/mk/search?cat=24' },
+      { name: 'BMW', path: '/mk/ad/42' },
+    ])
+    expect(ld).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/mk` },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: 'Cars',
+          item: `${SITE_URL}/mk/search?cat=24`,
+        },
+        { '@type': 'ListItem', position: 3, name: 'BMW', item: `${SITE_URL}/mk/ad/42` },
+      ],
+    })
+  })
+
+  test('searchItemListJsonLd handles empty results and caps list length', () => {
+    const empty = searchItemListJsonLd('mk', { items: [] })
+    expect(empty).toMatchObject({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      numberOfItems: 0,
+      itemListElement: [],
+    })
+
+    const items = Array.from({ length: 12 }, (_, index) =>
+      makeSummary(index + 1, `Car ${index + 1}`),
+    )
+    const list = searchItemListJsonLd('mk', { items })
+    expect(list).toMatchObject({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      numberOfItems: 10,
+    })
+    expect(list.itemListElement).toEqual(
+      Array.from({ length: 10 }, (_, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        url: `${SITE_URL}/mk/ad/${index + 1}`,
+        name: `Car ${index + 1}`,
+      })),
+    )
+    expect(searchItemListJsonLd('en', { items }, { limit: 2 })).toMatchObject({
+      numberOfItems: 2,
+      itemListElement: [
+        { position: 1, url: `${SITE_URL}/en/ad/1` },
+        { position: 2, url: `${SITE_URL}/en/ad/2` },
+      ],
+    })
+    expect(searchItemListJsonLd('mk', { items }, { limit: 0 })).toMatchObject({
+      numberOfItems: 0,
+      itemListElement: [],
+    })
+  })
+
+  test('adJsonLd emits fixed-price Offer with seller and excerpts description', () => {
+    const longAd = makeAd({ description: `<p>${'Long text '.repeat(60)}</p>` })
+    const ld = adJsonLd('mk', longAd)
+    expect(ld).toMatchObject({
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: 'BMW 320d',
+      sku: '42',
+      url: `${SITE_URL}/mk/ad/42`,
+      category: 'Cars',
+      image: ['https://cdn.example/1.jpg'],
+      offers: {
+        '@type': 'Offer',
+        price: 4500,
+        priceCurrency: 'EUR',
+        availability: 'https://schema.org/InStock',
+        url: `${SITE_URL}/mk/ad/42`,
+        seller: { '@type': 'Organization', name: 'Auto Dealer' },
+      },
+    })
+    const description = String(ld.description)
+    expect(description).not.toContain('<')
+    expect(description.length).toBeLessThanOrEqual(301)
+    expect(description.endsWith('…')).toBe(true)
+    expect(
+      adJsonLd('mk', makeAd({ seller: { ...seller, isCompany: false, name: 'Ana' } })),
+    ).toMatchObject({ offers: { seller: { '@type': 'Person', name: 'Ana' } } })
+  })
+
+  test('adJsonLd omits offers for negotiable or unknown-currency prices and caps images', () => {
+    const negotiable = adJsonLd(
+      'mk',
+      makeAd({
+        price: { kind: 'negotiable', amount: null, currency: 'EUR', previousAmount: null },
+        images: [],
+        imageUrl: null,
+      }),
+    )
+    expect(negotiable.offers).toBeUndefined()
+    expect(negotiable.image).toBeUndefined()
+
+    const unknownCurrency = adJsonLd(
+      'en',
+      makeAd({
+        price: { kind: 'fixed', amount: 100, currency: 'UNKNOWN', previousAmount: null },
+        images: Array.from({ length: 8 }, (_, index) => `https://cdn.example/${index}.jpg`),
+      }),
+    )
+    expect(unknownCurrency.offers).toBeUndefined()
+    expect(unknownCurrency.image).toEqual(
+      Array.from({ length: 6 }, (_, index) => `https://cdn.example/${index}.jpg`),
+    )
+    expect(unknownCurrency.url).toBe(`${SITE_URL}/en/ad/42`)
+  })
+
+  test('adBreadcrumbJsonLd links home, listings, category and ad', () => {
+    const ld = adBreadcrumbJsonLd('en', makeAd())
+    expect(ld.itemListElement).toEqual([
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/en` },
+      { '@type': 'ListItem', position: 2, name: 'Listings', item: `${SITE_URL}/en/search` },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: 'Cars',
+        item: `${SITE_URL}/en/search?cat=24`,
+      },
+      { '@type': 'ListItem', position: 4, name: 'BMW 320d', item: `${SITE_URL}/en/ad/42` },
+    ])
+    const noCategory = adBreadcrumbJsonLd(
+      'mk',
+      makeAd({ categoryName: null, categoryText: null, categoryId: null }),
+    )
+    expect(noCategory.itemListElement).toEqual([
+      { '@type': 'ListItem', position: 1, name: 'Дома', item: `${SITE_URL}/mk` },
+      { '@type': 'ListItem', position: 2, name: 'Огласи', item: `${SITE_URL}/mk/search` },
+      { '@type': 'ListItem', position: 3, name: 'BMW 320d', item: `${SITE_URL}/mk/ad/42` },
+    ])
+  })
+})
+
+describe('JsonLd component', () => {
+  test('renders one escaped script per node', () => {
+    const html = renderToStaticMarkup(
+      createElement(JsonLd, {
+        data: [
+          { '@type': 'Thing', name: '</script><script>alert(1)</script>' },
+          { '@type': 'Other' },
+        ],
+      }),
+    )
+    expect(html.match(/application\/ld\+json/g)).toHaveLength(2)
+    expect(html).not.toContain('<script>alert(1)')
+    expect(html).toContain('\\u003c/script\\u003e')
+    expect(renderToStaticMarkup(createElement(JsonLd, { data: [] }))).toBe('')
+  })
+})

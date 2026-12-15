@@ -13,6 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LocaleRouteImport } from './routes/$locale'
 import { Route as LocaleIndexRouteImport } from './routes/$locale.index'
 import { Route as LocaleAccountRouteImport } from './routes/$locale.account'
+import { Route as LocaleAgentRouteImport } from './routes/$locale.agent'
+import { Route as LocaleCompareRouteImport } from './routes/$locale.compare'
+import { Route as LocaleSavedRouteImport } from './routes/$locale.saved'
 import { Route as LocaleSearchRouteImport } from './routes/$locale.search'
 import { Route as LocaleAdAdIdRouteImport } from './routes/$locale.ad.$adId'
 
@@ -36,6 +39,21 @@ const LocaleAccountRoute = LocaleAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocaleAgentRoute = LocaleAgentRouteImport.update({
+  id: '/agent',
+  path: '/agent',
+  getParentRoute: () => LocaleRoute,
+} as any)
+const LocaleCompareRoute = LocaleCompareRouteImport.update({
+  id: '/compare',
+  path: '/compare',
+  getParentRoute: () => LocaleRoute,
+} as any)
+const LocaleSavedRoute = LocaleSavedRouteImport.update({
+  id: '/saved',
+  path: '/saved',
+  getParentRoute: () => LocaleRoute,
+} as any)
 const LocaleSearchRoute = LocaleSearchRouteImport.update({
   id: '/search',
   path: '/search',
@@ -51,6 +69,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$locale': typeof LocaleRouteWithChildren
   '/$locale/account': typeof LocaleAccountRoute
+  '/$locale/agent': typeof LocaleAgentRoute
+  '/$locale/compare': typeof LocaleCompareRoute
+  '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
@@ -58,6 +79,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$locale/account': typeof LocaleAccountRoute
+  '/$locale/agent': typeof LocaleAgentRoute
+  '/$locale/compare': typeof LocaleCompareRoute
+  '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
@@ -67,6 +91,9 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$locale': typeof LocaleRouteWithChildren
   '/$locale/account': typeof LocaleAccountRoute
+  '/$locale/agent': typeof LocaleAgentRoute
+  '/$locale/compare': typeof LocaleCompareRoute
+  '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
@@ -77,6 +104,9 @@ export interface FileRouteTypes {
     | '/'
     | '/$locale'
     | '/$locale/account'
+    | '/$locale/agent'
+    | '/$locale/compare'
+    | '/$locale/saved'
     | '/$locale/search'
     | '/$locale/'
     | '/$locale/ad/$adId'
@@ -84,6 +114,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/$locale/account'
+    | '/$locale/agent'
+    | '/$locale/compare'
+    | '/$locale/saved'
     | '/$locale/search'
     | '/$locale'
     | '/$locale/ad/$adId'
@@ -92,6 +125,9 @@ export interface FileRouteTypes {
     | '/'
     | '/$locale'
     | '/$locale/account'
+    | '/$locale/agent'
+    | '/$locale/compare'
+    | '/$locale/saved'
     | '/$locale/search'
     | '/$locale/'
     | '/$locale/ad/$adId'
@@ -132,6 +168,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocaleAccountRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/agent': {
+      id: '/$locale/agent'
+      path: '/agent'
+      fullPath: '/$locale/agent'
+      preLoaderRoute: typeof LocaleAgentRouteImport
+      parentRoute: typeof LocaleRoute
+    }
+    '/$locale/compare': {
+      id: '/$locale/compare'
+      path: '/compare'
+      fullPath: '/$locale/compare'
+      preLoaderRoute: typeof LocaleCompareRouteImport
+      parentRoute: typeof LocaleRoute
+    }
+    '/$locale/saved': {
+      id: '/$locale/saved'
+      path: '/saved'
+      fullPath: '/$locale/saved'
+      preLoaderRoute: typeof LocaleSavedRouteImport
+      parentRoute: typeof LocaleRoute
+    }
     '/$locale/search': {
       id: '/$locale/search'
       path: '/search'
@@ -151,6 +208,9 @@ declare module '@tanstack/react-router' {
 
 interface LocaleRouteChildren {
   LocaleAccountRoute: typeof LocaleAccountRoute
+  LocaleAgentRoute: typeof LocaleAgentRoute
+  LocaleCompareRoute: typeof LocaleCompareRoute
+  LocaleSavedRoute: typeof LocaleSavedRoute
   LocaleSearchRoute: typeof LocaleSearchRoute
   LocaleIndexRoute: typeof LocaleIndexRoute
   LocaleAdAdIdRoute: typeof LocaleAdAdIdRoute
@@ -158,6 +218,9 @@ interface LocaleRouteChildren {
 
 const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleAccountRoute: LocaleAccountRoute,
+  LocaleAgentRoute: LocaleAgentRoute,
+  LocaleCompareRoute: LocaleCompareRoute,
+  LocaleSavedRoute: LocaleSavedRoute,
   LocaleSearchRoute: LocaleSearchRoute,
   LocaleIndexRoute: LocaleIndexRoute,
   LocaleAdAdIdRoute: LocaleAdAdIdRoute,

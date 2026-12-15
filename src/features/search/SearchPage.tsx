@@ -20,11 +20,14 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { AdActions } from '#/components/AdActions'
 import { AdCard } from '#/components/AdCard'
 import { CategoryIcon } from '#/components/CategoryIcon'
+import { CompareTray } from '#/components/CompareTray'
 import { FilterForm } from '#/components/FilterForm'
 import { FilterIcon } from '#/components/FilterIcon'
 import { FilterSheet } from '#/components/FilterSheet'
+import { SaveSearchButton } from '#/components/SaveSearchButton'
 import { SearchEmpty } from '#/components/StatePanels'
 import { categoryIconFor } from '#/lib/catalog'
 import {
@@ -216,6 +219,20 @@ export function SearchPage({
     : category
       ? categoryOptionLabel(locale, category)
       : t(locale, 'search.title')
+  const selectedCityName = state.city
+    ? (taxonomy.cities.find((item) => item.id === state.city)?.name ?? null)
+    : null
+  const savedSearchParts: string[] = [
+    state.q
+      ? `„${state.q}“`
+      : category
+        ? categoryOptionLabel(locale, category)
+        : t(locale, 'search.title'),
+  ]
+  if (selectedCityName) savedSearchParts.push(selectedCityName)
+  if (state.priceFrom) savedSearchParts.push(`≥ €${formatNumber(state.priceFrom, locale)}`)
+  if (state.priceTo) savedSearchParts.push(`≤ €${formatNumber(state.priceTo, locale)}`)
+  const savedSearchLabel = savedSearchParts.join(' · ')
 
   function categoryState(categoryId: number): SearchUrlState {
     const cleared = withoutPropertyFilters(linkState)
@@ -327,6 +344,7 @@ export function SearchPage({
         priority={index < basePriority}
         initialEnrichment={enrichments[String(ad.id)]}
         requestEnrichment={requestEnrichment}
+        actions={<AdActions ad={ad} locale={locale} variant="row" />}
       />
     ))
   }
@@ -404,6 +422,7 @@ export function SearchPage({
           <div className="flex flex-wrap items-center gap-2">
             <SortTabs locale={locale} state={linkState} />
             <ViewToggle locale={locale} view={view} onChange={changeView} />
+            <SaveSearchButton locale={locale} search={linkState} label={savedSearchLabel} />
           </div>
         </div>
       </div>
@@ -637,6 +656,8 @@ export function SearchPage({
         state={linkState}
         schema={filterSchema}
       />
+
+      <CompareTray locale={locale} />
     </div>
   )
 }

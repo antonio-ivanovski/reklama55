@@ -1,0 +1,76 @@
+import { CURATED_CATEGORIES } from '#/lib/catalog'
+import { rootCities } from '#/lib/categories'
+import { getTaxonomy } from '#/server/services/taxonomy.server'
+
+import { SITE_URL } from './meta'
+
+const PAGE_SUFFIXES = ['', '/search', '/saved', '/compare', '/account', '/agent'] as const
+
+const KEY_SUBCATEGORY_IDS = [24, 158, 159, 559, 581, 582, 63, 1256] as const
+
+const MAX_CITY_URLS = 10
+
+interface PathPair {
+  mk: string
+  en: string
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;')
+}
+
+function absoluteUrl(path: string): string {
+  return escapeXml(`${SITE_URL}${path}`)
+}
+
+function renderUrlEntries(pair: PathPair): string[] {
+  const alternates = [
+    `    <xhtml:link rel="alternate" hreflang="mk" href="${absoluteUrl(pair.mk)}"/>`,
+    `    <xhtml:link rel="alternate" hreflang="en" href="${absoluteUrl(pair.en)}"/>`,
+    `    <xhtml:link rel="alternate" hreflang="x-default" href="${absoluteUrl(pair.mk)}"/>`,
+  ]
+  return [pair.mk, pair.en].map((loc) =>
+    ['  <url>', `    <loc>${absoluteUrl(loc)}</loc>`, ...alternates, '  </url>'].join('\n'),
+  )
+}
+
+export async function buildSitemapXml(): Promise<string> {
+  const pairs: PathPair[] = []
+
+  for (const suffix of PAGE_SUFFIXES) {
+    pairs.push({ mk: `/mk${suffix}`, en: `/en${suffix}` })
+  }
+
+  const categoryIds: number[] = [
+    ...CURATED_CATEGORIES.map((category) => category.id),
+    ...KEY_SUBCATEGORY_IDS.filter(
+      (id) => !CURATED_CATEGORIES.some((category) => category.id === id),
+    ),
+  ]
+  for (const id of categoryIds) {
+    pairs.push({ mk: `/mk/search?cat=${id}`, en: `/en/search?cat=${id}` })
+  }
+
+  try {
+    const taxonomy = await getTaxonomy()
+    const cities = rootCities(taxonomy).slice(0, MAX_CITY_URLS)
+    for (const city of cities) {
+      pairs.push({ mk: `/mk/search?city=${city.id}`, en: `/en/search?city=${city.id}` })
+    }
+  } catch {
+    // Upstream unavailable: serve the bounded static URL set without city entries.
+  }
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...pairs.flatMap(renderUrlEntries),
+    '</urlset>',
+    '',
+  ].join('\n')
+}

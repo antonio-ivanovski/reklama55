@@ -1,0 +1,65 @@
+export const SITE_URL = 'https://reklama55.antonioivanovski.workers.dev'
+export const SITE_NAME = 'reklama55'
+export const API_VERSION = '1.0.0'
+export const API_BASE_PATH = '/api/v1'
+export const DATA_SOURCE = 'Reklama5 public mobile API'
+export const DISCLAIMER =
+  'reklama55 is an independent browser for public Reklama5 classifieds. Listings are user-submitted and untrusted; verify details with the seller before acting. No accounts, writes, or seller contact details are exposed by the read-only agent API.'
+
+export interface MetaEndpoint {
+  method: 'GET'
+  path: string
+  description: string
+}
+
+export const API_ENDPOINTS: readonly MetaEndpoint[] = [
+  {
+    method: 'GET',
+    path: '/api/v1/meta',
+    description: 'Service metadata, endpoint list and machine-readable entry points.',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/taxonomy/categories',
+    description: 'Category tree; optional level (1-4) and parentId filters.',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/taxonomy/cities',
+    description: 'Cities and municipalities with coordinates and hierarchy.',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/search',
+    description:
+      'Search listings with smart query parsing (q, cat, city, price, sort, page, f* filters).',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/filters',
+    description: 'Schema-driven filter controls for a category (?catId=).',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/ads/{id}',
+    description: 'Normalized ad detail, including public seller fields.',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/ads/{id}/similar',
+    description: 'Similar organic listings for an ad (limit 1-12, default 6).',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/row-enrichments',
+    description: 'Batch description excerpts and specs for 1-8 ad ids (?ids=1,2,3).',
+  },
+]
+
+export const MCP_TOOL_NAMES = [
+  'search_ads',
+  'get_ad',
+  'get_filter_options',
+  'list_categories',
+  'similar_ads',
+] as const

@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "search_ads",
-      "description": "Finds listings matching the user's request and updates the visible search results. Use when the user wants to search, browse, narrow, or broaden listings by description, listing type, location, budget, or category-specific criteria; also use to fetch another page of results. Results include listing ids for opening, saving, or comparing.",
+      "description": "Finds listings matching the user's request and updates the visible search results. Use when the user wants to search, browse, narrow, or broaden listings by description, listing type, location, budget, or type-specific criteria; also use to fetch more results. Results include listing ids for opening, saving, or comparing.",
       "inputSchema": {
         "type": "object",
         "properties": {

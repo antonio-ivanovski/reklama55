@@ -1,11 +1,22 @@
 import { createFileRoute } from '@tanstack/react-router'
 
+import { JsonLd } from '#/components/JsonLd'
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { SearchPage } from '#/features/search/SearchPage'
+import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
 import type { Locale } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { isLocale, t } from '#/lib/i18n'
 import { parseSearchUrl, type SearchUrlState } from '#/lib/search-params'
+import {
+  breadcrumbJsonLd,
+  canonicalLinks,
+  ogLocale,
+  searchAlternateUrls,
+  searchItemListJsonLd,
+  searchPageUrl,
+  type BreadcrumbItem,
+} from '#/lib/seo'
 import { getSearchPageData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/search')({
@@ -14,8 +25,8 @@ export const Route = createFileRoute('/$locale/search')({
   loader: ({ deps }) => getSearchPageData({ data: deps }),
   head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
-    const state = loaderData?.state
-    const heading = state?.q
+    const state: SearchUrlState = loaderData?.state ?? {}
+    const heading = state.q
       ? locale === 'mk'
         ? `Огласи за „${state.q}“`
         : `Listings for “${state.q}”`
@@ -26,13 +37,22 @@ export const Route = createFileRoute('/$locale/search')({
       locale === 'mk'
         ? 'Пребарај огласи по категорија, локација и цена. Промотивните резултати се одвоени од органските.'
         : 'Search listings by category, location and price. Promoted results are kept separate from organic ones.'
+    const canonical = searchPageUrl(locale, state)
     return {
       meta: [
         { title },
         { name: 'description', content: description },
         { property: 'og:title', content: title },
         { property: 'og:description', content: description },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:url', content: canonical },
+        { property: 'og:locale', content: ogLocale(locale) },
+        { property: 'og:site_name', content: 'reklama55' },
+        { name: 'twitter:card', content: 'summary' },
+        { name: 'twitter:title', content: title },
+        { name: 'twitter:description', content: description },
       ],
+      links: canonicalLinks(canonical, searchAlternateUrls(state)),
     }
   },
   component: SearchRoute,
@@ -45,16 +65,31 @@ function SearchRoute() {
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   const data = Route.useLoaderData()
   const search = Route.useSearch()
+  const categoryPath = categoryBreadcrumb(data.taxonomy.categories, data.state.cat ?? null)
+  const currentUrl = searchPageUrl(locale, data.state)
+  const breadcrumbItems: BreadcrumbItem[] = [
+    { name: t(locale, 'nav.home'), path: `/${locale}` },
+    { name: t(locale, 'nav.search'), path: `/${locale}/search` },
+    ...categoryPath.map((category, index) => ({
+      name: categoryOptionLabel(locale, category),
+      path: index === categoryPath.length - 1 ? currentUrl : `/${locale}/search?cat=${category.id}`,
+    })),
+  ]
   return (
-    <SearchPage
-      locale={locale}
-      state={data.state}
-      result={data.result}
-      taxonomy={data.taxonomy}
-      filterSchema={data.filterSchema}
-      enrichments={data.enrichments}
-      urlView={search.view === 'grid' ? 'grid' : undefined}
-    />
+    <>
+      <JsonLd
+        data={[breadcrumbJsonLd(breadcrumbItems), searchItemListJsonLd(locale, data.result)]}
+      />
+      <SearchPage
+        locale={locale}
+        state={data.state}
+        result={data.result}
+        taxonomy={data.taxonomy}
+        filterSchema={data.filterSchema}
+        enrichments={data.enrichments}
+        urlView={search.view === 'grid' ? 'grid' : undefined}
+      />
+    </>
   )
 }
 

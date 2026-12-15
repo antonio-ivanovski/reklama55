@@ -16,6 +16,7 @@ import {
 
 import { AdCard } from '#/components/AdCard'
 import { CategoryIcon } from '#/components/CategoryIcon'
+import { CompareTray } from '#/components/CompareTray'
 import { SearchStrip, topLevelCategories } from '#/components/SearchStrip'
 import {
   CURATED_CATEGORIES,
@@ -295,6 +296,8 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
           </div>
         </section>
       )}
+
+      <CompareTray locale={locale} />
     </div>
   )
 }

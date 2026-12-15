@@ -88,3 +88,17 @@ export const getAdPageData = createServerFn({ method: 'GET' })
     const similar = await getSimilarAds(ad)
     return { ad, similar }
   })
+
+export const getTaxonomyData = createServerFn({ method: 'GET' }).handler(async () => {
+  const taxonomy = await getTaxonomy()
+  return { taxonomy }
+})
+
+export const getCompareData = createServerFn({ method: 'GET' })
+  .validator((data: unknown) =>
+    z.object({ ids: z.array(z.coerce.number().int().positive()).min(1).max(4) }).parse(data),
+  )
+  .handler(async ({ data }) => {
+    const ads = await Promise.all(data.ids.map((id) => getAdById(id)))
+    return { ads: ads.filter((ad) => ad !== null) }
+  })

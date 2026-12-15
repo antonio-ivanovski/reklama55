@@ -16,9 +16,11 @@ import {
   Tag,
 } from 'lucide-react'
 
+import { AdActions, ShareButton, adDetailToSummary } from '#/components/AdActions'
 import { AdCard } from '#/components/AdCard'
 import { AdGallery } from '#/components/AdGallery'
 import { CategoryIcon } from '#/components/CategoryIcon'
+import { CompareTray } from '#/components/CompareTray'
 import { SellerContactCard } from '#/components/SellerContactCard'
 import { SpecGrid } from '#/components/SpecPills'
 import { categoryIconFor } from '#/lib/catalog'
@@ -39,6 +41,7 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
       : null
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
   const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryText ?? ad.categoryName ?? '').icon
+  const summary = adDetailToSummary(ad)
 
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
@@ -110,6 +113,11 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
                 {ad.categoryText}
               </span>
             )}
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <AdActions ad={summary} locale={locale} variant="detail" />
+            <ShareButton locale={locale} label={ad.title} />
           </div>
         </div>
 
@@ -232,6 +240,8 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
           </div>
         </section>
       )}
+
+      <CompareTray locale={locale} />
     </div>
   )
 }
