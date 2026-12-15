@@ -15,6 +15,8 @@ import {
   Sparkles,
   Tag,
 } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 import { AdActions, ShareButton, adDetailToSummary } from '#/components/AdActions'
 import { AdCard } from '#/components/AdCard'
@@ -23,6 +25,7 @@ import { CategoryIcon } from '#/components/CategoryIcon'
 import { CompareTray } from '#/components/CompareTray'
 import { SellerContactCard } from '#/components/SellerContactCard'
 import { SpecGrid } from '#/components/SpecPills'
+import { AdAgentTools } from '#/features/agent/AdAgentTools'
 import { categoryIconFor } from '#/lib/catalog'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
 import { formatDate, formatDateTime, formatNumber, formatPrice } from '#/lib/format'
@@ -35,6 +38,39 @@ interface AdPageProps {
 }
 
 export function AdPage({ locale, ad, similar }: AdPageProps) {
+  const [revealedContact, setRevealedContact] = useState<{
+    adId: number
+    phone: boolean
+    email: boolean
+  }>({ adId: ad.id, phone: false, email: false })
+  const sameAd = revealedContact.adId === ad.id
+  const phoneRevealed = sameAd && revealedContact.phone
+  const emailRevealed = sameAd && revealedContact.email
+  const revealPhone = useCallback(() => {
+    setRevealedContact((previous) => ({
+      adId: ad.id,
+      phone: true,
+      email: previous.adId === ad.id ? previous.email : false,
+    }))
+  }, [ad.id])
+  const revealEmail = useCallback(() => {
+    setRevealedContact((previous) => ({
+      adId: ad.id,
+      phone: previous.adId === ad.id ? previous.phone : false,
+      email: true,
+    }))
+  }, [ad.id])
+  const revealContact = useCallback(() => {
+    const reveal = () => {
+      setRevealedContact({ adId: ad.id, phone: true, email: true })
+    }
+    try {
+      flushSync(reveal)
+    } catch {
+      reveal()
+    }
+  }, [ad.id])
+
   const mapUrl =
     ad.latitude != null && ad.longitude != null
       ? `https://www.openstreetmap.org/?mlat=${ad.latitude}&mlon=${ad.longitude}#map=15/${ad.latitude}/${ad.longitude}`
@@ -192,7 +228,15 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
         </div>
 
         <aside className="flex flex-col gap-5 lg:sticky lg:top-24">
-          <SellerContactCard seller={ad.seller} originalUrl={ad.originalUrl} locale={locale} />
+          <SellerContactCard
+            seller={ad.seller}
+            originalUrl={ad.originalUrl}
+            locale={locale}
+            phoneRevealed={phoneRevealed}
+            emailRevealed={emailRevealed}
+            onRevealPhone={revealPhone}
+            onRevealEmail={revealEmail}
+          />
 
           <section className="rounded-card border-ink bg-peachblock/65 border-2 p-5">
             <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-[-0.01em]">
@@ -242,6 +286,7 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
       )}
 
       <CompareTray locale={locale} />
+      <AdAgentTools locale={locale} ad={ad} revealContact={revealContact} />
     </div>
   )
 }

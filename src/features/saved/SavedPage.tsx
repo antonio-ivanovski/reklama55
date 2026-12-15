@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 
 import { CompareTray } from '#/components/CompareTray'
+import { SavedAgentTools } from '#/features/agent/SavedAgentTools'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { useLocalStore } from '#/lib/use-local-store'
@@ -226,6 +227,7 @@ export function SavedPage({
       </section>
 
       <CompareTray locale={locale} />
+      <SavedAgentTools locale={locale} hydrated={store.hydrated} />
     </div>
   )
 }

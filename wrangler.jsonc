@@ -19,6 +19,16 @@
   "vars": {
     "UPSTREAM_TRANSPORT": "proxy",
   },
+  "ratelimits": [
+    {
+      "name": "RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 120,
+        "period": 60,
+      },
+    },
+  ],
   "containers": [
     {
       "name": "reklama55-upstream-proxy",

@@ -17,6 +17,10 @@ interface SellerContactCardProps {
   seller: Seller | null
   originalUrl: string
   locale: Locale
+  phoneRevealed?: boolean
+  emailRevealed?: boolean
+  onRevealPhone?: () => void
+  onRevealEmail?: () => void
 }
 
 function initials(name: string): string {
@@ -28,10 +32,28 @@ function initials(name: string): string {
     .join('')
 }
 
-export function SellerContactCard({ seller, originalUrl, locale }: SellerContactCardProps) {
-  const [phoneRevealed, setPhoneRevealed] = useState(false)
-  const [emailRevealed, setEmailRevealed] = useState(false)
+export function SellerContactCard({
+  seller,
+  originalUrl,
+  locale,
+  phoneRevealed: phoneRevealedProp,
+  emailRevealed: emailRevealedProp,
+  onRevealPhone,
+  onRevealEmail,
+}: SellerContactCardProps) {
+  const [internalPhoneRevealed, setInternalPhoneRevealed] = useState(false)
+  const [internalEmailRevealed, setInternalEmailRevealed] = useState(false)
+  const phoneRevealed = phoneRevealedProp ?? internalPhoneRevealed
+  const emailRevealed = emailRevealedProp ?? internalEmailRevealed
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null)
+  const revealPhone = () => {
+    if (phoneRevealedProp === undefined) setInternalPhoneRevealed(true)
+    onRevealPhone?.()
+  }
+  const revealEmail = () => {
+    if (emailRevealedProp === undefined) setInternalEmailRevealed(true)
+    onRevealEmail?.()
+  }
   const phoneHref = seller?.phone ? `tel:${seller.phone.replace(/[^\d+]/g, '')}` : null
   const emailHref = seller?.email ? `mailto:${seller.email}` : null
   const logoUrl = seller?.logoUrl ?? null
@@ -115,7 +137,7 @@ export function SellerContactCard({ seller, originalUrl, locale }: SellerContact
           ) : (
             <button
               type="button"
-              onClick={() => setPhoneRevealed(true)}
+              onClick={revealPhone}
               className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
             >
               <Phone aria-hidden="true" className="size-4" />
@@ -135,7 +157,7 @@ export function SellerContactCard({ seller, originalUrl, locale }: SellerContact
           ) : (
             <button
               type="button"
-              onClick={() => setEmailRevealed(true)}
+              onClick={revealEmail}
               className="border-line bg-surface text-ink hover:border-ink inline-flex h-11 items-center justify-center gap-2 rounded-full border px-5 text-sm font-bold transition-colors"
             >
               <Mail aria-hidden="true" className="size-4" />

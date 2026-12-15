@@ -1,7 +1,18 @@
 import { Link } from '@tanstack/react-router'
-import { Database, Globe2, Languages, LayoutGrid } from 'lucide-react'
+import {
+  Bookmark,
+  Bot,
+  Compass,
+  Database,
+  GitCompareArrows,
+  Globe2,
+  Languages,
+  LayoutGrid,
+  Search,
+  UserRound,
+} from 'lucide-react'
 
-import { BrandMark } from '#/components/BrandMark'
+import { BrandGlyph, BrandMark } from '#/components/BrandMark'
 import { CategoryIcon } from '#/components/CategoryIcon'
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
@@ -10,12 +21,44 @@ const footerLinkClass =
   'text-ink/80 hover:text-cobalt inline-flex w-fit items-center gap-2 font-medium'
 
 export function SiteFooter({ locale }: { locale: Locale }) {
+  const mk = locale === 'mk'
+
   return (
     <footer className="border-line bg-surface/60 mt-20 border-t">
-      <div className="mx-auto grid w-full max-w-[1320px] gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-8">
+      <div className="mx-auto grid w-full max-w-[1320px] gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_0.9fr] lg:px-8">
         <div className="flex flex-col gap-3">
           <BrandMark locale={locale} className="w-fit" />
-          <p className="text-muted max-w-md text-sm leading-relaxed">{t(locale, 'footer.data')}</p>
+          <p className="text-muted flex max-w-md items-start gap-2 text-sm leading-relaxed">
+            <Database aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>{t(locale, 'footer.data')}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="text-muted inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase">
+            <Compass aria-hidden="true" className="size-3.5 shrink-0" />
+            {mk ? 'Брзи врски' : 'Quick links'}
+          </p>
+          <Link to="/$locale/search" params={{ locale }} className={footerLinkClass}>
+            <Search aria-hidden="true" className="text-muted size-4 shrink-0" />
+            {t(locale, 'nav.search')}
+          </Link>
+          <Link to="/$locale/saved" params={{ locale }} search={{}} className={footerLinkClass}>
+            <Bookmark aria-hidden="true" className="text-muted size-4 shrink-0" />
+            {t(locale, 'nav.saved')}
+          </Link>
+          <Link to="/$locale/compare" params={{ locale }} search={{}} className={footerLinkClass}>
+            <GitCompareArrows aria-hidden="true" className="text-muted size-4 shrink-0" />
+            {mk ? 'Спореди' : 'Compare'}
+          </Link>
+          <Link to="/$locale/agent" params={{ locale }} className={footerLinkClass}>
+            <Bot aria-hidden="true" className="text-muted size-4 shrink-0" />
+            {t(locale, 'nav.agent')}
+          </Link>
+          <Link to="/$locale/account" params={{ locale }} className={footerLinkClass}>
+            <UserRound aria-hidden="true" className="text-muted size-4 shrink-0" />
+            {t(locale, 'nav.account')}
+          </Link>
         </div>
 
         <div className="flex flex-col gap-2 text-sm">
@@ -30,7 +73,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             className={footerLinkClass}
           >
             <CategoryIcon name="car" className="text-muted size-4 shrink-0" />
-            {locale === 'mk' ? 'Моторни возила' : 'Vehicles'}
+            {mk ? 'Моторни возила' : 'Vehicles'}
           </Link>
           <Link
             to="/$locale/search"
@@ -39,7 +82,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             className={footerLinkClass}
           >
             <CategoryIcon name="building" className="text-muted size-4 shrink-0" />
-            {locale === 'mk' ? 'Недвижности' : 'Property'}
+            {mk ? 'Недвижности' : 'Property'}
           </Link>
           <Link
             to="/$locale/search"
@@ -48,7 +91,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             className={footerLinkClass}
           >
             <CategoryIcon name="smartphone" className="text-muted size-4 shrink-0" />
-            {locale === 'mk' ? 'Мобилни телефони' : 'Phones'}
+            {mk ? 'Мобилни телефони' : 'Phones'}
           </Link>
         </div>
 
@@ -69,7 +112,10 @@ export function SiteFooter({ locale }: { locale: Locale }) {
       </div>
       <div className="border-line/70 border-t">
         <div className="text-muted mx-auto flex w-full max-w-[1320px] flex-col gap-1 px-4 py-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p>© 2026 reklama55</p>
+          <p className="inline-flex items-center gap-1.5">
+            <BrandGlyph className="size-6 rounded-lg shadow-none [&>span:first-child]:hidden [&>span:last-child]:pt-0 [&>span:last-child]:text-[9px]" />
+            © 2026 reklama55
+          </p>
           <p className="inline-flex items-center gap-1.5">
             <Database aria-hidden="true" className="size-3.5 shrink-0" />
             {t(locale, 'home.trust.source')}

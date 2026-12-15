@@ -7,7 +7,11 @@ import {
   createRootRouteWithContext,
   useRouterState,
 } from '@tanstack/react-router'
+import { House } from 'lucide-react'
 import type { ReactNode } from 'react'
+
+import { PwaControls } from '#/components/PwaControls'
+import type { Locale } from '#/lib/domain'
 
 import type { RouterContext } from '../router'
 
@@ -25,13 +29,20 @@ export const Route = createRootRouteWithContext<RouterContext>()({
           'Паметно пребарување на огласи низ Македонија: автомобили, недвижности, техника и сè помеѓу. Податоци од Reklama5, чисто и брзо.',
       },
       { name: 'theme-color', content: '#f2f4ef' },
+      { name: 'apple-mobile-web-app-capable', content: 'yes' },
+      { name: 'mobile-web-app-capable', content: 'yes' },
+      { name: 'apple-mobile-web-app-title', content: 'reklama55' },
+      { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
       { property: 'og:site_name', content: 'reklama55' },
       { property: 'og:type', content: 'website' },
       { name: 'twitter:card', content: 'summary_large_image' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
+      { rel: 'manifest', href: '/manifest.webmanifest' },
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+      { rel: 'icon', href: '/icons/icon-192.png', type: 'image/png', sizes: '192x192' },
+      { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png', sizes: '180x180' },
     ],
   }),
   shellComponent: RootDocument,
@@ -61,9 +72,13 @@ function RootDocument({ children }: { children: ReactNode }) {
 
 function RootApp() {
   const { queryClient } = Route.useRouteContext()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const locale: Locale = /^\/en(\/|$)/.test(pathname) ? 'en' : 'mk'
+
   return (
     <QueryClientProvider client={queryClient}>
       <Outlet />
+      <PwaControls locale={locale} />
     </QueryClientProvider>
   )
 }
@@ -81,8 +96,9 @@ function RootNotFound() {
       <Link
         to="/$locale"
         params={{ locale: 'mk' }}
-        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center rounded-full px-5 text-sm font-extrabold transition-colors"
+        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
       >
+        <House aria-hidden="true" className="size-4 shrink-0" />
         Почетна
       </Link>
     </div>
@@ -101,8 +117,9 @@ function RootError() {
       </p>
       <a
         href="/mk"
-        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center rounded-full px-5 text-sm font-extrabold transition-colors"
+        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
       >
+        <House aria-hidden="true" className="size-4 shrink-0" />
         Почетна
       </a>
     </div>

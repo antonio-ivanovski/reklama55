@@ -2,6 +2,7 @@ import { Outlet, createFileRoute, notFound } from '@tanstack/react-router'
 
 import { SiteFooter } from '#/components/SiteFooter'
 import { SiteHeader } from '#/components/SiteHeader'
+import { GlobalAgentTools } from '#/features/agent/GlobalAgentTools'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
 
@@ -23,6 +24,7 @@ function LocaleLayout() {
         <Outlet />
       </main>
       <SiteFooter locale={locale} />
+      <GlobalAgentTools locale={locale} />
     </>
   )
 }

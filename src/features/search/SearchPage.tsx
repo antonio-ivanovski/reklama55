@@ -29,6 +29,7 @@ import { FilterIcon } from '#/components/FilterIcon'
 import { FilterSheet } from '#/components/FilterSheet'
 import { SaveSearchButton } from '#/components/SaveSearchButton'
 import { SearchEmpty } from '#/components/StatePanels'
+import { SearchAgentTools } from '#/features/agent/SearchAgentTools'
 import { categoryIconFor } from '#/lib/catalog'
 import {
   categoryBreadcrumb,
@@ -658,6 +659,12 @@ export function SearchPage({
       />
 
       <CompareTray locale={locale} />
+      <SearchAgentTools
+        locale={locale}
+        state={state}
+        taxonomy={taxonomy}
+        filterSchema={filterSchema}
+      />
     </div>
   )
 }

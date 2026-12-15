@@ -1,0 +1,237 @@
+export const RATE_LIMIT_WINDOW_SECONDS = 60
+const MAX_CLIENT_KEY_LENGTH = 64
+
+export type RateLimitBucket = 'api' | 'mcp'
+
+export interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>
+}
+
+export interface RateLimitEnv {
+  RATE_LIMITER?: RateLimitBinding
+}
+
+export interface RateLimitResult {
+  allowed: boolean
+  retryAfterSeconds?: number
+}
+
+/**
+ * Maps a request path to its rate-limit bucket. Only the public API (`/api/v1/*`)
+ * and MCP (`/mcp`) are limited; discovery docs (`/llms.txt`, `/openapi.json`,
+ * `/robots.txt`, `/sitemap.xml`) stay open for crawlers and tooling.
+ */
+export function getRateLimitBucket(pathname: string): RateLimitBucket | null {
+  if (pathname === '/mcp') return 'mcp'
+  if (pathname === '/api/v1' || pathname.startsWith('/api/v1/')) return 'api'
+  return null
+}
+
+export function getClientIp(request: Request): string {
+  const header = request.headers.get('cf-connecting-ip')?.trim()
+  if (!header) return 'local'
+  return header.slice(0, MAX_CLIENT_KEY_LENGTH)
+}
+
+export function rateLimitKey(bucket: RateLimitBucket, clientIp: string): string {
+  return `rate:${bucket}:${clientIp}`
+}
+
+/**
+ * Checks the Workers Rate Limiting binding. Missing binding (local dev/tests)
+ * allows the request. Binding errors fail open and are logged, since these are
+ * public read-only surfaces and an outage of the limiter should not take the
+ * API down.
+ */
+export async function checkRateLimit(
+  env: RateLimitEnv | undefined,
+  key: string,
+): Promise<RateLimitResult> {
+  const limiter = env?.RATE_LIMITER
+  if (!limiter || typeof limiter.limit !== 'function') return { allowed: true }
+  try {
+    const { success } = await limiter.limit({ key })
+    if (success) return { allowed: true }
+    return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: 'rate limit check failed',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    )
+    return { allowed: true }
+  }
+}
+
+export function rateLimitExceededResponse(retryAfterSeconds: number): Response {
+  return new Response(
+    JSON.stringify({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many requests. Retry shortly.',
+        retryable: true,
+      },
+    }),
+    {
+      status: 429,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Retry-After': String(Math.max(1, Math.ceil(retryAfterSeconds))),
+        'X-Content-Type-Options': 'nosniff',
+      },
+    },
+  )
+}
+
+export interface SecurityHeaderOptions {
+  isProduction: boolean
+  isHtml?: boolean
+  requestUrl?: string
+}
+
+const FULL_CSP_DIRECTIVES = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self' https://reklama5.mk",
+  "img-src 'self' data: https://reklama5.mk https://*.reklama5.mk https://r5.mk https://*.r5.mk",
+  "font-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "media-src 'self' https://reklama5.mk https://*.reklama5.mk",
+] as const
+
+const NON_HTML_CSP = [
+  "default-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+].join('; ')
+
+export function isLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host === '[::1]' ||
+    host.endsWith('.localhost')
+  )
+}
+
+export function isProductionRequestUrl(requestUrl: string | undefined): boolean {
+  if (!requestUrl) return true
+  try {
+    const url = new URL(requestUrl)
+    return url.protocol === 'https:' && !isLocalHostname(url.hostname)
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Pure builder for security headers shared by the Worker entry and tests.
+ *
+ * - Full CSP is used for HTML (and when `isHtml` is unknown); non-HTML
+ *   responses (JSON API, plain text, XML) get a locked-down `default-src 'none'` CSP.
+ * - Local/dev requests relax `script-src` (Vite HMR needs eval) and allow
+ *   WebSocket `connect-src`; production keeps `unsafe-eval` out.
+ * - HSTS and `upgrade-insecure-requests` are only emitted for non-local HTTPS
+ *   (or production when no request URL is supplied).
+ */
+export function buildSecurityHeaders(options: SecurityHeaderOptions): Record<string, string> {
+  const request = options.requestUrl ? safeUrl(options.requestUrl) : null
+  const local = request ? isLocalHostname(request.hostname) : false
+  const relax = !options.isProduction || local
+  const https = request ? request.protocol === 'https:' : options.isProduction
+  const secureProd = !relax && https
+  const isHtml = options.isHtml ?? true
+
+  const headers: Record<string, string> = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  }
+
+  if (!isHtml) {
+    headers['Content-Security-Policy'] = NON_HTML_CSP
+  } else {
+    const directives: string[] = [...FULL_CSP_DIRECTIVES]
+    directives.push(
+      `script-src 'self' 'unsafe-inline'${relax ? " 'unsafe-eval'" : ''}`,
+      "style-src 'self' 'unsafe-inline'",
+      `connect-src 'self'${relax ? ' ws: wss:' : ''}`,
+    )
+    if (secureProd) directives.push('upgrade-insecure-requests')
+    headers['Content-Security-Policy'] = directives.join('; ')
+  }
+
+  if (secureProd) {
+    headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+  }
+
+  return headers
+}
+
+function safeUrl(value: string): URL | null {
+  try {
+    return new URL(value)
+  } catch {
+    return null
+  }
+}
+
+export function isHtmlResponse(response: Response): boolean {
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+  return contentType.includes('text/html')
+}
+
+/**
+ * Clones a response with additional headers, preserving body, status, and
+ * existing headers (Content-Type, Cache-Control, Set-Cookie, etc.). Cloning via
+ * `new Headers` also works when the incoming response headers are immutable.
+ */
+export function withSecurityHeaders(response: Response, headers: Record<string, string>): Response {
+  const next = new Headers(response.headers)
+  for (const [name, value] of Object.entries(headers)) next.set(name, value)
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: next,
+  })
+}
+
+export function applySecurityHeaders(response: Response, options: SecurityHeaderOptions): Response {
+  const isHtml = options.isHtml ?? isHtmlResponse(response)
+  return withSecurityHeaders(response, buildSecurityHeaders({ ...options, isHtml }))
+}
+
+export interface FinalizeResponseOptions {
+  requestUrl: string
+  requestId: string
+  isProduction?: boolean
+}
+
+/** Adds security headers plus the tracing request id to a Worker response. */
+export function finalizeWorkerResponse(
+  response: Response,
+  options: FinalizeResponseOptions,
+): Response {
+  const isProduction = options.isProduction ?? isProductionRequestUrl(options.requestUrl)
+  const headers = {
+    ...buildSecurityHeaders({
+      isProduction,
+      isHtml: isHtmlResponse(response),
+      requestUrl: options.requestUrl,
+    }),
+    'X-Request-Id': options.requestId,
+  }
+  return withSecurityHeaders(response, headers)
+}

@@ -1,0 +1,199 @@
+import { describe, expect, test } from 'bun:test'
+
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
+import { SiteFooter } from '#/components/SiteFooter'
+import { SiteHeader } from '#/components/SiteHeader'
+import type { Locale } from '#/lib/domain'
+
+function buildShellRouter(initialEntry: string) {
+  const rootRoute = createRootRoute({ component: () => <Outlet /> })
+  const localeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/$locale',
+    component: function LocaleLayout() {
+      const raw = localeRoute.useParams().locale
+      const locale: Locale = raw === 'en' ? 'en' : 'mk'
+      return (
+        <div>
+          <SiteHeader locale={locale} />
+          <Outlet />
+          <SiteFooter locale={locale} />
+        </div>
+      )
+    },
+  })
+  const page = (path: string, label: string) =>
+    createRoute({
+      getParentRoute: () => localeRoute,
+      path,
+      component: () => <p>{label}</p>,
+    })
+
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      localeRoute.addChildren([
+        page('/', 'home'),
+        page('/search', 'search'),
+        page('/saved', 'saved'),
+        page('/compare', 'compare'),
+        page('/agent', 'agent'),
+        page('/account', 'account'),
+      ]),
+    ]),
+    history: createMemoryHistory({ initialEntries: [initialEntry] }),
+  })
+  return router
+}
+
+async function renderShell(initialEntry = '/mk') {
+  const router = buildShellRouter(initialEntry)
+  await router.load()
+  return render(<RouterProvider router={router} />)
+}
+
+function getMenuPanel(): HTMLElement {
+  const panel = document.getElementById('site-menu-panel')
+  if (!panel) throw new Error('site menu panel missing')
+  return panel
+}
+
+describe('SiteHeader', () => {
+  test('renders icon navigation to every v1 surface with active state and post CTA', async () => {
+    await renderShell('/mk')
+
+    const mainNav = await screen.findByRole('navigation', { name: 'Главна навигација' })
+    const expectedLinks: [string, string][] = [
+      ['Дома', '/mk'],
+      ['Огласи', '/mk/search'],
+      ['Зачувани', '/mk/saved'],
+      ['Спореди', '/mk/compare'],
+      ['Агенти', '/mk/agent'],
+      ['Профил', '/mk/account'],
+    ]
+    for (const [name, href] of expectedLinks) {
+      const link = within(mainNav).getByRole('link', { name })
+      expect(link.getAttribute('href')).toBe(href)
+      expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    }
+    expect(within(mainNav).getByRole('link', { name: 'Дома' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+    expect(
+      within(mainNav).getByRole('link', { name: 'Огласи' }).getAttribute('aria-current'),
+    ).toBeNull()
+
+    const postLink = screen.getByRole('link', { name: 'Објави оглас' })
+    expect(postLink.getAttribute('href')).toBe('/mk/account')
+    expect(postLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  test('opens the mobile menu with all links, closes on Escape and restores focus', async () => {
+    const user = userEvent.setup()
+    await renderShell('/mk/saved')
+
+    const toggle = screen.getByRole('button', { name: 'Мени' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.getAttribute('aria-controls')).toBe('site-menu-panel')
+    expect(getMenuPanel().hidden).toBe(true)
+
+    await user.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(getMenuPanel().hidden).toBe(false)
+
+    const mobileNav = within(getMenuPanel()).getByRole('navigation', {
+      name: 'Мобилна навигација',
+    })
+    const savedLink = within(mobileNav).getByRole('link', { name: 'Зачувани' })
+    expect(savedLink.getAttribute('href')).toBe('/mk/saved')
+    expect(savedLink.getAttribute('aria-current')).toBe('page')
+    expect(within(mobileNav).getByRole('link', { name: 'Спореди' }).getAttribute('href')).toBe(
+      '/mk/compare',
+    )
+    expect(within(mobileNav).getByRole('link', { name: 'Агенти' }).getAttribute('href')).toBe(
+      '/mk/agent',
+    )
+    expect(
+      within(getMenuPanel()).getByRole('link', { name: 'Објави оглас' }).getAttribute('href'),
+    ).toBe('/mk/account')
+
+    await user.keyboard('{Escape}')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(getMenuPanel().hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
+  })
+
+  test('locale switch preserves the current path and search string', async () => {
+    await renderShell('/mk/search?q=bmw')
+
+    const localeLink = screen.getByRole('link', { name: 'English (EN)' })
+    expect(localeLink.getAttribute('href')).toBe('/en/search?q=bmw')
+    expect(localeLink.getAttribute('hrefLang')).toBe('en')
+  })
+
+  test('renders English labels for the English locale', async () => {
+    await renderShell('/en')
+
+    const mainNav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    expect(within(mainNav).getByRole('link', { name: 'Listings' }).getAttribute('href')).toBe(
+      '/en/search',
+    )
+    expect(within(mainNav).getByRole('link', { name: 'Agents' }).getAttribute('href')).toBe(
+      '/en/agent',
+    )
+    expect(screen.getByRole('link', { name: 'Post an ad' }).getAttribute('href')).toBe(
+      '/en/account',
+    )
+    expect(screen.getByRole('link', { name: 'Македонски (МК)' }).getAttribute('href')).toBe('/mk')
+  })
+})
+
+describe('SiteFooter', () => {
+  test('keeps category and language links and adds icon quick links', async () => {
+    await renderShell('/mk')
+
+    const footer = screen.getByRole('contentinfo')
+    const expectedQuickLinks: [string, string][] = [
+      ['Огласи', '/mk/search'],
+      ['Зачувани', '/mk/saved'],
+      ['Спореди', '/mk/compare'],
+      ['Агенти', '/mk/agent'],
+      ['Профил', '/mk/account'],
+    ]
+    for (const [name, href] of expectedQuickLinks) {
+      const link = within(footer).getByRole('link', { name })
+      expect(link.getAttribute('href')).toBe(href)
+      expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    }
+
+    expect(
+      within(footer)
+        .getByRole('link', { name: /Моторни возила/ })
+        .getAttribute('href'),
+    ).toBe('/mk/search?cat=1')
+    expect(
+      within(footer)
+        .getByRole('link', { name: /Недвижности/ })
+        .getAttribute('href'),
+    ).toBe('/mk/search?cat=157')
+    expect(
+      within(footer)
+        .getByRole('link', { name: /Мобилни телефони/ })
+        .getAttribute('href'),
+    ).toBe('/mk/search?cat=558')
+    expect(within(footer).getByRole('link', { name: 'Македонски' }).getAttribute('href')).toBe(
+      '/mk',
+    )
+    expect(within(footer).getByRole('link', { name: 'English' }).getAttribute('href')).toBe('/en')
+    expect(within(footer).getByText(/Податоци од Reklama5/)).toBeTruthy()
+  })
+})

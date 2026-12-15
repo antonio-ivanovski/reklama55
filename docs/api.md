@@ -2,8 +2,9 @@
 
 The Worker exposes a public, read-only surface for agents and developers alongside the TanStack
 Start site. All data is normalized from the Reklama5 public mobile API. There are no accounts,
-writes, or crawling endpoints; rate limiting is not implemented yet (planned for the orchestrator
-layer), so handlers bound work with page/id/limit caps and compact outputs.
+writes, or crawling endpoints. `/api/v1/*` and `/mcp` are rate limited per client IP (see
+[Rate limiting](#rate-limiting)); handlers also bound work with page/id/limit caps and compact
+outputs.
 
 Production base URL: `https://reklama55.antonioivanovski.workers.dev`
 
@@ -20,7 +21,13 @@ Entry points:
 
 ## REST conventions
 
-- Responses are JSON with `X-Content-Type-Options: nosniff`.
+- Responses are JSON with `X-Content-Type-Options: nosniff`. Every Worker response (API and
+  site) also carries `X-Request-Id`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `X-Frame-Options: DENY`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`,
+  `Cross-Origin-Resource-Policy`, a `Content-Security-Policy` (non-HTML API responses use
+  `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'`),
+  and HSTS on HTTPS production; see `docs/security.md`. Use `X-Request-Id` when correlating with
+  server logs.
 - `Access-Control-Allow-Origin: *` is set on `/api/v1/*`, `/openapi.json`,
   `/api/openapi.json`, and `/llms.txt` (including `OPTIONS` preflight returning 204). `/mcp`,
   `/robots.txt`, and `/sitemap.xml` do not send CORS headers.
@@ -43,6 +50,7 @@ Error mapping:
 | 404 | `NOT_FOUND` | Missing ad or unknown route (including unknown `/api/*`) |
 | 405 | — | Non-POST method on `/mcp` (`Allow: POST`) |
 | 413 | JSON-RPC `-32600` | MCP request body over 64 KB |
+| 429 | `RATE_LIMITED` | Per-IP rate limit exceeded; `retryable: true`, `Retry-After: 60` (applies to `/api/v1/*` and `/mcp`) |
 | 500 | `INTERNAL_ERROR` | Unexpected server failure (generic message) |
 | 502 | `UPSTREAM_HTTP`, `UPSTREAM_BAD_RESPONSE`, `UPSTREAM_API_ERROR` | Upstream error; `retryable` reflects the upstream error |
 | 503 | `UPSTREAM_BLOCKED`, `UPSTREAM_TIMEOUT`, `UPSTREAM_NETWORK` | Upstream unavailable; `retryable: true` |
@@ -222,5 +230,34 @@ No-PII and read-only guarantees for MCP:
 - No full-catalog index or crawler endpoints; taxonomy and filter schemas are cached upstream.
 - Attribution: data comes from the Reklama5 public mobile API. reklama55 is an independent
   project, not affiliated with Reklama5; verify listing details with the seller.
-- Rate limiting and abuse protection are intentionally out of scope for C4a and will be added in
-  the orchestrator/edge layer later. Handlers already cap work per request.
+- Handlers cap work per request; edge rate limiting is described below.
+
+## Rate limiting
+
+Rate limiting uses the Cloudflare Workers Rate Limiting binding configured in `wrangler.jsonc`
+(`RATE_LIMITER`, simple limiter: **120 requests per 60 seconds** per key), applied in the Hono
+middleware in `src/server/api/app.ts`.
+
+| Surface | Bucket key | Effective limit |
+| --- | --- | --- |
+| `GET /api/v1/*` (also `/api/v1`) | `rate:api:<cf-connecting-ip>` | 120 requests / 60 s per IP |
+| `POST /mcp` (any `/mcp` method) | `rate:mcp:<cf-connecting-ip>` | 120 requests / 60 s per IP |
+| `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml` | not limited | — |
+
+- The API and MCP buckets have separate keys, so each IP independently gets 120/min on REST and
+  120/min on MCP (both use the same 120/60 binding policy). `OPTIONS` preflight requests are not
+  counted.
+- When limited, the response is HTTP **429** with `Retry-After: 60`, `Cache-Control: no-store`,
+  and the standard error shape:
+
+  ```json
+  { "error": { "code": "RATE_LIMITED", "message": "Too many requests. Retry shortly.", "retryable": true } }
+  ```
+
+  CORS-enabled paths include `Access-Control-Allow-Origin: *` on the 429 so browser clients can
+  read it. MCP returns this HTTP-level error body (not a JSON-RPC error envelope).
+- Client identity is the `cf-connecting-ip` header set by Cloudflare; outside Cloudflare (local
+  dev/tests) the key falls back to `local`. If the binding is absent (Bun tests, local dev), or
+  if the binding call throws, requests are allowed (fail-open; failures are logged as
+  `rate limit check failed`). Limits are per-colo and approximate.
+- See `docs/security.md` for headers, logging/request IDs, and the full security posture.

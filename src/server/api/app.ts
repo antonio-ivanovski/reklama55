@@ -9,6 +9,14 @@ import {
   type SearchUrlState,
 } from '#/lib/search-params'
 import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
+import {
+  checkRateLimit,
+  getClientIp,
+  getRateLimitBucket,
+  RATE_LIMIT_WINDOW_SECONDS,
+  rateLimitExceededResponse,
+  rateLimitKey,
+} from '#/server/security.server'
 import { getAdById, getAdEnrichment, getSimilarAds } from '#/server/services/ads.server'
 import { getFilterSchema } from '#/server/services/filters.server'
 import { searchAds } from '#/server/services/search.server'
@@ -38,6 +46,21 @@ function parsePositiveIntStrict(raw: string | null): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
+function withCorsAndNosniff(response: Response, cors: boolean): Response {
+  const headers = new Headers(response.headers)
+  headers.set('X-Content-Type-Options', 'nosniff')
+  if (cors) {
+    headers.set('Access-Control-Allow-Origin', '*')
+    headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS')
+    headers.set('Access-Control-Allow-Headers', 'Content-Type')
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
 export const apiApp = new Hono<{ Bindings: Env }>()
 
 apiApp.use('*', async (c, next) => {
@@ -53,6 +76,17 @@ apiApp.use('*', async (c, next) => {
         'X-Content-Type-Options': 'nosniff',
       },
     })
+  }
+  const bucket = getRateLimitBucket(c.req.path)
+  if (bucket !== null && c.req.method !== 'OPTIONS') {
+    const key = rateLimitKey(bucket, getClientIp(c.req.raw))
+    const result = await checkRateLimit(c.env, key)
+    if (!result.allowed) {
+      const response = rateLimitExceededResponse(
+        result.retryAfterSeconds ?? RATE_LIMIT_WINDOW_SECONDS,
+      )
+      return withCorsAndNosniff(response, cors)
+    }
   }
   await next()
   c.res.headers.set('X-Content-Type-Options', 'nosniff')
