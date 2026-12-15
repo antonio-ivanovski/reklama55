@@ -74,7 +74,7 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 **Resolution (same day): Cloudflare Container upstream proxy.**
 
 - `containers/upstream-proxy/` runs a tiny Python `urllib` HTTP/1.1 proxy (stdlib only) on port 8080. It allows only `https://reklama5.mk/apiWeb/...`, requires `x-proxy-token`, follows no redirects, and bounds request/response sizes and timeouts.
-- `src/server/reklama5-proxy.server.ts` defines `Reklama5ProxyContainer`, a Durable Object that owns a single `lite` container instance (`enableInternet: true`, 3 min inactivity timeout), checks the shared secret in constant time, starts the container lazily, waits for `/health`, and forwards `/fetch?url=...`.
+- `src/server/reklama5-proxy.server.ts` defines `Reklama5ProxyContainer`, a Durable Object that owns a single `lite` container instance (`enableInternet: true`, 2 min inactivity timeout), checks the shared secret in constant time, starts the container lazily, waits for `/health`, and forwards `/fetch?url=...`.
 - `src/server.ts` is the custom Worker entry: exports the Durable Object class, satisfies `ExportedHandler<Env>`, and delegates requests to the TanStack Start handler.
 - `wrangler.jsonc` declares the container (`durable_object` scheduling policy, `images.base` built from `Dockerfile`), the `REKLAMA5_PROXY` binding, and the `exports.Reklama5ProxyContainer` SQLite Durable Object.
 - `src/server/upstream/client.server.ts` uses the proxy when `UPSTREAM_TRANSPORT=proxy` (production) and direct `fetch` when `UPSTREAM_TRANSPORT=direct` (local `.dev.vars`). Both share one `upstreamRequest` seam.

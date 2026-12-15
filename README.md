@@ -41,7 +41,7 @@ bun run deploy
 Cloudflare Worker edge `fetch()` is challenged by Reklama5 (403, `cf-mitigated: challenge`), while a plain HTTP/1.1 client passes. Production therefore routes API calls through a tiny allowlisted Python HTTP/1.1 proxy in a Cloudflare Container:
 
 - `containers/upstream-proxy/server.py` — stdlib-only proxy; allowlists `https://reklama5.mk/apiWeb/...`, requires `x-proxy-token`, no redirects, bounded bodies/timeouts.
-- `src/server/reklama5-proxy.server.ts` — `Reklama5ProxyContainer` Durable Object; lazily starts one `lite` container (`enableInternet: true`, 3 min inactivity timeout), verifies the token, waits for `/health`, forwards `/fetch`.
+- `src/server/reklama5-proxy.server.ts` — `Reklama5ProxyContainer` Durable Object; lazily starts one `lite` container (`enableInternet: true`, 2 min inactivity timeout), verifies the token, waits for `/health`, forwards `/fetch`.
 - `src/server/upstream/client.server.ts` — `UPSTREAM_TRANSPORT=proxy` uses the `REKLAMA5_PROXY` binding; `direct` uses Worker `fetch`. Services never care which transport is active.
 - `src/server.ts` — custom Worker entry exporting the Durable Object and delegating to the TanStack Start handler.
 

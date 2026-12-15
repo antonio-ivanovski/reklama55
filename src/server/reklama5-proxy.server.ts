@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 
 const CONTAINER_PORT = 8080
-const INACTIVITY_TIMEOUT_MS = 3 * 60 * 1000
+const INACTIVITY_TIMEOUT_MS = 2 * 60 * 1000
 const READY_ATTEMPTS = 160
 const READY_DELAY_MS = 250
 const MAX_PROXIED_BODY_BYTES = 2 * 1024 * 1024
@@ -29,14 +29,12 @@ async function secretsEqual(provided: string, expected: string): Promise<boolean
  */
 export class Reklama5ProxyContainer extends DurableObject<Env> {
   private starting: Promise<void> | undefined
-  private monitoring: Promise<void> | undefined
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     const container = ctx.container
     if (container?.running) {
       void ctx.blockConcurrencyWhile(() => container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS))
-      this.observeExit()
     }
   }
 
@@ -114,7 +112,6 @@ export class Reklama5ProxyContainer extends DurableObject<Env> {
       })
     }
 
-    this.observeExit()
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS)
 
     const port = container.getTcpPort(CONTAINER_PORT)
@@ -136,25 +133,5 @@ export class Reklama5ProxyContainer extends DurableObject<Env> {
       })
     }
     throw new Error('Upstream proxy container did not become ready on port 8080')
-  }
-
-  private observeExit(): void {
-    const container = this.ctx.container
-    if (!container || this.monitoring) return
-    this.monitoring = container
-      .monitor()
-      .then(() => console.log(JSON.stringify({ message: 'upstream proxy container exited' })))
-      .catch((error: unknown) => {
-        console.error(
-          JSON.stringify({
-            message: 'upstream proxy container failed',
-            error: error instanceof Error ? error.message : String(error),
-          }),
-        )
-      })
-      .finally(() => {
-        this.monitoring = undefined
-      })
-    this.ctx.waitUntil(this.monitoring)
   }
 }
