@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "build-webmcp-tools": {
+      "commit": "3fed42631badc2d70d2aa344233983b50ea66ce1",
+      "computedHash": "2106d684243c352d1aec8b33f5ad3d106ed883776bf4c20e3be1a0beb8dea38c",
+      "skillPath": "webmcp-skills/skills/build-webmcp-tools/SKILL.md",
+      "source": "GoogleChromeLabs/webmcp-tools",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "workers-best-practices": {
+      "commit": "8ebf273daf72906e3f9b2cef5ec3c3e3e3fe7d96",
+      "computedHash": "c08ae4848ec2879deb708a7102c011b4303fd4355f9f7e312df96de89cc4639f",
+      "skillPath": "skills/workers-best-practices/SKILL.md",
+      "source": "cloudflare/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
