@@ -42,7 +42,8 @@ A modern, fast, mobile-first and desktop-first classifieds web app for North Mac
 Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; `/` redirects to `/mk`.
 
 - Home: bold display headline, search strip with category and city segments, poster-like category tiles, promoted/featured strip (labeled), recently added listings, live ad count.
-- Search: URL-driven state (`q`, `cat`, `city`, `priceFrom`, `priceTo`, property filters, `sort`, `page`); 45 results/page; filter rail on desktop, sheet/chips on mobile; promoted ads separated into a labeled strip; organic results paginated; price ascending option; zero-result recovery.
+- Search: URL-driven state (`q`, `cat`, `city`, `priceFrom`, `priceTo`, dynamic `f*` property filters, `sort`, `view`, `page`); 45 results/page; **rows view is the default** with optional grid toggle; filter rail on desktop, full-height filter sheet on mobile; category cascade (up to 4 levels) + dependent property filters; promoted ads separated into a labeled strip; organic results paginated; price ascending option; zero-result recovery.
+- Listing rows: gallery with low-res first and lazy full-res upgrade plus inline carousel/lightbox; rich spec pills (with more popover) and a description excerpt; first 6 rows enriched during SSR, remaining rows enriched lazily in batches as they approach the viewport.
 - Category hubs: SEO landing pages built from taxonomy (`/{locale}/c/{categorySlug}`), city variants later.
 - Ad detail: gallery, price + discount, title, location, date, specs, sanitized description, seller card with reveal contact, share, save, compare, source link, similar ads, price context.
 - Compare, Saved (Ads / Searches / Collections), Account (messages, my ads, profile, login/register/reset), Post ad wizard.
@@ -81,8 +82,12 @@ src/server        server-only code (upstream client/normalizers, services, API, 
 - Upstream maps: `q`, `cat`, `city`, `page` (45/page), `priceFrom`, `priceTo`, `SortByPrice=1`, `f<id>=<v>`, `f<id>_from/to`.
 - Deterministic parser handles: MK/EN price phrases (`pod 10000 evra`, `under €10,000`, `300-500 evra`, `do 30000 denari`), ranges, city/category aliases, VW→Volkswagen and similar brand aliases, Cyrillic/Latin; ambiguous numbers stay in `q`.
 - Parsed criteria are displayed as removable chips and applied explicitly into URL state.
+- **Full dynamic filters** for every category: schema loaded from `GetSearchProperties?catId=` (cached, including empty schemas), range pairs combined, placeholder options removed, select vs searchable combobox chosen by option count, and option parent values turned into dependent filters (brand → model). Controls grouped primary / more; draft + Apply on desktop, bottom sheet with draft + Apply on mobile; no invented facet counts. Categories without filters show core filters + child drill-down hint.
+- **Category cascade:** 4-level taxonomy (27/356/863/195 nodes). Searchable category picker + breadcrumb + immediate child chips for drill-down. Selecting/changing category applies immediately, clears all property filters and loads the new schema. Parent categories with empty schemas (e.g. Real estate) rely on child drill-down; do not merge unrelated child schemas.
 - Promoted ads flagged by API are shown in a labeled promoted strip; organic results keep upstream order; price ascending (`SortByPrice=1`) is supported.
+- **Rows default:** single-column listing rows with gallery, rich spec pills, description excerpt, price/actions rail on desktop and stacked card on mobile; optional grid toggle (`view=grid`) persisted in URL/localStorage. Search rows carry image sets (small/big). Rows render low-res images immediately and lazily upgrade visible rows' primary image to full-res; other slides/lightbox load big on demand. Specs are presented semantically with icons/units and a `+N` overflow popover; ad detail reuses the rich spec grid. Descriptions/full specs come from `GetAdById`: first 6 rows enriched during SSR, remaining rows lazily via `getRowEnrichments` batches (≤6–8 ids, concurrency 4, cached detail, partial failure tolerated).
 - Price context uses comparable searches (category/brand/model/year where available) sampled through price-sorted pages, cached; disclose comparable fields, sample size, and estimate caveat.
+- Detailed filter/row design and task breakdown: `docs/plan.md`.
 
 ## Accounts, writes, security
 

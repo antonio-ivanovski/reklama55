@@ -2,7 +2,7 @@
 
 Modern classifieds web app for North Macedonia built entirely on the Reklama5 mobile API. TanStack Start + React 19 on Cloudflare Workers, Bun, Oxlint/Oxfmt, tsrs, Zod 4, Hono. Macedonian default UI, English secondary.
 
-Read `docs/spec.md`, `docs/upstream-api.md`, `docs/design.md`, and `docs/skills.md` before changing architecture, API, design, or agent tooling.
+Read `docs/plan.md` (complete v1 plan + tasks), `docs/spec.md`, `docs/upstream-api.md`, `docs/design.md`, and `docs/skills.md` before changing architecture, API, design, or agent tooling.
 
 ## Commands
 
@@ -34,7 +34,7 @@ Use Bun for all package operations. Do not add Playwright or browser E2E suites 
 - `src/server.ts` — custom Worker entry (exported Durable Object + Start handler).
 - `containers/upstream-proxy/` — Python HTTP/1.1 allowlisted upstream proxy container (no third-party deps).
 - `src/styles.css` — Tailwind v4 entry and design tokens.
-- `docs/` — spec, upstream API notes, design direction, skills definitions.
+- `docs/` — `plan.md` (complete v1 build plan/tasks), spec, upstream API notes, design direction, skills definitions.
 - `.agents/skills/` — project-local skills; start with `docs/skills.md`.
 
 ## Hard rules
@@ -47,6 +47,7 @@ Use Bun for all package operations. Do not add Playwright or browser E2E suites 
 - **Design:** follow `docs/design.md`. No generic template look; preserve semantic tokens and accessible primitives. Consult `.agents/skills/web-design-guidelines/references/command.md` before finishing UI slices.
 - **WebMCP:** use `.agents/skills/build-webmcp-tools` rules (documented in `docs/skills.md`). React tools use `useWebMCP`; annotations only when true; outputs ≤1,500 chars; await UI sync; errors as structured results. Design tools before coding schemas.
 - **Testing:** minimal `bun test` + RTL tests for happy paths and regressions. No Playwright, no exhaustive test matrices.
+- **Search rows & filters:** full plan in `docs/plan.md` sections 1–2. Rows are the default results view (`view=rows`, optional `view=grid`); rows include gallery (low-res first, lazy full-res, inline/lightbox gallery), rich spec pills, and a description excerpt. Filters are schema-driven per category with 4-level category cascade, range pairs, searchable comboboxes, and parent-value dependencies (brand → model); category changes clear `f*` filters; never invent facet counts or merge unrelated child schemas.
 
 ## Current v1 scope changes
 

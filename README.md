@@ -49,6 +49,7 @@ See `docs/upstream-api.md` for the full investigation and endpoint notes.
 
 ## Docs
 
+- `docs/plan.md` — complete v1 plan: dynamic filters, row view/galleries/rich specs, saved/compare/PWA, WebMCP, accounts/writes, tasks and acceptance criteria.
 - `docs/spec.md` — v1 product and implementation spec (accounts/writes in v1, gated on protocol capture; no cron/Web Push in v1; minimal RTL tests, no Playwright).
 - `docs/design.md` — design direction and tokens.
 - `docs/skills.md` — skills and non-negotiable rules.
@@ -59,4 +60,4 @@ See `docs/upstream-api.md` for the full investigation and endpoint notes.
 
 Done: foundation/tooling, live MK/EN home, search with filters (category, city, price, sort, pagination), ad detail with gallery/seller/similar ads, deterministic bilingual smart search, production deployment with upstream proxy container.
 
-Next: dynamic category filters (`GetSearchProperties`), saved/compare/collections + PWA, WebMCP/agent layer, account/write protocol capture -> BFF auth, messaging, my ads/post wizard.
+Next: Milestone A in `docs/plan.md` — full schema-driven filters with 4-level category cascade, rows as the default view with rich specs/description excerpts, low-res→full-res gallery upgrades and lightbox; then saved/compare/PWA, WebMCP, accounts/writes.

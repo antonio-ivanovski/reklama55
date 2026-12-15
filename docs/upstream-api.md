@@ -81,3 +81,15 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 - `UPSTREAM_PROXY_TOKEN` is a Worker secret in production (passed to the container at start) and a local placeholder in ignored `.dev.vars`.
 - Deployed 2026-12-15: `bun run deploy` built/pushed the image, provisioned `reklama55-upstream-proxy` (`ready`), and production pages returned 200 with live data (home, EN home, smart search, ad detail, 404 missing ad). Container logs show `proxied ... status 200`.
 - After a deploy, containers can take a few minutes to provision; local dev does not need the container (`UPSTREAM_TRANSPORT=direct`).
+
+
+## Filter schema survey (2026-12-15)
+
+- Category tree from `GetCategories` has 1,441 nodes over 4 levels: 27 level-1, 356 level-2, 863 level-3, 195 level-4. Build tree by `parentId`/`rank`, never by title.
+- `GetSearchProperties?catId=` returns **no controls for many categories**. An 18-category random leaf sample all returned `values: []`. Rich schemas include cars (24, 14 controls), houses/villas (158, 9), apartments (159, 10), mobile phones (559, 5), desktop computers (581, 5).
+- Parent categories can have empty schemas while children have filters: `catId=157` (Real estate) → 0, while children 158/159 have filters; `catId=1` (Motor vehicles) → 0 while 24 has 14.
+- Upstream accepts child filter keys while searching a parent category (`cat=157&f42_from=100` → 20,044; `cat=157&f46_from=80` → 26,645), but combining keys from different child schemas gave overlapping/unexpected totals (`f42_from=100&f46_from=80` → 20,044). Do not synthesize merged parent schemas in v1; use category drill-down and verify per case.
+- All sampled controls had `searchControlType=1` and acted as selects; ranges are `_from`/`_to` pairs (`f42_from`/`f42_to`, `f33_from`/`f33_to`, `f41_from`/`f41_to`, …). Normalizer still tolerates other types with generic fallbacks.
+- Range controls accept arbitrary numeric values, not just listed options: `cat=158&f42_from=111&f42_to=175` → 1,264; `cat=24&f33_from=2015&f33_to=2018` → 7,226.
+- Dependent options: car model control `f32` (2,514 items) has option `parentId` equal to brand values from `f31` (e.g. BMW brand value `84` → options „1-серии (сите)“ `10052`, „116“ `420`, „118“ `421`). Upstream accepts `f32` without `f31` (`f32=421` alone still returned 380 BMW 118D results), so dependency is a UX rule (brand required, model reset on brand change), not an API constraint.
+- There are no facet counts in search responses; only overall `totalAds`/`totalPages`.
