@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "singleQuote": true,
+  "semi": false,
+  "sortImports": true,
+  "sortTailwindcss": true,
+  "ignorePatterns": [
+    ".agents/**",
+    "bun.lock",
+    "dist/**",
+    ".wrangler/**",
+    "worker-configuration.d.ts",
+    "src/routeTree.gen.ts",
+    "docs/**"
+  ]
+}
