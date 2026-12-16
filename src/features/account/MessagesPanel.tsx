@@ -22,11 +22,11 @@ import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { imageSetFromUrl } from '#/lib/images'
 
+import { AccountPanelEmpty, AccountPanelError, AccountPanelLoading } from './AccountPanelStates'
 import {
   FormBanner,
   accountDangerButtonClass,
   accountPrimaryButtonClass,
-  accountSecondaryButtonClass,
   accountTextareaClass,
 } from './AccountUi'
 import {
@@ -47,7 +47,8 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
 
   const [tab, setTab] = useState<MessagesTab>('received')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [replyText, setReplyText] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [replyErrors, setReplyErrors] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -60,10 +61,35 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
     data?.received.find((item) => item.conversationId === selectedId) ??
     data?.posted.find((item) => item.conversationId === selectedId) ??
     null
+  const activeDraft = conversation ? (drafts[conversation.conversationId] ?? '') : ''
+  const activeReplyError = conversation ? (replyErrors[conversation.conversationId] ?? '') : ''
+  const pendingReplyId = replyMutation.isPending
+    ? (replyMutation.variables?.conversationId ?? null)
+    : null
+  const sendingThisThread = conversation !== null && pendingReplyId === conversation.conversationId
+
+  function updateReplyDraft(conversationId: string, value: string) {
+    const next = value.slice(0, ACCOUNT_MESSAGE_MAX)
+    setDrafts((current) => {
+      if (next.length === 0) {
+        if (!(conversationId in current)) return current
+        const copy = { ...current }
+        delete copy[conversationId]
+        return copy
+      }
+      if (current[conversationId] === next) return current
+      return { ...current, [conversationId]: next }
+    })
+    setReplyErrors((current) => {
+      if (!(conversationId in current)) return current
+      const copy = { ...current }
+      delete copy[conversationId]
+      return copy
+    })
+  }
 
   function selectConversation(item: AccountConversation) {
     setSelectedId(item.conversationId)
-    setReplyText('')
     setNotice('')
     setActionError('')
     setConfirmDeleteId(null)
@@ -74,21 +100,45 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
     }
   }
 
+  function changeFolder(next: MessagesTab) {
+    setTab(next)
+    setSelectedId(null)
+    setActionError('')
+    setNotice('')
+    setConfirmDeleteId(null)
+  }
+
   function handleReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!conversation || conversation.adId == null) return
-    const text = replyText.trim()
+    const conversationId = conversation.conversationId
+    const text = activeDraft.trim()
     if (!text || replyMutation.isPending) return
     setActionError('')
     setNotice('')
+    setReplyErrors((current) => {
+      if (!(conversationId in current)) return current
+      const copy = { ...current }
+      delete copy[conversationId]
+      return copy
+    })
     replyMutation.mutate(
-      { conversationId: conversation.conversationId, adId: conversation.adId, message: text },
+      { conversationId, adId: conversation.adId, message: text },
       {
         onSuccess: () => {
-          setReplyText('')
+          setDrafts((current) => {
+            if (!(conversationId in current)) return current
+            const copy = { ...current }
+            delete copy[conversationId]
+            return copy
+          })
           setNotice(mk ? 'Пораката е испратена.' : 'Message sent.')
         },
-        onError: (error) => setActionError(accountErrorMessage(accountErrorCode(error), locale)),
+        onError: (error) =>
+          setReplyErrors((current) => ({
+            ...current,
+            [conversationId]: accountErrorMessage(accountErrorCode(error), locale),
+          })),
       },
     )
   }
@@ -100,6 +150,18 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
       onSuccess: () => {
         setConfirmDeleteId(null)
         setSelectedId(null)
+        setDrafts((current) => {
+          if (!(conversationId in current)) return current
+          const copy = { ...current }
+          delete copy[conversationId]
+          return copy
+        })
+        setReplyErrors((current) => {
+          if (!(conversationId in current)) return current
+          const copy = { ...current }
+          delete copy[conversationId]
+          return copy
+        })
         setNotice(mk ? 'Разговорот е избришан.' : 'Conversation deleted.')
       },
       onError: (error) => {
@@ -111,14 +173,19 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
 
   const counts = data?.counts
   const totalUnread = counts?.total ?? 0
+  const replyFieldId = conversation
+    ? `reply-message-${conversation.conversationId}`
+    : 'reply-message'
+  const replyHelpId = `${replyFieldId}-count`
+  const replyErrorId = `${replyFieldId}-error`
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div
           role="tablist"
           aria-label={mk ? 'Папки со пораки' : 'Message folders'}
-          className="border-line bg-surface inline-flex rounded-full border p-1"
+          className="border-line bg-surface grid w-full grid-cols-2 gap-1 rounded-full border p-1 sm:inline-flex sm:w-auto"
         >
           {(
             [
@@ -144,18 +211,13 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => {
-                  setTab(item.id)
-                  setSelectedId(null)
-                  setActionError('')
-                  setNotice('')
-                }}
+                onClick={() => changeFolder(item.id)}
                 className={cn(
-                  'inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 sm:px-4 sm:text-sm',
+                  'inline-flex h-10 items-center justify-center gap-2 rounded-full px-3.5 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 sm:px-4 sm:text-sm',
                   active ? 'bg-ink text-surface shadow-tag' : 'text-muted hover:text-ink',
                 )}
               >
-                <Icon aria-hidden="true" className="size-4" />
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
                 {item.label}
                 {item.unread > 0 && (
                   <span
@@ -171,10 +233,10 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
             )
           })}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
           {totalUnread > 0 && (
             <span className="border-coral/40 bg-peachblock/60 text-ink inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-extrabold">
-              <Mail aria-hidden="true" className="size-3.5" />
+              <Mail aria-hidden="true" className="size-3.5 shrink-0" />
               {totalUnread} {mk ? 'непрочитани' : 'unread'}
             </span>
           )}
@@ -200,59 +262,48 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
       {actionError && <FormBanner tone="error">{actionError}</FormBanner>}
 
       {query.isPending ? (
-        <div className="border-line bg-surface rounded-[22px] border border-dashed p-8 text-center">
-          <output aria-live="polite" className="text-muted text-sm font-semibold">
-            {mk ? 'Се вчитуваат пораките…' : 'Loading messages…'}
-          </output>
-        </div>
+        <AccountPanelLoading label={mk ? 'Се вчитуваат пораките…' : 'Loading messages…'} rows={2} />
       ) : query.isError ? (
-        <div className="border-danger/35 bg-peachblock/40 flex flex-col items-start gap-3 rounded-[22px] border-2 p-5">
-          <FormBanner tone="error">
-            {accountErrorMessage(accountErrorCode(query.error), locale)}
-          </FormBanner>
-          <button
-            type="button"
-            onClick={() => {
-              void query.refetch()
-            }}
-            className={accountSecondaryButtonClass}
-          >
-            <RefreshCw aria-hidden="true" className="size-4" />
-            {mk ? 'Пробај повторно' : 'Try again'}
-          </button>
-        </div>
+        <AccountPanelError
+          message={accountErrorMessage(accountErrorCode(query.error), locale)}
+          retryLabel={mk ? 'Пробај повторно' : 'Try again'}
+          onRetry={() => {
+            void query.refetch()
+          }}
+          retrying={query.isFetching}
+        />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start">
-          <div className={cn('flex-col gap-3', selectedId ? 'hidden lg:flex' : 'flex')}>
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:items-start">
+          <div className={cn('min-w-0 flex-col gap-3', conversation ? 'hidden lg:flex' : 'flex')}>
             {list.length === 0 ? (
-              <div className="border-ink/20 bg-surface flex flex-col items-center gap-3 rounded-[22px] border border-dashed px-5 py-10 text-center">
-                <span className="border-ink bg-skyblock/60 grid size-12 place-items-center rounded-2xl border-2">
-                  <MessageSquare aria-hidden="true" className="size-5" />
-                </span>
-                <h3 className="text-base font-extrabold tracking-[-0.02em]">
-                  {tab === 'received'
+              <AccountPanelEmpty
+                compact
+                icon={MessageSquare}
+                title={
+                  tab === 'received'
                     ? mk
                       ? 'Нема пораки за твоите огласи'
                       : 'No messages for your ads yet'
                     : mk
                       ? 'Сè уште нема контактирани огласи'
-                      : 'No contacted ads yet'}
-                </h3>
-                <p className="text-muted max-w-xs text-xs leading-relaxed font-semibold">
-                  {tab === 'received'
+                      : 'No contacted ads yet'
+                }
+                description={
+                  tab === 'received'
                     ? mk
                       ? 'Кога некој ќе ти пише за оглас, разговорот ќе се појави тука.'
                       : 'When someone writes about one of your ads, the conversation appears here.'
                     : mk
                       ? 'Кога ќе контактираш огласувач преку Reklama5, разговорот ќе се појави тука.'
-                      : 'When you contact an advertiser via Reklama5, the thread appears here.'}
-                </p>
-              </div>
+                      : 'When you contact an advertiser via Reklama5, the thread appears here.'
+                }
+              />
             ) : (
               <ul className="flex flex-col gap-2.5">
                 {list.map((item) => {
                   const active = selectedId === item.conversationId
                   const unread = item.haveUnread || item.unreadCount > 0
+                  const draftText = drafts[item.conversationId]?.trim() ?? ''
                   return (
                     <li key={item.conversationId}>
                       <button
@@ -260,12 +311,13 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                         onClick={() => selectConversation(item)}
                         aria-current={active ? 'true' : undefined}
                         className={cn(
-                          'border-line bg-surface hover:border-ink flex w-full items-start gap-3 rounded-[20px] border-2 p-3 text-left transition-colors focus-visible:outline-offset-2',
+                          'rounded-card border-line bg-surface hover:border-ink flex w-full items-start gap-3 border-2 p-3 text-left transition-colors focus-visible:outline-offset-2',
                           active && 'border-ink bg-skyblock/35 shadow-tag',
                         )}
                       >
                         <AdThumbnail
                           image={imageSetFromUrl(item.adImageUrl, 'medium')}
+                          locale={locale}
                           className="border-line bg-canvas size-16 shrink-0 rounded-xl border"
                         />
                         <span className="min-w-0 flex-1">
@@ -274,7 +326,14 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                               {item.adTitle}
                             </span>
                             {unread && (
-                              <span className="bg-coral border-ink mt-0.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-full border px-1 text-[10px] font-extrabold">
+                              <span
+                                aria-label={
+                                  mk
+                                    ? `${Math.max(1, item.unreadCount)} непрочитани`
+                                    : `${Math.max(1, item.unreadCount)} unread`
+                                }
+                                className="bg-coral border-ink mt-0.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-full border px-1 text-[10px] font-extrabold"
+                              >
                                 {Math.max(1, item.unreadCount)}
                               </span>
                             )}
@@ -289,6 +348,12 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                               {item.previewText}
                             </span>
                           )}
+                          {draftText && (
+                            <span className="text-cobalt mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold">
+                              <Reply aria-hidden="true" className="size-3 shrink-0" />
+                              {mk ? 'Има нацрт одговор' : 'Reply draft saved'}
+                            </span>
+                          )}
                         </span>
                       </button>
                     </li>
@@ -301,14 +366,14 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
           {conversation ? (
             <section
               aria-label={mk ? 'Разговор' : 'Conversation'}
-              className="border-ink bg-surface shadow-card flex min-h-[420px] flex-col overflow-hidden rounded-[24px] border-2"
+              className="rounded-card border-ink bg-surface shadow-card flex min-h-[360px] min-w-0 flex-col overflow-hidden border-2 sm:min-h-[420px]"
             >
               <header className="border-line bg-canvas/70 flex flex-col gap-3 border-b px-4 py-3.5 sm:px-5">
                 <div className="flex items-start justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => setSelectedId(null)}
-                    className="text-cobalt hover:text-cobalt-deep inline-flex items-center gap-1.5 text-xs font-extrabold focus-visible:outline-offset-2 lg:hidden"
+                    className="text-cobalt hover:text-cobalt-deep inline-flex h-10 items-center gap-1.5 text-xs font-extrabold focus-visible:outline-offset-2 lg:hidden"
                   >
                     <ArrowLeft aria-hidden="true" className="size-4" />
                     {mk ? 'Назад' : 'Back'}
@@ -346,7 +411,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                       onClick={() => setConfirmDeleteId(conversation.conversationId)}
                       aria-label={mk ? 'Избриши разговор' : 'Delete conversation'}
                       title={mk ? 'Избриши разговор' : 'Delete conversation'}
-                      className="border-line bg-surface text-danger hover:border-danger hover:bg-peachblock/50 ml-auto grid size-10 place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
+                      className="border-line bg-surface text-danger hover:border-danger hover:bg-peachblock/50 ml-auto grid size-11 place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
                     >
                       <Trash2 aria-hidden="true" className="size-4" />
                     </button>
@@ -355,6 +420,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                 <div className="flex items-start gap-3">
                   <AdThumbnail
                     image={imageSetFromUrl(conversation.adImageUrl, 'medium')}
+                    locale={locale}
                     className="border-line bg-canvas size-14 shrink-0 rounded-xl border"
                   />
                   <div className="min-w-0 flex-1">
@@ -386,7 +452,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                 </div>
               </header>
 
-              <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-[var(--color-canvas)]/40 px-4 py-4 sm:px-5">
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-[var(--color-canvas)]/40 px-4 py-4 sm:px-5">
                 {conversation.messages.length === 0 ? (
                   <p className="text-muted py-8 text-center text-sm font-semibold">
                     {mk ? 'Нема пораки во разговорот.' : 'No messages in this conversation.'}
@@ -463,30 +529,43 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                   </p>
                 ) : (
                   <>
-                    <label htmlFor="reply-message" className="sr-only">
+                    {activeReplyError && (
+                      <FormBanner id={replyErrorId} tone="error">
+                        {activeReplyError}
+                      </FormBanner>
+                    )}
+                    <label htmlFor={replyFieldId} className="sr-only">
                       {mk ? 'Твоја порака' : 'Your reply'}
                     </label>
                     <textarea
-                      id="reply-message"
-                      value={replyText}
+                      id={replyFieldId}
+                      value={activeDraft}
                       onChange={(event) =>
-                        setReplyText(event.target.value.slice(0, ACCOUNT_MESSAGE_MAX))
+                        updateReplyDraft(conversation.conversationId, event.target.value)
                       }
                       rows={2}
                       placeholder={mk ? 'Напиши порака…' : 'Write a message…'}
                       className={accountTextareaClass}
                       maxLength={ACCOUNT_MESSAGE_MAX}
+                      disabled={sendingThisThread}
+                      aria-invalid={activeReplyError ? true : undefined}
+                      aria-describedby={
+                        activeReplyError ? `${replyHelpId} ${replyErrorId}` : replyHelpId
+                      }
                     />
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-muted text-[11px] font-semibold">
-                        {replyText.length}/{ACCOUNT_MESSAGE_MAX}
+                      <span
+                        id={replyHelpId}
+                        className="text-muted text-[11px] font-semibold tabular-nums"
+                      >
+                        {activeDraft.length}/{ACCOUNT_MESSAGE_MAX}
                       </span>
                       <button
                         type="submit"
-                        disabled={!replyText.trim() || replyMutation.isPending}
+                        disabled={!activeDraft.trim() || replyMutation.isPending}
                         className={cn(accountPrimaryButtonClass, 'h-10 px-4 text-xs')}
                       >
-                        {replyMutation.isPending ? (
+                        {sendingThisThread ? (
                           mk ? (
                             'Се испраќа…'
                           ) : (
@@ -505,7 +584,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
               </form>
             </section>
           ) : (
-            <section className="border-ink/20 bg-canvas/40 hidden flex-col items-center justify-center gap-3 rounded-[24px] border border-dashed p-10 text-center lg:flex">
+            <section className="rounded-card border-line bg-canvas/40 hidden min-w-0 flex-col items-center justify-center gap-3 border border-dashed p-10 text-center lg:flex">
               <span className="border-ink bg-butter shadow-tag grid size-12 rotate-2 place-items-center rounded-2xl border-2">
                 <CheckCheck aria-hidden="true" className="size-5" />
               </span>

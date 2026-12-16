@@ -33,7 +33,8 @@ import type {
   AlertType,
 } from '#/lib/notifications'
 
-import { AccountSkeleton, FormBanner, accountSecondaryButtonClass } from './AccountUi'
+import { AccountPanelEmpty, AccountPanelError, AccountPanelLoading } from './AccountPanelStates'
+import { FormBanner, accountSecondaryButtonClass } from './AccountUi'
 import { alertErrorMessage, alertModeLabel, alertTypeLabel, formatAlertAmount } from './alert-copy'
 import {
   useMarkAlertsReadMutation,
@@ -51,6 +52,8 @@ const ALERT_TYPE_ICONS: Record<AlertType, LucideIcon> = {
   new: Inbox,
   budget: Wallet,
 }
+
+type PreferenceKey = keyof AlertPreferences
 
 function formatEventTime(createdAt: number, locale: Locale): string {
   if (!Number.isFinite(createdAt) || createdAt <= 0) return ''
@@ -82,13 +85,17 @@ function PreferenceRow({
   onChange: () => void
 }) {
   const labelId = useId()
+  const descriptionId = useId()
   return (
-    <div className="flex items-start justify-between gap-4 py-2.5">
+    <div className="border-line bg-canvas/35 flex items-start justify-between gap-3 rounded-xl border p-3">
       <div className="min-w-0">
-        <p id={labelId} className="text-ink text-sm font-extrabold">
+        <p id={labelId} className="text-ink text-sm leading-snug font-extrabold">
           {label}
         </p>
-        <p className="text-muted mt-0.5 max-w-[60ch] text-xs leading-relaxed font-semibold">
+        <p
+          id={descriptionId}
+          className="text-muted mt-1 max-w-[42ch] text-xs leading-relaxed font-semibold"
+        >
           {description}
         </p>
       </div>
@@ -97,20 +104,26 @@ function PreferenceRow({
         role="switch"
         aria-checked={checked}
         aria-labelledby={labelId}
+        aria-describedby={descriptionId}
+        aria-busy={pending || undefined}
         disabled={disabled || pending}
         onClick={onChange}
-        className={cn(
-          'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45',
-          checked ? 'border-ink bg-cobalt' : 'border-line bg-canvas',
-        )}
+        className="-mt-1.5 -mr-1.5 inline-flex size-12 shrink-0 items-center justify-center rounded-full focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
       >
         <span
           aria-hidden="true"
           className={cn(
-            'border-ink bg-surface block size-4 rounded-full border-2 transition-transform',
-            checked ? 'translate-x-[20px]' : 'translate-x-[2px]',
+            'relative flex h-6 w-11 items-center rounded-full border-2 transition-colors',
+            checked ? 'border-ink bg-cobalt' : 'border-line bg-canvas',
           )}
-        />
+        >
+          <span
+            className={cn(
+              'border-ink bg-surface block size-4 rounded-full border-2 transition-transform',
+              checked ? 'translate-x-[20px]' : 'translate-x-[2px]',
+            )}
+          />
+        </span>
       </button>
     </div>
   )
@@ -165,11 +178,13 @@ function EventRow({
   event,
   locale,
   markingRead,
+  disabled = false,
   onMarkRead,
 }: {
   event: AlertEvent
   locale: Locale
   markingRead: boolean
+  disabled?: boolean
   onMarkRead: (id: string) => void
 }) {
   const mk = locale === 'mk'
@@ -183,7 +198,7 @@ function EventRow({
   return (
     <li
       className={cn(
-        'border-ink/10 bg-surface shadow-card flex items-start gap-3 rounded-[20px] border p-3.5 transition-colors',
+        'rounded-card border-line bg-surface shadow-card flex items-start gap-3 border p-3.5 transition-colors',
         !event.read && 'border-cobalt/35 bg-skyblock/25',
       )}
     >
@@ -235,19 +250,24 @@ function EventRow({
             {amountText && <span className="text-ink tabular-nums">{amountText}</span>}
           </p>
         )}
-        {!event.read && (
+        {markingRead ? (
+          <output className="border-line bg-surface text-muted mt-2 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold">
+            <RefreshCw aria-hidden="true" className="size-3.5 shrink-0 animate-spin" />
+            {mk ? 'Се означува…' : 'Marking…'}
+          </output>
+        ) : !event.read ? (
           <button
             type="button"
             onClick={() => {
               onMarkRead(event.id)
             }}
-            disabled={markingRead}
-            className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas mt-2 inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
+            disabled={disabled}
+            className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas mt-2 inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
           >
             <Check aria-hidden="true" className="size-3.5 shrink-0" />
             {mk ? 'Означи како прочитано' : 'Mark as read'}
           </button>
-        )}
+        ) : null}
       </div>
     </li>
   )
@@ -262,31 +282,31 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
   const markRead = useMarkAlertsReadMutation()
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
+  const [preferenceError, setPreferenceError] = useState('')
+  const [preferenceNotice, setPreferenceNotice] = useState('')
   const [reenablingId, setReenablingId] = useState<string | null>(null)
+  const [pendingPreference, setPendingPreference] = useState<PreferenceKey | null>(null)
 
   if (query.isPending) {
-    return <AccountSkeleton label={mk ? 'Се вчитуваат известувањата…' : 'Loading notifications…'} />
+    return (
+      <AccountPanelLoading label={mk ? 'Се вчитуваат известувањата…' : 'Loading notifications…'} />
+    )
   }
 
   if (query.isError || !query.data) {
     return (
-      <div className="flex flex-col gap-4">
-        <FormBanner tone="error">
-          {mk
+      <AccountPanelError
+        message={
+          mk
             ? 'Известувањата не може да се вчитаат. Провери ја врската и пробај повторно.'
-            : 'Notifications could not be loaded. Check your connection and try again.'}
-        </FormBanner>
-        <button
-          type="button"
-          onClick={() => {
-            void query.refetch()
-          }}
-          className={cn(accountSecondaryButtonClass, 'h-10 self-start px-4 text-xs')}
-        >
-          <RefreshCw aria-hidden="true" className="size-3.5" />
-          {mk ? 'Пробај повторно' : 'Try again'}
-        </button>
-      </div>
+            : 'Notifications could not be loaded. Check your connection and try again.'
+        }
+        retryLabel={mk ? 'Пробај повторно' : 'Try again'}
+        onRetry={() => {
+          void query.refetch()
+        }}
+        retrying={query.isFetching}
+      />
     )
   }
 
@@ -294,16 +314,27 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
   const events = [...state.events].toSorted((a, b) => b.createdAt - a.createdAt)
   const unread = events.filter((event) => !event.read).length
   const subscriptions = state.subscriptions
+  const pendingReadId =
+    markRead.isPending && markRead.variables?.id !== undefined ? markRead.variables.id : null
+  const markingAll = markRead.isPending && markRead.variables?.id === undefined
+  const removingId = removeAlert.isPending ? removeAlert.variables : null
 
-  async function savePreferences(next: AlertPreferences) {
+  async function savePreferences(key: PreferenceKey, next: AlertPreferences) {
     if (updatePreferences.isPending) return
     setActionError('')
     setNotice('')
+    setPreferenceError('')
+    setPreferenceNotice('')
+    setPendingPreference(key)
     try {
       await updatePreferences.mutateAsync({ preferences: next, locale })
-      setNotice(mk ? 'Поставките за известувања се зачувани.' : 'Notification preferences saved.')
+      setPreferenceNotice(
+        mk ? 'Поставките за известувања се зачувани.' : 'Notification preferences saved.',
+      )
     } catch (cause) {
-      setActionError(alertErrorMessage(cause, locale))
+      setPreferenceError(alertErrorMessage(cause, locale))
+    } finally {
+      setPendingPreference(null)
     }
   }
 
@@ -373,88 +404,7 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
       </div>
 
       {actionError && <FormBanner tone="error">{actionError}</FormBanner>}
-      {notice && (
-        <output
-          aria-live="polite"
-          className="text-success inline-flex items-center gap-1.5 text-xs font-bold"
-        >
-          <Check aria-hidden="true" className="size-3.5 shrink-0" />
-          {notice}
-        </output>
-      )}
-
-      <section
-        aria-labelledby="notification-preferences-heading"
-        className="rounded-card border-ink/10 bg-surface shadow-card border p-4 sm:p-5"
-      >
-        <h3
-          id="notification-preferences-heading"
-          className="flex items-center gap-2 text-sm font-extrabold tracking-[-0.01em]"
-        >
-          <Settings2 aria-hidden="true" className="text-cobalt size-4 shrink-0" />
-          {mk ? 'Поставки за достава' : 'Delivery preferences'}
-        </h3>
-        <p className="text-muted mt-1.5 max-w-[65ch] text-xs leading-relaxed font-semibold">
-          {mk
-            ? 'Стандардно добиваш еден дневен преглед во 09:00 по скопско време (Europe/Skopje). Веднаш известување е опционално за промени на цена.'
-            : 'By default you get one daily digest at 09:00 Skopje time (Europe/Skopje). Immediate alerts are optional for price changes.'}
-        </p>
-        <div className="divide-line/70 mt-2 divide-y">
-          <PreferenceRow
-            label={mk ? 'Известувања по е-пошта' : 'Email alerts'}
-            description={
-              state.emailAvailable
-                ? mk
-                  ? 'Дневниот преглед или веднаш известување на е-поштата на сметката.'
-                  : 'Digest or immediate alerts to the email on your account.'
-                : mk
-                  ? 'Е-поштата не е достапна за оваа сметка. Известувањата остануваат во апликацијата.'
-                  : 'Email is not available for this account. Alerts stay in the app.'
-            }
-            checked={state.preferences.emailEnabled && state.emailAvailable}
-            disabled={!state.emailAvailable}
-            pending={updatePreferences.isPending}
-            onChange={() => {
-              void savePreferences({
-                ...state.preferences,
-                emailEnabled: !state.preferences.emailEnabled,
-              })
-            }}
-          />
-          <PreferenceRow
-            label={mk ? 'Во апликацијата' : 'In-app alerts'}
-            description={
-              mk
-                ? 'Прикажи ги известувањата во центарот за известувања во сметката.'
-                : 'Show alerts in the account notification center.'
-            }
-            checked={state.preferences.inAppEnabled}
-            pending={updatePreferences.isPending}
-            onChange={() => {
-              void savePreferences({
-                ...state.preferences,
-                inAppEnabled: !state.preferences.inAppEnabled,
-              })
-            }}
-          />
-          <PreferenceRow
-            label={mk ? 'Веднаш известување' : 'Immediate alerts'}
-            description={
-              mk
-                ? 'Испрати промена на цена веднаш штом ќе се случи, наместо во дневниот преглед.'
-                : 'Send price changes as soon as they happen instead of waiting for the daily digest.'
-            }
-            checked={state.preferences.immediate}
-            pending={updatePreferences.isPending}
-            onChange={() => {
-              void savePreferences({
-                ...state.preferences,
-                immediate: !state.preferences.immediate,
-              })
-            }}
-          />
-        </div>
-      </section>
+      {notice && <FormBanner tone="success">{notice}</FormBanner>}
 
       <section aria-label={mk ? 'Известувања' : 'Notifications'} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -475,20 +425,31 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
               void handleMarkRead()
             }}
             disabled={unread === 0 || markRead.isPending}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-3.5 text-xs')}
+            aria-busy={markingAll || undefined}
+            className={cn(accountSecondaryButtonClass, 'h-10 px-3.5 text-xs')}
           >
-            <CheckCheck aria-hidden="true" className="size-3.5 shrink-0" />
+            <RefreshCw
+              aria-hidden="true"
+              className={cn('size-3.5 shrink-0', markingAll ? 'animate-spin' : 'hidden')}
+            />
+            <CheckCheck
+              aria-hidden="true"
+              className={cn('size-3.5 shrink-0', markingAll && 'hidden')}
+            />
             {mk ? 'Означи сите како прочитани' : 'Mark all as read'}
           </button>
         </div>
         {events.length === 0 ? (
-          <div className="border-ink/20 bg-canvas/50 rounded-[20px] border border-dashed p-5">
-            <p className="text-muted text-sm leading-relaxed font-semibold">
-              {mk
-                ? 'Сè уште нема известувања. Вклучи известување од страница на оглас или од зачувано пребарување за да добиваш известувања тука.'
-                : 'No notifications yet. Turn on an alert from a listing page or a saved search to get updates here.'}
-            </p>
-          </div>
+          <AccountPanelEmpty
+            compact
+            icon={Inbox}
+            title={mk ? 'Сè уште нема известувања' : 'No notifications yet'}
+            description={
+              mk
+                ? 'Вклучи известување од страница на оглас или од зачувано пребарување за да добиваш известувања тука.'
+                : 'Turn on an alert from a listing page or a saved search to get updates here.'
+            }
+          />
         ) : (
           <ul className="flex flex-col gap-2.5">
             {events.map((event) => (
@@ -496,7 +457,8 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
                 key={event.id}
                 event={event}
                 locale={locale}
-                markingRead={markRead.isPending}
+                markingRead={pendingReadId === event.id}
+                disabled={markRead.isPending}
                 onMarkRead={(id) => {
                   void handleMarkRead(id)
                 }}
@@ -515,17 +477,22 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
           {mk ? 'Активни известувања' : 'Active alerts'} ({subscriptions.length})
         </h3>
         {subscriptions.length === 0 ? (
-          <p className="border-ink/20 bg-canvas/50 text-muted rounded-[20px] border border-dashed p-5 text-sm leading-relaxed font-semibold">
-            {mk
-              ? 'Нема активни известувања. Отвори оглас или зачувано пребарување и вклучи известување кога сакаш да следиш промени.'
-              : 'No active alerts. Open a listing or a saved search and turn on alerts when you want to follow changes.'}
-          </p>
+          <AccountPanelEmpty
+            compact
+            icon={BellRing}
+            title={mk ? 'Нема активни известувања' : 'No active alerts'}
+            description={
+              mk
+                ? 'Отвори оглас или зачувано пребарување и вклучи известување кога сакаш да следиш промени.'
+                : 'Open a listing or a saved search and turn on alerts when you want to follow changes.'
+            }
+          />
         ) : (
           <ul className="flex flex-col gap-2">
             {subscriptions.map((subscription) => (
               <li
                 key={subscription.id}
-                className="border-ink/10 bg-surface flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5"
+                className="rounded-card border-line bg-surface flex items-center justify-between gap-3 border px-3.5 py-2.5"
               >
                 <div className="min-w-0">
                   <SubscriptionLabel subscription={subscription} locale={locale} />
@@ -589,7 +556,7 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
                             ? 'Вклучи е-пошта за ова известување'
                             : 'Turn email back on for this alert'
                         }
-                        className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/50 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
+                        className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/50 inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
                       >
                         {reenablingId === subscription.id ? (
                           <RefreshCw
@@ -608,17 +575,110 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
                       void handleRemoveSubscription(subscription.id, subscription.label)
                     }}
                     disabled={removeAlert.isPending}
+                    aria-busy={removingId === subscription.id || undefined}
                     aria-label={`${mk ? 'Исклучи известување' : 'Turn off alert'}: ${subscription.label}`}
                     title={mk ? 'Исклучи известување' : 'Turn off alert'}
-                    className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
+                    className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
                   >
-                    <BellOff aria-hidden="true" className="size-4" />
+                    {removingId === subscription.id ? (
+                      <RefreshCw aria-hidden="true" className="size-4 shrink-0 animate-spin" />
+                    ) : (
+                      <BellOff aria-hidden="true" className="size-4" />
+                    )}
                   </button>
                 </div>
               </li>
             ))}
           </ul>
         )}
+      </section>
+
+      <section
+        aria-labelledby="notification-preferences-heading"
+        className="rounded-card border-line bg-surface shadow-card border p-4 sm:p-5"
+      >
+        <h3
+          id="notification-preferences-heading"
+          className="flex items-center gap-2 text-sm font-extrabold tracking-[-0.01em]"
+        >
+          <Settings2 aria-hidden="true" className="text-cobalt size-4 shrink-0" />
+          {mk ? 'Поставки за достава' : 'Delivery preferences'}
+        </h3>
+        <p className="text-muted mt-1 max-w-[65ch] text-xs leading-relaxed font-semibold">
+          {mk
+            ? 'Стандардно добиваш еден дневен преглед во 09:00 по скопско време (Europe/Skopje). Веднаш известување е опционално за промени на цена.'
+            : 'By default you get one daily digest at 09:00 Skopje time (Europe/Skopje). Immediate alerts are optional for price changes.'}
+        </p>
+        {preferenceError && (
+          <FormBanner tone="error" className="mt-3">
+            {preferenceError}
+          </FormBanner>
+        )}
+        {preferenceNotice && (
+          <FormBanner tone="success" className="mt-3">
+            {preferenceNotice}
+          </FormBanner>
+        )}
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <PreferenceRow
+            label={mk ? 'Известувања по е-пошта' : 'Email alerts'}
+            description={
+              state.emailAvailable
+                ? mk
+                  ? 'Дневниот преглед или веднаш известување на е-поштата на сметката.'
+                  : 'Digest or immediate alerts to the email on your account.'
+                : mk
+                  ? 'Е-поштата не е достапна за оваа сметка. Известувањата остануваат во апликацијата.'
+                  : 'Email is not available for this account. Alerts stay in the app.'
+            }
+            checked={state.preferences.emailEnabled && state.emailAvailable}
+            disabled={
+              !state.emailAvailable ||
+              (updatePreferences.isPending && pendingPreference !== 'emailEnabled')
+            }
+            pending={pendingPreference === 'emailEnabled'}
+            onChange={() => {
+              void savePreferences('emailEnabled', {
+                ...state.preferences,
+                emailEnabled: !state.preferences.emailEnabled,
+              })
+            }}
+          />
+          <PreferenceRow
+            label={mk ? 'Во апликацијата' : 'In-app alerts'}
+            description={
+              mk
+                ? 'Прикажи ги известувањата во центарот за известувања во сметката.'
+                : 'Show alerts in the account notification center.'
+            }
+            checked={state.preferences.inAppEnabled}
+            disabled={updatePreferences.isPending && pendingPreference !== 'inAppEnabled'}
+            pending={pendingPreference === 'inAppEnabled'}
+            onChange={() => {
+              void savePreferences('inAppEnabled', {
+                ...state.preferences,
+                inAppEnabled: !state.preferences.inAppEnabled,
+              })
+            }}
+          />
+          <PreferenceRow
+            label={mk ? 'Веднаш известување' : 'Immediate alerts'}
+            description={
+              mk
+                ? 'Испрати промена на цена веднаш штом ќе се случи, наместо во дневниот преглед.'
+                : 'Send price changes as soon as they happen instead of waiting for the daily digest.'
+            }
+            checked={state.preferences.immediate}
+            disabled={updatePreferences.isPending && pendingPreference !== 'immediate'}
+            pending={pendingPreference === 'immediate'}
+            onChange={() => {
+              void savePreferences('immediate', {
+                ...state.preferences,
+                immediate: !state.preferences.immediate,
+              })
+            }}
+          />
+        </div>
       </section>
     </div>
   )

@@ -5,14 +5,18 @@ import {
   BookmarkCheck,
   Inbox,
   LogOut,
+  Mail,
   Megaphone,
   Plus,
   UserRound,
 } from 'lucide-react'
+import { useCallback, useState } from 'react'
 
 import type { AccountUser } from '#/lib/account'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
+import { t } from '#/lib/i18n'
+import { useLocalStore } from '#/lib/use-local-store'
 
 import { AccountNotificationsPanel } from './AccountNotificationsPanel'
 import {
@@ -22,6 +26,7 @@ import {
   accountSecondaryButtonClass,
 } from './AccountUi'
 import { AuthPanel } from './AuthPanel'
+import { confirmDiscardProfileChanges } from './dashboard-guards'
 import { MessagesPanel } from './MessagesPanel'
 import { MyAdsPanel } from './MyAdsPanel'
 import { ProfilePanel } from './ProfilePanel'
@@ -51,10 +56,16 @@ export function AccountPage({
   const isClient = useIsClient()
   const session = useAccountSession()
   const mk = locale === 'mk'
+  const [profileDirty, setProfileDirty] = useState(false)
+
+  const canLeaveProfile = useCallback(() => {
+    if (tab !== 'profile' || !profileDirty) return true
+    return confirmDiscardProfileChanges(locale)
+  }, [locale, profileDirty, tab])
 
   if (!isClient || session.isPending) {
     return (
-      <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <div className="mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
         <AccountSkeleton label={mk ? 'Се вчитува сметката…' : 'Loading your account…'} />
       </div>
     )
@@ -62,7 +73,7 @@ export function AccountPage({
 
   if (session.isError) {
     return (
-      <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <div className="mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
         <FormBanner tone="error">
           {mk
             ? 'Не може да се провери состојбата на сметката. Провери ја врската и пробај повторно.'
@@ -91,40 +102,63 @@ export function AccountPage({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
-      <DashboardHeader locale={locale} user={user} />
-      <DashboardTabs locale={locale} tab={tab} onTabChange={onTabChange} />
-      <section className="mt-5" aria-live="polite">
+    <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+      <DashboardHeader locale={locale} user={user} canLeaveProfile={canLeaveProfile} />
+      <DashboardTabs
+        locale={locale}
+        tab={tab}
+        onTabChange={onTabChange}
+        canLeaveProfile={canLeaveProfile}
+      />
+      <section key={user.id ?? user.email} className="mt-6" aria-live="polite">
         {tab === 'ads' && <MyAdsPanel locale={locale} />}
         {tab === 'messages' && <MessagesPanel locale={locale} />}
         {tab === 'notifications' && <AccountNotificationsPanel locale={locale} />}
-        {tab === 'profile' && <ProfilePanel locale={locale} taxonomy={taxonomy} user={user} />}
+        {tab === 'profile' && (
+          <ProfilePanel
+            locale={locale}
+            taxonomy={taxonomy}
+            user={user}
+            onDirtyChange={setProfileDirty}
+          />
+        )}
       </section>
     </div>
   )
 }
 
-export function DashboardHeader({ locale, user }: { locale: Locale; user: AccountUser }) {
+export function DashboardHeader({
+  locale,
+  user,
+  canLeaveProfile,
+}: {
+  locale: Locale
+  user: AccountUser
+  canLeaveProfile?: () => boolean
+}) {
   const mk = locale === 'mk'
   const logoutMutation = useLogoutMutation()
   return (
-    <header className="border-ink bg-surface shadow-card relative overflow-hidden rounded-[26px] border-2 p-5 sm:p-6">
-      <div
-        aria-hidden="true"
-        className="pattern-grid pointer-events-none absolute inset-y-0 right-0 w-1/3 opacity-40"
-      />
-      <div className="relative flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <AccountAvatar name={user.name || user.email} size="lg" />
+    <header className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex min-w-0 items-start gap-3.5 sm:gap-4">
+          <AccountAvatar
+            name={user.name || user.email}
+            size="lg"
+            className="shadow-tag size-14 text-xl sm:size-16 sm:text-2xl"
+          />
           <div className="min-w-0">
-            <p className="text-cobalt text-[11px] font-extrabold tracking-[0.12em] uppercase">
+            <p className="text-cobalt text-[11px] font-extrabold tracking-[0.14em] uppercase">
               {mk ? 'Мојата сметка' : 'My account'}
             </p>
-            <h1 className="font-display mt-0.5 truncate text-xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+            <h1 className="font-display mt-1 text-[clamp(1.7rem,4vw,2.8rem)] leading-tight font-extrabold tracking-[-0.045em] break-words">
               {user.name || (mk ? 'Профил' : 'Profile')}
             </h1>
-            <div className="text-muted mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
-              <span className="truncate">{user.email}</span>
+            <div className="text-muted mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs font-semibold sm:text-sm">
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                <Mail aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+                <span className="truncate">{user.email}</span>
+              </span>
               {user.isVerified && (
                 <span className="border-success/35 bg-mintblock/60 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
                   <BadgeCheck aria-hidden="true" className="text-success size-3.5" />
@@ -143,15 +177,19 @@ export function DashboardHeader({ locale, user }: { locale: Locale; user: Accoun
           <Link
             to="/$locale/post"
             params={{ locale }}
+            onClick={(event) => {
+              if (canLeaveProfile && !canLeaveProfile()) event.preventDefault()
+            }}
             className="border-ink bg-butter text-ink shadow-tag hover:bg-butter/85 inline-flex h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2"
           >
             <Plus aria-hidden="true" className="size-4" />
-            {mk ? 'Нов оглас' : 'New ad'}
+            {t(locale, 'nav.post')}
           </Link>
           <button
             type="button"
             onClick={() => {
               if (logoutMutation.isPending) return
+              if (canLeaveProfile && !canLeaveProfile()) return
               logoutMutation.mutate()
             }}
             disabled={logoutMutation.isPending}
@@ -169,7 +207,7 @@ export function DashboardHeader({ locale, user }: { locale: Locale; user: Accoun
         </div>
       </div>
       {logoutMutation.isError && (
-        <FormBanner tone="error" className="relative mt-4">
+        <FormBanner tone="error">
           {mk ? 'Одјавувањето не успеа. Пробај повторно.' : 'Sign out failed. Try again.'}
         </FormBanner>
       )}
@@ -194,12 +232,16 @@ export function DashboardTabs({
   locale,
   tab,
   onTabChange,
+  canLeaveProfile,
 }: {
   locale: Locale
   tab: AccountTab
   onTabChange: (tab: AccountTab) => void
+  canLeaveProfile?: () => boolean
 }) {
   const mk = locale === 'mk'
+  const store = useLocalStore()
+  const savedCount = Object.keys(store.savedAds).length
   const messages = useAccountMessagesQuery(true)
   const unread = messages.data?.counts.total ?? 0
   const notifications = useNotificationsQuery(true)
@@ -207,7 +249,7 @@ export function DashboardTabs({
   return (
     <nav
       aria-label={mk ? 'Содржини на сметката' : 'Account sections'}
-      className="mt-5 flex flex-wrap gap-2"
+      className="mt-6 flex flex-wrap items-center gap-2"
     >
       {TABS.map((item) => {
         const Icon = item.icon
@@ -218,10 +260,16 @@ export function DashboardTabs({
               key={item.id}
               to="/$locale/saved"
               params={{ locale }}
-              className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-extrabold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2"
+              onClick={(event) => {
+                if (canLeaveProfile && !canLeaveProfile()) event.preventDefault()
+              }}
+              className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2"
             >
               <Icon aria-hidden="true" className="size-4 shrink-0" />
               {label}
+              <span className="bg-canvas text-ink/75 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold tabular-nums">
+                {savedCount}
+              </span>
             </Link>
           )
         }
@@ -233,10 +281,14 @@ export function DashboardTabs({
           <button
             key={itemId}
             type="button"
-            onClick={() => onTabChange(itemId)}
+            onClick={() => {
+              if (itemId === tab) return
+              if (canLeaveProfile && !canLeaveProfile()) return
+              onTabChange(itemId)
+            }}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-extrabold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2',
+              'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2',
               active
                 ? 'border-ink bg-ink text-surface shadow-tag -translate-y-0.5'
                 : 'border-line bg-surface text-ink hover:border-ink hover:bg-butter/40',
@@ -251,7 +303,11 @@ export function DashboardTabs({
                     ? mk
                       ? `${badge} непрочитани`
                       : `${badge} unread`
-                    : undefined
+                    : itemId === 'messages'
+                      ? mk
+                        ? `${badge} непрочитани пораки`
+                        : `${badge} unread messages`
+                      : undefined
                 }
                 className={cn(
                   'grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold tabular-nums',
