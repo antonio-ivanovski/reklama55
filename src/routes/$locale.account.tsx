@@ -4,7 +4,7 @@ import { RouteErrorPanel } from '#/components/StatePanels'
 import { AccountPage, type AccountTab } from '#/features/account/AccountPage'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
-import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
+import { buildPageHead } from '#/lib/page-head'
 import { getTaxonomyData } from '#/server/public.functions'
 
 export interface AccountSearchParams {
@@ -62,20 +62,14 @@ export const Route = createFileRoute('/$locale/account')({
       locale === 'mk'
         ? 'Најави се преку безбеден сервер кон Reklama5 за да ги синхронизираш зачуваните огласи, да читаш пораки, да објавуваш и уредуваш огласи и да го уредиш профилот.'
         : 'Sign in through a secure server to Reklama5 to sync saved ads, read messages, post and edit listings, and manage your profile.'
-    const canonical = absoluteUrl(`/${locale}/account`)
-    return {
-      meta: [
-        { title },
-        { name: 'description', content: description },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
-        { property: 'og:url', content: canonical },
-        { property: 'og:locale', content: ogLocale(locale) },
-        { name: 'robots', content: 'noindex, follow' },
-      ],
-      links: canonicalLinks(canonical, localizedAlternateUrls('/account')),
-    }
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      path: '/account',
+      card: { kind: 'account' },
+      robots: 'noindex-nofollow',
+    })
   },
   component: AccountRoute,
   errorComponent: AccountError,

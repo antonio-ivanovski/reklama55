@@ -6,15 +6,9 @@ import { AdPage } from '#/features/ads/AdPage'
 import type { Locale } from '#/lib/domain'
 import { formatPrice } from '#/lib/format'
 import { isLocale, t } from '#/lib/i18n'
-import {
-  absoluteUrl,
-  adBreadcrumbJsonLd,
-  adJsonLd,
-  canonicalLinks,
-  localizedAlternateUrls,
-  ogLocale,
-} from '#/lib/seo'
-import { stripHtml, toExcerpt } from '#/lib/text'
+import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
+import { adBreadcrumbJsonLd, adJsonLd } from '#/lib/seo'
+import { stripHtml, toExcerpt, toPlainLine } from '#/lib/text'
 import { getAdPageData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/ad/$adId')({
@@ -29,35 +23,36 @@ export const Route = createFileRoute('/$locale/ad/$adId')({
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
     const ad = loaderData?.ad
     if (!ad) {
-      return { meta: [{ title: `reklama55 — ${t(locale, 'ad.notFound.title')}` }] }
+      return buildFallbackPageHead({
+        locale,
+        title: locale === 'mk' ? 'Огласот не постои | reklama55' : 'Listing not found | reklama55',
+        description: t(locale, 'ad.notFound.body'),
+        urlPath: `/${locale}/ad/${encodeURIComponent(params.adId)}`,
+      })
     }
+    const listingTitle = toPlainLine(ad.title) || t(locale, 'nav.search')
     const price = formatPrice(ad.price, locale)
-    const location = ad.locationText ? ` · ${ad.locationText}` : ''
-    const title = `${ad.title} — ${price}${location} | reklama55`
-    const description = toExcerpt(stripHtml(ad.description), 160) ?? title
-    const canonical = absoluteUrl(`/${locale}/ad/${ad.id}`)
-    const meta: Array<Record<string, string>> = [
-      { title },
-      { name: 'description', content: description },
-      { property: 'og:title', content: title },
-      { property: 'og:description', content: description },
-      { property: 'og:type', content: 'product' },
-      { property: 'og:url', content: canonical },
-      { property: 'og:locale', content: ogLocale(locale) },
-      { property: 'og:site_name', content: 'reklama55' },
-      { name: 'twitter:card', content: ad.imageUrl ? 'summary_large_image' : 'summary' },
-      { name: 'twitter:title', content: title },
-      { name: 'twitter:description', content: description },
-    ]
-    if (ad.imageUrl) {
-      const image = absoluteUrl(ad.imageUrl)
-      meta.push({ property: 'og:image', content: image })
-      meta.push({ name: 'twitter:image', content: image })
-    }
-    return {
-      meta,
-      links: canonicalLinks(canonical, localizedAlternateUrls(`/ad/${ad.id}`)),
-    }
+    const location = ad.locationText ? toPlainLine(ad.locationText) : ''
+    const title = `${listingTitle} — ${price}${location ? ` · ${location}` : ''} | reklama55`
+    const shareTitle = `${listingTitle} — ${price}`
+    const description = toExcerpt(stripHtml(ad.description), 160) ?? shareTitle
+    const product =
+      ad.price.kind === 'fixed' &&
+      ad.price.amount !== null &&
+      Number.isFinite(ad.price.amount) &&
+      (ad.price.currency === 'EUR' || ad.price.currency === 'MKD' || ad.price.currency === 'USD')
+        ? { amount: ad.price.amount, currency: ad.price.currency }
+        : undefined
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      shareTitle,
+      path: `/ad/${ad.id}`,
+      card: { kind: 'ad', id: ad.id },
+      ogType: 'product',
+      ...(product ? { product } : {}),
+    })
   },
   component: AdRoute,
   errorComponent: AdError,

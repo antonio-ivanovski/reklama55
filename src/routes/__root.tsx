@@ -12,39 +12,41 @@ import type { ReactNode } from 'react'
 
 import { PwaControls } from '#/components/PwaControls'
 import type { Locale } from '#/lib/domain'
+import { buildFallbackPageHead } from '#/lib/page-head'
 
 import type { RouterContext } from '../router'
 
 import appCss from '../styles.css?url'
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-      { title: 'reklama55 — огласи низ Македонија' },
-      {
-        name: 'description',
-        content:
-          'Независен, некомерцијален експеримент со огласи низ Македонија: автомобили, недвижности, техника и сè помеѓу. Податоци од Reklama5.',
-      },
-      { name: 'theme-color', content: '#f2f4ef' },
-      { name: 'apple-mobile-web-app-capable', content: 'yes' },
-      { name: 'mobile-web-app-capable', content: 'yes' },
-      { name: 'apple-mobile-web-app-title', content: 'reklama55' },
-      { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
-      { property: 'og:site_name', content: 'reklama55' },
-      { property: 'og:type', content: 'website' },
-      { name: 'twitter:card', content: 'summary_large_image' },
-    ],
-    links: [
-      { rel: 'stylesheet', href: appCss },
-      { rel: 'manifest', href: '/manifest.webmanifest' },
-      { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
-      { rel: 'icon', href: '/icons/icon-192.png', type: 'image/png', sizes: '192x192' },
-      { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png', sizes: '180x180' },
-    ],
-  }),
+  head: ({ matches }) => {
+    const pathname = matches.at(-1)?.pathname ?? '/'
+    const locale: Locale = /^\/en(\/|$)/.test(pathname) ? 'en' : 'mk'
+    const fallback = buildFallbackPageHead({
+      locale,
+      ...(pathname.startsWith('/') ? { urlPath: pathname } : {}),
+    })
+    return {
+      meta: [
+        { charSet: 'utf-8' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+        { name: 'theme-color', content: '#f2f4ef' },
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-title', content: 'reklama55' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
+        ...fallback.meta,
+      ],
+      links: [
+        { rel: 'stylesheet', href: appCss },
+        { rel: 'manifest', href: '/manifest.webmanifest' },
+        { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+        { rel: 'icon', href: '/icons/icon-192.png', type: 'image/png', sizes: '192x192' },
+        { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png', sizes: '180x180' },
+        ...fallback.links,
+      ],
+    }
+  },
   shellComponent: RootDocument,
   component: RootApp,
   notFoundComponent: RootNotFound,

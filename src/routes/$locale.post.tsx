@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { PostAdPage } from '#/features/account/PostAdPage'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
-import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
+import { buildPageHead } from '#/lib/page-head'
 import { loadTaxonomyBestEffort } from '#/server/taxonomy-loader'
 
 export interface PostAdSearchParams {
@@ -31,20 +31,14 @@ export const Route = createFileRoute('/$locale/post')({
       locale === 'mk'
         ? 'Објави оглас на Reklama5 преку reklama55: избери категорија, пополни детали, прикачи слики и прегледај пред објавување.'
         : 'Post a Reklama5 listing through reklama55: pick a category, fill in details, upload photos and review before publishing.'
-    const canonical = absoluteUrl(`/${locale}/post`)
-    return {
-      meta: [
-        { title },
-        { name: 'description', content: description },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
-        { property: 'og:url', content: canonical },
-        { property: 'og:locale', content: ogLocale(locale) },
-        { name: 'robots', content: 'noindex, nofollow' },
-      ],
-      links: canonicalLinks(canonical, localizedAlternateUrls('/post')),
-    }
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      path: '/post',
+      card: { kind: 'post' },
+      robots: 'noindex-nofollow',
+    })
   },
   component: PostAdRoute,
 })

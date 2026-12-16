@@ -12,6 +12,7 @@ import {
   adJsonLd,
   breadcrumbJsonLd,
   canonicalLinks,
+  isIndexableSearchState,
   localizedAlternateUrls,
   ogLocale,
   searchAlternateUrls,
@@ -139,7 +140,7 @@ describe('URL helpers', () => {
 })
 
 describe('search URLs', () => {
-  test('canonical strips view, preserves filters/query/category/page > 1', () => {
+  test('canonical strips view and sort, preserves filters/query/category/page > 1', () => {
     const url = searchPageUrl('mk', {
       q: 'bmw',
       cat: 24,
@@ -153,8 +154,9 @@ describe('search URLs', () => {
       f13_from: '2015',
     })
     expect(url).toBe(
-      `${SITE_URL}/mk/search?q=bmw&cat=24&city=1&priceFrom=5000&priceTo=10000&sort=price_asc&f12=3&f13_from=2015&page=2`,
+      `${SITE_URL}/mk/search?q=bmw&cat=24&city=1&priceFrom=5000&priceTo=10000&f12=3&f13_from=2015&page=2`,
     )
+    expect(searchPageUrl('en', { sort: 'price_asc' })).toBe(`${SITE_URL}/en/search`)
   })
 
   test('drops view, first page and invalid filters', () => {
@@ -171,6 +173,23 @@ describe('search URLs', () => {
     expect(alternates.en).toBe(`${SITE_URL}/en/search?q=bmw&cat=24`)
     expect(alternates.mk).not.toBe(alternates.en)
   })
+
+  test('indexability allows clean discovery landings only', () => {
+    expect(isIndexableSearchState()).toBe(true)
+    expect(isIndexableSearchState({ view: 'grid' })).toBe(true)
+    expect(isIndexableSearchState({ cat: 24 })).toBe(true)
+    expect(isIndexableSearchState({ city: 1, view: 'grid' })).toBe(true)
+    expect(isIndexableSearchState({ sort: 'newest' })).toBe(true)
+
+    expect(isIndexableSearchState({ q: 'bmw' })).toBe(false)
+    expect(isIndexableSearchState({ priceFrom: 100 })).toBe(false)
+    expect(isIndexableSearchState({ priceTo: 500 })).toBe(false)
+    expect(isIndexableSearchState({ f31: '84' })).toBe(false)
+    expect(isIndexableSearchState({ sort: 'price_asc' })).toBe(false)
+    expect(isIndexableSearchState({ page: 2 })).toBe(false)
+    expect(isIndexableSearchState({ cat: 24, city: 1 })).toBe(false)
+    expect(isIndexableSearchState({ cat: 24, view: 'grid' })).toBe(true)
+  })
 })
 
 describe('structured data builders', () => {
@@ -184,6 +203,7 @@ describe('structured data builders', () => {
       inLanguage: 'mk-MK',
       publisher: {
         '@type': 'Organization',
+        '@id': `${SITE_URL}/#organization`,
         name: 'reklama55',
         url: SITE_URL,
         logo: `${SITE_URL}/icons/icon-512.png`,
@@ -273,6 +293,7 @@ describe('structured data builders', () => {
     expect(ld).toMatchObject({
       '@context': 'https://schema.org',
       '@type': 'Product',
+      '@id': `${SITE_URL}/mk/ad/42#product`,
       name: 'BMW 320d',
       sku: '42',
       url: `${SITE_URL}/mk/ad/42`,
@@ -280,6 +301,7 @@ describe('structured data builders', () => {
       image: ['https://cdn.example/1.jpg'],
       offers: {
         '@type': 'Offer',
+        '@id': `${SITE_URL}/mk/ad/42#offer`,
         price: 4500,
         priceCurrency: 'EUR',
         availability: 'https://schema.org/InStock',

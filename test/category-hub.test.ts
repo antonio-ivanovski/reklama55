@@ -120,11 +120,13 @@ describe('category hub helpers', () => {
 
     const collection = nodes[1]
     expect(collection?.['@type']).toBe('CollectionPage')
+    expect(collection?.['@id']).toBe(`${SITE_URL}/en/c/nedviznini#collection`)
     expect(collection?.name).toBe('Property')
     expect(collection?.url).toBe(`${SITE_URL}/en/c/nedviznini`)
     expect(collection?.inLanguage).toBe('en-GB')
     expect(collection?.isPartOf).toEqual({
       '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
       name: 'reklama55',
       url: SITE_URL,
     })

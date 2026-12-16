@@ -5,8 +5,9 @@ import { listCategoryHubPairs } from '#/lib/category-hubs'
 import { getTaxonomy } from '#/server/services/taxonomy.server'
 
 import { SITE_URL } from './meta'
+import { normalizeSiteOrigin } from './origin'
 
-const PAGE_SUFFIXES = ['', '/search', '/saved', '/compare', '/account', '/agent'] as const
+const PAGE_SUFFIXES = ['', '/search', '/agent'] as const
 
 const KEY_SUBCATEGORY_IDS = [24, 158, 159, 559, 581, 582, 63, 1256] as const
 
@@ -26,22 +27,23 @@ function escapeXml(value: string): string {
     .replaceAll("'", '&apos;')
 }
 
-function absoluteUrl(path: string): string {
-  return escapeXml(`${SITE_URL}${path}`)
+function absoluteUrl(origin: string, path: string): string {
+  return escapeXml(`${origin}${path}`)
 }
 
-function renderUrlEntries(pair: PathPair): string[] {
+function renderUrlEntries(origin: string, pair: PathPair): string[] {
   const alternates = [
-    `    <xhtml:link rel="alternate" hreflang="mk" href="${absoluteUrl(pair.mk)}"/>`,
-    `    <xhtml:link rel="alternate" hreflang="en" href="${absoluteUrl(pair.en)}"/>`,
-    `    <xhtml:link rel="alternate" hreflang="x-default" href="${absoluteUrl(pair.mk)}"/>`,
+    `    <xhtml:link rel="alternate" hreflang="mk" href="${absoluteUrl(origin, pair.mk)}"/>`,
+    `    <xhtml:link rel="alternate" hreflang="en" href="${absoluteUrl(origin, pair.en)}"/>`,
+    `    <xhtml:link rel="alternate" hreflang="x-default" href="${absoluteUrl(origin, pair.mk)}"/>`,
   ]
   return [pair.mk, pair.en].map((loc) =>
-    ['  <url>', `    <loc>${absoluteUrl(loc)}</loc>`, ...alternates, '  </url>'].join('\n'),
+    ['  <url>', `    <loc>${absoluteUrl(origin, loc)}</loc>`, ...alternates, '  </url>'].join('\n'),
   )
 }
 
-export async function buildSitemapXml(): Promise<string> {
+export async function buildSitemapXml(origin: string = SITE_URL): Promise<string> {
+  const siteOrigin = normalizeSiteOrigin(origin)
   const pairs: PathPair[] = []
 
   for (const suffix of PAGE_SUFFIXES) {
@@ -76,7 +78,7 @@ export async function buildSitemapXml(): Promise<string> {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
-    ...pairs.flatMap(renderUrlEntries),
+    ...pairs.flatMap((pair) => renderUrlEntries(siteOrigin, pair)),
     '</urlset>',
     '',
   ].join('\n')

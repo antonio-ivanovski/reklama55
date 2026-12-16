@@ -17,6 +17,8 @@ import {
   type JsonLdNode,
 } from './seo'
 
+export type { CuratedCategory } from './catalog'
+
 /** Locales that category hubs are published in. */
 const HUB_LOCALES: readonly Locale[] = ['mk', 'en']
 
@@ -130,15 +132,18 @@ export function categoryHubJsonLd(
 ): JsonLdNode[] {
   const title = curatedCategoryTitle(category, locale)
   const description = categoryHubDescription(locale, category)
+  const url = absoluteUrl(categoryHubPath(locale, category.slug))
   const collection: JsonLdNode = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
+    '@id': `${url}#collection`,
     name: title,
     description,
-    url: absoluteUrl(categoryHubPath(locale, category.slug)),
+    url,
     inLanguage: localeTag(locale),
     isPartOf: {
       '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
       name: 'reklama55',
       url: SITE_URL,
     },

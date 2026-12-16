@@ -4,7 +4,7 @@ import { RouteErrorPanel } from '#/components/StatePanels'
 import { SavedPage, type SavedTab } from '#/features/saved/SavedPage'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
-import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
+import { buildPageHead } from '#/lib/page-head'
 import { getTaxonomyData } from '#/server/public.functions'
 
 export interface SavedSearchParams {
@@ -55,19 +55,14 @@ export const Route = createFileRoute('/$locale/saved')({
       locale === 'mk'
         ? 'Зачувани огласи, зачувани пребарувања и колекции со белешки. Остануваат на уредот, а со најава се синхронизираат и со сметката.'
         : 'Saved listings, saved searches and collections with notes. Kept on your device and synced with your account when signed in.'
-    const canonical = absoluteUrl(`/${locale}/saved`)
-    return {
-      meta: [
-        { title },
-        { name: 'description', content: description },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
-        { property: 'og:url', content: canonical },
-        { property: 'og:locale', content: ogLocale(locale) },
-      ],
-      links: canonicalLinks(canonical, localizedAlternateUrls('/saved')),
-    }
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      path: '/saved',
+      card: { kind: 'saved' },
+      robots: 'noindex-follow',
+    })
   },
   component: SavedRoute,
   errorComponent: SavedError,

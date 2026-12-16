@@ -951,15 +951,18 @@ export function brandHubJsonLd(
   seed: BrandHubSeed,
   visibleItems: readonly AdSummary[],
 ): JsonLdNode[] {
+  const url = absoluteUrl(brandHubPath(locale, seed.slug))
   const collection: JsonLdNode = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
+    '@id': `${url}#collection`,
     name: brandHubHeading(locale, seed),
     description: brandHubDescription(locale, seed),
-    url: absoluteUrl(brandHubPath(locale, seed.slug)),
+    url,
     inLanguage: localeTag(locale),
     isPartOf: {
       '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
       name: 'reklama55',
       url: SITE_URL,
     },

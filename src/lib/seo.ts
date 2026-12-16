@@ -108,8 +108,9 @@ function isFilterKey(key: string): key is `f${string}` {
 }
 
 /**
- * Canonical search state: drops the presentation-only `view` param, keeps
- * filters/sort/query and keeps `page` only when it is not the first page.
+ * Canonical search state: drops the presentation-only `view` and `sort`
+ * params, keeps query/filters and keeps `page` only when it is not the first
+ * page.
  */
 export function normalizeCanonicalSearch(state: SearchUrlState): SearchUrlState {
   const next: SearchUrlState = {}
@@ -118,7 +119,6 @@ export function normalizeCanonicalSearch(state: SearchUrlState): SearchUrlState 
   if (state.city) next.city = state.city
   if (state.priceFrom) next.priceFrom = state.priceFrom
   if (state.priceTo) next.priceTo = state.priceTo
-  if (state.sort === 'price_asc') next.sort = 'price_asc'
   if (state.page && state.page > 1) next.page = state.page
   for (const [key, value] of Object.entries(state)) {
     if (!isFilterKey(key)) continue
@@ -126,6 +126,24 @@ export function normalizeCanonicalSearch(state: SearchUrlState): SearchUrlState 
     next[key] = value
   }
   return next
+}
+
+/**
+ * Search landings are indexable only when they are clean discovery states:
+ * no keyword query, price bounds, property filters, non-default sort, page > 1,
+ * or combined category + city. The presentation-only `view` param is ignored.
+ */
+export function isIndexableSearchState(state: SearchUrlState = {}): boolean {
+  if (state.q && state.q.trim()) return false
+  if (state.priceFrom || state.priceTo) return false
+  if (state.sort && state.sort !== 'newest') return false
+  if (state.page && state.page > 1) return false
+  if (state.cat && state.city) return false
+  for (const [key, value] of Object.entries(state)) {
+    if (!isFilterKey(key)) continue
+    if (typeof value === 'string' && value.length > 0) return false
+  }
+  return true
 }
 
 export function searchPageUrl(locale: Locale, state: SearchUrlState = {}): string {
@@ -164,6 +182,7 @@ export function websiteJsonLd(locale: Locale): JsonLdNode {
     inLanguage: locale === 'mk' ? 'mk-MK' : 'en-GB',
     publisher: {
       '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
       name: 'reklama55',
       url: SITE_URL,
       logo: `${SITE_URL}/icons/icon-512.png`,
@@ -216,6 +235,7 @@ export function adJsonLd(locale: Locale, ad: AdDetail): JsonLdNode {
   const node: JsonLdNode = {
     '@context': 'https://schema.org',
     '@type': 'Product',
+    '@id': `${url}#product`,
     name: ad.title,
     description,
     sku: String(ad.id),
@@ -227,6 +247,7 @@ export function adJsonLd(locale: Locale, ad: AdDetail): JsonLdNode {
   if (ad.price.kind === 'fixed' && ad.price.amount !== null && currency) {
     const offer: JsonLdNode = {
       '@type': 'Offer',
+      '@id': `${url}#offer`,
       price: ad.price.amount,
       priceCurrency: currency,
       availability: 'https://schema.org/InStock',

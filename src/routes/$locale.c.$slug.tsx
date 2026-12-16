@@ -7,13 +7,12 @@ import { CategoryHubPage } from '#/features/categories/CategoryHubPage'
 import {
   categoryHubDescription,
   categoryHubJsonLd,
-  categoryHubPath,
   categoryHubTitle,
   resolveCategoryHub,
 } from '#/lib/category-hubs'
 import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
-import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
+import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
 import { getSearchPageData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/c/$slug')({
@@ -25,30 +24,34 @@ export const Route = createFileRoute('/$locale/c/$slug')({
   },
   head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
-    const category = loaderData?.category ?? resolveCategoryHub(params.slug)
+    const category = loaderData?.category
     if (!category) {
-      const missing = locale === 'mk' ? 'Категоријата не постои' : 'Category not found'
-      return { meta: [{ title: `reklama55 — ${missing}` }] }
+      const known = resolveCategoryHub(params.slug)
+      return buildFallbackPageHead({
+        locale,
+        title: known
+          ? locale === 'mk'
+            ? 'Категоријата моментално не е достапна | reklama55'
+            : 'Category is unavailable right now | reklama55'
+          : locale === 'mk'
+            ? 'Категоријата не постои | reklama55'
+            : 'Category not found | reklama55',
+        description:
+          locale === 'mk'
+            ? 'Провери ја адресата или пребарај низ сите огласи и избери категорија од филтрите.'
+            : 'Check the address, or search all listings and pick a category from the filters.',
+        urlPath: `/${locale}/c/${encodeURIComponent(params.slug)}`,
+      })
     }
     const title = categoryHubTitle(locale, category, loaderData?.data.result.total)
     const description = categoryHubDescription(locale, category)
-    const canonical = absoluteUrl(categoryHubPath(locale, category.slug))
-    return {
-      meta: [
-        { title },
-        { name: 'description', content: description },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
-        { property: 'og:url', content: canonical },
-        { property: 'og:locale', content: ogLocale(locale) },
-        { property: 'og:site_name', content: 'reklama55' },
-        { name: 'twitter:card', content: 'summary' },
-        { name: 'twitter:title', content: title },
-        { name: 'twitter:description', content: description },
-      ],
-      links: canonicalLinks(canonical, localizedAlternateUrls(`/c/${category.slug}`)),
-    }
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      path: `/c/${category.slug}`,
+      card: { kind: 'category', slug: category.slug },
+    })
   },
   component: CategoryHubRoute,
   errorComponent: CategoryHubError,

@@ -42,6 +42,8 @@ import {
   SITE_URL,
 } from './meta'
 import { openapiDocument } from './openapi'
+import { requestOrigin } from './origin'
+import { buildRobotsTxt } from './robots'
 import { buildSitemapXml } from './sitemap'
 
 export type PublicSeller = Omit<Seller, 'phone' | 'email' | 'website'>
@@ -74,8 +76,6 @@ const CORS_PATHS = new Set(['/openapi.json', '/api/openapi.json', '/llms.txt'])
 const DEFAULT_SIMILAR_LIMIT = 6
 const MAX_SIMILAR_LIMIT = 12
 const MAX_ENRICHMENT_IDS = 8
-
-const ROBOTS_TXT = ['User-agent: *', 'Allow: /', `Sitemap: ${SITE_URL}/sitemap.xml`, ''].join('\n')
 
 function isCorsPath(pathname: string): boolean {
   if (pathname === '/api/v1/account' || pathname.startsWith('/api/v1/account/')) return false
@@ -186,7 +186,7 @@ apiApp.get('/llms.txt', (c) =>
 )
 
 apiApp.get('/robots.txt', (c) =>
-  c.body(ROBOTS_TXT, 200, {
+  c.body(buildRobotsTxt(requestOrigin(c.req.url)), 200, {
     'Content-Type': 'text/plain; charset=utf-8',
     'Cache-Control': 'public, max-age=3600',
   }),
@@ -194,7 +194,7 @@ apiApp.get('/robots.txt', (c) =>
 
 apiApp.get('/sitemap.xml', async (c) => {
   try {
-    const xml = await buildSitemapXml()
+    const xml = await buildSitemapXml(requestOrigin(c.req.url))
     return c.body(xml, 200, {
       'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'public, max-age=3600',

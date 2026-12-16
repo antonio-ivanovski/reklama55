@@ -8,7 +8,6 @@ import {
   brandHubDescription,
   brandHubFilterApplied,
   brandHubJsonLd,
-  brandHubPath,
   brandHubSearchState,
   brandHubTitle,
   brandHubVisibleItems,
@@ -16,7 +15,7 @@ import {
 } from '#/lib/brand-hubs'
 import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
-import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
+import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
 import { getBrandHubData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/b/$slug')({
@@ -37,30 +36,34 @@ export const Route = createFileRoute('/$locale/b/$slug')({
   },
   head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
-    const seed = loaderData?.seed ?? resolveBrandHub(params.slug)
+    const seed = loaderData?.seed
     if (!seed) {
-      const missing = locale === 'mk' ? 'Брендот не постои' : 'Brand not found'
-      return { meta: [{ title: `reklama55 — ${missing}` }] }
+      const known = resolveBrandHub(params.slug)
+      return buildFallbackPageHead({
+        locale,
+        title: known
+          ? locale === 'mk'
+            ? 'Брендот моментално не е достапен | reklama55'
+            : 'Brand is unavailable right now | reklama55'
+          : locale === 'mk'
+            ? 'Брендот не постои | reklama55'
+            : 'Brand not found | reklama55',
+        description:
+          locale === 'mk'
+            ? 'Провери ја адресата или пребарај низ сите огласи и избери категорија или бренд од филтрите.'
+            : 'Check the address, or search all listings and pick a category or brand from the filters.',
+        urlPath: `/${locale}/b/${encodeURIComponent(params.slug)}`,
+      })
     }
     const title = brandHubTitle(locale, seed, loaderData?.result.total)
     const description = brandHubDescription(locale, seed)
-    const canonical = absoluteUrl(brandHubPath(locale, seed.slug))
-    return {
-      meta: [
-        { title },
-        { name: 'description', content: description },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
-        { property: 'og:url', content: canonical },
-        { property: 'og:locale', content: ogLocale(locale) },
-        { property: 'og:site_name', content: 'reklama55' },
-        { name: 'twitter:card', content: 'summary' },
-        { name: 'twitter:title', content: title },
-        { name: 'twitter:description', content: description },
-      ],
-      links: canonicalLinks(canonical, localizedAlternateUrls(`/b/${seed.slug}`)),
-    }
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      path: `/b/${seed.slug}`,
+      card: { kind: 'brand', slug: seed.slug },
+    })
   },
   component: BrandHubRoute,
   errorComponent: BrandHubError,

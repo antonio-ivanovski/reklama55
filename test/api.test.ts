@@ -11,6 +11,8 @@ import {
   negotiateProtocolVersion,
 } from '#/server/api/mcp'
 import { MCP_TOOL_NAMES } from '#/server/api/meta'
+import { buildRobotsTxt } from '#/server/api/robots'
+import { buildSitemapXml } from '#/server/api/sitemap'
 import { clearMemoryCache } from '#/server/cache.server'
 
 const originalFetch = globalThis.fetch
@@ -178,33 +180,70 @@ describe('API discovery endpoints', () => {
     expect(text).not.toContain('UPSTREAM_PROXY_TOKEN')
   })
 
-  test('GET /robots.txt points to the sitemap', async () => {
-    const response = await apiApp.request('/robots.txt')
+  test('GET /robots.txt disallows internals and uses the request origin for the sitemap', async () => {
+    const response = await apiApp.request('https://live.example/robots.txt')
     expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=3600')
     const text = await response.text()
     expect(text).toContain('User-agent: *')
     expect(text).toContain('Allow: /')
-    expect(text).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`)
+    expect(text).toContain('Disallow: /api/')
+    expect(text).toContain('Disallow: /mcp')
+    expect(text).toContain('Disallow: /_serverFn/')
+    expect(text).toContain('Sitemap: https://live.example/sitemap.xml')
+    expect(text).not.toContain('reklama55.example')
+    expect(buildRobotsTxt('https://live.example/')).toContain(
+      'Sitemap: https://live.example/sitemap.xml',
+    )
+    expect(buildRobotsTxt()).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`)
+    // Noindex pages and generated OG images stay crawlable.
+    expect(text).not.toContain('Disallow: /saved')
+    expect(text).not.toContain('Disallow: /account')
+    expect(text).not.toContain('Disallow: /og')
   })
 
-  test('GET /sitemap.xml is bounded valid XML with locale alternates', async () => {
+  test('GET /sitemap.xml is bounded valid XML with locale alternates on the request origin', async () => {
     stubOfflineFetch()
-    const response = await apiApp.request('/sitemap.xml')
+    const response = await apiApp.request('https://live.example/sitemap.xml')
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toContain('application/xml')
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=3600')
     const xml = await response.text()
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
-    expect(xml).toContain(`${SITE_URL}/mk</loc>`)
-    expect(xml).toContain(`${SITE_URL}/en</loc>`)
-    expect(xml).toContain(`${SITE_URL}/mk/search?cat=24</loc>`)
+    expect(xml).toContain('https://live.example/mk</loc>')
+    expect(xml).toContain('https://live.example/en</loc>')
+    expect(xml).toContain('https://live.example/mk/search?cat=24</loc>')
+    expect(xml).not.toContain('reklama55.example')
+    for (const loc of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+      expect(loc[1]?.startsWith('https://live.example/')).toBe(true)
+    }
+    for (const href of xml.matchAll(/href="([^"]+)"/g)) {
+      expect(href[1]?.startsWith('https://live.example/')).toBe(true)
+    }
     expect(xml).toContain('hreflang="mk"')
     expect(xml).toContain('hreflang="en"')
     expect(xml).toContain('hreflang="x-default"')
+    expect(xml).not.toContain('https://live.example/mk/saved</loc>')
+    expect(xml).not.toContain('https://live.example/mk/compare</loc>')
+    expect(xml).not.toContain('https://live.example/mk/account</loc>')
+    expect(xml).toContain('https://live.example/mk/agent</loc>')
     const urlCount = xml.match(/<url>/g)?.length ?? 0
     expect(urlCount).toBeGreaterThan(30)
     // Bounded static set: pages + category hubs + brand hubs + key searches (+ capped cities).
     expect(urlCount).toBeLessThan(300)
+  })
+
+  test('sitemap builder uses only the explicit origin and ignores invalid origins', async () => {
+    stubOfflineFetch()
+    const xml = await buildSitemapXml('https://live.example/')
+    expect(xml).toContain('https://live.example/mk</loc>')
+    expect(xml).not.toContain('reklama55.example')
+    for (const loc of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+      expect(loc[1]?.startsWith('https://live.example/')).toBe(true)
+    }
+    const fallback = await buildSitemapXml('javascript:alert(1)')
+    expect(fallback).toContain(`${SITE_URL}/mk</loc>`)
   })
 })
 

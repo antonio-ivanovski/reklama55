@@ -5,7 +5,7 @@ import { ComparePage } from '#/features/compare/ComparePage'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
 import { MAX_COMPARE } from '#/lib/local-store'
-import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
+import { buildPageHead } from '#/lib/page-head'
 
 export interface CompareSearchParams {
   ids?: string
@@ -41,19 +41,14 @@ export const Route = createFileRoute('/$locale/compare')({
       locale === 'mk'
         ? 'Спореди до четири огласи еден до друг: цена, локација, категорија и спецификации со јасно означени разлики.'
         : 'Compare up to four listings side by side: price, location, category and specs with differences clearly marked.'
-    const canonical = absoluteUrl(`/${locale}/compare`)
-    return {
-      meta: [
-        { title },
-        { name: 'description', content: description },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
-        { property: 'og:url', content: canonical },
-        { property: 'og:locale', content: ogLocale(locale) },
-      ],
-      links: canonicalLinks(canonical, localizedAlternateUrls('/compare')),
-    }
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      path: '/compare',
+      card: { kind: 'compare' },
+      robots: 'noindex-follow',
+    })
   },
   component: CompareRoute,
   errorComponent: CompareError,

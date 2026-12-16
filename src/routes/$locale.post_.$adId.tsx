@@ -3,7 +3,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PostAdPage } from '#/features/account/PostAdPage'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
-import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
+import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
 import { loadTaxonomyBestEffort } from '#/server/taxonomy-loader'
 
 export const Route = createFileRoute('/$locale/post_/$adId')({
@@ -13,27 +13,29 @@ export const Route = createFileRoute('/$locale/post_/$adId')({
     const data = await loadTaxonomyBestEffort('edit ad')
     return { taxonomy: data.taxonomy, adId: id }
   },
-  head: ({ params }) => {
+  head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
+    const adId = loaderData?.adId
+    if (!adId) {
+      return buildFallbackPageHead({
+        locale,
+        urlPath: `/${locale}/post/${encodeURIComponent(params.adId)}`,
+        robots: 'noindex-nofollow',
+      })
+    }
     const title = locale === 'mk' ? 'Уреди оглас — reklama55' : 'Edit ad — reklama55'
     const description =
       locale === 'mk'
         ? 'Уреди ги деталите и сликите на твојот оглас на Reklama5 преку reklama55.'
         : 'Update the details and photos of your Reklama5 listing through reklama55.'
-    const canonical = absoluteUrl(`/${locale}/post/${params.adId}`)
-    return {
-      meta: [
-        { title },
-        { name: 'description', content: description },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
-        { property: 'og:url', content: canonical },
-        { property: 'og:locale', content: ogLocale(locale) },
-        { name: 'robots', content: 'noindex, nofollow' },
-      ],
-      links: canonicalLinks(canonical, localizedAlternateUrls(`/post/${params.adId}`)),
-    }
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      path: `/post/${adId}`,
+      card: { kind: 'edit' },
+      robots: 'noindex-nofollow',
+    })
   },
   component: EditAdRoute,
 })

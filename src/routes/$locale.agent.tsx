@@ -5,7 +5,7 @@ import { AgentChatPage } from '#/features/agent/AgentChatPage'
 import type { AgentRequestContext } from '#/lib/agent/chat'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
-import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
+import { buildPageHead } from '#/lib/page-head'
 
 export interface AgentSearchParams {
   ad?: number
@@ -58,19 +58,17 @@ export const Route = createFileRoute('/$locale/agent')({
       locale === 'mk'
         ? 'Опиши што бараш со свои зборови: асистентот пребарува огласи, проверува цени, споредува и ти помага да избереш.'
         : 'Describe what you need in your own words: the assistant searches listings, checks prices, compares and helps you shortlist.'
-    const canonical = absoluteUrl(`/${locale}/agent`)
-    return {
-      meta: [
-        { title },
-        { name: 'description', content: description },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
-        { property: 'og:url', content: canonical },
-        { property: 'og:locale', content: ogLocale(locale) },
-      ],
-      links: canonicalLinks(canonical, localizedAlternateUrls('/agent')),
-    }
+    return buildPageHead({
+      locale,
+      title,
+      description,
+      path: '/agent',
+      card: { kind: 'agent' },
+      imageAlt:
+        locale === 'mk'
+          ? 'AI асистент за огласи на reklama55'
+          : 'AI listings assistant on reklama55',
+    })
   },
   component: AgentRoute,
   errorComponent: AgentError,
