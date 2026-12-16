@@ -18,12 +18,14 @@ import {
 
 import { prepareAgentHistory } from './history.server'
 import { buildAgentSystemPrompt } from './prompt.server'
+import { readBoundedText } from './request-body.server'
 import { createAgentTools } from './tools.server'
 
 export const AGENT_MODEL = 'deepseek-v4.1-flash'
 export const AGENT_REASONING = 'low' as const
 const AGENT_USER_AGENT = 'reklama55-agent/1.0'
 const MAX_BODY_CHARS = 96_000
+const MAX_BODY_BYTES = 96_000
 const MAX_OUTPUT_TOKENS = 1_400
 export const AGENT_MAX_TOOL_STEPS = 8
 
@@ -173,15 +175,14 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
       true,
     )
   }
-  const contentLength = Number(request.headers.get('content-length') ?? '')
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_CHARS) {
-    return errorResponse(413, 'REQUEST_TOO_LARGE', 'Request body is too large.')
-  }
-  let raw: string
+  let raw: string | null
   try {
-    raw = await request.text()
+    raw = await readBoundedText(request, MAX_BODY_BYTES)
   } catch {
     return errorResponse(400, 'INVALID_REQUEST', 'Could not read request body.')
+  }
+  if (raw === null) {
+    return errorResponse(413, 'REQUEST_TOO_LARGE', 'Request body is too large.')
   }
   const parsed = await parseAgentChatRequest(raw)
   if (!parsed.ok) {
