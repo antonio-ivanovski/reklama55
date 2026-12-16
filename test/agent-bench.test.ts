@@ -1,10 +1,6 @@
-import { afterAll, expect, test } from 'bun:test'
-import * as web from 'node:stream/web'
-const names = ['ReadableStream', 'TransformStream', 'TextDecoderStream'] as const
-const old = names.map((k) => globalThis[k])
-names.forEach((k) => Object.assign(globalThis, { [k]: web[k] }))
+import { expect, test } from 'bun:test'
+
 const { SCENARIOS, runAgentBenchmark } = await import('../scripts/agent-bench')
-afterAll(() => names.forEach((k, i) => Object.assign(globalThis, { [k]: old[i] })))
 type BenchFetch = (url: string, init?: RequestInit) => Promise<Response>
 const BASE = 'http://127.0.0.1:3000'
 const H = { headers: { 'content-type': 'text/event-stream' } }

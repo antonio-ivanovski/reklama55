@@ -61,8 +61,8 @@ bun test test/agent-bench.test.ts
 Offline tests use fake fetch responses with synthetic SSE via `DefaultChatTransport` and
 `readUIMessageStream`, covering opt-in/loopback guards, CRLF success, MK structured search,
 clarification with reasoning, failed/duplicate/partial/redirect traces and no raw-text leakage.
-They never send live requests. (`test/setup.ts` registers happy-dom; the test file temporarily
-uses native `node:stream/web` stream globals and restores them afterwards.)
+They never send live requests. (`test/setup.ts` registers happy-dom and keeps standards-compliant
+`node:stream/web` stream globals so AI SDK stream parsers behave the same as in Workers.)
 
 Limits: single request per scenario (no multi-turn client-action loop or browser), live results
 are non-deterministic and never run in CI, token/cost usage is unavailable, and scenario IDs
