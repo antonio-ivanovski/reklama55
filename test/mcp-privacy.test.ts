@@ -692,10 +692,24 @@ describe('MCP search window cursors and filter validation', () => {
     expect(ads.isError).toBe(false)
     expect(ads.payload.truncated).toBe(true)
     expect(payloadItemIds(ads.payload)).toEqual([42, 99])
+    for (const item of ads.payload.items as Array<Record<string, unknown>>) {
+      expect(typeof item.id).toBe('number')
+      if (item.status === 'ok') {
+        expect(typeof item.title).toBe('string')
+        expect(typeof item.price).toBe('string')
+        expect(typeof item.url).toBe('string')
+      } else {
+        expect(item.status).toBe('not_found')
+      }
+    }
     const comparison = await callMcpTool('compare_listings', { ids: [42, 99] })
     expect(comparison.isError).toBe(false)
     expect(comparison.payload.truncated).toBe(true)
     expect(payloadItemIds(comparison.payload)).toEqual([42, 99])
+    expect(Array.isArray(comparison.payload.differences)).toBe(true)
+    expect(Array.isArray(comparison.payload.shared_facts)).toBe(true)
+    expect(Array.isArray(comparison.payload.price_deltas)).toBe(true)
+    expect(typeof comparison.payload.url).toBe('string')
 
     clearMemoryCache()
     detailFixture.specs = [
@@ -706,7 +720,11 @@ describe('MCP search window cursors and filter validation', () => {
     const price = await callMcpTool('get_price_context', { id: 42 })
     expect(price.isError).toBe(false)
     expect(price.payload.truncated).toBe(true)
-    expect((price.payload.context as Record<string, unknown>).sample_size).toBe(4)
+    const shrunkContext = price.payload.context as Record<string, unknown>
+    expect(shrunkContext.sample_size).toBe(4)
+    const shrunkComparable = shrunkContext.comparable as Record<string, unknown>
+    expect(typeof shrunkComparable.category).toBe('string')
+    expect(['model', 'brand', 'category'].includes(String(shrunkComparable.level))).toBe(true)
   })
 
   test('get_ads, compare_listings, list_cities and get_price_context stay compact and redacted', async () => {

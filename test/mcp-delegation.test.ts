@@ -17,6 +17,17 @@ interface McpResponse {
   }
 }
 
+const ENABLED: McpEnv = { MCP_ASK_ENABLED: 'true' }
+
+function enabledEnv(overrides: McpEnv = {}): McpEnv {
+  return { ...ENABLED, ...overrides }
+}
+
+interface McpErrorResponse {
+  result?: unknown
+  error?: { code: number; message: string }
+}
+
 async function callAsk(
   args: Record<string, unknown>,
   env: McpEnv | undefined,
@@ -77,6 +88,39 @@ function recordingRunner(
 }
 
 describe('MCP ask_reklama55 delegation', () => {
+  test('is not registered or callable unless MCP_ASK_ENABLED opts in', async () => {
+    const calls: RunAgentDelegationOptions[] = []
+    for (const env of [
+      undefined,
+      {},
+      { MCP_ASK_ENABLED: 'false' },
+      { MCP_ASK_ENABLED: '0' },
+      { MCP_ASK_ENABLED: 'yes' },
+      { OPENCODE_API_KEY: 'test-key' },
+    ] satisfies Array<McpEnv | undefined>) {
+      const response = await handleMcpPost(
+        new Request('https://reklama55.test/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'ask_reklama55', arguments: { question: 'Find a car' } },
+          }),
+        }),
+        env,
+        { runDelegation: recordingRunner(calls) },
+      )
+      expect(response.status).toBe(200)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test reads JSON-RPC error shape
+      const body = (await response.json()) as McpErrorResponse
+      expect(body.error?.code).toBe(-32602)
+      expect(body.result).toBeUndefined()
+    }
+    expect(calls).toEqual([])
+  })
+
   test('validates input before invoking the delegation runner', async () => {
     const calls: RunAgentDelegationOptions[] = []
     for (const args of [
@@ -85,7 +129,11 @@ describe('MCP ask_reklama55 delegation', () => {
       { question: 'ok', extra: true },
       {},
     ]) {
-      const result = await callAsk(args, { OPENCODE_API_KEY: 'test-key' }, recordingRunner(calls))
+      const result = await callAsk(
+        args,
+        enabledEnv({ OPENCODE_API_KEY: 'test-key' }),
+        recordingRunner(calls),
+      )
       expect(result.body.result?.isError).toBe(true)
       expect(result.payload.code).toBe('INVALID_INPUT')
     }
@@ -96,7 +144,7 @@ describe('MCP ask_reklama55 delegation', () => {
     const controller = new AbortController()
     const result = await callAsk(
       { question: '  Каде е Passat?  ', locale: 'en' },
-      { OPENCODE_API_KEY: '  test-key  ' },
+      enabledEnv({ OPENCODE_API_KEY: '  test-key  ' }),
       recordingRunner(calls),
       { signal: controller.signal },
     )
@@ -111,7 +159,7 @@ describe('MCP ask_reklama55 delegation', () => {
     const unavailable = createAgentDelegationError('AGENT_UNAVAILABLE')
     const failed = await callAsk(
       { question: 'Find a car' },
-      { OPENCODE_API_KEY: 'test-key' },
+      enabledEnv({ OPENCODE_API_KEY: 'test-key' }),
       async () => unavailable,
     )
     expect(failed.body.result?.isError).toBe(true)
@@ -119,7 +167,7 @@ describe('MCP ask_reklama55 delegation', () => {
     expect(failed.body.result?.structuredContent).toBeUndefined()
     const thrown = await callAsk(
       { question: 'Find a car' },
-      { OPENCODE_API_KEY: 'test-key' },
+      enabledEnv({ OPENCODE_API_KEY: 'test-key' }),
       async () => {
         throw new Error('raw provider secret 070 123 456')
       },
@@ -134,15 +182,15 @@ describe('MCP ask_reklama55 delegation', () => {
     for (const AGENT_ENABLED of ['false', '0']) {
       const disabled = await callAsk(
         { question: 'Find a car' },
-        { OPENCODE_API_KEY: 'test-key', AGENT_ENABLED },
+        enabledEnv({ OPENCODE_API_KEY: 'test-key', AGENT_ENABLED }),
         runner,
       )
       expect(disabled.payload).toMatchObject({ code: 'AGENT_DISABLED', retryable: true })
     }
-    const unconfigured = await callAsk({ question: 'Find a car' }, {}, runner)
+    const unconfigured = await callAsk({ question: 'Find a car' }, enabledEnv(), runner)
     expect(unconfigured.payload).toMatchObject({ code: 'AGENT_NOT_CONFIGURED', retryable: true })
     const keys: string[] = []
-    const env: McpEnv = {
+    const env: McpEnv = enabledEnv({
       OPENCODE_API_KEY: 'test-key',
       AGENT_RATE_LIMITER: {
         limit: async ({ key }) => {
@@ -150,7 +198,7 @@ describe('MCP ask_reklama55 delegation', () => {
           return { success: false }
         },
       },
-    }
+    })
     const limited = await callAsk({ question: 'Find a car' }, env, runner, {
       headers: { 'cf-connecting-ip': '203.0.113.5' },
     })

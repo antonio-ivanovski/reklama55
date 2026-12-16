@@ -12,6 +12,16 @@ const errorResponse = (description: string) => ({
 const commonErrorResponses = {
   '400': errorResponse('Invalid request parameters'),
   '404': errorResponse('Resource not found'),
+  '429': {
+    description: 'Rate limit exceeded',
+    headers: {
+      'Retry-After': {
+        description: 'Seconds to wait before retrying.',
+        schema: { type: 'integer', minimum: 1 },
+      },
+    },
+    content: jsonRef('ErrorResponse'),
+  },
   '500': errorResponse('Internal server error'),
   '502': errorResponse('Upstream returned an error or unexpected response'),
   '503': errorResponse('Upstream temporarily unavailable'),
@@ -96,6 +106,7 @@ export const openapiDocument = {
         summary: 'Service metadata',
         responses: {
           ...successfulResponse('Service metadata and endpoint directory', 'MetaResponse'),
+          '429': commonErrorResponses['429'],
           '500': errorResponse('Internal server error'),
         },
       },
@@ -146,14 +157,14 @@ export const openapiDocument = {
         operationId: 'searchAds',
         summary: 'Search listings',
         description:
-          'Accepts the web search URL parameters. q is plain keyword text; supply cat, city, priceFrom, priceTo and property filters explicitly. Unknown or malformed params and invalid property filters are dropped silently; use the response query object for the canonical applied state. Category changes drop property filters that are not valid for the category schema.',
+          'Accepts the web search URL parameters. q is plain keyword text; supply cat, city, priceFrom, priceTo and property filters explicitly. Unknown or malformed params and invalid property filters are dropped silently; use the response query object for the canonical applied state. An unknown numeric cat id returns 404 CATEGORY_NOT_FOUND. Category changes drop property filters that are not valid for the category schema.',
         parameters: [
           {
             name: 'q',
             in: 'query',
             required: false,
             description:
-              'Search text, up to 80 characters; may include category/city/price phrases.',
+              'Plain keyword text (MK/EN), up to 80 characters; category/city/price hints are not parsed — pass cat, city, priceFrom, priceTo and filters explicitly.',
             schema: { type: 'string', maxLength: 80 },
           },
           {
@@ -219,7 +230,7 @@ export const openapiDocument = {
         operationId: 'getFilterSchema',
         summary: 'Get category filter schema',
         description:
-          'Returns the normalized filter schema for a category. Categories without filters return an empty controls list. Upstream schema failures return 502/503 instead of an empty schema.',
+          'Returns the normalized filter schema for a category. Categories without filters return an empty controls list. Unknown category ids return 404 CATEGORY_NOT_FOUND. Upstream schema failures return 502/503 instead of an empty schema.',
         parameters: [
           {
             name: 'catId',

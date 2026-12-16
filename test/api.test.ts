@@ -60,14 +60,40 @@ interface RpcResponse {
   error?: { code: number; message: string; data?: unknown }
 }
 
-function postMcp(body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+function postMcp(
+  body: unknown,
+  headers: Record<string, string> = {},
+  env?: Env,
+): Promise<Response> {
   return Promise.resolve(
-    apiApp.request('/mcp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify(body),
-    }),
+    apiApp.request(
+      '/mcp',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      },
+      env,
+    ),
   )
+}
+
+function fakeEnv(overrides: Record<string, unknown> = {}): Env {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial test env only sets the flag under test
+  return overrides as unknown as Env
+}
+
+/** happy-dom's Request strips forbidden Origin headers; re-apply them after construction. */
+function makeMcpRequest(
+  url: string,
+  init: { headers?: Record<string, string>; body?: string } = {},
+): Request {
+  const request = new Request(url, {
+    method: 'POST',
+    ...(init.body !== undefined ? { body: init.body } : {}),
+  })
+  for (const [key, value] of Object.entries(init.headers ?? {})) request.headers.set(key, value)
+  return request
 }
 
 describe('API discovery endpoints', () => {
@@ -147,10 +173,21 @@ describe('API discovery endpoints', () => {
     const endpoint = body.endpoints.find((item) => item.path === '/api/v1/ads/{id}/price-context')
     expect(endpoint?.method).toBe('GET')
     expect((endpoint?.description ?? '').length).toBeGreaterThan(0)
-    expect(body.mcpTools).toContain('ask_reklama55')
-    expect(body.mcpTools).toHaveLength(10)
+    expect(body.mcpTools).not.toContain('ask_reklama55')
+    expect(body.mcpTools).toHaveLength(9)
     expect(body.mcpProtocolVersions).toContain('2026-07-28')
     expect(body.mcpProtocolVersions).toContain('2025-03-26')
+  })
+
+  test('GET /api/v1/meta advertises ask_reklama55 only with the explicit opt-in', async () => {
+    const response = await apiApp.request(
+      '/api/v1/meta',
+      undefined,
+      fakeEnv({ MCP_ASK_ENABLED: 'true' }),
+    )
+    const body = await readJson<{ mcpTools: string[] }>(response)
+    expect(body.mcpTools).toContain('ask_reklama55')
+    expect(body.mcpTools).toHaveLength(10)
   })
 
   test('CORS preflight on public API paths', async () => {
@@ -234,6 +271,32 @@ describe('API discovery endpoints', () => {
     expect(urlCount).toBeLessThan(300)
   })
 
+  test('sitemap stays static and canonicalizes query strings without upstream calls', async () => {
+    let fetchCalls = 0
+    const offline = Object.assign(
+      () => {
+        fetchCalls += 1
+        return Promise.reject(new Error('sitemap must not fetch upstream'))
+      },
+      { preconnect: () => undefined },
+    )
+    globalThis.fetch = offline
+
+    const response = await apiApp.request('https://live.example/sitemap.xml')
+    expect(response.status).toBe(200)
+    const xml = await response.text()
+    expect(xml).not.toContain('/mk/account')
+    expect(xml).not.toContain('/en/account')
+    expect(xml).toContain('https://live.example/mk/search?cat=24</loc>')
+    expect(fetchCalls).toBe(0)
+
+    const redirect = await apiApp.request('https://live.example/sitemap.xml?utm=1')
+    expect(redirect.status).toBe(301)
+    expect(redirect.headers.get('Location')).toBe('https://live.example/sitemap.xml')
+    expect(await redirect.text()).toBe('')
+    expect(fetchCalls).toBe(0)
+  })
+
   test('sitemap builder uses only the explicit origin and ignores invalid origins', async () => {
     stubOfflineFetch()
     const xml = await buildSitemapXml('https://live.example/')
@@ -288,9 +351,11 @@ describe('MCP endpoint', () => {
       'list_cities',
       'get_price_context',
       'similar_ads',
-      'ask_reklama55',
     ])
-    const metaToolNames: readonly string[] = MCP_TOOL_NAMES
+    expect(names).not.toContain('ask_reklama55')
+    const metaToolNames: readonly string[] = MCP_TOOL_NAMES.filter(
+      (name) => name !== 'ask_reklama55',
+    )
     expect(names).toEqual([...metaToolNames])
     for (const tool of tools) {
       expect(tool.annotations?.readOnlyHint).toBe(true)
@@ -298,6 +363,112 @@ describe('MCP endpoint', () => {
       expect(tool.inputSchema.type).toBe('object')
       expect(tool.outputSchema?.type).toBe('object')
     }
+  })
+
+  test('ask_reklama55 is hidden and uncallable by default, and enabled only by opt-in', async () => {
+    const disabledCall = await postMcp({
+      jsonrpc: '2.0',
+      id: 21,
+      method: 'tools/call',
+      params: { name: 'ask_reklama55', arguments: { question: 'Find a car' } },
+    })
+    const disabledBody = await readJson<RpcResponse>(disabledCall)
+    expect(disabledBody.error?.code).toBe(-32602)
+    expect(disabledBody.result).toBeUndefined()
+
+    for (const value of ['false', '0', 'yes', '']) {
+      const list = await postMcp(
+        { jsonrpc: '2.0', id: 22, method: 'tools/list' },
+        {},
+        fakeEnv({ MCP_ASK_ENABLED: value }),
+      )
+      const listed = (await readJson<RpcResponse>(list)).result?.tools?.map((tool) => tool.name)
+      expect(listed).not.toContain('ask_reklama55')
+    }
+
+    const enabledList = await postMcp(
+      { jsonrpc: '2.0', id: 23, method: 'tools/list' },
+      {},
+      fakeEnv({ MCP_ASK_ENABLED: 'true' }),
+    )
+    const enabledNames = ((await readJson<RpcResponse>(enabledList)).result?.tools ?? []).map(
+      (tool) => tool.name,
+    )
+    expect(enabledNames).toContain('ask_reklama55')
+    expect(enabledNames).toHaveLength(10)
+
+    const enabledCall = await postMcp(
+      {
+        jsonrpc: '2.0',
+        id: 24,
+        method: 'tools/call',
+        params: { name: 'ask_reklama55', arguments: { question: 'x' } },
+      },
+      {},
+      fakeEnv({ MCP_ASK_ENABLED: 'true' }),
+    )
+    const enabledBody = await readJson<RpcResponse>(enabledCall)
+    expect(enabledBody.result?.isError).toBe(true)
+    const payload = JSON.parse(enabledBody.result?.content?.[0]?.text ?? '{}') as {
+      code?: string
+    }
+    expect(payload.code).toBe('INVALID_INPUT')
+  })
+
+  test('MCP requires JSON content type and rejects cross-site browser requests', async () => {
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 31, method: 'ping' })
+    const requestMcp = (headers: Record<string, string>) =>
+      Promise.resolve(
+        apiApp.fetch(
+          makeMcpRequest('https://reklama55.test/mcp', {
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body,
+          }),
+        ),
+      )
+
+    const textPlain = await apiApp.request('/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body,
+    })
+    expect(textPlain.status).toBe(415)
+    expect((await readJson<RpcResponse>(textPlain)).error?.code).toBe(-32600)
+
+    const missingType = await apiApp.request('/mcp', {
+      method: 'POST',
+      body,
+    })
+    expect(missingType.status).toBe(415)
+
+    const withCharset = await apiApp.request('/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body,
+    })
+    expect(withCharset.status).toBe(200)
+
+    const crossOrigin = await requestMcp({ Origin: 'https://evil.example' })
+    expect(crossOrigin.status).toBe(403)
+    expect((await readJson<RpcResponse>(crossOrigin)).error?.code).toBe(-32600)
+
+    for (const site of ['cross-site', 'same-site'] as const) {
+      const rejected = await requestMcp({ 'Sec-Fetch-Site': site })
+      expect(rejected.status).toBe(403)
+    }
+
+    const sameOrigin = await requestMcp({
+      Origin: 'https://reklama55.test',
+      'Sec-Fetch-Site': 'same-origin',
+    })
+    expect(sameOrigin.status).toBe(200)
+
+    const nonBrowser = await apiApp.request('https://reklama55.test/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    })
+    expect(nonBrowser.status).toBe(200)
   })
 
   test('protocol errors and method handling', async () => {
@@ -409,7 +580,7 @@ describe('MCP endpoint', () => {
     )
     const modernToolsResult = (await readJson<RpcResponse>(modernTools)).result
     expect(modernToolsResult?.resultType).toBe('complete')
-    expect(modernToolsResult?.tools?.length).toBe(10)
+    expect(modernToolsResult?.tools?.length).toBe(9)
     expect(modernToolsResult?.ttlMs).toBeGreaterThan(0)
     expect(modernToolsResult?.cacheScope).toBe('public')
 

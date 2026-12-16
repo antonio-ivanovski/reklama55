@@ -1,8 +1,6 @@
 import { listBrandHubPairs } from '#/lib/brand-hubs'
 import { CURATED_CATEGORIES } from '#/lib/catalog'
-import { rootCities } from '#/lib/categories'
 import { listCategoryHubPairs } from '#/lib/category-hubs'
-import { getTaxonomy } from '#/server/services/taxonomy.server'
 
 import { SITE_URL } from './meta'
 import { normalizeSiteOrigin } from './origin'
@@ -10,8 +8,6 @@ import { normalizeSiteOrigin } from './origin'
 const PAGE_SUFFIXES = ['', '/search', '/agent'] as const
 
 const KEY_SUBCATEGORY_IDS = [24, 158, 159, 559, 581, 582, 63, 1256] as const
-
-const MAX_CITY_URLS = 10
 
 interface PathPair {
   mk: string
@@ -65,16 +61,9 @@ export async function buildSitemapXml(origin: string = SITE_URL): Promise<string
     pairs.push({ mk: `/mk/search?cat=${id}`, en: `/en/search?cat=${id}` })
   }
 
-  try {
-    const taxonomy = await getTaxonomy()
-    const cities = rootCities(taxonomy).slice(0, MAX_CITY_URLS)
-    for (const city of cities) {
-      pairs.push({ mk: `/mk/search?city=${city.id}`, en: `/en/search?city=${city.id}` })
-    }
-  } catch {
-    // Upstream unavailable: serve the bounded static URL set without city entries.
-  }
-
+  // Deliberately static: the sitemap never triggers live upstream taxonomy
+  // loads, so crawler requests cannot amplify upstream traffic or wait on
+  // upstream failures. Noindex pages such as /account stay excluded.
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',

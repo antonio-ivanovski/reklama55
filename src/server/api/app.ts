@@ -25,19 +25,18 @@ import { getAdById, getAdEnrichment, getSimilarAds } from '#/server/services/ads
 import { getFilterSchema } from '#/server/services/filters.server'
 import { getPriceContextForAd } from '#/server/services/price-context.server'
 import { searchAds } from '#/server/services/search.server'
-import { getTaxonomy } from '#/server/services/taxonomy.server'
+import { findCategoryById, getTaxonomy } from '#/server/services/taxonomy.server'
 
 import { accountApp } from './account'
 import { apiErrorBody, handleApiError, jsonError } from './errors'
 import { buildLlmsTxt } from './llms'
-import { handleMcpPost, mcpMethodNotAllowed } from './mcp'
+import { handleMcpPost, mcpMethodNotAllowed, mcpToolNamesForEnv } from './mcp'
 import {
   API_ENDPOINTS,
   API_VERSION,
   DATA_SOURCE,
   DISCLAIMER,
   MCP_SUPPORTED_PROTOCOL_VERSIONS,
-  MCP_TOOL_NAMES,
   SITE_NAME,
   SITE_URL,
 } from './meta'
@@ -86,6 +85,12 @@ function parsePositiveIntStrict(raw: string | null): number | null {
   if (raw === null || !/^[1-9]\d{0,9}$/.test(raw)) return null
   const value = Number(raw)
   return Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
+async function ensureKnownCategory(c: Context, categoryId: number): Promise<Response | null> {
+  const taxonomy = await getTaxonomy()
+  if (findCategoryById(taxonomy, categoryId)) return null
+  return jsonError(c, 404, 'CATEGORY_NOT_FOUND', 'Category not found')
 }
 
 function withCorsAndNosniff(response: Response, cors: boolean): Response {
@@ -161,7 +166,7 @@ apiApp.get('/api/v1/meta', (c) =>
       endpoints: API_ENDPOINTS,
       openapi: '/api/openapi.json',
       mcp: '/mcp',
-      mcpTools: [...MCP_TOOL_NAMES],
+      mcpTools: mcpToolNamesForEnv(c.env),
       mcpProtocolVersions: [...MCP_SUPPORTED_PROTOCOL_VERSIONS],
       llms: '/llms.txt',
       dataSource: DATA_SOURCE,
@@ -193,6 +198,16 @@ apiApp.get('/robots.txt', (c) =>
 )
 
 apiApp.get('/sitemap.xml', async (c) => {
+  const url = new URL(c.req.url)
+  if (url.search) {
+    return new Response(null, {
+      status: 301,
+      headers: {
+        Location: `${requestOrigin(c.req.url)}/sitemap.xml`,
+        'Cache-Control': 'public, max-age=3600',
+      },
+    })
+  }
   try {
     const xml = await buildSitemapXml(requestOrigin(c.req.url))
     return c.body(xml, 200, {
@@ -265,6 +280,10 @@ apiApp.get('/api/v1/search', async (c) => {
     delete parsed.view
 
     const effective = cleanSearchState(parsed)
+    if (effective.cat) {
+      const unknownCategory = await ensureKnownCategory(c, effective.cat)
+      if (unknownCategory) return unknownCategory
+    }
     const filterSchema = effective.cat ? await getFilterSchema(effective.cat) : null
     const validFilters = sanitizeFiltersWithSchema(extractFilters(effective), filterSchema)
     const validated = withoutPropertyFilters(effective)
@@ -303,6 +322,8 @@ apiApp.get('/api/v1/filters', async (c) => {
     if (catId === null) {
       return jsonError(c, 400, 'INVALID_CATEGORY', 'catId must be a positive integer')
     }
+    const unknownCategory = await ensureKnownCategory(c, catId)
+    if (unknownCategory) return unknownCategory
     const schema = await getFilterSchema(catId)
     return c.json({ schema }, 200, { 'Cache-Control': 'public, max-age=3600' })
   } catch (error) {

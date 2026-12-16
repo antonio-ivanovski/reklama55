@@ -3,7 +3,13 @@ interface MemoryEntry {
   expiresAt: number
 }
 
+interface InFlightLoad {
+  promise: Promise<unknown>
+  token: symbol
+}
+
 const memoryCache = new Map<string, MemoryEntry>()
+const inFlightLoads = new Map<string, InFlightLoad>()
 
 type CacheStorageWithDefault = CacheStorage & { default?: Cache }
 
@@ -19,6 +25,7 @@ async function hashKey(key: string): Promise<string> {
 
 export function clearMemoryCache(): void {
   memoryCache.clear()
+  inFlightLoads.clear()
 }
 
 /**
@@ -45,29 +52,46 @@ export async function cachedJson<T>(
   }
 
   const now = Date.now()
-  const memoryHit = memoryCache.get(key)
-  if (!edgeCache && memoryHit && memoryHit.expiresAt > now) {
+  if (!edgeCache) {
+    const memoryHit = memoryCache.get(key)
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- entry was stored by this helper under the same key
-    return memoryHit.value as T
+    if (memoryHit && memoryHit.expiresAt > now) return memoryHit.value as T
   }
 
-  const value = await load()
+  const inFlight = inFlightLoads.get(key)
+  if (inFlight) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- in-flight load for this key resolves to T
+    return inFlight.promise as Promise<T>
+  }
 
-  if (edgeCache && cacheUrl) {
+  const token = Symbol('cached-json-load')
+  const pending = Promise.resolve().then(async (): Promise<T> => {
     try {
-      const response = new Response(JSON.stringify(value), {
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': `public, max-age=${Math.max(60, Math.floor(ttlSeconds))}`,
-        },
-      })
-      await edgeCache.put(cacheUrl, response)
-    } catch {
-      // Caching is best-effort.
-    }
-  } else {
-    memoryCache.set(key, { value, expiresAt: now + ttlSeconds * 1000 })
-  }
+      const value = await load()
+      const loadedAt = Date.now()
 
-  return value
+      if (edgeCache && cacheUrl) {
+        try {
+          const response = new Response(JSON.stringify(value), {
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': `public, max-age=${Math.max(60, Math.floor(ttlSeconds))}`,
+            },
+          })
+          await edgeCache.put(cacheUrl, response)
+        } catch {
+          // Caching is best-effort.
+        }
+      } else {
+        memoryCache.set(key, { value, expiresAt: loadedAt + ttlSeconds * 1000 })
+      }
+
+      return value
+    } finally {
+      if (inFlightLoads.get(key)?.token === token) inFlightLoads.delete(key)
+    }
+  })
+  inFlightLoads.set(key, { promise: pending, token })
+
+  return pending
 }
