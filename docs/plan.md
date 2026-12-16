@@ -879,3 +879,24 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   SavedPage exposes idle/syncing/synced/error status with retry.
 - [x] **Verification:** targeted shell/notice/API tests and `bun run build` pass (route tree
   regenerated for `/{locale}/notice`).
+
+---
+
+## 12. Calm spec presentation (2026-12-16, implemented)
+
+- [x] **Flat spec cells (`SpecPills.tsx`):** `SpecTile`, the passport and `SpecGrid` drop boxed
+  tiles, tinted icon slots, uppercase micro-labels and value frame pills. Cells render a small
+  inline value visual (`SpecVisualSlot`) with a muted sentence-case label above a consistent bold
+  plain value (`tabular-nums`), sharing the same layout across row/compact/passport/detail
+  variants; `SpecIdentityLine` loses its boxed visual slot.
+- [x] **Ad detail & passport:** `SpecGrid` renders a semantic `<dl>` hairline grid
+  (`grid-cols-1 sm:grid-cols-2 xl:grid-cols-3`, border-top cells, all specs visible, profile order
+  preserved); the `+N` passport renders the flat cells in a 1/2-column `<dl>` inside the existing
+  dialog (Esc/outside-click/focus restore unchanged). `SpecTiles` uses the same flat cells with a
+  quiet text `+N` trigger.
+- [x] **Compare:** table row labels use inline subject visuals (`size="2xs"`) instead of boxed
+  `size-7` icon slots; cell values use consistent `tabular-nums` typography. Functional
+  same/different/missing highlights, status icons and legend stay unchanged.
+- [x] **Docs & verification:** updated `docs/design.md` and `docs/spec.md`; updated
+  `test/row-components.test.tsx` for flat cells, `<dl>` grids, visuals/order and passport.
+  `bun run typecheck`, focused oxlint, targeted row/spec tests and `bun run build` pass.

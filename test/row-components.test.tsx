@@ -209,6 +209,10 @@ describe('SpecTiles', () => {
     expect(unknown).toBeNull()
     expect(screen.queryByText('Black')).toBeNull()
     expect(screen.getByText('2025')).toBeTruthy()
+    expect(document.querySelector('[data-spec-tile]')).toBeNull()
+    expect(document.querySelectorAll('[data-spec-cell="row"]')).toHaveLength(4)
+    expect(screen.getByText('Year').className).not.toContain('uppercase')
+    expect(screen.getByText('Year').className).not.toContain('tracking-')
 
     const trigger = screen.getByRole('button', { name: '+2' })
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
@@ -220,6 +224,9 @@ describe('SpecTiles', () => {
     expect(within(dialog).getByText('2025')).toBeTruthy()
     expect(within(dialog).getByText('Мистерија')).toBeTruthy()
     expect(within(dialog).getByText('Долг непознат опис што треба да се прикаже')).toBeTruthy()
+    expect(dialog.querySelector('dl')).not.toBeNull()
+    expect(dialog.querySelectorAll('[data-spec-cell="passport"]')).toHaveLength(6)
+    expect(dialog.querySelector('[data-spec-tile]')).toBeNull()
 
     await user.keyboard('{Escape}')
     await waitFor(() => {
@@ -363,7 +370,14 @@ describe('SpecGrid', () => {
     expect(
       document.querySelector('img[src="/illustrations/subjects/registration.svg"]'),
     ).not.toBeNull()
-    expect(document.querySelector('[data-spec-tile="large"]')).not.toBeNull()
+    expect(document.querySelector('[data-spec-tile]')).toBeNull()
+    const grid = document.querySelector('dl[data-spec-grid]')
+    expect(grid).not.toBeNull()
+    expect(grid?.querySelectorAll('[data-spec-cell="detail"]')).toHaveLength(8)
+    expect(grid?.querySelectorAll('dt')).toHaveLength(8)
+    expect(grid?.querySelectorAll('dd')).toHaveLength(8)
+    expect(screen.getByText('Марка').className).not.toContain('uppercase')
+    expect(screen.getByText('VW Volkswagen').className).not.toContain('bg-')
     expect(document.querySelector('[data-spec-swatch="#92400e"]')).not.toBeNull()
   })
 })
@@ -412,6 +426,7 @@ describe('SpecLine', () => {
 
     expect(document.querySelector('[data-spec-line]')).not.toBeNull()
     expect(document.querySelector('[data-spec-tile]')).toBeNull()
+    expect(document.querySelector('[data-spec-cell]')).toBeNull()
     // The brand is already in the title, so only the logo leads the line.
     expect(screen.queryByText('VW Volkswagen Golf 7')).toBeNull()
     expect(document.querySelector('[style*="/logos/brands/volkswagen.svg"]')).not.toBeNull()
@@ -425,7 +440,7 @@ describe('SpecLine', () => {
     await user.click(overflow)
     const dialog = screen.getByRole('dialog', { name: 'Карактеристики' })
     expect(within(dialog).getByText('Долг непознат опис што треба да се прикаже')).toBeTruthy()
-    expect(dialog.querySelector('[data-spec-tile="passport"]')).not.toBeNull()
+    expect(dialog.querySelectorAll('[data-spec-cell="passport"]')).toHaveLength(6)
     await user.keyboard('{Escape}')
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull()
@@ -457,6 +472,7 @@ describe('SpecLine', () => {
 
     expect(screen.getByText('Стан · 2 соби · 58 m²')).toBeTruthy()
     expect(document.querySelector('[data-spec-tile]')).toBeNull()
+    expect(document.querySelector('[data-spec-cell]')).toBeNull()
   })
 })
 

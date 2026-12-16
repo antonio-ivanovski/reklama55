@@ -96,8 +96,10 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   carousel/lightbox; row cards show one main photo + counter + arrows without a thumbnail strip);
   **`SpecLine`** compact inline metadata row with tiny value visuals (logo, body silhouette,
   fuel/gearbox glyph, swatch, floor/tally) + values separated by `·` and a quiet `+N` passport
-  popover — identity text already repeated in the title is omitted; full visual tiles remain on ad
-  detail, passport and compare. Price block uses the straight `rail` tag variant on rows (dashed
+  popover — identity text already repeated in the title is omitted; ad detail, the passport and
+  compare use flat hairline spec cells with the same inline value visuals, no boxed tiles, tinted
+  icon slots, uppercase micro-labels or value frame pills (compare keeps its shared/different/missing
+  highlights and cues). Price block uses the straight `rail` tag variant on rows (dashed
   negotiable/„По договор“ edge, previous price + computed `−N%` badge grouped with price) and the
   rotated photo tag on grid cards; quiet status cues keep company/new/urgent; price-per-m² for
   property listings when area is known (including enriched card specs); description excerpt is a
@@ -109,10 +111,10 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   the curated categories) and curated brand seeds (`/{locale}/b/{brandSlug}`) with brand logo, model
   chips for cars, listing grid, JSON-LD and sitemap entries.
 - Ad detail: gallery with thumbnails/lightbox, price + discount + price-per-m², title, location,
-  date, consolidated visual spec grid (full value-aware tiles, same descriptors as cards via
-  `SpecLine`), sanitized description, seller card with reveal contact, share, save, compare, source
-  link, similar ads, price context (comparable median/range/sample size/caveat), video badge,
-  source-report link and a safety note.
+  date, consolidated calm hairline spec grid (`<dl>`, flat value-aware cells with inline visuals,
+  same descriptors as cards via `SpecLine`), sanitized description, seller card with reveal
+  contact, share, save, compare, source link, similar ads, price context (comparable
+  median/range/sample size/caveat), video badge, source-report link and a safety note.
 - Compare, Saved (Ads / Searches / Collections), Account (messages, my ads, profile,
   login/register/reset), Post ad wizard.
 - Header & preferences: compact white sticky header with primary navigation, account action on the

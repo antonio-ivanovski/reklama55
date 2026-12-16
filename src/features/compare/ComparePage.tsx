@@ -104,7 +104,7 @@ function buildSpecRows(ads: AdDetail[], locale: Locale): CompareRow[] {
     return makeRow(
       `spec-${key}`,
       label?.label ?? key,
-      <SubjectVisual slug={specSubjectIcon(label?.icon ?? 'tag')} size="sm" />,
+      <SubjectVisual slug={specSubjectIcon(label?.icon ?? 'tag')} size="2xs" />,
       cells,
     )
   })
@@ -621,8 +621,11 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                       aria-label={row.label}
                       className="border-line bg-surface sticky left-0 z-10 border-r border-b p-4 text-left align-top"
                     >
-                      <span className="text-ink inline-flex items-center gap-2 text-[13px] font-bold">
-                        <span className="border-ink/10 bg-canvas text-ink/70 grid size-7 shrink-0 place-items-center rounded-lg border">
+                      <span className="text-ink inline-flex items-center gap-2 text-[13px] leading-snug font-bold">
+                        <span
+                          aria-hidden="true"
+                          className="text-muted inline-flex shrink-0 items-center"
+                        >
                           {row.icon}
                         </span>
                         <span>{row.label}</span>
@@ -647,7 +650,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                           <span className="flex items-start justify-between gap-2">
                             <span
                               className={cn(
-                                'text-[13px] font-semibold',
+                                'text-[13px] leading-snug font-semibold tabular-nums',
                                 missing && 'italic opacity-70',
                               )}
                             >

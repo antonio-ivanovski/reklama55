@@ -6,40 +6,16 @@ import { bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
 import { SubjectVisual } from '#/components/SubjectVisual'
 import { cn } from '#/lib/cn'
 import type { AdSpec, Locale } from '#/lib/domain'
-import { presentSpecs, type SpecTone } from '#/lib/spec-presentation'
+import { presentSpecs } from '#/lib/spec-presentation'
 import {
   buildSpecTokens,
   identityRepeatsTitle,
-  type SpecFrame,
   type SpecIdentity,
   type SpecToken,
   type SpecVisual,
 } from '#/lib/spec-visuals'
 
-export const SPEC_TONE_CLASS: Record<SpecTone, string> = {
-  neutral: 'border-ink/10 bg-canvas text-ink',
-  cobalt: 'border-cobalt/15 bg-skyblock/55 text-ink',
-  butter: 'border-ink/10 bg-butter/45 text-ink',
-  mint: 'border-ink/10 bg-mintblock/60 text-ink',
-  peach: 'border-ink/10 bg-peachblock/55 text-ink',
-  lilac: 'border-ink/10 bg-lilacblock/55 text-ink',
-  sky: 'border-ink/10 bg-skyblock/45 text-ink',
-}
-
-const FRAME_CLASS: Record<SpecFrame, string> = {
-  plain: '',
-  year: 'w-fit rounded-md border border-ink/15 bg-butter/40 px-1.5 py-0.5',
-  odometer:
-    'w-fit rounded-md border border-ink/10 bg-canvas px-1.5 py-0.5 font-mono tabular-nums tracking-tight',
-  storage: 'w-fit rounded-md border border-ink/10 bg-canvas px-1.5 py-0.5 font-mono tabular-nums',
-  diagonal: 'w-fit rounded-md border border-ink/10 bg-canvas px-1.5 py-0.5 tabular-nums',
-  size: 'w-fit rounded-md border border-ink/20 bg-lilacblock/40 px-1.5 py-0.5 font-extrabold',
-  registration: 'w-fit rounded-md border border-ink/15 bg-canvas px-1.5 py-0.5 tabular-nums',
-  stamp:
-    'w-fit rounded-md border border-ink/20 bg-butter/35 px-1.5 py-0.5 font-extrabold uppercase tracking-[0.04em]',
-}
-
-export type SpecTileVariant = 'row' | 'compact' | 'passport' | 'large'
+export type SpecTileVariant = 'row' | 'compact' | 'passport' | 'detail'
 
 function FloorStackVisual({ level, compact = false }: { level: number; compact?: boolean }) {
   return (
@@ -179,41 +155,55 @@ export function SpecVisualSlot({
   }
 }
 
-interface TileStyle {
+interface SpecCellStyle {
   root: string
-  slot: string
   label: string
   value: string
 }
 
-const TILE_STYLE: Record<SpecTileVariant, TileStyle> = {
+const SPEC_CELL_STYLE: Record<SpecTileVariant, SpecCellStyle> = {
   row: {
-    root: 'min-h-[44px] gap-2 rounded-xl px-2.5 py-1.5',
-    slot: 'size-8 rounded-lg',
-    label: 'text-[9.5px]',
-    value: 'text-[12.5px]',
+    root: 'min-w-0 py-1.5',
+    label: 'text-[11.5px]',
+    value: 'text-[13px]',
   },
   compact: {
-    root: 'min-h-[40px] gap-1.5 rounded-lg px-2 py-1.5',
-    slot: 'size-7 rounded-md',
-    label: 'text-[8.5px] tracking-[0.06em]',
-    value: 'text-[11.5px]',
+    root: 'min-w-0 py-1',
+    label: 'text-[10.5px]',
+    value: 'text-[12px]',
   },
   passport: {
-    root: 'w-full gap-2 rounded-xl px-2.5 py-2',
-    slot: 'size-8 rounded-lg',
-    label: 'text-[9.5px]',
-    value: 'text-[12.5px]',
+    root: 'border-ink/10 min-w-0 border-t pt-2.5 pb-3',
+    label: 'text-[11.5px]',
+    value: 'text-[13px]',
   },
-  large: {
-    root: 'w-full min-h-[64px] gap-3 rounded-2xl px-3.5 py-3',
-    slot: 'size-10 rounded-xl',
-    label: 'text-[10.5px]',
-    value: 'text-sm',
+  detail: {
+    root: 'border-ink/10 min-w-0 border-t pt-3.5 pb-4',
+    label: 'text-xs',
+    value: 'text-[15px]',
   },
 }
 
-/** One value-aware spec tile: visual portrait, micro-label and strong value. */
+function SpecCellVisual({ token }: { token: SpecToken }) {
+  return (
+    <span aria-hidden="true" className="inline-flex shrink-0 items-center">
+      <SpecVisualSlot visual={token.visual} size="sm" />
+    </span>
+  )
+}
+
+function specCellLabelClass(variant: SpecTileVariant) {
+  return cn('text-muted leading-snug font-semibold', SPEC_CELL_STYLE[variant].label)
+}
+
+function specCellValueClass(variant: SpecTileVariant) {
+  return cn(
+    'min-w-0 leading-snug font-bold break-words tabular-nums',
+    SPEC_CELL_STYLE[variant].value,
+  )
+}
+
+/** One flat value-aware spec cell: label above an inline visual and value. */
 export function SpecTile({
   token,
   locale,
@@ -221,48 +211,48 @@ export function SpecTile({
 }: {
   token: SpecToken
   locale: Locale
-  variant?: SpecTileVariant
+  variant?: Exclude<SpecTileVariant, 'detail'>
 }) {
-  const style = TILE_STYLE[variant]
+  const style = SPEC_CELL_STYLE[variant]
   return (
-    <span
+    <div
       title={`${token.label}: ${token.text}`}
       lang={token.fallback && locale === 'en' ? 'mk' : undefined}
-      data-spec-tile={variant}
-      className={cn(
-        'border-ink/10 bg-surface inline-flex min-w-0 items-center border text-left',
-        style.root,
-      )}
+      data-spec-cell={variant}
+      className={cn('flex min-w-0 flex-col text-left', style.root)}
     >
-      <span
-        className={cn(
-          'grid shrink-0 place-items-center border',
-          style.slot,
-          SPEC_TONE_CLASS[token.tone],
-        )}
-      >
-        <SpecVisualSlot visual={token.visual} size={variant === 'large' ? 'md' : 'sm'} />
+      <span className={specCellLabelClass(variant)}>{token.label}</span>
+      <span className="mt-1 flex items-start gap-2.5">
+        <SpecCellVisual token={token} />
+        <span className={specCellValueClass(variant)}>{token.text}</span>
       </span>
-      <span className="flex min-w-0 flex-col">
-        <span
-          className={cn(
-            'text-muted truncate leading-none font-bold tracking-[0.08em] uppercase',
-            style.label,
-          )}
-        >
-          {token.label}
-        </span>
-        <span
-          className={cn(
-            'text-ink mt-1 leading-tight font-bold break-words tabular-nums',
-            style.value,
-            FRAME_CLASS[token.frame],
-          )}
-        >
-          {token.text}
-        </span>
-      </span>
-    </span>
+    </div>
+  )
+}
+
+function SpecDefinitionItem({
+  token,
+  locale,
+  variant,
+}: {
+  token: SpecToken
+  locale: Locale
+  variant: 'passport' | 'detail'
+}) {
+  const style = SPEC_CELL_STYLE[variant]
+  return (
+    <div
+      title={`${token.label}: ${token.text}`}
+      lang={token.fallback && locale === 'en' ? 'mk' : undefined}
+      data-spec-cell={variant}
+      className={cn('flex min-w-0 flex-col text-left', style.root)}
+    >
+      <dt className={specCellLabelClass(variant)}>{token.label}</dt>
+      <dd className="mt-1 flex items-start gap-2.5">
+        <SpecCellVisual token={token} />
+        <span className={specCellValueClass(variant)}>{token.text}</span>
+      </dd>
+    </div>
   )
 }
 
@@ -279,13 +269,7 @@ export function SpecIdentityLine({
   if (!identity) return null
   return (
     <div className={cn('flex min-w-0 items-center gap-2', className)}>
-      <span
-        aria-hidden="true"
-        className={cn(
-          'border-ink/10 bg-canvas text-ink grid shrink-0 place-items-center border',
-          compact ? 'size-6 rounded-md' : 'size-7 rounded-lg',
-        )}
-      >
+      <span aria-hidden="true" className="text-ink inline-flex shrink-0 items-center">
         {identity.kind === 'brand' ? (
           <BrandLogo name={identity.logoName} size="sm" className={compact ? 'size-4' : 'size-5'} />
         ) : (
@@ -307,8 +291,8 @@ export function SpecIdentityLine({
 /**
  * Compact single-line metadata row for listing rows and grid cards: identity
  * visual (brand logo or subject glyph) plus tiny inline value visuals. No
- * boxes, slots, borders or uppercase micro-labels; the full visual tiles stay
- * on the ad detail grid and inside the +N passport.
+ * boxes, slots, borders or uppercase micro-labels; the flat hairline cells
+ * stay on the ad detail grid and inside the +N passport.
  */
 export function SpecLine({
   identity,
@@ -499,18 +483,18 @@ function SpecPassport({
           {locale === 'mk' ? 'Затвори' : 'Close'}
         </button>
       </div>
-      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
         {tokens.map((token) => (
-          <SpecTile key={token.key} token={token} locale={locale} variant="passport" />
+          <SpecDefinitionItem key={token.key} token={token} locale={locale} variant="passport" />
         ))}
-      </div>
+      </dl>
     </div>
   )
 }
 
 /**
- * Visual spec tiles with wrapping layout and an accessible "+N" passport
- * listing every spec with the same value portraits.
+ * Flat value-aware spec cells with wrapping layout and an accessible "+N"
+ * passport listing every spec in the same hairline grid.
  */
 export function SpecTiles({
   tokens,
@@ -554,7 +538,12 @@ export function SpecTiles({
 
   return (
     <div ref={rootRef} className={cn('relative min-w-0', className)}>
-      <div className={cn('flex flex-wrap items-center gap-1.5', variant === 'compact' && 'gap-1')}>
+      <div
+        className={cn(
+          'flex flex-wrap items-start gap-x-4 gap-y-1',
+          variant === 'compact' && 'gap-x-3 gap-y-0.5',
+        )}
+      >
         {visible.map((token) => (
           <SpecTile key={token.key} token={token} locale={locale} variant={variant} />
         ))}
@@ -570,7 +559,7 @@ export function SpecTiles({
                 : `Show ${hidden.length} more details`
             }
             onClick={() => setOpen((value) => !value)}
-            className="border-ink/20 bg-canvas/60 text-ink hover:border-ink inline-flex h-9 shrink-0 items-center rounded-xl border border-dashed px-2.5 text-xs font-extrabold transition-colors"
+            className="text-muted hover:text-ink inline-flex h-6 shrink-0 items-center rounded px-1 text-[12px] font-bold underline decoration-dotted underline-offset-2 transition-colors focus-visible:outline-offset-2"
           >
             +{hidden.length}
           </button>
@@ -581,7 +570,7 @@ export function SpecTiles({
   )
 }
 
-/** Rich visual spec grid used on ad detail pages. */
+/** Calm hairline spec grid used on ad detail pages. */
 export function SpecGrid({
   specs,
   locale,
@@ -596,10 +585,10 @@ export function SpecGrid({
   const tokens = buildSpecTokens(presentSpecs(specs, locale), categoryId, categoryName)
   if (tokens.length === 0) return null
   return (
-    <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+    <dl data-spec-grid className="mt-4 grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
       {tokens.map((token) => (
-        <SpecTile key={token.key} token={token} locale={locale} variant="large" />
+        <SpecDefinitionItem key={token.key} token={token} locale={locale} variant="detail" />
       ))}
-    </div>
+    </dl>
   )
 }
