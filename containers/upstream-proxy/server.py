@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Allowlisted HTTP/1.1 upstream proxy for the Reklama5 mobile API.
+"""Allowlisted HTTP/1.1 proxy for Reklama5 API requests.
 
-The Cloudflare Worker edge fetch is challenged by Reklama5's Cloudflare rules
-(HTTP/2 fingerprint from Worker egress). A container running Python's urllib
-speaks plain HTTP/1.1 and is not challenged, so the Worker calls this proxy for
-GET/POST/etc. to a strictly allowlisted upstream path.
+Deployments can opt into routing Reklama5 requests through this small
+stdlib-only container via the REKLAMA5_PROXY binding. It forwards only
+allowlisted GET/POST requests to the Reklama5 API and image-upload URL.
 
 Security:
 - only https://reklama5.mk/apiWeb/... is allowed

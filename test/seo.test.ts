@@ -90,11 +90,11 @@ function makeAd(overrides: Partial<AdDetail> = {}): AdDetail {
 
 describe('serializeJsonLd', () => {
   test('escapes script-breaking characters while staying valid JSON', () => {
-    const hostile = {
+    const untrusted = {
       title: '</script><script>alert("x")</script>',
       note: 'a & b \u2028 c \u2029 d',
     }
-    const serialized = serializeJsonLd(hostile)
+    const serialized = serializeJsonLd(untrusted)
     expect(serialized).not.toContain('<')
     expect(serialized).not.toContain('>')
     expect(serialized).not.toContain('&')
@@ -104,7 +104,7 @@ describe('serializeJsonLd', () => {
     expect(serialized).toContain('\\u0026')
     expect(serialized).toContain('\\u2028')
     expect(serialized).toContain('\\u2029')
-    expect(JSON.parse(serialized)).toEqual(hostile)
+    expect(JSON.parse(serialized)).toEqual(untrusted)
   })
 
   test('returns an empty object for undefined', () => {

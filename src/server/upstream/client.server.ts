@@ -59,11 +59,11 @@ export function buildUpstreamUrl(path: string, query: Record<string, QueryValue>
   return url.toString()
 }
 
-function isChallenge(response: Response): boolean {
+function isBlockedResponse(response: Response): boolean {
   if (response.headers.get('cf-mitigated') === 'challenge') return true
   if (response.status !== 403) return false
-  // Upstream business errors (wrong password, duplicate email, invalid token)
-  // return HTTP 403 with a JSON envelope; only HTML/other 403s are challenges.
+  // Business errors (wrong password, duplicate email, invalid token) return
+  // HTTP 403 with a JSON envelope; only HTML/other 403s are treated as blocked.
   const contentType = (response.headers.get('content-type') ?? '').toLowerCase()
   return !contentType.includes('application/json')
 }
@@ -119,8 +119,10 @@ export async function upstreamRequest<T>(
     )
   }
 
-  if (isChallenge(response)) {
-    console.error(JSON.stringify({ message: 'upstream challenged', path, status: response.status }))
+  if (isBlockedResponse(response)) {
+    console.error(
+      JSON.stringify({ message: 'upstream request blocked', path, status: response.status }),
+    )
     throw new UpstreamError(
       'UPSTREAM_BLOCKED',
       `Upstream rejected the request (HTTP ${response.status})`,
@@ -223,7 +225,7 @@ export interface UpstreamJsonCallOptions<T> {
 }
 
 /**
- * Account/write transport: calls the Reklama5 mobile API with GET or a
+ * Account/write transport: calls the Reklama5 API with GET or a
  * URL-encoded form POST and returns the parsed envelope for any HTTP status
  * below 500, so callers can map upstream 400/401/403 business errors without
  * leaking bodies or URLs into logs. Never logs query strings or form data.
@@ -288,8 +290,10 @@ export async function callUpstreamJson<T>(
     )
   }
 
-  if (isChallenge(response)) {
-    console.error(JSON.stringify({ message: 'upstream challenged', path, status: response.status }))
+  if (isBlockedResponse(response)) {
+    console.error(
+      JSON.stringify({ message: 'upstream request blocked', path, status: response.status }),
+    )
     throw new UpstreamError(
       'UPSTREAM_BLOCKED',
       `Upstream rejected the request (HTTP ${response.status})`,
@@ -349,7 +353,7 @@ export const UPLOAD_URL = 'https://m.reklama5.mk/PlaceAd/apiUploadFiles'
 const UPLOAD_TIMEOUT_MS = 20_000
 
 /**
- * Uploads one image to the captured Reklama5 upload endpoint. This is the only
+ * Uploads one image to the configured Reklama5 upload endpoint. This is the only
  * absolute URL allowed outside `/apiWeb/`; the container proxy allowlists the
  * exact host and path. Returns the raw status/text body (upstream replies with
  * a plain-text generated filename on success).
@@ -402,10 +406,10 @@ export async function uploadUpstreamImage(
       },
     )
   }
-  if (isChallenge(response)) {
+  if (isBlockedResponse(response)) {
     console.error(
       JSON.stringify({
-        message: 'upstream challenged',
+        message: 'upstream request blocked',
         path: '/PlaceAd/apiUploadFiles',
         status: response.status,
       }),

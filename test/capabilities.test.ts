@@ -10,7 +10,7 @@ import {
 } from '#/lib/capabilities'
 
 describe('account capabilities', () => {
-  test('accounts and writes are enabled after verified Gate A protocol capture', () => {
+  test('optional accounts and writes are enabled for the BFF flows', () => {
     expect(ACCOUNTS_ENABLED).toBe(true)
     expect(WRITES_ENABLED).toBe(true)
   })

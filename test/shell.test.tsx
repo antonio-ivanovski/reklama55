@@ -203,5 +203,6 @@ describe('SiteFooter', () => {
     )
     expect(within(footer).getByRole('link', { name: 'English' }).getAttribute('href')).toBe('/en')
     expect(within(footer).getByText(/Податоци од Reklama5/)).toBeTruthy()
+    expect(within(footer).getByText(/Независен, некомерцијален експеримент/)).toBeTruthy()
   })
 })

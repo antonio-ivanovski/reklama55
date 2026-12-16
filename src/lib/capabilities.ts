@@ -18,11 +18,10 @@ export interface OfficialAccountLink {
 const OFFICIAL_ORIGIN = 'https://reklama5.mk'
 
 /**
- * Account/write support verified against the Reklama5 mobile API with a
- * dedicated test account on 2026-12-16 (see docs/upstream-api.md, Gate A).
- * Accounts run through the same-origin Worker BFF with a D1-backed session and
- * AES-GCM encrypted upstream token; no passwords or upstream tokens reach the
- * browser or logs.
+ * Optional account/write support uses the Reklama5 API through the same-origin
+ * Worker BFF with a D1-backed session and AES-GCM encrypted session token; no
+ * passwords or upstream tokens reach the browser or logs. Account deletion,
+ * premium features and payments link to the official Reklama5 site.
  */
 export const ACCOUNTS_ENABLED = true as const
 export const WRITES_ENABLED = true as const
