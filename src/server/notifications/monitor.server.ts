@@ -208,15 +208,27 @@ class MonitorD1 {
   }
 }
 
-function safeErrorFields(error: unknown): { errorName: string; errorCode?: string } {
+const MAX_ERROR_CLASSIFICATION_CHARS = 80
+
+/** Safe error classification for logs: only error name and optional string code, never messages. */
+export function safeErrorFields(error: unknown): { errorName: string; errorCode?: string } {
   if (error instanceof Error) {
-    const errorName = error.name || 'Error'
+    const errorName = (error.name || 'Error').slice(0, MAX_ERROR_CLASSIFICATION_CHARS)
     if ('code' in error && typeof error.code === 'string') {
-      return { errorName, errorCode: error.code }
+      return { errorName, errorCode: error.code.slice(0, MAX_ERROR_CLASSIFICATION_CHARS) }
     }
     return { errorName }
   }
   return { errorName: 'UnknownError' }
+}
+
+/** Structured log for a scheduled monitor run that failed outside the monitor's own logging. */
+export function formatMonitorFailureLog(scheduledTime: number, error: unknown): string {
+  return JSON.stringify({
+    message: 'Alert monitoring failed',
+    scheduledTime,
+    ...safeErrorFields(error),
+  })
 }
 
 /** Structured logs include only safe error classification; raw upstream messages are never logged. */

@@ -1,5 +1,6 @@
 import type { Context } from 'hono'
 
+import { getRequestId } from '#/server/security.server'
 import { UpstreamError, type UpstreamErrorCode } from '#/server/upstream/client.server'
 
 export interface ApiErrorBody {
@@ -37,6 +38,7 @@ export function jsonError(
  * tokens, upstream messages) are logged server-side only and never returned.
  */
 export function handleApiError(c: Context, error: unknown, path: string): Response {
+  const requestId = getRequestId(c.req.raw)
   if (error instanceof UpstreamError) {
     const unavailable = UPSTREAM_UNAVAILABLE_503.has(error.code)
     const status: JsonErrorStatus = unavailable ? 503 : 502
@@ -44,6 +46,7 @@ export function handleApiError(c: Context, error: unknown, path: string): Respon
     console.error(
       JSON.stringify({
         message: 'api upstream error',
+        requestId,
         path,
         code: error.code,
         status: error.status,
@@ -55,6 +58,7 @@ export function handleApiError(c: Context, error: unknown, path: string): Respon
   console.error(
     JSON.stringify({
       message: 'api unexpected error',
+      requestId,
       path,
       error: error instanceof Error ? error.message : String(error),
     }),

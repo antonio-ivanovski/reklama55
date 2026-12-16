@@ -17,6 +17,7 @@ import { readBoundedText } from '#/server/request-body.server'
 import {
   checkAgentRateLimit,
   getClientIp,
+  getRequestId,
   rateLimitExceededResponse,
 } from '#/server/security.server'
 
@@ -140,13 +141,14 @@ function safeErrorName(error: unknown): string {
 }
 
 export async function handleAgentChatRequest(request: Request, env: Env): Promise<Response> {
+  const requestId = getRequestId(request)
   if (request.method !== 'POST') {
     return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use POST.', false, { Allow: 'POST' })
   }
   if (!isSameOriginRequest(request)) {
     return errorResponse(403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed.')
   }
-  const rate = await checkAgentRateLimit(env, getClientIp(request))
+  const rate = await checkAgentRateLimit(env, getClientIp(request), 'chat', requestId)
   if (!rate.allowed) {
     return rateLimitExceededResponse(rate.retryAfterSeconds ?? 60)
   }
@@ -176,7 +178,6 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
     return errorResponse(parsed.status, parsed.code, parsed.message)
   }
   const { conversationId, locale, context, messages } = parsed.value
-  const requestId = request.headers.get('x-request-id')?.slice(0, 80) ?? crypto.randomUUID()
   const policy = getAgentRuntimePolicy('interactive')
   const toolCallGuard = createAgentToolCallGuard(policy.maxServerToolCalls)
   const tools = guardAgentTools(createAgentTools(locale), toolCallGuard)

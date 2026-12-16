@@ -1,5 +1,7 @@
 import type { z } from 'zod'
 
+import { currentRequestId } from '#/server/security.server'
+
 const API_BASE = 'https://reklama5.mk/apiWeb/'
 const UPSTREAM_TIMEOUT_MS = 8_000
 const PROXY_TIMEOUT_MS = 65_000
@@ -59,6 +61,11 @@ export function buildUpstreamUrl(path: string, query: Record<string, QueryValue>
   return url.toString()
 }
 
+function requestIdLogFields(): { requestId?: string } {
+  const requestId = currentRequestId()
+  return requestId ? { requestId } : {}
+}
+
 function isBlockedResponse(response: Response): boolean {
   if (response.headers.get('cf-mitigated') === 'challenge') return true
   if (response.status !== 403) return false
@@ -106,6 +113,7 @@ export async function upstreamRequest<T>(
     console.error(
       JSON.stringify({
         message: 'upstream fetch failed',
+        ...requestIdLogFields(),
         path,
         mode,
         code,
@@ -121,7 +129,12 @@ export async function upstreamRequest<T>(
 
   if (isBlockedResponse(response)) {
     console.error(
-      JSON.stringify({ message: 'upstream request blocked', path, status: response.status }),
+      JSON.stringify({
+        message: 'upstream request blocked',
+        ...requestIdLogFields(),
+        path,
+        status: response.status,
+      }),
     )
     throw new UpstreamError(
       'UPSTREAM_BLOCKED',
@@ -146,6 +159,7 @@ export async function upstreamRequest<T>(
     console.error(
       JSON.stringify({
         message: 'upstream http error',
+        ...requestIdLogFields(),
         path,
         mode,
         status: response.status,
@@ -162,7 +176,13 @@ export async function upstreamRequest<T>(
   try {
     json = await response.json()
   } catch (error) {
-    console.error(JSON.stringify({ message: 'upstream returned invalid json', path }))
+    console.error(
+      JSON.stringify({
+        message: 'upstream returned invalid json',
+        ...requestIdLogFields(),
+        path,
+      }),
+    )
     throw new UpstreamError('UPSTREAM_BAD_RESPONSE', 'Upstream returned invalid JSON', {
       cause: error,
     })
@@ -173,6 +193,7 @@ export async function upstreamRequest<T>(
     console.error(
       JSON.stringify({
         message: 'upstream schema mismatch',
+        ...requestIdLogFields(),
         path,
         issues: parsed.error.issues
           .slice(0, 4)
@@ -196,6 +217,7 @@ export function assertApiOk(
     console.error(
       JSON.stringify({
         message: 'upstream api error',
+        ...requestIdLogFields(),
         path,
         errorCode: envelope.errorCode ?? null,
       }),
@@ -275,6 +297,7 @@ export async function callUpstreamJson<T>(
     console.error(
       JSON.stringify({
         message: 'upstream fetch failed',
+        ...requestIdLogFields(),
         path,
         mode,
         code,
@@ -292,7 +315,12 @@ export async function callUpstreamJson<T>(
 
   if (isBlockedResponse(response)) {
     console.error(
-      JSON.stringify({ message: 'upstream request blocked', path, status: response.status }),
+      JSON.stringify({
+        message: 'upstream request blocked',
+        ...requestIdLogFields(),
+        path,
+        status: response.status,
+      }),
     )
     throw new UpstreamError(
       'UPSTREAM_BLOCKED',
@@ -308,6 +336,7 @@ export async function callUpstreamJson<T>(
     console.error(
       JSON.stringify({
         message: 'upstream http error',
+        ...requestIdLogFields(),
         path,
         mode,
         status: response.status,
@@ -323,7 +352,13 @@ export async function callUpstreamJson<T>(
   try {
     json = await response.json()
   } catch (error) {
-    console.error(JSON.stringify({ message: 'upstream returned invalid json', path }))
+    console.error(
+      JSON.stringify({
+        message: 'upstream returned invalid json',
+        ...requestIdLogFields(),
+        path,
+      }),
+    )
     throw new UpstreamError('UPSTREAM_BAD_RESPONSE', 'Upstream returned invalid JSON', {
       cause: error,
     })
@@ -334,6 +369,7 @@ export async function callUpstreamJson<T>(
     console.error(
       JSON.stringify({
         message: 'upstream schema mismatch',
+        ...requestIdLogFields(),
         path,
         issues: parsed.error.issues
           .slice(0, 4)
@@ -393,6 +429,7 @@ export async function uploadUpstreamImage(
     console.error(
       JSON.stringify({
         message: 'upstream upload failed',
+        ...requestIdLogFields(),
         path: '/PlaceAd/apiUploadFiles',
         mode,
         code,
@@ -410,6 +447,7 @@ export async function uploadUpstreamImage(
     console.error(
       JSON.stringify({
         message: 'upstream request blocked',
+        ...requestIdLogFields(),
         path: '/PlaceAd/apiUploadFiles',
         status: response.status,
       }),

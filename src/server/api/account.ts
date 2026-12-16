@@ -30,6 +30,7 @@ import {
   checkAuthRateLimit,
   checkRateLimit,
   getClientIp,
+  getRequestId,
   rateLimitExceededResponse,
   rateLimitKey,
   RATE_LIMIT_WINDOW_SECONDS,
@@ -320,6 +321,7 @@ function parsePositiveId(raw: string | undefined): number | null {
 
 async function accountErrorResponse(c: Context<AccountAppEnv>, error: unknown): Promise<Response> {
   const session = c.get('accountSession')
+  const requestId = getRequestId(c.req.raw)
   if (error instanceof AccountServiceError) {
     if (error.code === 'UNAUTHORIZED') {
       const cookie = clearedSessionCookie()
@@ -336,6 +338,7 @@ async function accountErrorResponse(c: Context<AccountAppEnv>, error: unknown): 
       console.error(
         JSON.stringify({
           message: 'account service error',
+          requestId,
           path: c.req.path,
           code: error.code,
           status: error.status,
@@ -353,7 +356,13 @@ async function accountErrorResponse(c: Context<AccountAppEnv>, error: unknown): 
     )
   }
   if (error instanceof AccountConfigError) {
-    console.error(JSON.stringify({ message: 'account config error', path: c.req.path }))
+    console.error(
+      JSON.stringify({
+        message: 'account config error',
+        requestId,
+        path: c.req.path,
+      }),
+    )
     return jsonResponse(
       errorBody('ACCOUNTS_UNAVAILABLE', 'Accounts are not available right now.', true),
       503,
@@ -367,6 +376,7 @@ async function accountErrorResponse(c: Context<AccountAppEnv>, error: unknown): 
     console.error(
       JSON.stringify({
         message: 'account upstream error',
+        requestId,
         path: c.req.path,
         code: error.code,
         status: error.status,
@@ -384,6 +394,7 @@ async function accountErrorResponse(c: Context<AccountAppEnv>, error: unknown): 
   console.error(
     JSON.stringify({
       message: 'account route error',
+      requestId,
       path: c.req.path,
       error: error instanceof Error ? error.name : 'unknown',
     }),
@@ -440,7 +451,11 @@ accountApp.use('*', async (c, next) => {
   }
 
   if (method === 'GET') {
-    const result = await checkRateLimit(c.env, rateLimitKey('account', getClientIp(c.req.raw)))
+    const result = await checkRateLimit(
+      c.env,
+      rateLimitKey('account', getClientIp(c.req.raw)),
+      getRequestId(c.req.raw),
+    )
     if (!result.allowed) {
       return rateLimitExceededResponse(result.retryAfterSeconds ?? RATE_LIMIT_WINDOW_SECONDS)
     }
@@ -452,7 +467,12 @@ accountApp.use('*', async (c, next) => {
     // still protected by the same-origin + CSRF header checks above.
     if (path !== '/logout') {
       const scope = rateLimitBucketForMutation(path)
-      const result = await checkAuthRateLimit(c.env, scope, getClientIp(c.req.raw))
+      const result = await checkAuthRateLimit(
+        c.env,
+        scope,
+        getClientIp(c.req.raw),
+        getRequestId(c.req.raw),
+      )
       if (!result.allowed) {
         if (result.unavailable) {
           return jsonResponse(

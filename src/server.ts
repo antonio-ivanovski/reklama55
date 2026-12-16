@@ -2,10 +2,14 @@ import handler from '@tanstack/react-start/server-entry'
 
 import { apiApp } from './server/api/app'
 import { deliverAlerts } from './server/notifications/email.server'
-import { monitorAlerts } from './server/notifications/monitor.server'
+import { formatMonitorFailureLog, monitorAlerts } from './server/notifications/monitor.server'
 import { isOgPath } from './server/og/routes'
 import { handleOgRequest } from './server/og/runtime.server'
-import { finalizeWorkerResponse } from './server/security.server'
+import {
+  finalizeWorkerResponse,
+  runWithRequestId,
+  withTrustedRequestId,
+} from './server/security.server'
 
 export { Reklama5ProxyContainer } from './server/reklama5-proxy.server'
 
@@ -40,8 +44,8 @@ export default {
     // A failed upstream check must not block delivery of already queued alerts.
     try {
       await monitorAlerts(env, now)
-    } catch {
-      console.error(JSON.stringify({ message: 'Alert monitoring failed', scheduledTime: now }))
+    } catch (error) {
+      console.error(formatMonitorFailureLog(now, error))
     }
     await deliverAlerts(env, now)
   },
@@ -49,19 +53,18 @@ export default {
     const startedAt = performance.now()
     const url = new URL(request.url)
     const requestId = crypto.randomUUID()
+    const trustedRequest = withTrustedRequestId(request, requestId)
     const isApi = isApiPath(url.pathname)
     const isOg = isOgPath(url.pathname)
 
     let response: Response
     let errorMessage: string | null = null
     try {
-      if (isOg) {
-        response = await handleOgRequest(request, url)
-      } else if (isApi) {
-        response = await apiApp.fetch(request, env, ctx)
-      } else {
-        response = await handler.fetch(request)
-      }
+      response = await runWithRequestId(requestId, async () => {
+        if (isOg) return handleOgRequest(trustedRequest, url)
+        if (isApi) return apiApp.fetch(trustedRequest, env, ctx)
+        return handler.fetch(trustedRequest)
+      })
     } catch (error) {
       errorMessage = (error instanceof Error ? error.message : String(error)).slice(
         0,

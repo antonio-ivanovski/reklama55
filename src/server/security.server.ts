@@ -1,5 +1,54 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 export const RATE_LIMIT_WINDOW_SECONDS = 60
 const MAX_CLIENT_KEY_LENGTH = 64
+/** Internal request header carrying the Worker-generated request id downstream. */
+export const TRUSTED_REQUEST_ID_HEADER = 'x-r5-request-id'
+const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const requestIdContext = new AsyncLocalStorage<string>()
+
+/**
+ * Clones an inbound request with a server-generated tracing id. Any
+ * client-supplied tracing headers are stripped or overwritten so callers can
+ * never control request-scoped logs, including when a request is re-dispatched.
+ */
+export function withTrustedRequestId(request: Request, requestId: string): Request {
+  const headers = new Headers(request.headers)
+  headers.delete('x-request-id')
+  headers.delete(TRUSTED_REQUEST_ID_HEADER)
+  headers.set(TRUSTED_REQUEST_ID_HEADER, requestId)
+  const next = new Request(request, { headers })
+  // Some runtimes strip forbidden request headers (e.g. Origin) when cloning;
+  // restore the exact sanitized set while keeping the new request mutable.
+  for (const [name, value] of headers) {
+    if (next.headers.get(name) !== value) next.headers.set(name, value)
+  }
+  return next
+}
+
+/** Runs one request's work with a request-scoped tracing id for logs that have no Request. */
+export function runWithRequestId<T>(requestId: string, callback: () => T): T {
+  return requestIdContext.run(requestId, callback)
+}
+
+/** Returns the active request-scoped tracing id, when work is running inside a request. */
+export function currentRequestId(): string | undefined {
+  return requestIdContext.getStore()
+}
+
+/**
+ * Returns the trusted request id for logs/headers. Production requests get the
+ * Worker-generated id via request context or the server-injected header;
+ * direct handler invocations in tests fall back to a fresh UUID. Incoming
+ * client headers such as `X-Request-Id` are never consulted.
+ */
+export function getRequestId(request?: Request): string {
+  const active = requestIdContext.getStore()
+  if (active) return active
+  const injected = request?.headers.get(TRUSTED_REQUEST_ID_HEADER)
+  if (injected && REQUEST_ID_PATTERN.test(injected)) return injected
+  return crypto.randomUUID()
+}
 
 export type RateLimitBucket = 'api' | 'mcp' | 'account'
 export type AuthRateLimitScope = 'login' | 'register' | 'password' | 'write'
@@ -54,6 +103,7 @@ export function rateLimitKey(bucket: RateLimitBucket, clientIp: string): string 
 export async function checkRateLimit(
   env: RateLimitEnv | undefined,
   key: string,
+  requestId?: string,
 ): Promise<RateLimitResult> {
   const limiter = env?.RATE_LIMITER
   if (!limiter || typeof limiter.limit !== 'function') return { allowed: true }
@@ -62,9 +112,11 @@ export async function checkRateLimit(
     if (success) return { allowed: true }
     return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS }
   } catch (error) {
+    const id = requestId ?? currentRequestId()
     console.error(
       JSON.stringify({
         message: 'rate limit check failed',
+        ...(id ? { requestId: id } : {}),
         error: error instanceof Error ? error.message : String(error),
       }),
     )
@@ -91,6 +143,7 @@ export async function checkAuthRateLimit(
   env: RateLimitEnv | undefined,
   scope: AuthRateLimitScope,
   clientIp: string,
+  requestId?: string,
 ): Promise<AuthRateLimitResult> {
   const limiter = env?.AUTH_RATE_LIMITER
   if (!limiter || typeof limiter.limit !== 'function') return { allowed: true }
@@ -99,9 +152,11 @@ export async function checkAuthRateLimit(
     if (success) return { allowed: true }
     return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS }
   } catch (error) {
+    const id = requestId ?? currentRequestId()
     console.error(
       JSON.stringify({
         message: 'auth rate limit check failed',
+        ...(id ? { requestId: id } : {}),
         error: error instanceof Error ? error.message : String(error),
       }),
     )
@@ -123,6 +178,7 @@ export async function checkAgentRateLimit(
   env: RateLimitEnv | undefined,
   clientIp: string,
   scope: AgentRateLimitScope = 'chat',
+  requestId?: string,
 ): Promise<RateLimitResult> {
   const limiter = env?.AGENT_RATE_LIMITER
   if (!limiter || typeof limiter.limit !== 'function') return { allowed: true }
@@ -131,9 +187,11 @@ export async function checkAgentRateLimit(
     if (success) return { allowed: true }
     return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS }
   } catch (error) {
+    const id = requestId ?? currentRequestId()
     console.error(
       JSON.stringify({
         message: 'agent rate limit check failed',
+        ...(id ? { requestId: id } : {}),
         error: error instanceof Error ? error.message : String(error),
       }),
     )

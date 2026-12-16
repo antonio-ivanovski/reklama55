@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -40,6 +40,7 @@ import {
   parseAgentChatRequest,
 } from '#/server/agent/chat.server'
 import { buildAgentSystemPrompt } from '#/server/agent/prompt.server'
+import { withTrustedRequestId } from '#/server/security.server'
 
 const originalFetch = globalThis.fetch
 
@@ -143,6 +144,57 @@ describe('handleAgentChatRequest guards', () => {
     expect(response.status).toBe(503)
     const body = (await response.json()) as { error?: { code?: string } }
     expect(body.error?.code).toBe('AGENT_DISABLED')
+  })
+
+  test('uses the trusted server request id and ignores client-supplied x-request-id', async () => {
+    const trustedId = '33333333-3333-4333-8333-333333333333'
+    const logs: Array<Record<string, unknown>> = []
+    const collect = (...args: unknown[]) => {
+      for (const arg of args) {
+        if (typeof arg !== 'string') continue
+        try {
+          const parsed: unknown = JSON.parse(arg)
+          if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+            logs.push(parsed as Record<string, unknown>)
+          }
+        } catch {
+          // Ignore non-JSON console output.
+        }
+      }
+    }
+    const errorSpy = spyOn(console, 'error').mockImplementation(collect)
+    const logSpy = spyOn(console, 'log').mockImplementation(collect)
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: { message: 'provider unavailable' } }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      })) as unknown as typeof fetch
+    try {
+      const request = withTrustedRequestId(
+        postRequest(validBody, { 'x-request-id': 'client-controlled' }),
+        trustedId,
+      )
+      const env = { OPENCODE_API_KEY: 'test-key' } as unknown as Env
+      const response = await handleAgentChatRequest(request, env)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('X-Request-Id')).toBe(trustedId)
+      await response.text()
+      const relevant = logs.filter(
+        (entry) =>
+          entry.message === 'agent model error' ||
+          entry.message === 'agent stream error' ||
+          entry.message === 'agent chat failed to start' ||
+          entry.message === 'agent chat finished',
+      )
+      expect(relevant.length).toBeGreaterThan(0)
+      for (const entry of relevant) expect(entry.requestId).toBe(trustedId)
+      expect(JSON.stringify(logs)).not.toContain('client-controlled')
+      expect(JSON.stringify(logs)).not.toContain('provider unavailable')
+    } finally {
+      errorSpy.mockRestore()
+      logSpy.mockRestore()
+      globalThis.fetch = originalFetch
+    }
   })
 })
 
