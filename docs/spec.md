@@ -31,8 +31,8 @@ Macedonian is the default UI language; English is secondary.
 - Hybrid TanStack Start SSR for public pages, SPA-like navigation, client-only saved/account views.
 - Live public search, filters, categories, cities, home featured ads, ad details and seller info.
 - Keyword search with explicit category, city, price and schema-driven property filters; natural-language discovery is handled by the AI assistant.
-- Saved ads, saved searches, compare (up to 4), collections with notes; local-first, merged into the
-  signed-in account on login.
+- Saved ads, saved searches, compare (up to 4), collections with notes; local-first, automatically
+  merged and resynced with the signed-in account (account-authoritative after first device link).
 - Price context on ad pages from comparable API results.
 - PWA: installable, offline shell and offline saved ads.
 - Optional account and posting flows through a same-origin server BFF: login, register, forgot
@@ -228,8 +228,9 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   `register`, `password`, `write`) fail closed on limiter errors; public GET limiter uses the
   `account` bucket. Passwords are forwarded once and never stored, logged or included in HTML.
 - Write tiers: W1 identity (login/register/forgot-password generated-password email/
-  resend-verification/logout/me); W2 favorites + saved searches sync with local merge, canonical
-  dedupe and optimistic rollback; W3 messaging (inbox received/posted, unread counts, thread,
+  resend-verification/logout/me); W2 favorites + saved searches with first-link local merge,
+  canonical dedupe, account-authoritative background resync (page open, focus/visibility,
+  reconnect, 5-minute visible polling) and optimistic write-through rollback; W3 messaging (inbox received/posted, unread counts, thread,
   reply, mark read, delete); W4 my ads list/stats, dynamic category-driven post/edit form from
   `GetPlaceAdForm?catId=`, photo upload (JPEG/PNG/WebP ≤6 MB magic-byte checks, main photo/reorder/
   remove), local draft autosave/restore, preview + explicit publish confirmation, double-submit
@@ -321,7 +322,7 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   €/MKD preferences.
 - **Accounts and writes:** same-origin account BFF on D1 sessions with AES-GCM token encryption,
   `__Host-r5_session` cookie, CSRF origin/header checks and `AUTH_RATE_LIMITER`; real
-  `/{locale}/account` auth panel + dashboard tabs (My ads, Saved sync, Messages with unread badge,
+  `/{locale}/account` auth panel + dashboard tabs (My ads, Saved link, Messages with unread badge,
   Profile/password) and `/{locale}/post` / `/{locale}/post/$adId` posting wizard (category cascade,
   live dynamic schema with brand → model dependency, validation, image upload/preview/reorder/main
   photo, draft autosave, preview/publish confirmation, edit locked-title limitation, delete).

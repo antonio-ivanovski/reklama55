@@ -79,7 +79,7 @@ function isSameSessionKey(key: readonly unknown[]): boolean {
 }
 
 /**
- * Mirrors the account session already owned by AccountSyncProvider from the
+ * Mirrors the account session already owned by AccountSavedSync from the
  * query cache without creating a fetch. Undefined means the session is not
  * confirmed yet (SSR, loading, or error), so local saves stay unavailable.
  */

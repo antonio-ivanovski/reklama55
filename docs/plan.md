@@ -430,8 +430,9 @@ excluded from wildcard CORS and the public API bucket and are not in OpenAPI/MCP
 **Tiers:**
 
 - W1 identity: login, register, forgot password, logout, me, resend verification if supported.
-- W2 favorites + saved searches sync: account source of truth; merge local IDs on login; optimistic
-  UI with rollback; saved page switches seamlessly.
+- W2 favorites + saved searches: account source of truth; first-link merge of local guest items;
+  optimistic write-through UI with rollback; automatic background resync on page open/route
+  changes, focus/visibility, reconnect and 5-minute visible polling; saved page switches seamlessly.
 - W3 messaging: inbox, unread count, conversation, reply, mark read, delete; no realtime socket
   (refetch on focus/manual).
 - W4 my ads: list, status, statistics if returned, dynamic edit form from
@@ -531,9 +532,10 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   tokens, cookie flags, origin + `x-r5-csrf` checks, `AUTH_RATE_LIMITER` fail-closed scopes,
   `/api/v1/account/*` routes/UI for login/register/forgot/resend/logout/me, upstream 401 clearing,
   no-store, security + session-flow tests.
-- [x] **D3 Favorites/saved searches sync:** BFF integration; login merge (push local-only, pull
-  account-only) with canonical dedupe; optimistic save/search buttons and account saved panel with
-  rollback + invalidation; tests.
+- [x] **D3 Favorites/saved searches sync:** BFF integration; first-link local merge (push
+  local-only, pull account-only) with canonical dedupe; account-authoritative background resync
+  (page open, focus/visibility, reconnect, 5-minute visible polling); shared optimistic saved
+  actions with rollback; tests.
 - [x] **D4 Messaging:** inbox received/posted tabs with unread counts, thread view, reply, mark
   read, delete with confirm, contract-safe HTML stripping/attachment allowlist, refetch on
   focus/refresh, loading/error/empty states.

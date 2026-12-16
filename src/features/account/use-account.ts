@@ -4,8 +4,6 @@ import { useSyncExternalStore } from 'react'
 import type { AccountSessionState } from '#/lib/account'
 import {
   accountKeys,
-  addFavoriteRequest,
-  addSavedSearchRequest,
   changePasswordRequest,
   createAdRequest,
   deleteAdRequest,
@@ -13,19 +11,15 @@ import {
   fetchAccountSession,
   fetchAdEditRequest,
   fetchAdFormRequest,
-  fetchFavoritesRequest,
   fetchMessagesRequest,
   fetchMyAdsRequest,
   fetchNotificationsRequest,
-  fetchSavedSearchesRequest,
   loginAccountRequest,
   logoutAccountRequest,
   markAlertsReadRequest,
   markConversationReadRequest,
   registerAccountRequest,
   removeAlertRequest,
-  removeFavoriteRequest,
-  removeSavedSearchRequest,
   replyToMessageRequest,
   requestPasswordResetRequest,
   resendVerificationRequest,
@@ -76,8 +70,6 @@ export function useLoginMutation() {
     mutationFn: loginAccountRequest,
     onSuccess: (session) => {
       queryClient.setQueryData(accountKeys.session, session)
-      void queryClient.invalidateQueries({ queryKey: accountKeys.favorites })
-      void queryClient.invalidateQueries({ queryKey: accountKeys.savedSearches })
       void queryClient.invalidateQueries({ queryKey: accountKeys.messages })
       void queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
     },
@@ -108,8 +100,6 @@ export function useLogoutMutation() {
     mutationFn: logoutAccountRequest,
     onSuccess: () => {
       queryClient.setQueryData(accountKeys.session, GUEST_SESSION)
-      queryClient.removeQueries({ queryKey: accountKeys.favorites })
-      queryClient.removeQueries({ queryKey: accountKeys.savedSearches })
       queryClient.removeQueries({ queryKey: accountKeys.messages })
       queryClient.removeQueries({ queryKey: accountKeys.notificationsRoot })
       queryClient.removeQueries({ queryKey: accountKeys.adsRoot })
@@ -346,65 +336,5 @@ export function useSaveAdMutation() {
 export function useUploadAdImageMutation() {
   return useMutation({
     mutationFn: (file: File) => uploadAdImageRequest(file),
-  })
-}
-
-export function useFavoritesQuery(enabled: boolean) {
-  const isClient = useIsClient()
-  return useQuery({
-    queryKey: accountKeys.favorites,
-    queryFn: fetchFavoritesRequest,
-    enabled: isClient && enabled,
-    staleTime: 20_000,
-  })
-}
-
-export function useAddFavoriteMutation() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (adId: number) => addFavoriteRequest(adId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: accountKeys.favorites })
-    },
-  })
-}
-
-export function useRemoveFavoriteMutation() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (adId: number) => removeFavoriteRequest(adId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: accountKeys.favorites })
-    },
-  })
-}
-
-export function useSavedSearchesQuery(enabled: boolean) {
-  const isClient = useIsClient()
-  return useQuery({
-    queryKey: accountKeys.savedSearches,
-    queryFn: fetchSavedSearchesRequest,
-    enabled: isClient && enabled,
-    staleTime: 20_000,
-  })
-}
-
-export function useAddSavedSearchMutation() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (queryString: string) => addSavedSearchRequest(queryString),
-    onSuccess: (data) => {
-      queryClient.setQueryData(accountKeys.savedSearches, data)
-    },
-  })
-}
-
-export function useRemoveSavedSearchMutation() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => removeSavedSearchRequest(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: accountKeys.savedSearches })
-    },
   })
 }

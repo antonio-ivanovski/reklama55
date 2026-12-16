@@ -33,6 +33,7 @@ import {
   saveSearch,
   setDisplayCurrency,
   setDraft,
+  setLinkedAccountId,
   setSavedAdCollections,
   setSavedAdNote,
   toggleCompare,
@@ -491,7 +492,7 @@ describe('persistence and hydration', () => {
 
     const raw = window.localStorage.getItem(STORAGE_KEY)
     expect(raw).not.toBeNull()
-    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 1 })
+    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 2 })
 
     await resetLocalStoreForTests()
     expect(getLocalSnapshot().hydrated).toBe(false)
@@ -521,7 +522,7 @@ describe('persistence and hydration', () => {
     )
     await ensureLocalStoreHydrated()
     const snapshot = getLocalSnapshot()
-    expect(snapshot.version).toBe(1)
+    expect(snapshot.version).toBe(2)
     expect(Object.keys(snapshot.savedAds)).toEqual(['42'])
     expect(snapshot.savedAds['42']?.collectionIds).toEqual([])
     expect(snapshot.collections.c1?.name).toBe('Nice')
@@ -655,16 +656,33 @@ describe('clear, export and import', () => {
     expect(getLocalSnapshot().compare).toEqual([])
     await flushLocalStoreWrites()
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}')).toMatchObject({
-      version: 1,
+      version: 2,
     })
+  })
+
+  test('account linkage persists locally but is omitted and cleared across export/import', async () => {
+    await ensureLocalStoreHydrated()
+    setLinkedAccountId(7)
+    await flushLocalStoreWrites()
+    expect(getLocalSnapshot().linkedAccountId).toBe(7)
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}')).toMatchObject({
+      linkedAccountId: 7,
+    })
+
+    const exported = exportLocalData()
+    expect(JSON.parse(exported).linkedAccountId).toBeNull()
+    expect(importLocalData(JSON.stringify({ linkedAccountId: 9 }))).toEqual({ ok: true })
+    expect(getLocalSnapshot().linkedAccountId).toBeNull()
+    expect(sanitizeLocalData({ linkedAccountId: -3 }).linkedAccountId).toBeNull()
+    expect(sanitizeLocalData({ linkedAccountId: '7' }).linkedAccountId).toBeNull()
   })
 })
 
 describe('sanitizeLocalData', () => {
   test('tolerates arbitrary values and enforces caps', () => {
-    expect(sanitizeLocalData(null)).toMatchObject({ version: 1, savedAds: {}, compare: [] })
-    expect(sanitizeLocalData('junk')).toMatchObject({ version: 1, collections: {} })
-    expect(sanitizeLocalData([1, 2, 3])).toMatchObject({ version: 1, drafts: {} })
+    expect(sanitizeLocalData(null)).toMatchObject({ version: 2, savedAds: {}, compare: [] })
+    expect(sanitizeLocalData('junk')).toMatchObject({ version: 2, collections: {} })
+    expect(sanitizeLocalData([1, 2, 3])).toMatchObject({ version: 2, drafts: {} })
 
     const savedAds: Record<string, unknown> = {}
     for (let i = 1; i <= 600; i++) {
@@ -705,7 +723,7 @@ describe('sanitizeLocalData', () => {
       drafts: { good: { a: 1 }, bad: undefined },
     })
 
-    expect(sanitized.version).toBe(1)
+    expect(sanitized.version).toBe(2)
     expect(Object.keys(sanitized.savedAds).length).toBe(500)
     expect(Object.keys(sanitized.collections).length).toBe(100)
     expect(Object.keys(sanitized.savedSearches).length).toBe(200)

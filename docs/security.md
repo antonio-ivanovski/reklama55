@@ -129,9 +129,12 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
   POST `/ads`, PUT `/ads/:id`, DELETE `/ads/:id`, POST `/uploads`). The client uses `/post` and
   `/post/$adId` for the posting wizard; edit mode locks the title because Reklama5 keeps the
   original title after posting.
-- **Local saved sync:** login merges device favorites/saved searches with the account (canonical
-  query dedupe), optimistic save/remove actions roll back on API failure, and the device store
-  remains the offline source for saved items.
+- **Local saved sync:** first sign-in links the device and merges guest favorites/saved searches
+  with the account (canonical query dedupe); afterwards automatic background resync mirrors the
+  account (active on authenticated page open, route changes, focus/visibility, reconnect and
+  5-minute visible polling; silent failures retry on the next trigger). Optimistic save/remove
+  actions write through and roll back on API failure, and the device store remains the offline
+  source for saved items.
 - **Out of scope (official links):** account deletion, premium subscriptions/payments and social
   OAuth; the UI links to reklama5.mk for these.
 

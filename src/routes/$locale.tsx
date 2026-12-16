@@ -1,8 +1,8 @@
-import { Outlet, createFileRoute, notFound } from '@tanstack/react-router'
+import { Outlet, createFileRoute, notFound, useRouterState } from '@tanstack/react-router'
 
 import { SiteFooter } from '#/components/SiteFooter'
 import { SiteHeader } from '#/components/SiteHeader'
-import { AccountSyncProvider } from '#/features/account/AccountSyncProvider'
+import { AccountSavedSync } from '#/features/account/AccountSavedSync'
 import { GlobalAgentTools } from '#/features/agent/GlobalAgentTools'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
@@ -17,6 +17,7 @@ export const Route = createFileRoute('/$locale')({
 function LocaleLayout() {
   const raw = Route.useParams().locale
   const locale: Locale = isLocale(raw) ? raw : 'mk'
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
 
   return (
     <>
@@ -28,9 +29,8 @@ function LocaleLayout() {
       </a>
       <SiteHeader locale={locale} />
       <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
-        <AccountSyncProvider locale={locale}>
-          <Outlet />
-        </AccountSyncProvider>
+        <AccountSavedSync locale={locale} pathname={pathname} />
+        <Outlet />
       </main>
       <SiteFooter locale={locale} />
       <GlobalAgentTools locale={locale} />

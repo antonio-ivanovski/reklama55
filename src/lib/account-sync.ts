@@ -1,6 +1,6 @@
 import type { AccountSavedSearch } from './account'
-import type { Locale } from './domain'
-import type { SavedSearch } from './local-store'
+import type { AdSummary, Locale } from './domain'
+import type { SavedAd, SavedSearch } from './local-store'
 import { buildSearchQueryString, parseSearchUrl, type SearchUrlState } from './search-params'
 
 /**
@@ -116,4 +116,69 @@ export function autoSavedSearchLabel(search: SearchUrlState, locale: Locale): st
     return mk ? `Категорија #${search.cat}` : `Category #${search.cat}`
   }
   return mk ? 'Зачувано пребарување' : 'Saved search'
+}
+
+export interface SavedReconcileInput {
+  localSavedAds: Record<string, SavedAd>
+  localSavedSearches: Record<string, SavedSearch>
+  remoteFavorites: readonly AdSummary[]
+  remoteSearches: readonly AccountSavedSearch[]
+  locale: Locale
+  nowIso: string
+  newSearchId: () => string
+}
+
+export interface SavedReconcileResult {
+  savedAds: Record<string, SavedAd>
+  savedSearches: Record<string, SavedSearch>
+}
+
+/**
+ * Mirrors the signed-in account's favorites and saved searches into the local
+ * store. Local-only metadata (notes, collections, label) survives for entries
+ * that still exist remotely; entries missing remotely are removed.
+ */
+export function reconcileSavedState(input: SavedReconcileInput): SavedReconcileResult {
+  const savedAds: Record<string, SavedAd> = {}
+  for (const ad of input.remoteFavorites) {
+    const key = String(ad.id)
+    if (Object.hasOwn(savedAds, key)) continue
+    const existing = input.localSavedAds[key]
+    savedAds[key] = existing
+      ? { ...existing, ad }
+      : { ad, note: '', collectionIds: [], savedAt: input.nowIso }
+  }
+
+  const remoteByQuery = new Map<string, SearchUrlState>()
+  for (const item of input.remoteSearches) {
+    const query = canonicalizeRemoteQuery(item.queryString)
+    if (!query || remoteByQuery.has(query)) continue
+    remoteByQuery.set(query, parseSavedSearchQuery(query))
+  }
+
+  const savedSearches: Record<string, SavedSearch> = {}
+  const matchedRemote = new Set<string>()
+  for (const local of Object.values(input.localSavedSearches)) {
+    const query = localSavedSearchQuery(local)
+    if (!query) {
+      // Searches without criteria cannot round-trip upstream; keep them local-only.
+      savedSearches[local.id] = local
+      continue
+    }
+    if (!remoteByQuery.has(query) || matchedRemote.has(query)) continue
+    matchedRemote.add(query)
+    savedSearches[local.id] = local
+  }
+  for (const [query, search] of remoteByQuery) {
+    if (matchedRemote.has(query)) continue
+    const id = input.newSearchId()
+    savedSearches[id] = {
+      id,
+      label: autoSavedSearchLabel(search, input.locale),
+      search,
+      createdAt: input.nowIso,
+    }
+  }
+
+  return { savedAds, savedSearches }
 }

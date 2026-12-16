@@ -42,7 +42,7 @@ export interface RecentlyViewedAd {
 }
 
 export interface LocalData {
-  version: 1
+  version: 2
   savedAds: Record<string, SavedAd>
   collections: Record<string, Collection>
   savedSearches: Record<string, SavedSearch>
@@ -51,6 +51,7 @@ export interface LocalData {
   recentlyViewed: RecentlyViewedAd[]
   displayCurrency: DisplayCurrency
   drafts: Record<string, unknown>
+  linkedAccountId: number | null
 }
 
 export interface LocalSnapshot extends LocalData {
@@ -60,7 +61,7 @@ export interface LocalSnapshot extends LocalData {
 export const MAX_COMPARE = 4
 export const MAX_RECENT_SEARCHES = 10
 export const MAX_RECENTLY_VIEWED = 12
-export const STORAGE_VERSION = 1
+export const STORAGE_VERSION = 2
 
 const DB_NAME = 'reklama55-store'
 const DB_VERSION = 1
@@ -406,8 +407,15 @@ export function sanitizeLocalData(input: unknown): LocalData {
     }
   }
 
-  // Additive fields: older v1 payloads simply get the defaults.
+  // Additive fields: older payloads simply get the defaults.
   if (input.displayCurrency === 'MKD') data.displayCurrency = 'MKD'
+  if (
+    typeof input.linkedAccountId === 'number' &&
+    Number.isSafeInteger(input.linkedAccountId) &&
+    input.linkedAccountId > 0
+  ) {
+    data.linkedAccountId = input.linkedAccountId
+  }
 
   const draftsInput = input.drafts
   if (isRecord(draftsInput)) {
@@ -441,6 +449,7 @@ function emptyLocalData(): LocalData {
     recentlyViewed: [],
     displayCurrency: 'EUR',
     drafts: {},
+    linkedAccountId: null,
   }
 }
 
@@ -462,11 +471,18 @@ let hydrated = false
 let dirtyBeforeHydration = false
 let clearedBeforeHydration = false
 let currencyChangedBeforeHydration = false
+let linkedAccountChangedBeforeHydration = false
+let savedRevision = 0
 let snapshot: LocalSnapshot = SERVER_SNAPSHOT
 const listeners = new Set<() => void>()
 
 export function getLocalSnapshot(): LocalSnapshot {
   return snapshot
+}
+
+/** Monotonic revision for saved ads/searches; background sync aborts stale applies. */
+export function getLocalSavedRevision(): number {
+  return savedRevision
 }
 
 export function subscribeLocalStore(listener: () => void): () => void {
@@ -487,6 +503,9 @@ function notifyListeners(): void {
 }
 
 function commit(next: LocalData): void {
+  if (next.savedAds !== state.savedAds || next.savedSearches !== state.savedSearches) {
+    savedRevision += 1
+  }
   state = next
   snapshot = freezeSnapshot(next, hydrated)
   if (!hydrated) dirtyBeforeHydration = true
@@ -752,7 +771,11 @@ async function reloadFromBackend(): Promise<void> {
   if (!next) return
   const nextRaw = stringifyData(next)
   if (nextRaw !== null && nextRaw === before) return
+  const previous = state
   state = next
+  if (next.savedAds !== previous.savedAds || next.savedSearches !== previous.savedSearches) {
+    savedRevision += 1
+  }
   snapshot = freezeSnapshot(state, true)
   notifyListeners()
 }
@@ -859,6 +882,9 @@ function mergeLocalData(stored: LocalData, local: LocalData, currencyTouched: bo
     // Persisted preference wins unless the user explicitly toggled it before hydration.
     displayCurrency: currencyTouched ? local.displayCurrency : stored.displayCurrency,
     drafts: { ...stored.drafts, ...local.drafts },
+    linkedAccountId: linkedAccountChangedBeforeHydration
+      ? local.linkedAccountId
+      : stored.linkedAccountId,
   })
 }
 
@@ -886,6 +912,7 @@ async function hydrate(): Promise<void> {
     state = stored ?? emptyLocalData()
   }
   currencyChangedBeforeHydration = false
+  linkedAccountChangedBeforeHydration = false
   hydrated = true
   snapshot = freezeSnapshot(state, true)
   notifyListeners()
@@ -907,6 +934,8 @@ export async function resetLocalStoreForTests(): Promise<void> {
   dirtyBeforeHydration = false
   clearedBeforeHydration = false
   currencyChangedBeforeHydration = false
+  linkedAccountChangedBeforeHydration = false
+  savedRevision = 0
   hydrationPromise = null
   writeQueue = Promise.resolve()
   remoteReloadQueued = false
@@ -958,6 +987,13 @@ export function removeSavedAd(id: number): void {
   const savedAds = { ...state.savedAds }
   delete savedAds[key]
   commit({ ...state, savedAds })
+}
+
+/** Restores a rolled-back saved ad with its original metadata and timestamp. */
+export function restoreSavedAd(saved: SavedAd): void {
+  const key = String(saved.ad.id)
+  if (Object.hasOwn(state.savedAds, key)) return
+  commit({ ...state, savedAds: { ...state.savedAds, [key]: saved } })
 }
 
 export function setSavedAdNote(id: number, note: string): void {
@@ -1070,6 +1106,12 @@ export function removeSavedSearch(id: string): void {
   const savedSearches = { ...state.savedSearches }
   delete savedSearches[id]
   commit({ ...state, savedSearches })
+}
+
+/** Restores a rolled-back saved search with its original id and timestamp. */
+export function restoreSavedSearch(saved: SavedSearch): void {
+  if (Object.hasOwn(state.savedSearches, saved.id)) return
+  commit({ ...state, savedSearches: { ...state.savedSearches, [saved.id]: saved } })
 }
 
 export function addRecentSearch(label: string, search: SearchUrlState): RecentSearch {
@@ -1208,6 +1250,52 @@ export function removeDraft(key: string): void {
 }
 
 // ---------------------------------------------------------------------------
+// Account linkage & background saved sync
+// ---------------------------------------------------------------------------
+
+export function setLinkedAccountId(accountId: number | null): void {
+  const next =
+    typeof accountId === 'number' && Number.isSafeInteger(accountId) && accountId > 0
+      ? accountId
+      : null
+  if (next === state.linkedAccountId) return
+  if (!hydrated) linkedAccountChangedBeforeHydration = true
+  commit({ ...state, linkedAccountId: next })
+}
+
+/**
+ * Applies one atomic reconcile result from background sync, sanitizing maps
+ * and preserving the local store's cap/dedupe guarantees.
+ */
+export function applySavedSyncResult(input: {
+  savedAds: Record<string, SavedAd>
+  savedSearches: Record<string, SavedSearch>
+  linkedAccountId?: number | null
+}): void {
+  const linkedAccountId =
+    input.linkedAccountId === undefined ? state.linkedAccountId : input.linkedAccountId
+  const sanitized = sanitizeLocalData({
+    ...state,
+    savedAds: input.savedAds,
+    savedSearches: input.savedSearches,
+    linkedAccountId,
+  })
+  if (
+    JSON.stringify(sanitized.savedAds) === JSON.stringify(state.savedAds) &&
+    JSON.stringify(sanitized.savedSearches) === JSON.stringify(state.savedSearches) &&
+    sanitized.linkedAccountId === state.linkedAccountId
+  ) {
+    return
+  }
+  commit({
+    ...state,
+    savedAds: sanitized.savedAds,
+    savedSearches: sanitized.savedSearches,
+    linkedAccountId: sanitized.linkedAccountId,
+  })
+}
+
+// ---------------------------------------------------------------------------
 // Bulk operations
 // ---------------------------------------------------------------------------
 
@@ -1227,7 +1315,8 @@ export function clearAllData(): void {
 
 export function exportLocalData(): string {
   try {
-    return JSON.stringify(state, null, 2)
+    // Device linkage is not portable saved data; never include it in exports.
+    return JSON.stringify({ ...state, linkedAccountId: null }, null, 2)
   } catch {
     return JSON.stringify(emptyLocalData())
   }
@@ -1243,7 +1332,7 @@ export function importLocalData(raw: string): { ok: true } | { ok: false; error:
   if (!isRecord(parsed)) return { ok: false, error: 'Data must be a JSON object' }
   let sanitized: LocalData
   try {
-    sanitized = sanitizeLocalData(parsed)
+    sanitized = { ...sanitizeLocalData(parsed), linkedAccountId: null }
   } catch {
     return { ok: false, error: 'Invalid data' }
   }

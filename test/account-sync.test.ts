@@ -7,13 +7,34 @@ import {
   findRemoteSavedSearchId,
   localSavedSearchQuery,
   parseSavedSearchQuery,
+  reconcileSavedState,
   remoteSearchesMissingLocally,
   savedSearchesToPush,
 } from '#/lib/account-sync'
-import type { SavedSearch } from '#/lib/local-store'
+import type { AdSummary } from '#/lib/domain'
+import type { SavedAd, SavedSearch } from '#/lib/local-store'
 
 function saved(id: string, search: SavedSearch['search'], label = id): SavedSearch {
   return { id, label, search, createdAt: '2026-12-16T10:00:00.000Z' }
+}
+
+function makeAd(id: number, title = `BMW ${id}`): AdSummary {
+  return {
+    id,
+    title,
+    price: { kind: 'fixed', amount: 1000, currency: 'EUR', previousAmount: null },
+    imageUrl: null,
+    imageCount: 0,
+    images: [],
+    cityId: 1,
+    cityName: 'Skopje',
+    categoryId: 24,
+    categoryName: 'Cars',
+    publishedAt: null,
+    dateLabel: null,
+    specs: [],
+    badges: { promoted: false, highlighted: false, company: false, isNew: false, urgent: false },
+  }
 }
 
 describe('saved search sync helpers', () => {
@@ -68,5 +89,43 @@ describe('saved search sync helpers', () => {
     expect(autoSavedSearchLabel({ priceFrom: 500 }, 'en')).toBe('≥ €500')
     expect(autoSavedSearchLabel({ cat: 24 }, 'mk')).toBe('Категорија #24')
     expect(autoSavedSearchLabel({}, 'en')).toBe('Saved search')
+  })
+
+  test('mirrors account state while keeping local metadata for surviving items', () => {
+    const kept: SavedAd = {
+      ad: makeAd(1, 'Old title'),
+      note: 'Check service',
+      collectionIds: ['c1'],
+      savedAt: '2026-01-01T00:00:00.000Z',
+    }
+    const result = reconcileSavedState({
+      localSavedAds: { '1': kept, '2': { ...kept, ad: makeAd(2) } },
+      localSavedSearches: {
+        bmw: saved('bmw', { q: 'bmw', cat: 24 }, 'My BMW'),
+        audi: saved('audi', { q: 'audi' }),
+        empty: saved('empty', {}),
+      },
+      remoteFavorites: [makeAd(1, 'Fresh title'), makeAd(3)],
+      remoteSearches: [
+        { id: 10, queryString: '?q=bmw&cat=24' },
+        { id: 11, queryString: 'cat=5' },
+      ],
+      locale: 'mk',
+      nowIso: '2026-12-16T12:00:00.000Z',
+      newSearchId: () => 'new-search',
+    })
+
+    expect(Object.keys(result.savedAds)).toEqual(['1', '3'])
+    expect(result.savedAds['1']?.ad.title).toBe('Fresh title')
+    expect(result.savedAds['1']?.note).toBe('Check service')
+    expect(result.savedAds['1']?.collectionIds).toEqual(['c1'])
+    expect(result.savedAds['1']?.savedAt).toBe('2026-01-01T00:00:00.000Z')
+    expect(result.savedAds['3']?.savedAt).toBe('2026-12-16T12:00:00.000Z')
+
+    expect(Object.keys(result.savedSearches)).toEqual(['bmw', 'empty', 'new-search'])
+    expect(result.savedSearches.bmw?.label).toBe('My BMW')
+    expect(result.savedSearches['new-search']?.search).toEqual({ cat: 5 })
+    expect(result.savedSearches['new-search']?.label).toContain('#5')
+    expect(result.savedSearches.audi).toBeUndefined()
   })
 })

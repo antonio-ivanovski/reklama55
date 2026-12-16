@@ -27,7 +27,8 @@ be unavailable at any time, and has no SLA.
   semantic spec presentation and SSR-first plus lazy row enrichment.
 - **Local-first saved & compare:** IndexedDB store with localStorage fallback and cross-tab sync for
   saved ads/notes, collections, saved searches, recent searches, drafts, import/export, and compare
-  of up to four listings at `/{locale}/compare?ids=…`.
+  of up to four listings at `/{locale}/compare?ids=…`. Signed-in saved items stay in step with the
+  Reklama5 account automatically on page open and periodic background refresh.
 - **PWA:** manifest, app icons, offline shell and a hand-written service worker that caches static
   assets and 200 HTML route shells only (never `/api/*`, server functions, or cross-origin data).
 - **Agent layer:** AI assistant chat at `/{locale}/agent` (streaming responses, structured tool
@@ -45,8 +46,8 @@ be unavailable at any time, and has no SLA.
   a persisted €/MKD display toggle (pegged 61.5, `≈` markers).
 - **Optional account & posting flows:** same-origin `/api/v1/account/*` server BFF on Cloudflare D1
   sessions with AES-GCM encrypted session tokens, CSRF checks and fail-closed auth rate limits.
-  Includes login/register/forgot-password, profile edit and password change, favorites/saved-search
-  sync, messages, my ads, and a dynamic posting/edit wizard with image upload, draft autosave,
+  Includes login/register/forgot-password, profile edit and password change, automatic
+  favorites/saved-search resync, messages, my ads, and a dynamic posting/edit wizard with image upload, draft autosave,
   preview and delete. Passwords are never stored by reklama55. Account deletion, premium features
   and payments remain on the official Reklama5 site.
 

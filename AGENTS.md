@@ -48,7 +48,7 @@ crawl the catalog, poll private accounts, or build a price history.
 
 - `src/routes/` — TanStack Start file routes (`$locale.index`, `search`, `ad.$adId`, `saved`, `compare`, `agent`, `account`, `post`, `post_.$adId` — the underscore keeps `post/$adId` a sibling of `post` instead of nesting under the create layout). Generated `src/routeTree.gen.ts` is not hand-edited.
 - `src/components/` — design-system and feature components (`SiteHeader`/`SiteFooter` shell, `ListingRow`, `AdCard`, `RowGallery`, `GalleryCarousel`, `AdThumbnail`, `SpecTiles`/`SpecGrid`/`SpecIdentityLine`, `SpecPills`, `AdStamps`, `FilterForm`/`FilterSheet`, `BrowseRail`, `CategoryVisual`/`CategoryVisualTile`, `SubjectVisual`, `BrandLogo`, `AllCategoriesGrid`, `CurrencyToggle`, `PriceContextCard`, `FilterIcon`, `BrandMark`, `AdActions`, `CompareTray`, `SaveSearchButton`, `PwaControls`, `JsonLd`).
-- `src/features/` — client feature logic: `ads`, `search` (including `ResultCard`, `row-enrichment-provider`), `home`, `saved`, `compare`, `account` (auth panel, dashboard tabs for my ads/saved/messages/profile, PostAdPage wizard + AdFormSelect, AccountSyncProvider/sync, hooks), `agent` (AI chat page/components, WebMCP playground, tool mount components, `agent/tools/*`).
+- `src/features/` — client feature logic: `ads`, `search` (including `ResultCard`, `row-enrichment-provider`), `home`, `saved`, `compare`, `account` (auth panel, dashboard tabs for my ads/saved/messages/profile, PostAdPage wizard + AdFormSelect, AccountSavedSync/saved-actions/sync, hooks), `agent` (AI chat page/components, WebMCP playground, tool mount components, `agent/tools/*`).
 - `src/lib/` — shared pure TypeScript: domain types/schemas, formatting, i18n, query parsing, URL/SEO helpers, `filters.ts`, `spec-presentation.ts`, `spec-visuals.ts`, `listing-facts.ts`, `capabilities.ts`, `local-store.ts` + `use-local-store.ts`, account types/validation (`account.ts`), dynamic ad form schema/validation/mapping/drafts (`ad-form.ts`), saved sync helpers (`account-sync.ts`), typed same-origin account client (`account-client.ts`), visual registries (`category-visuals.ts` + generated `category-icon-map.ts`, `subject-icons.ts`, `filter-heroes.ts`, `brand-hubs.ts`, `category-hubs.ts`), and `agent/` (`define-tool.ts`, `format.ts`, `use-agent-tool.ts`, `webmcp-env.ts`).
 - `src/server/` — server-only Reklama5 client (`callUpstreamJson`, `uploadUpstreamImage`), raw/normalized account schemas, services (`ads`, `filters`, `search`, `home`, `taxonomy`, `price-context`, `account.server.ts`, `account-session.server.ts`), `agent/` (`chat.server.ts` streaming chat endpoint, `tools.server.ts` AI SDK tools, `prompt.server.ts`), `account-crypto.server.ts` (AES-GCM token encryption, session ids/hashes, `__Host-r5_session` cookie, CSRF origin/header guard), `api/` Hono app (public `/api/v1/*`, OpenAPI, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only `/mcp`, same-origin `/api/v1/account/*` BFF in `api/account.ts`, and same-origin `/api/agent/chat`), `security.server.ts`, `taxonomy-loader.ts`, and the `Reklama5ProxyContainer` Durable Object. D1 schema lives in `migrations/`. Never import server modules from client code.
 - `src/server.ts` — custom Worker entry: routes API/discovery/MCP paths to Hono, pages to Start, wraps responses with security headers + `X-Request-Id`, structured 500 logs, exports Durable Object.
@@ -184,8 +184,9 @@ crawl the catalog, poll private accounts, or build a price history.
   hardening, minimal tests.
 - **Accounts/writes:** D1 sessions (`DB`, `migrations/0001_account_sessions.sql`), AES-GCM
   encrypted upstream token, `__Host-r5_session` cookie, CSRF checks, `AUTH_RATE_LIMITER`,
-  login/register/forgot-password/resend/logout/me, favorites + saved-search sync with local
-  merge/rollback, messages inbox/reply/read/delete, my ads + posting wizard (`/post`,
+  login/register/forgot-password/resend/logout/me, favorites + saved-search automatic background
+  sync (first-link merge, account-authoritative resync, local write-through rollback), messages
+  inbox/reply/read/delete, my ads + posting wizard (`/post`,
   `/post/$adId`) with dynamic schema/upload/draft/preview/edit/delete, profile edit + password
   change. Account deletion/premium payments link to official Reklama5. Account/write actions are
   not exposed via public API/MCP/WebMCP tools.
@@ -195,8 +196,11 @@ crawl the catalog, poll private accounts, or build a price history.
 - **Conventions:** imports use `#/` (alias for `src/`). Server-only files end in `.server.ts` when
   they must never reach the client bundle. Account BFF client code uses
   `src/lib/account-client.ts` (`credentials: 'same-origin'` + `x-r5-csrf: 1` on mutations); feature
-  hooks live in `src/features/account/use-account.ts`; sync merge/rollback runs through
-  `AccountSyncProvider`. Never cache `/api/v1/account/*` responses or put tokens/passwords/session
+  hooks live in `src/features/account/use-account.ts`; saved actions and rollback run through
+  `src/features/account/saved-actions.ts`, and automatic reconcile runs through
+  `AccountSavedSync` on page open, focus/visibility, reconnect and 5-minute visible polling
+  (account-authoritative after first link; background failures stay silent). Never cache
+  `/api/v1/account/*` responses or put tokens/passwords/session
   ids in localStorage, logs, HTML or error payloads. Dynamic post-ad form schema comes from
   `GetPlaceAdForm` normalized in `src/lib/ad-form.ts` (bump the `place-ad-form:vN` cache key
   whenever normalization changes); every returned control is required, dependent options filter by

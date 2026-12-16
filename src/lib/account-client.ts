@@ -104,8 +104,6 @@ export async function accountFetch<T>(
 export const accountKeys = {
   all: ['account'] as const,
   session: ['account', 'session'] as const,
-  favorites: ['account', 'favorites'] as const,
-  savedSearches: ['account', 'saved-searches'] as const,
   messages: ['account', 'messages'] as const,
   notificationsRoot: ['account', 'notifications'] as const,
   notifications: (userId: number | null | undefined) =>
