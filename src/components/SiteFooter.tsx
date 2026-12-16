@@ -27,7 +27,10 @@ export function SiteFooter({ locale }: { locale: Locale }) {
     <footer className="border-line bg-surface/60 mt-20 border-t">
       <div className="mx-auto grid w-full max-w-[1320px] gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_0.9fr] lg:px-8">
         <div className="flex flex-col gap-3">
-          <BrandMark locale={locale} className="w-fit" />
+          <BrandMark locale={locale} className="[&>svg]:text-ink w-fit" />
+          <p className="border-ink/30 w-fit border-t-2 border-dashed pt-2 text-sm font-bold">
+            {mk ? 'Се бара. Се наоѓа.' : 'Wanted. Found.'}
+          </p>
           <p className="text-muted flex max-w-md items-start gap-2 text-sm leading-relaxed">
             <Database aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>{t(locale, 'footer.data')}</span>
@@ -128,8 +131,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
       <div className="border-line/70 border-t">
         <div className="text-muted mx-auto flex w-full max-w-[1320px] flex-col gap-1 px-4 py-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p className="inline-flex items-center gap-1.5">
-            <BrandGlyph className="size-6 rounded-lg shadow-none [&>span:first-child]:hidden [&>span:last-child]:pt-0 [&>span:last-child]:text-[9px]" />
-            © 2026 reklama55
+            <BrandGlyph className="w-6" />© 2026 reklama55
           </p>
           <p className="inline-flex items-center gap-1.5">
             <Database aria-hidden="true" className="size-3.5 shrink-0" />

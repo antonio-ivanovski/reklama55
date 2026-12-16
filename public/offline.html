@@ -53,52 +53,6 @@
         box-shadow: 6px 6px 0 0 var(--ink);
       }
 
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .mark {
-        position: relative;
-        display: grid;
-        place-items: center;
-        width: 44px;
-        height: 44px;
-        padding-top: 6px;
-        border: 2px solid var(--ink);
-        border-radius: 12px;
-        background: var(--cobalt);
-        box-shadow: 3px 3px 0 0 var(--ink);
-        color: #ffffff;
-        font-size: 13px;
-        font-weight: 900;
-        line-height: 1;
-        transform: rotate(-4deg);
-      }
-
-      .mark::before {
-        content: '';
-        position: absolute;
-        top: 6px;
-        left: 50%;
-        width: 6px;
-        height: 6px;
-        margin-left: -3px;
-        border-radius: 50%;
-        background: var(--canvas);
-      }
-
-      .word {
-        font-size: 19px;
-        font-weight: 900;
-        letter-spacing: -0.03em;
-      }
-
-      .word span {
-        color: var(--cobalt);
-      }
-
       .icon {
         display: grid;
         place-items: center;
@@ -179,10 +133,7 @@
   </head>
   <body>
     <main class="card">
-      <div class="brand" aria-label="reklama55">
-        <span class="mark" aria-hidden="true">55</span>
-        <span class="word">reklama<span>55</span></span>
-      </div>
+      <img src="/icons/wordmark.svg" alt="reklama55" width="182" height="26" />
       <div class="icon" aria-hidden="true">
         <svg
           xmlns="http://www.w3.org/2000/svg"

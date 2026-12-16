@@ -130,7 +130,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
     <header className="border-line/80 bg-canvas/88 sticky top-0 z-40 border-b backdrop-blur-md">
       <div className="mx-auto flex h-[68px] w-full max-w-[1320px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3 lg:gap-4 xl:gap-5">
-          <BrandMark locale={locale} className="max-[359px]:[&>span:last-child]:hidden" />
+          <BrandMark locale={locale} />
           <nav aria-label={copy.mainNav} className="hidden items-center gap-0.5 lg:flex">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon

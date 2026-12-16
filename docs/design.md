@@ -27,9 +27,15 @@ Category accents use soft poster blocks: butter, sky `#B9D8FF`, mint `#BFEAD5`, 
 
 ## Typography
 
-- Display / logo / hero: **Unbounded** (Cyrillic + Latin, self-hosted via `@fontsource-variable/unbounded`).
+- Display / hero: **Unbounded** (Cyrillic + Latin, self-hosted via `@fontsource-variable/unbounded`). The wordmark is custom vector lettering.
 - UI / body / prices: **Onest** (Cyrillic + Latin, self-hosted via `@fontsource-variable/onest`), tabular numerals for prices.
 - Labels/eyebrows: Onest 700 uppercase, wide tracking, used sparingly and only when they name real structure.
+
+## Double Five — Пет пет
+
+The two fives recall adjacent phone-number slips on a neighborhood noticeboard. Each has a broad, diagonally cut top and a round bowl. The second hangs three units lower on a 45-unit grid, with a further small pull on hover when motion is enabled. Keep the pair together, with no enclosing price tag. The footer echoes the perforation above „Се бара. Се наоѓа.“ / “Wanted. Found.”
+
+Use the ink lowercase lettering and cobalt numerals as a single wordmark, or print the whole mark in ink. At very narrow widths use just the pair. App icons reverse the pair to butter on cobalt; the small favicon opens the gap between digits and the maskable icon gives them extra clear space.
 
 ## Signature and layout
 
@@ -74,7 +80,7 @@ App chrome uses one icon family — **`lucide-react`** — for functional UI/sta
 - **Filters:** `filterIconFor(control)` (`src/components/FilterIcon.tsx`) resolves labels/keys (MK + EN) to `{ slug, tone }` subject glyphs. Specific technical tokens win before generic "модел"/"големина"/"тип" rules; `f185` ("Големина" TV size) maps to `screen`; job controls map to `person`, `education`, `license`, `languages` and `laptop`. `FilterIconChip`, `FilterIcon` and `FilterIconTile` render `SubjectVisual`; `FilterForm` core fields use the `search`, `map-pin` and `price` subjects. Unknown controls fall back to the family `unknown` sliders glyph, ranges to `range`.
 - **Spec badges — identity lines + visual tiles:** `src/lib/spec-presentation.ts` classifies upstream field labels into semantic descriptors (`brand`, `model`, `body`, `fuel`, `transmission`, `floor`, `condition`, `storage`, `screen`, `employment`, …), and `src/lib/spec-visuals.ts` turns each value into a **value portrait** with category-family profiles (`specFamilyFor` from taxonomy slugs): brand → `BrandLogo`; car body → 96×56 silhouette; fuel → that fuel's glyph; transmission → H-gate/automatic glyph; colour/material → real swatch; floor → level stack; rooms/bathrooms/seats → truthful tallies; year/odometer/storage/diagonal/size/registration/stamp frames; unrecognized values stay honest text tiles (no fabricated gauges). Cards show an identity line (logo + brand/model, or property type · rooms · area, or land type · plot) followed by compact visual tiles in profile priority order. `SpecTiles` renders wrapping tiles with a `+N` visual passport; `SpecGrid` on ad detail and `ComparePage` descriptor icons reuse the same descriptors/glyphs. Every visible row/grid/home/hub/related card shares the visibility-driven lazy enrichment batcher (`RowEnrichmentProvider`, SSR preload stays on search). Status badges use distinct stamp silhouettes (`AdStatusStamps`), price tags get a dashed negotiable edge (`AdPriceTag`), and discounts show a computed whole-percent chip from the previous price.
 - **Hero options:** `heroOptionIcon` (`src/lib/filter-heroes.ts`) attaches `icon` slugs to mapped schema options; `BrowseRail` renders those chips and fuel chips with `SubjectVisual`, body options with body-type silhouettes, brand options with `BrandLogo`, and colour options with swatches.
-- **Brand & app icons:** `BrandMark` + `BrandGlyph` (`src/components/BrandMark.tsx`) are the text wordmark and the rounded cobalt "55" tag glyph (decorative, `aria-hidden`). PWA/app icons are real PNGs under `public/icons/` (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `badge-72.png`) plus `public/icons/icon.svg` and `public/favicon.svg`, referenced from `public/manifest.webmanifest` and root meta.
+- **Brand & app icons:** `BrandMark` + `BrandGlyph` (`src/components/BrandMark.tsx`) supply the vector wordmark and Double Five (decorative, `aria-hidden`, with a localized home link label). Keep `public/icons/wordmark.svg` for the offline page and `public/icons/icon.svg` in sync. PWA/app icons are PNGs under `public/icons/` (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `badge-72.png`); the browser uses `public/favicon.svg`.
 - **Seller logos:** `SellerContactCard` shows the allowlisted seller `logoUrl` image when available and falls back to two-letter initials in a tinted tile if the logo is missing or fails to load (no broken-image state).
 - **Shell & actions:** header/footer/mobile menu, home, search, filter sheet, rows/cards, ad page, saved, compare, account, agent, state panels, PWA controls and empty/error states keep the same Lucide stroke style at consistent sizes for functional/status glyphs.
 
