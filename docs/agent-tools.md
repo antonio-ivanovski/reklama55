@@ -22,6 +22,13 @@ Scope notes:
   messaging and posting flows behind the same-origin account server BFF, but no account read tools
   and no `initiate_*` write tools are registered or declared in `schema.json`. Public `/mcp` and
   `/api/v1` stay read-only; users perform account actions in the signed-in account UI.
+- **Route and session registration policy.** Global navigation and list tools are not registered
+  on posting/edit routes (`/{locale}/post`, `/{locale}/post/{adId}`) or account routes
+  (`/{locale}/account`, including nested paths), so WebMCP cannot navigate away from unsaved forms
+  or mutate local lists there. `toggle_saved_ad` is registered only for confirmed guest sessions
+  (local-first saved list); signed-in or unresolved sessions do not get the local save tool, and no
+  account BFF writes or auth metadata are exposed. Pending tool actions re-check the live route
+  and session before mutating or navigating.
 - **WebMCP only on `document.modelContext`** (client-side, same-origin, in the user's tab). No
   `navigator.modelContext`, no cross-origin exposure, no backend MCP transport in this layer.
 - **Evaluation status:** `docs/webmcp/evals.json` is included for an optional external evaluation
@@ -251,6 +258,10 @@ self-explanatory. Structured outputs are bounded to 1,500 characters and paginat
 - **No consequential actions:** only reads, local saves, compare list and navigation. Failed actions
   are actionable errors, never fabricated success. No destructive account actions or payments in
   scope.
+- **Route and session guards:** global tool registration follows the route/session policy above,
+  and live pre-action checks return neutral actionable errors (without auth state details) if a
+  pending action's route becomes a protected form/account route or the session is no longer a
+  confirmed guest.
 - **Validation:** handlers validate inputs against the same schemas as
   `docs/webmcp/schema.json` at runtime even when JSON Schema enforces bounds.
 
@@ -325,7 +336,10 @@ Client-only live panel inside the normal shell (SSR-safe shell so it is readable
 1. Schema source of truth: `docs/webmcp/schema.json` (9 tools) and `docs/webmcp/evals.json`
    (15 cases).
 2. Mount global tools at the locale layout; page tools in SearchPage/AdPage/SavedPage; `enabled`
-   gating + `waitForToolsUntil` for async readiness; unregister cleanly on route change/unmount.
+   gating by route policy (disable global navigation/list tools on post/edit and account routes,
+   including nested paths, and keep `toggle_saved_ad` confirmed-guest only), store hydration and
+   `waitForToolsUntil` for async readiness; re-check the live route/session before pending actions
+   and unregister cleanly on route change/unmount.
 3. Match success shapes from `outputSchema`; enforce the 1,500-char limit in serializers; throw
    actionable errors from React tools; await UI/store/router sync before returning.
 4. Do not register `set_view`, `list_saved_searches`, account reads or `initiate_*` tools; do not

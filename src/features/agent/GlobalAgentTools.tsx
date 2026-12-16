@@ -1,8 +1,11 @@
-import { useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 
 import { adDetailToSummary } from '#/components/AdActions'
+import type { AccountSessionState } from '#/lib/account'
+import { accountKeys } from '#/lib/account-client'
 import type { ToolContext } from '#/lib/agent/define-tool'
 import { useAgentTool, useToolsReady } from '#/lib/agent/use-agent-tool'
 import type { Locale } from '#/lib/domain'
@@ -24,6 +27,11 @@ import {
   getTaxonomyData,
 } from '#/server/public.functions'
 
+import {
+  assertGlobalAgentActionAllowed,
+  globalAgentToolAvailability,
+  type GlobalAgentAction,
+} from './browser-policy'
 import {
   createCompareAdsTool,
   createOpenAdTool,
@@ -65,23 +73,67 @@ async function flushReactUi(): Promise<void> {
   }
 }
 
+function isSameSessionKey(key: readonly unknown[]): boolean {
+  if (key.length !== accountKeys.session.length) return false
+  return key.every((part, index) => part === accountKeys.session[index])
+}
+
+/**
+ * Mirrors the account session already owned by AccountSyncProvider from the
+ * query cache without creating a fetch. Undefined means the session is not
+ * confirmed yet (SSR, loading, or error), so local saves stay unavailable.
+ */
+function useCachedAccountSession(): AccountSessionState | undefined {
+  const queryClient = useQueryClient()
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      queryClient.getQueryCache().subscribe((event) => {
+        if (isSameSessionKey(event.query.queryKey)) onChange()
+      }),
+    [queryClient],
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => queryClient.getQueryData<AccountSessionState>(accountKeys.session),
+    () => undefined,
+  )
+}
+
 /**
  * Registers the global WebMCP tools (search, open, save, compare) once in the
- * locale layout. Renders nothing; the hooks mount and unmount registrations.
+ * locale layout. Registration is gated by route: posting/edit and account
+ * routes keep all global tools off so agents cannot navigate away from unsaved
+ * forms or mutate local lists there. Local saves require a confirmed guest
+ * session. Renders nothing; the hooks mount and unmount registrations.
  */
 export function GlobalAgentTools({ locale }: { locale: Locale }) {
   const navigate = useNavigate()
+  const router = useRouter()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const queryClient = useQueryClient()
+  const session = useCachedAccountSession()
   const store = useLocalStore()
   const [hydrationPromise] = useState<Promise<void> | null>(() =>
     typeof window === 'undefined' ? null : ensureLocalStoreHydrated(),
   )
   useToolsReady(store.hydrated ? null : hydrationPromise)
 
+  const assertActionAllowed = useCallback(
+    (action: GlobalAgentAction) => {
+      assertGlobalAgentActionAllowed(action, {
+        pathname: router.state.location.pathname,
+        session: queryClient.getQueryData<AccountSessionState>(accountKeys.session),
+      })
+    },
+    [queryClient, router],
+  )
+
   const tools = useMemo(
     () => ({
       searchAds: createSearchAdsTool({
         locale,
         navigate: async (options) => {
+          assertActionAllowed('navigation')
           await navigate({
             to: '/$locale/search',
             params: { locale },
@@ -95,6 +147,7 @@ export function GlobalAgentTools({ locale }: { locale: Locale }) {
       openAd: createOpenAdTool({
         locale,
         navigate: async (options) => {
+          assertActionAllowed('navigation')
           await navigate({
             to: '/$locale/ad/$adId',
             params: { locale, adId: options.params.adId },
@@ -105,7 +158,10 @@ export function GlobalAgentTools({ locale }: { locale: Locale }) {
       toggleSaved: createToggleSavedAdTool({
         locale,
         getSnapshot: getLocalSnapshot,
-        toggleSavedAd,
+        toggleSavedAd: (ad) => {
+          assertActionAllowed('save')
+          return toggleSavedAd(ad)
+        },
         flushWrites: flushLocalStoreWrites,
         getAdPageData: fetchAdPageData,
         toSummary: adDetailToSummary,
@@ -114,6 +170,7 @@ export function GlobalAgentTools({ locale }: { locale: Locale }) {
       compareAds: createCompareAdsTool({
         locale,
         navigate: async (options) => {
+          assertActionAllowed('navigation')
           await navigate({
             to: '/$locale/compare',
             params: { locale },
@@ -123,19 +180,31 @@ export function GlobalAgentTools({ locale }: { locale: Locale }) {
         getSnapshot: getLocalSnapshot,
         getAdPageData: fetchAdPageData,
         toSummary: adDetailToSummary,
-        clearCompare,
-        toggleCompare,
+        clearCompare: () => {
+          assertActionAllowed('compare')
+          clearCompare()
+        },
+        toggleCompare: (ad) => {
+          assertActionAllowed('compare')
+          return toggleCompare(ad)
+        },
         flushWrites: flushLocalStoreWrites,
         syncUi: flushReactUi,
       }),
     }),
-    [locale, navigate],
+    [assertActionAllowed, locale, navigate],
   )
 
-  useAgentTool(tools.searchAds)
-  useAgentTool(tools.openAd)
-  useAgentTool(tools.toggleSaved, { enabled: store.hydrated })
-  useAgentTool(tools.compareAds, { enabled: store.hydrated })
+  const availability = globalAgentToolAvailability({
+    pathname,
+    hydrated: store.hydrated,
+    session,
+  })
+
+  useAgentTool(tools.searchAds, { enabled: availability.searchAds })
+  useAgentTool(tools.openAd, { enabled: availability.openAd })
+  useAgentTool(tools.toggleSaved, { enabled: availability.toggleSaved })
+  useAgentTool(tools.compareAds, { enabled: availability.compareAds })
 
   return null
 }
