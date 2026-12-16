@@ -406,7 +406,7 @@ function AccountRoute() {
                       target="_blank"
                       rel="noopener noreferrer nofollow"
                       className={cn(
-                        'group flex h-full items-center gap-3 rounded-2xl border-2 border-ink px-4 py-3 text-sm font-bold transition-all hover:-translate-y-0.5',
+                        'group flex h-full items-center gap-3 rounded-2xl border-2 border-ink px-4 py-3 text-sm font-bold transition-[transform,border-color,background-color] hover:-translate-y-0.5',
                         isPrimary
                           ? 'bg-ink text-surface hover:bg-cobalt hover:border-cobalt'
                           : 'bg-surface text-ink hover:bg-butter',

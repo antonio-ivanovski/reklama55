@@ -185,7 +185,7 @@ export function SavedPage({
               search={item.id === 'ads' ? {} : { tab: item.id }}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-all focus-visible:outline-offset-2',
+                'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2',
                 active
                   ? 'border-ink bg-ink text-surface shadow-tag -translate-y-0.5'
                   : 'border-line bg-surface text-ink hover:border-ink hover:bg-butter/40',

@@ -203,7 +203,7 @@ function SavedAdCard({
                 ? 'Пр. Договори цена, провери сервисна книшка…'
                 : 'E.g. negotiate price, check service history…'
             }
-            className="border-line bg-canvas/50 text-ink placeholder:text-muted/70 focus:border-cobalt mt-2 w-full resize-y rounded-xl border px-3 py-2 text-sm leading-relaxed transition-colors outline-none"
+            className="border-line bg-canvas/50 text-ink placeholder:text-muted/70 focus:border-cobalt mt-2 w-full resize-y rounded-xl border px-3 py-2 text-sm leading-relaxed transition-colors"
           />
           <p className="text-muted/80 mt-1 text-right text-[11px] font-semibold tabular-nums">
             {note.length} / 1000

@@ -210,7 +210,20 @@ export function SearchPage({
     ? categoryChildren(taxonomy.categories, category.id)
     : topLevelCategories(taxonomy)
   const filterCount = activeFilterCount(linkState)
-  const hasAnyResults = result.items.length > 0
+  // Upstream can repeat a promoted ad inside the organic list and occasionally duplicates rows.
+  // Render each ad once, and never re-list a promoted ad as an organic result.
+  const seenAdIds = new Set<number>()
+  const promotedItems = result.promoted.filter((ad) => {
+    if (seenAdIds.has(ad.id)) return false
+    seenAdIds.add(ad.id)
+    return true
+  })
+  const organicItems = result.organic.filter((ad) => {
+    if (seenAdIds.has(ad.id)) return false
+    seenAdIds.add(ad.id)
+    return true
+  })
+  const hasAnyResults = promotedItems.length > 0 || organicItems.length > 0
   const page = state.page ?? 1
   const pages = pageItems(page, result.totalPages)
   const heading = state.q
@@ -529,7 +542,7 @@ export function SearchPage({
             <SearchEmpty locale={locale} />
           ) : (
             <div className="flex flex-col gap-10">
-              {result.promoted.length > 0 && (
+              {promotedItems.length > 0 && (
                 <section aria-label={t(locale, 'search.promoted')}>
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="flex items-center gap-2.5 text-sm font-extrabold tracking-[0.1em] uppercase">
@@ -542,25 +555,25 @@ export function SearchPage({
                       </span>
                     </h2>
                   </div>
-                  <div className={listClass}>{renderResults(result.promoted, 2)}</div>
+                  <div className={listClass}>{renderResults(promotedItems, 2)}</div>
                 </section>
               )}
 
-              {result.organic.length > 0 && (
+              {organicItems.length > 0 && (
                 <section aria-label={t(locale, 'search.organic')}>
-                  {result.promoted.length > 0 && (
+                  {promotedItems.length > 0 && (
                     <h2 className="text-muted mb-4 flex items-center gap-2 text-sm font-extrabold tracking-[0.1em] uppercase">
                       <Leaf aria-hidden="true" className="size-4 shrink-0" />
                       {t(locale, 'search.organic')}
                     </h2>
                   )}
                   <div className={listClass}>
-                    {renderResults(result.organic, result.promoted.length === 0 ? 2 : 0)}
+                    {renderResults(organicItems, promotedItems.length === 0 ? 2 : 0)}
                   </div>
                 </section>
               )}
 
-              {result.organic.length === 0 && result.promoted.length > 0 && (
+              {organicItems.length === 0 && promotedItems.length > 0 && (
                 <p className="rounded-card border-line text-muted flex items-start gap-2 border border-dashed px-5 py-4 text-sm">
                   <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span>

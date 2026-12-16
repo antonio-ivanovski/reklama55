@@ -224,7 +224,7 @@ function SearchableCombobox({
               onKeyDown={handleInputKeyDown}
               placeholder={locale === 'mk' ? 'Пиши за пребарување…' : 'Type to search…'}
               autoComplete="off"
-              className="text-ink placeholder:text-muted/70 h-11 w-full min-w-0 bg-transparent text-sm font-medium outline-none"
+              className="text-ink placeholder:text-muted/70 h-11 w-full min-w-0 bg-transparent text-sm font-medium"
             />
           </div>
           <ul
@@ -406,7 +406,7 @@ function RangeControlField({
             value={fromValue}
             onChange={(event) => onChange(control.fromKey, event.target.value)}
             placeholder="—"
-            className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border pr-2.5 pl-11 text-sm font-semibold tabular-nums transition-colors outline-none"
+            className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border pr-2.5 pl-11 text-sm font-semibold tabular-nums transition-colors"
           />
         </label>
         <label className="relative">
@@ -428,7 +428,7 @@ function RangeControlField({
             value={toValue}
             onChange={(event) => onChange(control.toKey, event.target.value)}
             placeholder="—"
-            className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border pr-2.5 pl-11 text-sm font-semibold tabular-nums transition-colors outline-none"
+            className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border pr-2.5 pl-11 text-sm font-semibold tabular-nums transition-colors"
           />
         </label>
       </div>
@@ -570,7 +570,7 @@ export function FilterControlField({
         value={values[control.key] ?? ''}
         onChange={(event) => onChange(control.key, event.target.value)}
         placeholder={locale === 'mk' ? 'Внеси вредност…' : 'Enter a value…'}
-        className="border-line bg-surface text-ink focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors outline-none"
+        className="border-line bg-surface text-ink focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors"
       />
     </div>
   )

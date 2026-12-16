@@ -168,7 +168,7 @@ export function Lightbox({
                 aria-current={imageIndex === index ? 'true' : undefined}
                 onClick={() => setIndex(imageIndex)}
                 className={cn(
-                  'relative h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 bg-white/10 transition-all',
+                  'relative h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 bg-white/10 transition-[border-color,opacity]',
                   imageIndex === index
                     ? 'border-butter opacity-100'
                     : 'border-transparent opacity-60 hover:opacity-100',
@@ -376,7 +376,7 @@ export function RowGallery({
               aria-label={locale === 'mk' ? `Слика ${imageIndex + 1}` : `Photo ${imageIndex + 1}`}
               aria-current={imageIndex === activeIndex ? 'true' : undefined}
               className={cn(
-                'relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 bg-ink/5 transition-all',
+                'relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 bg-ink/5 transition-[border-color,opacity]',
                 imageIndex === activeIndex
                   ? 'border-cobalt opacity-100'
                   : 'border-transparent opacity-70 hover:opacity-100',

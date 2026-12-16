@@ -173,6 +173,9 @@ export function sanitizeImageUrl(
         `/photos/${size}/`,
       )
     }
+    // Upstream occasionally returns a photo folder URL with no file name (e.g. `/photos/small/`).
+    // Reject it instead of rendering a broken <img> request.
+    if (!/[^/]+$/.test(url.pathname)) return null
     return url.toString()
   } catch {
     return null

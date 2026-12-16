@@ -26,6 +26,7 @@ const categories: Category[] = [
   category(9010, 9001, 'Автомобили', 2, 2, true),
   category(9011, 9001, 'Мотоцикли', 1, 2),
   category(9012, 9010, 'Електрични автомобили', 1, 3),
+  category(9013, 9010, 'Гуми', 2, 4),
 ]
 
 const taxonomy: Taxonomy = { categories, cities: [] }
@@ -57,5 +58,12 @@ describe('category hierarchy helpers', () => {
     const byParent = searchCategoryIndex(index, 'avtomobili')
     expect(byParent[0]?.id).toBe(9010)
     expect(byParent.some((entry) => entry.id === 9012)).toBe(true)
+  })
+
+  test('category index matches English terms in the Macedonian locale', () => {
+    const index = buildCategoryIndex(categories, 'mk')
+    expect(searchCategoryIndex(index, 'cars')[0]?.id).toBe(9010)
+    expect(searchCategoryIndex(index, 'tyres').some((entry) => entry.id === 9013)).toBe(true)
+    expect(searchCategoryIndex(index, 'tires').some((entry) => entry.id === 9013)).toBe(true)
   })
 })

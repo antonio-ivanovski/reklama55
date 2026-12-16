@@ -72,6 +72,29 @@ export interface CategoryIndexEntry {
   haystack: string
 }
 
+/**
+ * English search terms for frequent upstream categories whose titles are only
+ * available in Macedonian. Keeps the category picker bilingual in both locales
+ * (e.g. "tyres" finds „Гуми“); unknown categories still match by transliteration.
+ */
+const CATEGORY_EN_ALIASES: Readonly<Record<string, string>> = {
+  автомобили: 'cars',
+  'авто делови и авто опрема': 'car parts auto parts',
+  гуми: 'tyres tires',
+  'гуми и бандажи': 'tyres tires rims',
+  станови: 'apartments flats',
+  'куќи / вили': 'houses villas',
+  мотоцикли: 'motorcycles',
+  'мобилни телефони': 'mobile phones',
+  компјутери: 'computers',
+  вработување: 'jobs employment',
+  недвижности: 'property real estate',
+}
+
+const foldedEnAliases = new Map(
+  Object.entries(CATEGORY_EN_ALIASES).map(([title, aliases]) => [foldText(title), aliases]),
+)
+
 function buildCategoryIndexUncached(categories: Category[], locale: Locale): CategoryIndexEntry[] {
   const byId = new Map(categories.map((category) => [category.id, category]))
   const index: CategoryIndexEntry[] = []
@@ -86,13 +109,21 @@ function buildCategoryIndexUncached(categories: Category[], locale: Locale): Cat
     }
     const titles = path.map((item) => categoryOptionLabel(locale, item))
     const title = categoryOptionLabel(locale, category)
+    const curatedEn = getCuratedCategory(category.id)?.en ?? ''
+    const curatedPathEn = path
+      .map((item) => getCuratedCategory(item.id)?.en ?? '')
+      .filter(Boolean)
+      .join(' ')
+    const aliases = foldedEnAliases.get(foldText(category.title)) ?? ''
     index.push({
       id: category.id,
       title,
       path: titles.join(' › '),
       level: category.level,
       hasChildren: category.hasChildren,
-      haystack: foldText(`${title} ${titles.slice(0, -1).join(' ')} ${category.title}`),
+      haystack: foldText(
+        `${title} ${titles.slice(0, -1).join(' ')} ${category.title} ${curatedEn} ${curatedPathEn} ${aliases}`,
+      ),
     })
   }
   return index.toSorted(

@@ -74,7 +74,7 @@ export function SaveButton({
         toggleSavedAd(ad)
       }}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-all duration-200 focus-visible:outline-offset-2',
+        'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2',
         withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
         saved
           ? 'border-ink bg-butter text-ink shadow-tag -translate-y-0.5'
@@ -145,7 +145,7 @@ export function CompareButton({
         title={text}
         onClick={handleClick}
         className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-all duration-200 focus-visible:outline-offset-2',
+          'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2',
           withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
           inCompare
             ? 'border-ink bg-cobalt text-surface shadow-tag -translate-y-0.5'
@@ -157,7 +157,10 @@ export function CompareButton({
         {withText && <span>{text}</span>}
       </button>
       {limitHit && (
-        <output className="border-ink bg-ink text-surface shadow-lift fixed inset-x-4 bottom-24 z-50 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border-2 px-4 py-2.5 text-sm font-bold">
+        <output
+          aria-live="polite"
+          className="border-ink bg-ink text-surface shadow-lift fixed inset-x-4 bottom-24 z-50 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border-2 px-4 py-2.5 text-sm font-bold"
+        >
           <CircleAlert aria-hidden="true" className="text-butter size-4 shrink-0" />
           {locale === 'mk'
             ? `Максимум ${MAX_COMPARE} огласи за споредба.`

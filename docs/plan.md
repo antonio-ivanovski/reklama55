@@ -1,6 +1,6 @@
 # reklama55 — complete v1 implementation plan
 
-Last updated: 2026-12-15. This plan supersedes earlier high-level delivery notes and turns the remaining v1 work into buildable specs and tasks. Product constraints live in `docs/spec.md`; upstream findings in `docs/upstream-api.md`; design in `docs/design.md`; skills rules in `docs/skills.md`.
+Last updated: 2026-12-16. This plan supersedes earlier high-level delivery notes and turns the remaining v1 work into buildable specs and tasks. Product constraints live in `docs/spec.md`; upstream findings in `docs/upstream-api.md`; design in `docs/design.md`; skills rules in `docs/skills.md`; API/MCP reference in `docs/api.md`; security posture in `docs/security.md`; agent tool strategy in `docs/agent-tools.md`.
 
 ## 0. Locked decisions and ground rules
 
@@ -14,7 +14,7 @@ Last updated: 2026-12-15. This plan supersedes earlier high-level delivery notes
 - **Agent tooling follows `.agents/skills/build-webmcp-tools`:** `document.modelContext`, React via `useWebMCP` from `use-webmcp-tool`, annotation/output budgets, structured tool errors, UI sync. Design goals/role-plays before schemas and code.
 - **Done means:** `bun run check`, relevant `bun test`, `bun run build` pass; live happy path checked; mobile ≈375px and desktop ≈1440px usable; no secrets in client/logs; docs updated; deployed when asked.
 
-Current state: foundation, MK/EN home, search (category/city/price/sort/pagination), ad detail, deterministic smart search, production deployment with container proxy are live.
+Current state (2026-12-16): the foundation slice (MK/EN home, search, ad detail, deterministic smart search, container-proxy production path) was deployed earlier. Milestones A–C are implemented in the working tree (awaiting explicit deploy): schema-driven filters with 4-level category cascade, rows default view with gallery/specs/SSR + lazy enrichment, local-first saved/collections/saved searches/compare + PWA offline support, WebMCP tools + `/agent` playground, public read-only `/api/v1`, OpenAPI 3.1, `/llms.txt`, read-only `/mcp`, SEO/JSON-LD. Milestone D (accounts/writes) is **gated and blocked on Gate A** (not met): only the safe fallback exists (`src/lib/capabilities.ts` flags off, `/{locale}/account` honest gate page with official Reklama5 links; no credentials, sessions, D1 or writes). Milestone E hardening code is in place (iconography system, shell, CSP/security headers, rate limits, request IDs, structured error logs); the final QA/a11y pass, deploy, and remaining gaps (price context, category hub SEO pages) are tracked in sections 4–5.
 
 ---
 
@@ -255,35 +255,39 @@ Per `docs/skills.md` and `build-webmcp-tools` skill; design tools (Stages 2–4)
 
 ## 4. Task list
 
-### Milestone A — Filters + row view (next build)
+### Milestone A — Filters + row view (implemented)
 
-- [ ] **A1 Domain + schema:** extend `AdSummary` with image sets (small/big, max 12); add filter domain types; extend `SearchUrlState` (`view`, dynamic `f*` keys) with parse/serialize/sanitize; unit tests for URL round-trip and invalid-key dropping.
-- [ ] **A2 Filter service:** `filters.server.ts` fetch/cache/normalize; pair ranges, strip placeholders, detect option parent dependencies, grouping, EN overlay lookup, empty-schema caching, graceful failure; unit tests for normalization cases (cars, apartments, villas, empty schema, hypothetical `searchControlType != 1` fallback).
-- [ ] **A3 Category cascade data:** tree helpers (children, breadcrumb, level path, searchable flat index with parent names) + `getFilterSchema` server fn; verify categories 1/157/158/159/24/level-4 path.
-- [ ] **A4 Filter UI desktop:** category picker + drill-down chips; FilterForm controlled draft state; chips/combobox/dependent combobox/ranges/multi; primary vs more grouping; Apply/Reset; active filter chips with remove links; URL writes; loading skeletons.
-- [ ] **A5 Filter UI mobile:** bottom sheet with draft/apply/reset, category cascade, scroll inside sheet, focus trap, body scroll lock, schema-loading state.
-- [ ] **A6 Search loader updates:** load schema for active category; validate/sanitize filters against schema; keep smart query merge; pass schema + child categories + view to page; no stale filters across category change.
-- [ ] **A7 Gallery primitives:** `RowGallery` with low-res immediate, lazy full-res upgrade for visible rows, arrows/thumbs index, save-data check, lightbox dialog with keyboard/focus restore/lazy big slides; RTL tests for next-image + lightbox + upgrade.
-- [ ] **A8 Rich spec presentation:** `spec-presentation.ts` mapping icons/formatting/EN overlay; `SpecPills` row component (primary 4 + more popover) and reusable rich spec grid on ad detail; fallback for unknown specs; RTL tests.
-- [ ] **A9 Row enrichment service + server fn:** `getRowEnrichments` (≤6–8 IDs, concurrency 4, excerpt ~220 chars, detail cache raise to 10 min, partial failures); SSR enrich first 6 rows in search loader; unit tests for excerpt/merge.
-- [ ] **A10 ListingRow + view toggle:** desktop 3-zone and mobile stacked row; description excerpt with lazy enrichment via IntersectionObserver + TanStack Query cache; immediate subTitle pills then enriched specs; skeleton; save/compare placeholders wired to local store or hidden until Milestone B (no dead controls); rows default, grid toggle in header/URL/localStorage; update grid cards to use new image sets/gallery? (grid keeps static cover).
-- [ ] **A11 QA + docs + deploy:** run check/tests/build; live verify cars filters (brand→model→fuel→year), apartments vs houses schemas, level-4 tyres path, empty-schema category, row gallery/full-res behavior, mobile/desktop; update docs; deploy and re-verify production.
+- [x] **A1 Domain + schema:** extend `AdSummary` with image sets (small/big, max 12); add filter domain types; extend `SearchUrlState` (`view`, dynamic `f*` keys) with parse/serialize/sanitize; unit tests for URL round-trip and invalid-key dropping.
+- [x] **A2 Filter service:** `filters.server.ts` fetch/cache/normalize; pair ranges, strip placeholders, detect option parent dependencies, grouping, EN overlay lookup, empty-schema caching, graceful failure; unit tests for normalization cases (cars, apartments, villas, empty schema, hypothetical `searchControlType != 1` fallback).
+- [x] **A3 Category cascade data:** tree helpers (children, breadcrumb, level path, searchable flat index with parent names) + `getFilterSchema` server fn; verify categories 1/157/158/159/24/level-4 path.
+- [x] **A4 Filter UI desktop:** category picker + drill-down chips; FilterForm controlled draft state; chips/combobox/dependent combobox/ranges/multi; primary vs more grouping; Apply/Reset; active filter chips with remove links; URL writes; loading skeletons.
+- [x] **A5 Filter UI mobile:** bottom sheet with draft/apply/reset, category cascade, scroll inside sheet, focus trap, body scroll lock, schema-loading state.
+- [x] **A6 Search loader updates:** load schema for active category; validate/sanitize filters against schema; keep smart query merge; pass schema + child categories + view to page; no stale filters across category change.
+- [x] **A7 Gallery primitives:** `RowGallery` with low-res immediate, lazy full-res upgrade for visible rows, arrows/thumbs index, save-data check, lightbox dialog with keyboard/focus restore/lazy big slides; RTL tests for next-image + lightbox + upgrade.
+- [x] **A8 Rich spec presentation:** `spec-presentation.ts` mapping icons/formatting/EN overlay; `SpecPills` row component (primary 4 + more popover) and reusable rich spec grid on ad detail; fallback for unknown specs; RTL tests.
+- [x] **A9 Row enrichment service + server fn:** `getRowEnrichments` (≤6–8 IDs, concurrency 4, excerpt ~220 chars, detail cache raise to 10 min, partial failures); SSR enrich first 6 rows in search loader; unit tests for excerpt/merge.
+- [x] **A10 ListingRow + view toggle:** desktop 3-zone and mobile stacked row; description excerpt with lazy enrichment via IntersectionObserver + TanStack Query cache; immediate subTitle pills then enriched specs; skeleton; save/compare placeholders wired to local store or hidden until Milestone B (no dead controls); rows default, grid toggle in header/URL/localStorage; update grid cards to use new image sets/gallery? (grid keeps static cover).
+- [ ] **A11 QA + docs + deploy:** run check/tests/build; live verify cars filters (brand→model→fuel→year), apartments vs houses schemas, level-4 tyres path, empty-schema category, row gallery/full-res behavior, mobile/desktop; update docs; deploy and re-verify production. — **Non-deploy work complete; production deploy awaits explicit user request.**
 
-### Milestone B — Saved, compare, collections, PWA
+### Milestone B — Saved, compare, collections, PWA (implemented)
 
-- [ ] **B1 Local store:** IndexedDB wrappers, typed entities, cross-tab sync, sanitize/migrate version, client hydration hook; unit tests.
-- [ ] **B2 Save/compare actions:** wire buttons in rows/ad page/saved; compare tray; `/compare` table with shared/different highlighting; max-4 rule; collection picker + notes.
-- [ ] **B3 Saved page:** Ads / Searches / Collections tabs, empty states, search rerun, export/import/clear; guest state; sync hooks ready for accounts.
-- [ ] **B4 PWA:** manifest + icons + theme, Workbox service worker (shell/static caching, offline fallback, update prompt), offline saved view, install UI, iOS hint; verify build + offline behavior manually; minimal tests for manifest/store.
+- [x] **B1 Local store:** IndexedDB wrappers, typed entities, cross-tab sync, sanitize/migrate version, client hydration hook; unit tests.
+- [x] **B2 Save/compare actions:** wire buttons in rows/ad page/saved; compare tray; `/compare` table with shared/different highlighting; max-4 rule; collection picker + notes.
+- [x] **B3 Saved page:** Ads / Searches / Collections tabs, empty states, search rerun, export/import/clear; guest state; sync hooks ready for accounts.
+- [x] **B4 PWA:** manifest + icons + theme, Workbox service worker (shell/static caching, offline fallback, update prompt), offline saved view, install UI, iOS hint; verify build + offline behavior manually; minimal tests for manifest/store. — **Note:** implemented with a hand-written service worker (`public/sw.template.js` + `scripts/build-sw.mjs` injected into `dist/client/sw.js`) instead of Workbox; caches static assets + route shells only, never `/api/*`, `/_serverFn*`, or cross-origin data.
 
-### Milestone C — Agent layer
+### Milestone C — Agent layer (implemented)
 
-- [ ] **C1 Tool strategy + specs:** complete WebMCP Stages 1–4 (user goals, starting states, role-plays, variations/self-critique); write tool schema/evals definitions in docs; choose consolidated page-scoped tool set.
-- [ ] **C2 Tool registry + WebMCP React:** `defineTool`, JSON Schema generation, serializers, structured errors, `useWebMCP` integration, feature detection, `waitForToolsUntil`, AbortSignal cleanup, UI sync helpers; unit tests with fake document.modelContext.
-- [ ] **C3 Tools implementation:** search/filter options/compare/get ad/contact reveal/saved/account read + `initiate_*` staged writes; validate every output against schemas; test happy path + error path.
-- [ ] **C4 `/agent` playground + agent surfaces:** page with live status/tools/test runner/prompts; `/api/v1` Hono mount, OpenAPI 3.1, `/llms.txt`, read-only `/mcp`, JSON-LD, sitemap, robots; rate limits; verify SSR agent readability.
+Status: C1–C4 implemented. The WebMCP eval suite (`docs/webmcp/evals.json`) was **not run** because no LLM provider key is configured; this decision is recorded in `docs/agent-tools.md`. No account read tools or `initiate_*` write tools are registered while Gate A is unmet.
 
-### Milestone D — Accounts & writes (after Gate A)
+- [x] **C1 Tool strategy + specs:** complete WebMCP Stages 1–4 (user goals, starting states, role-plays, variations/self-critique); write tool schema/evals definitions in docs; choose consolidated page-scoped tool set.
+- [x] **C2 Tool registry + WebMCP React:** `defineTool`, JSON Schema generation, serializers, structured errors, `useWebMCP` integration, feature detection, `waitForToolsUntil`, AbortSignal cleanup, UI sync helpers; unit tests with fake document.modelContext.
+- [x] **C3 Tools implementation:** search/filter options/compare/get ad/contact reveal/saved/account read + `initiate_*` staged writes; validate every output against schemas; test happy path + error path. — Account/initiate write tools intentionally omitted (gated); 9 public tools implemented.
+- [x] **C4 `/agent` playground + agent surfaces:** page with live status/tools/test runner/prompts; `/api/v1` Hono mount, OpenAPI 3.1, `/llms.txt`, read-only `/mcp`, JSON-LD, sitemap, robots; rate limits; verify SSR agent readability.
+
+### Milestone D — Accounts & writes (BLOCKED on Gate A)
+
+Status (2026-12-16): **BLOCKED — Gate A not met.** No auth/write protocol capture or test account is available; APK 5.1.5 static strings and unauth probes are documented in `docs/upstream-api.md` (Gate A section). Safe fallback shipped: `src/lib/capabilities.ts` (`ACCOUNTS_ENABLED = false`, `WRITES_ENABLED = false`, W1–W5 unavailable reasons + official links) and `/{locale}/account` honest gate page; no credential forms, sessions, tokens, D1, or writes. To unblock: authorize a dedicated test account, capture traffic (HAR/mitmproxy) for W1–W5, decide on `m.reklama5.mk` upload allowlisting, and give per-tier go/no-go.
 
 - [ ] **D1 Protocol capture + docs:** capture auth/write flows with test account; write endpoint spec + fixtures; go/no-go per W1–W5; restrict proxy methods/body forwarding accordingly.
 - [ ] **D2 Session BFF:** D1 schema/migrations, session + token encryption, cookie/CSRF/rate limits, auth endpoints/UI (login/register/forgot/logout/me), upstream 401 handling, security tests.
@@ -292,18 +296,22 @@ Per `docs/skills.md` and `build-webmcp-tools` skill; design tools (Stages 2–4)
 - [ ] **D5 My ads + posting:** list/stats, dynamic form, draft autosave, photo upload with preview/reorder, preview, publish confirm, edit/delete confirm; W5 profile basics/password.
 - [ ] **D6 Account QA:** security checks (no token/password leakage, CSRF rejected, open redirect blocked, cookie flags, rate limit, double-submit), happy-path tests with staging test account; docs/runbook.
 
-### Milestone E — Hardening & launch
+### Milestone E — Hardening & launch (in progress)
 
-- [ ] **E1 UI/a11y/perf pass** across home, search, rows, filters, ad page, saved/compare, account, agent; run web-design-guidelines checklist; fix findings; check 320/375/768/1440 widths.
-- [ ] **E2 SEO/security/observability:** metadata/canonical/hreflang/JSON-LD/sitemap; CSP/security headers; rate limits; structured logs; error reporting.
-- [ ] **E3 Final verification + deploy:** `bun run check`, `bun test`, `bun run build`; live checks; deploy when asked; update README/docs/AGENTS.
+- [ ] **E1 UI/a11y/perf pass** across home, search, rows, filters, ad page, saved/compare, account, agent; run web-design-guidelines checklist; fix findings; check 320/375/768/1440 widths. — **Left open:** final QA/a11y/browser pass runs separately; mark complete only after that pass is reviewed.
+- [x] **E2 SEO/security/observability:** metadata/canonical/hreflang/JSON-LD/sitemap; CSP/security headers; rate limits; structured logs; error reporting. — **Done:** see `docs/security.md`; CSP currently allows `'unsafe-inline'` scripts/styles (inline hydration + JSON-LD/React style); per-request nonce/hash migration noted as future hardening.
+- [ ] **E3 Final verification + deploy:** `bun run check`, `bun test`, `bun run build`; live checks; deploy when asked; update README/docs/AGENTS. — **Non-deploy verification done (check/test/build/live); production deploy pending explicit user request.**
 
 ---
 
-## 5. Open items to verify during Milestone A
+## 5. Open items (status 2026-12-16)
 
-- Multi-value filters: verify whether upstream honours repeated/comma-separated values for `multiple=1` controls before enabling multi-select; otherwise keep single-selection ranges/options.
-- Parent-category filter behaviour: do not combine schemas from different children; only offer child drill-down until a safe composite rule is proven.
-- Filter schema labels: confirm which `searchControlType`/`isNumber` variants exist in the wild; unknown controls fall back safely.
-- Production container cold start after idle (container stayed active during initial probes); measure first-request latency once it sleeps; tune 2-minute timeout / client proxy timeout if needed.
-- Arrange a Reklama5 test account for Gate A (auth/write capture) before Milestone D.
+- **Multi-value filters — resolved:** upstream ignores repeated/comma-separated values for `multiple=1` controls; UI degrades multi-select controls to single-select (safe, no misleading multi-choice).
+- **Parent-category filter behaviour — resolved:** no composite parent schemas are synthesized; child drill-down only.
+- **Filter schema labels — resolved:** `GetSearchProperties` "no parameters" (errorCode 1) / 404 responses are treated as empty schemas and cached (including empty); unknown `searchControlType`/`isNumber` variants fall back safely.
+- **Production container cold start after idle — open:** container stayed active during initial probes; first-request latency once it sleeps is still unmeasured. Tune the 2-minute timeout / client proxy timeout if needed.
+- **Reklama5 test account for Gate A — open (blocks Milestone D):** still needed for auth/write capture; see `docs/upstream-api.md` Gate A inputs.
+- **Price context on ad pages — not implemented:** detailed in `docs/spec.md` (comparable searches with disclosed fields/sample caveat); only i18n strings exist today.
+- **Category hub SEO pages (`/{locale}/c/{categorySlug}`) — not implemented:** sitemap currently covers mk/en home, search, saved, compare, account, agent, curated categories/subcategories (`?cat=`), and 10 root cities (`?city=`) with hreflang alternates.
+- **WebMCP evals — not run:** `docs/webmcp/evals.json` (14 cases) is ready but no LLM provider key is configured; run later if a key is available.
+- **Final QA/a11y pass (E1) and deploy (E3) — open:** QA runs separately; deploy only on explicit request.

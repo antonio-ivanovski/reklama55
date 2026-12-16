@@ -79,7 +79,7 @@ export function AdGallery({ images, title, locale }: AdGalleryProps) {
               aria-current={imageIndex === active ? 'true' : undefined}
               onClick={() => setIndex(imageIndex)}
               className={cn(
-                'relative h-16 w-24 shrink-0 snap-start overflow-hidden rounded-xl border-2 bg-ink/5 transition-all',
+                'relative h-16 w-24 shrink-0 snap-start overflow-hidden rounded-xl border-2 bg-ink/5 transition-[border-color,opacity]',
                 imageIndex === active
                   ? 'border-cobalt opacity-100 ring-2 ring-cobalt/25'
                   : 'border-transparent opacity-70 hover:opacity-100',

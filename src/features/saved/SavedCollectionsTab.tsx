@@ -92,7 +92,7 @@ function CollectionCard({
                     setRenameError('')
                   }}
                   maxLength={60}
-                  className="border-line bg-canvas/50 text-ink focus:border-cobalt h-9 min-w-0 flex-1 rounded-full border px-3.5 text-sm font-bold transition-colors outline-none"
+                  className="border-line bg-canvas/50 text-ink focus:border-cobalt h-9 min-w-0 flex-1 rounded-full border px-3.5 text-sm font-bold transition-colors"
                 />
                 <button
                   type="submit"
@@ -339,7 +339,7 @@ export function SavedCollectionsTab({
             placeholder={mk ? 'Пр. Викенд во Охрид' : 'E.g. Weekend in Ohrid'}
             aria-invalid={createError ? true : undefined}
             aria-describedby={createError ? 'new-collection-error' : undefined}
-            className="border-line bg-canvas/50 text-ink placeholder:text-muted/70 focus:border-cobalt mt-2 h-11 w-full rounded-full border px-4 text-sm font-semibold transition-colors outline-none"
+            className="border-line bg-canvas/50 text-ink placeholder:text-muted/70 focus:border-cobalt mt-2 h-11 w-full rounded-full border px-4 text-sm font-semibold transition-colors"
           />
         </div>
         <button

@@ -81,7 +81,7 @@ export function SearchStrip({
           autoComplete="off"
           enterKeyHint="search"
           placeholder={t(locale, 'home.searchPlaceholder')}
-          className="text-ink placeholder:text-muted/75 w-full min-w-0 bg-transparent text-base font-medium outline-none"
+          className="text-ink placeholder:text-muted/75 w-full min-w-0 bg-transparent text-base font-medium"
         />
       </div>
 
@@ -94,7 +94,7 @@ export function SearchStrip({
             id="strip-category"
             name="cat"
             defaultValue={defaultCategoryId ? String(defaultCategoryId) : ''}
-            className="bg-canvas/70 text-ink hover:bg-canvas md:hover:bg-canvas/80 h-11 w-full appearance-none truncate rounded-xl pr-7 pl-8 text-sm font-semibold transition-colors outline-none md:w-[185px] md:rounded-full md:bg-transparent"
+            className="bg-canvas/70 text-ink hover:bg-canvas md:hover:bg-canvas/80 h-11 w-full appearance-none truncate rounded-xl pr-7 pl-8 text-sm font-semibold transition-colors md:w-[185px] md:rounded-full md:bg-transparent"
           >
             <option value="">{t(locale, 'search.allCategories')}</option>
             {categories.map((category) => (
@@ -113,7 +113,7 @@ export function SearchStrip({
             id="strip-city"
             name="city"
             defaultValue={defaultCityId ? String(defaultCityId) : ''}
-            className="bg-canvas/70 text-ink hover:bg-canvas md:hover:bg-canvas/80 h-11 w-full appearance-none truncate rounded-xl pr-7 pl-8 text-sm font-semibold transition-colors outline-none md:w-[175px] md:rounded-full md:bg-transparent"
+            className="bg-canvas/70 text-ink hover:bg-canvas md:hover:bg-canvas/80 h-11 w-full appearance-none truncate rounded-xl pr-7 pl-8 text-sm font-semibold transition-colors md:w-[175px] md:rounded-full md:bg-transparent"
           >
             <option value="">{t(locale, 'search.allCities')}</option>
             {cities.map((city) => (
@@ -126,7 +126,7 @@ export function SearchStrip({
 
         <button
           type="submit"
-          className="bg-cobalt text-surface hover:bg-cobalt-deep col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-extrabold shadow-[0_2px_0_0_#101417] transition-all hover:-translate-y-0.5 active:translate-y-0 md:col-span-1 md:h-12 md:px-7"
+          className="bg-cobalt text-surface hover:bg-cobalt-deep col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-extrabold shadow-[0_2px_0_0_#101417] transition-[transform,background-color] hover:-translate-y-0.5 active:translate-y-0 md:col-span-1 md:h-12 md:px-7"
         >
           <Search aria-hidden="true" className="size-4 shrink-0" />
           {t(locale, 'home.searchButton')}

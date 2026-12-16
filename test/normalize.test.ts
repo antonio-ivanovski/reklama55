@@ -78,6 +78,14 @@ describe('text and image sanitizing', () => {
       'https://reklama5.mk/photos/big/a.jpg',
     )
   })
+
+  test('rejects photo folder URLs without a file name', () => {
+    expect(sanitizeImageUrl('/photos/small/', 'big')).toBeNull()
+    expect(sanitizeImageUrl('https://reklama5.mk/photos/big/', 'medium')).toBeNull()
+    expect(sanitizeImageUrl('https://reklama5.mk/photos/small/abc.jpg')).toBe(
+      'https://reklama5.mk/photos/small/abc.jpg',
+    )
+  })
 })
 
 describe('ad normalizers', () => {

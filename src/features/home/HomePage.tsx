@@ -64,7 +64,7 @@ function CategoryTile({ category, locale }: { category: CuratedCategory; locale:
       params={{ locale }}
       search={{ cat: category.id }}
       className={cn(
-        'group relative flex min-h-[142px] flex-col justify-between overflow-hidden rounded-[22px] border border-ink/10 p-4 transition-all duration-300 hover:-translate-y-1 hover:border-ink hover:shadow-card sm:min-h-[168px] sm:p-5',
+        'group relative flex min-h-[142px] flex-col justify-between overflow-hidden rounded-[22px] border border-ink/10 p-4 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-ink hover:shadow-card sm:min-h-[168px] sm:p-5',
         tone.bg,
       )}
     >
@@ -76,7 +76,7 @@ function CategoryTile({ category, locale }: { category: CuratedCategory; locale:
         <span className="bg-surface/45 text-ink group-hover:bg-surface/75 grid size-12 place-items-center rounded-2xl transition-colors">
           <CategoryIcon name={category.icon} className="size-6 sm:size-7" />
         </span>
-        <span className="border-ink/15 bg-surface/45 text-ink group-hover:bg-ink group-hover:text-surface grid size-8 place-items-center rounded-full border transition-all duration-300 group-hover:rotate-45">
+        <span className="border-ink/15 bg-surface/45 text-ink group-hover:bg-ink group-hover:text-surface grid size-8 place-items-center rounded-full border transition-[background-color,color,transform] duration-300 group-hover:rotate-45">
           <ArrowUpRight aria-hidden="true" className="size-4" />
         </span>
       </div>

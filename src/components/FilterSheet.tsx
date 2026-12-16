@@ -39,7 +39,7 @@ export function FilterSheet({ open, onClose, locale, taxonomy, state, schema }: 
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="bg-surface shadow-lift relative flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-t-[28px] focus:outline-none sm:h-[94dvh] sm:max-h-[94dvh] sm:rounded-t-3xl"
+        className="bg-surface shadow-lift relative flex h-[94dvh] max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[28px] focus:outline-none sm:rounded-t-3xl"
       >
         <div className="border-line/80 flex items-center justify-between gap-3 border-b px-5 py-4">
           <h2 className="font-display flex items-center gap-2 text-lg font-extrabold tracking-[-0.03em]">

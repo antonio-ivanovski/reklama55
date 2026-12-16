@@ -256,7 +256,7 @@ export function FilterForm({
           onChange={(event) => updateCore('q', event.target.value)}
           placeholder={locale === 'mk' ? 'Пр. Volkswagen Golf' : 'E.g. Volkswagen Golf'}
           autoComplete="off"
-          className="border-line bg-surface text-ink placeholder:text-muted/70 focus:border-cobalt h-12 w-full rounded-xl border px-3.5 text-base font-medium transition-colors outline-none"
+          className="border-line bg-surface text-ink placeholder:text-muted/70 focus:border-cobalt h-12 w-full rounded-xl border px-3.5 text-base font-medium transition-colors"
         />
       </div>
 
@@ -274,7 +274,7 @@ export function FilterForm({
             name="city"
             value={draft.city}
             onChange={(event) => updateCore('city', event.target.value)}
-            className="border-line bg-surface text-ink focus:border-cobalt h-12 w-full appearance-none rounded-xl border pr-9 pl-3.5 text-sm font-semibold transition-colors outline-none"
+            className="border-line bg-surface text-ink focus:border-cobalt h-12 w-full appearance-none rounded-xl border pr-9 pl-3.5 text-sm font-semibold transition-colors"
           >
             <option value="">
               {locale === 'mk' ? 'Цела Македонија' : 'All of North Macedonia'}
@@ -313,7 +313,7 @@ export function FilterForm({
               value={draft.priceFrom}
               onChange={(event) => updateCore('priceFrom', event.target.value)}
               placeholder="0"
-              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors outline-none"
+              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors"
             />
           </label>
           <label className="flex flex-col gap-1.5">
@@ -329,7 +329,7 @@ export function FilterForm({
               value={draft.priceTo}
               onChange={(event) => updateCore('priceTo', event.target.value)}
               placeholder="∞"
-              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors outline-none"
+              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors"
             />
           </label>
         </div>

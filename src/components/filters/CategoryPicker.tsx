@@ -177,7 +177,7 @@ export function CategoryPicker({
                 locale === 'mk' ? 'Пр. автомобили, гуми, станови…' : 'E.g. cars, tyres, apartments…'
               }
               autoComplete="off"
-              className="text-ink placeholder:text-muted/70 h-11 w-full min-w-0 bg-transparent text-sm font-medium outline-none"
+              className="text-ink placeholder:text-muted/70 h-11 w-full min-w-0 bg-transparent text-sm font-medium"
             />
             {query && (
               <button
