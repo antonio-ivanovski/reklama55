@@ -567,7 +567,7 @@ async function toolGetAd(args: Record<string, unknown>): Promise<ToolTextResult>
   if (excerpt) payload.description_excerpt = excerpt
   if (ad.seller?.name) payload.seller_name = ad.seller.name.slice(0, 100)
   payload.url = adUrl(ad.id)
-  const firstImage = ad.images[0]
+  const firstImage = ad.images[0]?.big
   if (firstImage) payload.image = firstImage
 
   let text = JSON.stringify(payload)

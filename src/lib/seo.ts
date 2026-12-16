@@ -208,7 +208,10 @@ function schemaCurrency(currency: CurrencyCode): string | null {
 export function adJsonLd(locale: Locale, ad: AdDetail): JsonLdNode {
   const url = absoluteUrl(`/${locale}/ad/${ad.id}`)
   const description = toExcerpt(stripHtml(ad.description), 300) ?? ad.title
-  const images = ad.images.filter((image) => /^https?:\/\//i.test(image)).slice(0, 6)
+  const images = ad.images
+    .map((image) => image.big)
+    .filter((image) => /^https?:\/\//i.test(image))
+    .slice(0, 6)
   const category = (ad.categoryName ?? ad.categoryText ?? '').trim()
   const node: JsonLdNode = {
     '@context': 'https://schema.org',

@@ -14,6 +14,7 @@ import {
 
 import { AdActions } from '#/components/AdActions'
 import { CategoryIcon } from '#/components/CategoryIcon'
+import { ProgressiveImage } from '#/components/gallery/ProgressiveImage'
 import { categoryIconFor, getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
@@ -21,6 +22,7 @@ import type { AdSummary, Locale } from '#/lib/domain'
 import { formatAdAge } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import { formatPricePerSqm, isPostedToday, listingPricePerSqm } from '#/lib/listing-facts'
+import { isSaveDataEnabled, useNearViewport } from '#/lib/use-image-upgrade'
 
 interface AdCardProps {
   ad: AdSummary
@@ -46,25 +48,33 @@ export function AdCard({
   const pricePerSqm = listingPricePerSqm(ad)
   const PriceIcon = ad.price.kind === 'negotiable' ? HandCoins : Banknote
   const postedToday = !ad.badges.isNew && isPostedToday(ad.publishedAt)
+  const primaryImage = ad.images[0]
+  const lowImageSrc = primaryImage?.small ?? ad.imageUrl
+  const highImageSrc = ad.imageUrl ?? primaryImage?.big ?? null
+  const { ref: imageRef, near } = useNearViewport(priority)
+  const upgradeEnabled = priority || (near && !isSaveDataEnabled())
 
   return (
     <article className={cn('group relative flex min-w-0 flex-col', className)}>
-      <div className="rounded-card border-ink/10 bg-line relative aspect-[4/3] overflow-hidden border">
+      <div
+        ref={imageRef}
+        className="rounded-card border-ink/10 bg-line relative aspect-[4/3] overflow-hidden border"
+      >
         <Link
           to="/$locale/ad/$adId"
           params={{ locale, adId: String(ad.id) }}
           tabIndex={-1}
           aria-hidden="true"
-          className="block size-full"
+          className="relative block size-full"
         >
-          {ad.imageUrl ? (
-            <img
-              src={ad.imageUrl}
+          {lowImageSrc ? (
+            <ProgressiveImage
+              lowSrc={lowImageSrc}
+              highSrc={highImageSrc}
               alt=""
-              loading={priority ? 'eager' : 'lazy'}
-              decoding="async"
-              fetchPriority={priority ? 'high' : 'auto'}
-              className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+              enabled={upgradeEnabled}
+              priority={priority}
+              imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.035]"
             />
           ) : (
             <span className="pattern-grid bg-mintblock/50 block size-full transition-transform duration-700 group-hover:scale-[1.02]" />

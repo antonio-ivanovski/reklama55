@@ -330,7 +330,12 @@ function makeAdDetail(id: number, overrides: Partial<AdDetail> = {}): AdDetail {
       { propertyId: 3, label: 'Fuel', value: 'Diesel' },
       { propertyId: 4, label: 'Transmission', value: 'Automatic' },
     ],
-    images: ['https://reklama5.mk/photos/big/a.jpg'],
+    images: [
+      {
+        small: 'https://reklama5.mk/photos/small/a.jpg',
+        big: 'https://reklama5.mk/photos/big/a.jpg',
+      },
+    ],
     latitude: null,
     longitude: null,
     locationText: 'Skopje, Aerodrom',
@@ -350,7 +355,7 @@ function summaryFromDetail(ad: AdDetail): AdSummary {
     price: ad.price,
     imageUrl: ad.imageUrl,
     imageCount: ad.imageCount,
-    images: ad.images.slice(0, 12).map((url) => ({ small: url, big: url })),
+    images: ad.images.slice(0, 12),
     cityId: ad.cityId,
     cityName: ad.cityName,
     categoryId: ad.categoryId,

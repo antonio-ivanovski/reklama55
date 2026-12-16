@@ -248,7 +248,12 @@ describe('ad normalizers', () => {
       }),
     )
     expect(detail).not.toBeNull()
-    expect(detail?.images).toEqual(['https://reklama5.mk/photos/big/a.jpg'])
+    expect(detail?.images).toEqual([
+      {
+        small: 'https://reklama5.mk/photos/small/a.jpg',
+        big: 'https://reklama5.mk/photos/big/a.jpg',
+      },
+    ])
     expect(detail?.specs).toEqual([{ propertyId: 42, label: 'Површина', value: '252 m²' }])
     expect(detail?.description).toBe('Vila za prodažba\nPovršina 252 m²')
     expect(detail?.locationText).toBe('Скопје › Зелениково')

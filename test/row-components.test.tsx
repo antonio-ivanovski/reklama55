@@ -93,6 +93,24 @@ describe('RowGallery', () => {
     })
   })
 
+  test('renders every photo in the thumbnail strip without a +N overflow button', async () => {
+    const user = userEvent.setup()
+    const manyImages: AdImageSet[] = Array.from({ length: 7 }, (_, index) => ({
+      small: `https://reklama5.mk/photos/small/p-${index + 1}.jpg`,
+      big: `https://reklama5.mk/photos/big/p-${index + 1}.jpg`,
+    }))
+    render(<RowGallery images={manyImages} title="Тест оглас" locale="mk" />)
+
+    for (let position = 1; position <= 7; position += 1) {
+      expect(screen.getByRole('button', { name: `Слика ${position}` })).toBeTruthy()
+    }
+    expect(screen.queryByRole('button', { name: /Види сите/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: '+2' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Слика 7' }))
+    expect(screen.getByText('7 / 7')).toBeTruthy()
+  })
+
   test('opens the lightbox, navigates, closes with Escape and restores focus', async () => {
     const user = userEvent.setup()
     render(<RowGallery images={images} title="Тест оглас" locale="mk" />)

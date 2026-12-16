@@ -41,7 +41,7 @@ export function adDetailToSummary(ad: AdDetail): AdSummary {
     price: ad.price,
     imageUrl: ad.imageUrl,
     imageCount: ad.imageCount,
-    images: ad.images.slice(0, 12).map((url) => ({ small: url, big: url })),
+    images: ad.images.slice(0, 12),
     cityId: ad.cityId,
     cityName: ad.cityName,
     categoryId: ad.categoryId,

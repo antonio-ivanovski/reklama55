@@ -70,7 +70,12 @@ function makeAd(overrides: Partial<AdDetail> = {}): AdDetail {
     badges: { promoted: false, highlighted: false, company: true, isNew: false, urgent: false },
     description: '<p>Clean <b>diesel</b> car</p>',
     specs: [],
-    images: ['https://cdn.example/1.jpg'],
+    images: [
+      {
+        small: 'https://cdn.example/small-1.jpg',
+        big: 'https://cdn.example/1.jpg',
+      },
+    ],
     latitude: null,
     longitude: null,
     locationText: 'Skopje',
@@ -307,7 +312,10 @@ describe('structured data builders', () => {
       'en',
       makeAd({
         price: { kind: 'fixed', amount: 100, currency: 'UNKNOWN', previousAmount: null },
-        images: Array.from({ length: 8 }, (_, index) => `https://cdn.example/${index}.jpg`),
+        images: Array.from({ length: 8 }, (_, index) => ({
+          small: `https://cdn.example/small-${index}.jpg`,
+          big: `https://cdn.example/${index}.jpg`,
+        })),
       }),
     )
     expect(unknownCurrency.offers).toBeUndefined()

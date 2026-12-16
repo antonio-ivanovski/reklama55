@@ -72,7 +72,8 @@ export interface Seller {
 export interface AdDetail extends Omit<AdSummary, 'specs' | 'images'> {
   description: string
   specs: AdSpec[]
-  images: string[]
+  /** All normalized image sets; low-res first, full-res loaded lazily. */
+  images: AdImageSet[]
   latitude: number | null
   longitude: number | null
   locationText: string | null

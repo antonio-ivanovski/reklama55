@@ -501,7 +501,7 @@ export const openapiDocument = {
           badges: { $ref: '#/components/schemas/AdBadges' },
           description: { type: 'string' },
           specs: { type: 'array', items: { $ref: '#/components/schemas/AdSpec' } },
-          images: { type: 'array', items: { type: 'string' } },
+          images: { type: 'array', items: { $ref: '#/components/schemas/AdImageSet' } },
           latitude: nullableNumber,
           longitude: nullableNumber,
           locationText: nullableString,

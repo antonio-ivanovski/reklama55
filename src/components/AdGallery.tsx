@@ -1,20 +1,31 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+/* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-interactions -- carousel group role and keyboard handler have no native element equivalent here */
+import { ZoomIn } from 'lucide-react'
 import { useState } from 'react'
 
-import { cn } from '#/lib/cn'
-import type { Locale } from '#/lib/domain'
+import { GalleryLightbox } from '#/components/gallery/GalleryLightbox'
+import { GalleryArrow, GalleryCounter } from '#/components/gallery/GalleryParts'
+import { GalleryThumbnails } from '#/components/gallery/GalleryThumbnails'
+import { ProgressiveImage } from '#/components/gallery/ProgressiveImage'
+import { useGalleryState, useSwipeNavigation } from '#/components/gallery/use-gallery'
+import type { AdImageSet, Locale } from '#/lib/domain'
+import { isSaveDataEnabled } from '#/lib/use-image-upgrade'
 
 interface AdGalleryProps {
-  images: string[]
+  images: AdImageSet[]
   title: string
   locale: Locale
 }
 
 export function AdGallery({ images, title, locale }: AdGalleryProps) {
-  const [index, setIndex] = useState(0)
-  const safeImages = images.length > 0 ? images : []
-  const active = Math.min(index, Math.max(0, safeImages.length - 1))
-  const current = safeImages[active]
+  const total = images.length
+  const { index, setIndex, go, handleKeyDown } = useGalleryState(total)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const saveData = isSaveDataEnabled()
+  const activeIndex = Math.min(index, Math.max(0, total - 1))
+  const current = images[activeIndex]
+  const swipe = useSwipeNavigation((delta) => {
+    go(delta)
+  }, total > 1)
 
   if (!current) {
     return (
@@ -24,77 +35,106 @@ export function AdGallery({ images, title, locale }: AdGalleryProps) {
     )
   }
 
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="rounded-card border-ink/10 bg-ink/5 relative overflow-hidden border">
-        <div className="aspect-[4/3] w-full sm:aspect-[16/10]">
-          <img
-            key={current}
-            src={current}
-            alt={safeImages.length > 1 ? `${title} — ${active + 1}` : title}
-            loading="eager"
-            decoding="async"
-            fetchPriority="high"
-            className="animate-rise size-full object-cover"
-          />
-        </div>
+  const photoPosition =
+    locale === 'mk' ? `${activeIndex + 1} од ${total}` : `${activeIndex + 1} of ${total}`
+  const viewLabel =
+    total > 1
+      ? locale === 'mk'
+        ? `Отвори галерија (${photoPosition})`
+        : `Open gallery (${photoPosition})`
+      : locale === 'mk'
+        ? `Отвори слика: ${title}`
+        : `Open photo: ${title}`
+  const prevLabel = locale === 'mk' ? 'Претходна слика' : 'Previous photo'
+  const nextLabel = locale === 'mk' ? 'Следна слика' : 'Next photo'
 
-        {safeImages.length > 1 && (
+  return (
+    <div
+      role="group"
+      aria-roledescription="carousel"
+      aria-label={title}
+      onKeyDown={handleKeyDown}
+      className="flex min-w-0 flex-col gap-3"
+    >
+      <div
+        className="rounded-card border-ink/10 bg-ink relative aspect-[4/3] w-full overflow-hidden border sm:aspect-[16/10]"
+        style={{ touchAction: total > 1 ? 'pan-y' : undefined }}
+        {...swipe.handlers}
+      >
+        <img
+          src={current.small}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (swipe.consumeSwipeClick()) return
+            setLightboxOpen(true)
+          }}
+          aria-label={viewLabel}
+          className="absolute inset-0 z-[1] block cursor-zoom-in text-left"
+        >
+          <ProgressiveImage
+            key={current.big}
+            lowSrc={current.small}
+            highSrc={current.big}
+            alt={total > 1 ? `${title} — ${activeIndex + 1}` : title}
+            enabled={!saveData}
+            fit="contain"
+            priority
+          />
+        </button>
+
+        {total > 1 && (
           <>
-            <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
-              <span className="bg-ink/80 rounded-full px-2.5 py-1 text-xs font-bold text-white backdrop-blur-sm">
-                {active + 1} / {safeImages.length}
-              </span>
-            </div>
-            <button
-              type="button"
-              aria-label={locale === 'mk' ? 'Претходна слика' : 'Previous photo'}
-              onClick={() =>
-                setIndex((value) => (value - 1 + safeImages.length) % safeImages.length)
-              }
-              className="border-ink/10 bg-surface/92 text-ink shadow-card absolute top-1/2 left-3 grid size-10 -translate-y-1/2 place-items-center rounded-full border transition-transform hover:scale-105"
-            >
-              <ChevronLeft aria-hidden="true" className="size-5" />
-            </button>
-            <button
-              type="button"
-              aria-label={locale === 'mk' ? 'Следна слика' : 'Next photo'}
-              onClick={() => setIndex((value) => (value + 1) % safeImages.length)}
-              className="border-ink/10 bg-surface/92 text-ink shadow-card absolute top-1/2 right-3 grid size-10 -translate-y-1/2 place-items-center rounded-full border transition-transform hover:scale-105"
-            >
-              <ChevronRight aria-hidden="true" className="size-5" />
-            </button>
+            <GalleryArrow
+              direction="prev"
+              onClick={() => go(-1)}
+              label={prevLabel}
+              className="border-ink/10 bg-surface/92 text-ink shadow-card hover:bg-surface"
+            />
+            <GalleryArrow
+              direction="next"
+              onClick={() => go(1)}
+              label={nextLabel}
+              className="border-ink/10 bg-surface/92 text-ink shadow-card hover:bg-surface"
+            />
           </>
         )}
+
+        <span
+          aria-hidden="true"
+          className="border-ink/10 bg-surface/92 text-ink shadow-card pointer-events-none absolute right-3 bottom-3 z-10 hidden size-9 place-items-center rounded-full border md:grid"
+        >
+          <ZoomIn className="size-4" />
+        </span>
+
+        <GalleryCounter index={activeIndex} total={total} className="bottom-3 left-3" />
       </div>
 
-      {safeImages.length > 1 && (
-        <fieldset className="m-0 -mx-1 flex min-w-0 snap-x gap-2 overflow-x-auto border-0 p-0 px-1 pb-1">
-          <legend className="sr-only">{locale === 'mk' ? 'Галерија' : 'Gallery'}</legend>
-          {safeImages.map((image, imageIndex) => (
-            <button
-              key={image}
-              type="button"
-              aria-label={locale === 'mk' ? `Слика ${imageIndex + 1}` : `Photo ${imageIndex + 1}`}
-              aria-current={imageIndex === active ? 'true' : undefined}
-              onClick={() => setIndex(imageIndex)}
-              className={cn(
-                'relative h-16 w-24 shrink-0 snap-start overflow-hidden rounded-xl border-2 bg-ink/5 transition-[border-color,opacity]',
-                imageIndex === active
-                  ? 'border-cobalt opacity-100 ring-2 ring-cobalt/25'
-                  : 'border-transparent opacity-70 hover:opacity-100',
-              )}
-            >
-              <img
-                src={image}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="size-full object-cover"
-              />
-            </button>
-          ))}
-        </fieldset>
+      {total > 1 && (
+        <GalleryThumbnails
+          images={images}
+          activeIndex={activeIndex}
+          onSelect={setIndex}
+          locale={locale}
+          size="md"
+          label={locale === 'mk' ? 'Слики од огласот' : 'Listing photos'}
+          className="gap-2 pb-1"
+        />
+      )}
+
+      {lightboxOpen && (
+        <GalleryLightbox
+          images={images}
+          index={activeIndex}
+          onIndexChange={setIndex}
+          title={title}
+          locale={locale}
+          onClose={() => setLightboxOpen(false)}
+        />
       )}
     </div>
   )

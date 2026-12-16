@@ -165,7 +165,8 @@ empty schema, so searches are never run unfiltered.
 `id` must be a positive integer (400 `INVALID_AD_ID`). Returns `{ "ad": AdDetail }` or 404
 `NOT_FOUND`. Detail includes public seller identity fields only (`id`, `name`, `city`,
 `municipality`, `isVerified`, `isPremium`, `isCompany`, `logoUrl`); seller contact fields
-(`phone`, `email`, `website`) are omitted. Includes up to 12 image URLs and a normalized https
+(`phone`, `email`, `website`) are omitted. Includes deduplicated image sets
+(`{ "small": string, "big": string }`, same shape as `AdSummary.images`) and a normalized https
 `videoUrl` on allowlisted hosts.
 
 ### `GET /api/v1/ads/{id}/similar?limit={n}`

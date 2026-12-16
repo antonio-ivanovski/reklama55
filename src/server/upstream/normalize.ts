@@ -248,7 +248,7 @@ export function buildImageSet(raw: string | null | undefined): AdImageSet | null
   return { small, big }
 }
 
-export function buildImageSets(raw: string[]): AdImageSet[] {
+export function buildImageSets(raw: string[], limit: number | null = MAX_ROW_IMAGES): AdImageSet[] {
   const sets: AdImageSet[] = []
   const seen = new Set<string>()
   for (const image of raw) {
@@ -256,7 +256,7 @@ export function buildImageSets(raw: string[]): AdImageSet[] {
     if (!set || seen.has(set.big)) continue
     seen.add(set.big)
     sets.push(set)
-    if (sets.length >= MAX_ROW_IMAGES) break
+    if (limit !== null && sets.length >= limit) break
   }
   return sets
 }
@@ -391,14 +391,9 @@ function normalizeSpecs(raw: RawAdDetailRow['adProperties']): AdSpec[] {
 
 export function normalizeAdDetail(raw: RawAdDetailRow, rawSeller?: RawSellerRow): AdDetail | null {
   if (raw.adId == null) return null
-  const imagesFromLarge = raw.largeImageList
-    .map((image) => sanitizeImageUrl(image, 'big'))
-    .filter((image): image is string => Boolean(image))
-  const imagesFromSmall = raw.smallImageList
-    .map((image) => sanitizeImageUrl(image, 'big'))
-    .filter((image): image is string => Boolean(image))
-  const images = imagesFromLarge.length > 0 ? imagesFromLarge : imagesFromSmall
-  const imageUrl = sanitizeImageUrl(raw.mainImage, 'big') ?? images[0] ?? null
+  const rawImages = raw.largeImageList.length > 0 ? raw.largeImageList : raw.smallImageList
+  const images = buildImageSets(rawImages, null)
+  const imageUrl = sanitizeImageUrl(raw.mainImage, 'big') ?? images[0]?.big ?? null
   const specs = normalizeSpecs(raw.adProperties)
   const locationText = raw.fullCityText
     ? toPlainLine(raw.fullCityText).replace(/\s*>\s*/g, ' › ')

@@ -61,13 +61,7 @@ export function ListingRow({
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)_168px] lg:grid-cols-[300px_minmax(0,1fr)_176px]">
         <div className="order-1 p-3 pb-0 md:col-start-1 md:row-span-3 md:row-start-1 md:p-4 md:pr-0">
           <div className="relative">
-            <RowGallery
-              images={ad.images}
-              imageCount={ad.imageCount}
-              title={ad.title}
-              locale={locale}
-              priority={priority}
-            />
+            <RowGallery images={ad.images} title={ad.title} locale={locale} priority={priority} />
             {ad.badges.promoted && (
               <span className="border-ink bg-butter text-ink shadow-tag pointer-events-none absolute top-2 left-2 z-20 inline-flex -rotate-2 items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
                 <Sparkles aria-hidden="true" className="size-3 shrink-0" />
