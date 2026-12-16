@@ -36,28 +36,32 @@ export function convertCurrencyAmount(
   return { amount: Math.round(amount / EUR_TO_MKD), currency: 'EUR', converted: true }
 }
 
-function formatConvertedAmount(converted: ConvertedCurrencyAmount, locale: Locale): string {
-  const amount = formatNumber(converted.amount, locale)
-  const base =
-    converted.currency === 'MKD' ? `${amount} ден` : locale === 'mk' ? `${amount} €` : `€${amount}`
-  return converted.converted ? `≈ ${base}` : base
+/** Keep the unit separate so listing stickers can size it independently. */
+export function displayPriceParts(price: Price, locale: Locale, display: DisplayCurrency) {
+  const value =
+    price.kind === 'fixed' && price.amount !== null
+      ? convertCurrencyAmount(price.amount, price.currency, display)
+      : null
+  if (!value) return { text: formatPrice(price, locale), suffix: '', currency: null }
+
+  const prefix = value.currency === 'EUR' && locale === 'en' ? '€' : ''
+  return {
+    text: `${value.converted ? '≈ ' : ''}${prefix}${formatNumber(value.amount, locale)}`,
+    suffix: value.currency === 'MKD' ? ' ден' : prefix ? '' : ' €',
+    currency: value.currency,
+  }
 }
 
 /**
- * Formats a listing price in the user's display currency. Same-currency,
- * negotiable, unknown and non-convertible (USD/UNKNOWN) prices delegate to the
- * existing formatter; converted amounts are prefixed with `≈`.
+ * Formats a listing price in the user's display currency, marking conversions with `≈`.
  */
 export function formatPriceInCurrency(
   price: Price,
   locale: Locale,
   display: DisplayCurrency,
 ): string {
-  if (price.kind !== 'fixed' || price.amount === null) return formatPrice(price, locale)
-  if (price.currency === display) return formatPrice(price, locale)
-  const converted = convertCurrencyAmount(price.amount, price.currency, display)
-  if (!converted) return formatPrice(price, locale)
-  return formatConvertedAmount(converted, locale)
+  const { text, suffix } = displayPriceParts(price, locale, display)
+  return text + suffix
 }
 
 /** Converts a price-per-m² value for display; unsupported sources pass through. */

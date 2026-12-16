@@ -40,6 +40,7 @@ Use the ink lowercase lettering and cobalt numerals as a single wordmark, or pri
 ## Signature and layout
 
 - Price tag: rotated `-2deg` sticker overlapping the image edge, 2px ink border, offset hard shadow, thick price numerals. Promoted items get a separate stamp label, never disguised as organic ranking.
+- Currency cues: butter for EUR and mint for MKD on listing stickers and the selected Preferences segment. Fixed prices use the currency unit instead of a banknote icon. Keep the full amount visible, with a smaller suffix and wrapping for long prices.
 - Search strip: one bold bar with category + location segments and a cobalt search action; on submit, recognized criteria become removable chips.
 - Cards are photography-first; mobile gets full-bleed cards with a floating save button and sticky ad action bar.
 - No purple gradients, no glassmorphism, no generic three-feature marketing row, no dense newspaper columns, no warm cream + serif + terracotta default.

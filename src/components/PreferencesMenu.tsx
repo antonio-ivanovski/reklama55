@@ -99,7 +99,7 @@ export function PreferencesPanel({
         <p className="text-muted mb-1.5 text-[11px] font-bold tracking-[0.1em] uppercase">
           {copy.prices}
         </p>
-        <CurrencyToggle locale={locale} className="h-9 w-full justify-between" />
+        <CurrencyToggle locale={locale} />
       </div>
     </div>
   )

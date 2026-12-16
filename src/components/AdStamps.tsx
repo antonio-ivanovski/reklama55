@@ -1,7 +1,7 @@
-import { Building2, HandCoins, Sparkles, TrendingDown, Zap, Banknote } from 'lucide-react'
+import { Building2, HandCoins, Sparkles, TrendingDown, Zap } from 'lucide-react'
 
 import { cn } from '#/lib/cn'
-import { formatPriceInCurrency, type DisplayCurrency } from '#/lib/currency'
+import { displayPriceParts, type DisplayCurrency } from '#/lib/currency'
 import type { AdBadges, Locale, Price } from '#/lib/domain'
 import { t } from '#/lib/i18n'
 import { discountPercent } from '#/lib/listing-facts'
@@ -24,20 +24,27 @@ export function AdPriceTag({
   className?: string
 }) {
   const negotiable = price.kind === 'negotiable'
-  const Icon = negotiable ? HandCoins : Banknote
+  const { text, suffix, currency } = displayPriceParts(price, locale, displayCurrency)
+  const length = text.length + suffix.length
   return (
     <span
       className={cn(
-        'rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex w-fit max-w-full items-center gap-1.5 border-2 leading-none font-extrabold tabular-nums whitespace-nowrap',
+        'rounded-tag border-ink text-ink shadow-tag inline-flex w-fit max-w-full items-center gap-1.5 border-2 text-center leading-tight font-extrabold tabular-nums',
+        currency === 'MKD' ? 'bg-mintblock' : 'bg-butter',
         variant === 'photo'
           ? 'origin-left -rotate-2 px-3 py-1.5 text-[17px]'
           : 'rotate-0 px-3 py-2 text-[19px]',
+        variant === 'rail' && length >= 12 && 'px-2 text-base',
+        variant === 'rail' && length >= 15 && 'px-1.5 text-sm',
         negotiable && 'border-dashed',
         className,
       )}
     >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
-      {formatPriceInCurrency(price, locale, displayCurrency)}
+      {negotiable && <HandCoins aria-hidden="true" className="size-4 shrink-0" />}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {text}
+        {suffix && <span className="text-[0.8em]">{suffix}</span>}
+      </span>
     </span>
   )
 }

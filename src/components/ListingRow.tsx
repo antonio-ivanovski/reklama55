@@ -109,7 +109,7 @@ export function ListingRow({
         </div>
 
         <div className="border-line/70 md:border-line/70 order-3 flex flex-wrap items-center justify-between gap-3 border-y px-4 py-3 md:col-start-3 md:row-span-3 md:row-start-1 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:border-y-0 md:border-l md:px-4 md:py-4">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 md:flex-col md:items-start md:gap-1.5">
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 md:flex-col md:items-start md:gap-1.5">
             <AdPriceTag
               price={ad.price}
               locale={locale}

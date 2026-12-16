@@ -99,7 +99,7 @@ export function AdCard({
           </div>
         </div>
 
-        <div className="absolute right-3 bottom-3 z-20 origin-bottom-right transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:rotate-0">
+        <div className="absolute right-3 bottom-3 z-20 max-w-[calc(100%-1.5rem)] origin-bottom-right transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:rotate-0">
           <AdPriceTag price={ad.price} locale={locale} displayCurrency={displayCurrency} />
         </div>
       </div>
