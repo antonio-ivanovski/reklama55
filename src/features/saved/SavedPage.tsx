@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
   BookmarkCheck,
+  Cloud,
   FolderHeart,
   GitCompareArrows,
   HardDrive,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react'
 
 import { CompareTray } from '#/components/CompareTray'
+import { useAccountSession } from '#/features/account/use-account'
 import { SavedAgentTools } from '#/features/agent/SavedAgentTools'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
@@ -64,6 +66,8 @@ export function SavedPage({
   tab: SavedTab
 }) {
   const store = useLocalStore()
+  const session = useAccountSession()
+  const synced = Boolean(session.data?.authenticated)
   const mk = locale === 'mk'
   const counts = {
     ads: Object.keys(store.savedAds).length,
@@ -126,8 +130,18 @@ export function SavedPage({
           </span>
           <div className="min-w-0">
             <p className="text-cobalt inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase">
-              <HardDrive aria-hidden="true" className="size-3.5" />
-              {mk ? 'Само на уредов' : 'On this device only'}
+              {synced ? (
+                <Cloud aria-hidden="true" className="size-3.5" />
+              ) : (
+                <HardDrive aria-hidden="true" className="size-3.5" />
+              )}
+              {synced
+                ? mk
+                  ? 'Синхронизирано со сметката'
+                  : 'Synced with your account'
+                : mk
+                  ? 'Само на уредов'
+                  : 'On this device only'}
             </p>
             <h1 className="font-display mt-1.5 text-[clamp(2rem,4.4vw,3.2rem)] leading-tight font-extrabold tracking-[-0.045em]">
               {mk ? 'Зачувано' : 'Saved'}

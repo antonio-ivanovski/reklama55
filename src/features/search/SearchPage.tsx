@@ -24,6 +24,7 @@ import { ResultsToolbar } from '#/components/ResultsToolbar'
 import { SearchEmpty } from '#/components/StatePanels'
 import { SubjectVisual } from '#/components/SubjectVisual'
 import { SearchAgentTools } from '#/features/agent/SearchAgentTools'
+import { SavedSearchStrip } from '#/features/saved/SavedSearchStrip'
 import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, RowEnrichment, SearchResult, Taxonomy } from '#/lib/domain'
@@ -392,6 +393,7 @@ export function SearchPage({
           </aside>
 
           <div className="min-w-0">
+            <SavedSearchStrip locale={locale} />
             <ResultsToolbar
               locale={locale}
               state={linkState}

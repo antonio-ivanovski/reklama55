@@ -19,6 +19,8 @@ import { useEffect, useState } from 'react'
 import { AdActions } from '#/components/AdActions'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { AdThumbnail } from '#/components/gallery/AdThumbnail'
+import { FormBanner } from '#/features/account/AccountUi'
+import { useSavedItemActions } from '#/features/account/saved-actions'
 import { curatedCategoryTitle, getCuratedCategory } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
@@ -26,16 +28,20 @@ import type { Locale } from '#/lib/domain'
 import { formatAdAge, formatDate } from '#/lib/format'
 import { adPrimaryImageSet } from '#/lib/images'
 import type { Collection, SavedAd } from '#/lib/local-store'
-import { removeSavedAd, setSavedAdCollections, setSavedAdNote } from '#/lib/local-store'
+import { setSavedAdCollections, setSavedAdNote } from '#/lib/local-store'
 
 function SavedAdCard({
   savedAd,
   locale,
   collections,
+  pending,
+  onRemove,
 }: {
   savedAd: SavedAd
   locale: Locale
   collections: Collection[]
+  pending: boolean
+  onRemove: () => void
 }) {
   const displayCurrency = useDisplayCurrency()
   const mk = locale === 'mk'
@@ -76,43 +82,49 @@ function SavedAdCard({
     setSavedAdCollections(savedAd.ad.id, next)
   }
 
+  const openLabel = `${mk ? 'Отвори оглас' : 'Open listing'}: ${ad.title}`
+
   return (
     <article className="rounded-card border-ink/10 bg-surface shadow-card flex flex-col gap-4 border p-4 sm:p-5">
-      <div className="flex flex-col gap-4 sm:flex-row">
+      <div className="group relative flex flex-col gap-4 sm:flex-row">
         <Link
           to="/$locale/ad/$adId"
           params={{ locale, adId: String(ad.id) }}
-          className="block w-full shrink-0 sm:w-44"
+          aria-label={openLabel}
+          className="rounded-card absolute inset-0 focus-visible:outline-offset-2"
         >
+          <span className="sr-only">{openLabel}</span>
+        </Link>
+        <div className="block w-full shrink-0 sm:w-44">
           <AdThumbnail
             image={image}
             className="border-ink/10 bg-line aspect-[4/3] w-full rounded-xl border"
           />
-        </Link>
+        </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <h2 className="min-w-0 text-[16px] leading-snug font-extrabold tracking-[-0.01em]">
-              <Link
-                to="/$locale/ad/$adId"
-                params={{ locale, adId: String(ad.id) }}
-                className="hover:text-cobalt transition-colors"
-              >
-                <span className="line-clamp-2">{ad.title}</span>
-              </Link>
+            <h2 className="group-hover:text-cobalt min-w-0 text-[16px] leading-snug font-extrabold tracking-[-0.01em] transition-colors">
+              <span className="line-clamp-2">{ad.title}</span>
             </h2>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="relative z-10 flex shrink-0 items-center gap-1.5">
               <AdActions ad={ad} locale={locale} variant="row" />
               <button
                 type="button"
-                onClick={() => {
-                  removeSavedAd(ad.id)
-                }}
+                onClick={onRemove}
+                disabled={pending}
                 aria-label={`${mk ? 'Избриши од зачувани' : 'Remove from saved'}: ${ad.title}`}
                 title={mk ? 'Избриши од зачувани' : 'Remove from saved'}
-                className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
+                className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
               >
-                <Trash2 aria-hidden="true" className="size-4" />
+                {pending ? (
+                  <span
+                    aria-hidden="true"
+                    className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                  />
+                ) : (
+                  <Trash2 aria-hidden="true" className="size-4" />
+                )}
               </button>
             </div>
           </div>
@@ -274,49 +286,89 @@ export function SavedAdsTab({
   collections: Record<string, Collection>
 }) {
   const mk = locale === 'mk'
+  const actions = useSavedItemActions(locale)
+  const [pendingId, setPendingId] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const items = Object.values(savedAds).toSorted((a, b) => b.savedAt.localeCompare(a.savedAt))
   const collectionList = Object.values(collections).toSorted((a, b) =>
     a.name.localeCompare(b.name, 'mk'),
   )
 
+  async function handleRemove(savedAd: SavedAd) {
+    if (pendingId !== null) return
+    setError('')
+    setNotice('')
+    setPendingId(savedAd.ad.id)
+    const result = await actions.removeFavorite(savedAd.ad.id)
+    if (result.ok) {
+      setNotice(
+        result.alertRemoved
+          ? mk
+            ? 'Огласот е отстранет од зачувани, а известувањето за цената е исклучено.'
+            : 'Listing removed from saved and its price alert turned off.'
+          : mk
+            ? 'Огласот е отстранет од зачувани.'
+            : 'Listing removed from saved.',
+      )
+    } else {
+      setError(
+        mk
+          ? 'Не може да се отстрани огласот. Пробај повторно.'
+          : 'Could not remove the saved listing. Try again.',
+      )
+    }
+    setPendingId(null)
+  }
+
   if (items.length === 0) {
     return (
-      <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
-        <span className="border-ink bg-butter shadow-tag grid size-14 -rotate-2 place-items-center rounded-2xl border-2">
-          <Bookmark aria-hidden="true" className="size-6" />
-        </span>
-        <div className="max-w-md">
-          <h2 className="text-xl font-extrabold tracking-[-0.02em]">
-            {mk ? 'Сè уште нема зачувани огласи.' : 'No saved listings yet.'}
-          </h2>
-          <p className="text-muted mt-2 text-sm leading-relaxed">
-            {mk
-              ? 'Притисни на иконата за зачувување на кој било оглас за да го најдеш овде — со белешки и колекции.'
-              : 'Tap the save icon on any listing to find it here — with notes and collections.'}
-          </p>
+      <div className="flex flex-col gap-3">
+        {error && <FormBanner tone="error">{error}</FormBanner>}
+        {notice && <FormBanner tone="success">{notice}</FormBanner>}
+        <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
+          <span className="border-ink bg-butter shadow-tag grid size-14 -rotate-2 place-items-center rounded-2xl border-2">
+            <Bookmark aria-hidden="true" className="size-6" />
+          </span>
+          <div className="max-w-md">
+            <h2 className="text-xl font-extrabold tracking-[-0.02em]">
+              {mk ? 'Сè уште нема зачувани огласи.' : 'No saved listings yet.'}
+            </h2>
+            <p className="text-muted mt-2 text-sm leading-relaxed">
+              {mk
+                ? 'Притисни на иконата за зачувување на кој било оглас за да го најдеш овде — со белешки и колекции.'
+                : 'Tap the save icon on any listing to find it here — with notes and collections.'}
+            </p>
+          </div>
+          <Link
+            to="/$locale/search"
+            params={{ locale }}
+            search={{}}
+            className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
+          >
+            <Search aria-hidden="true" className="size-4" />
+            {mk ? 'Пребарај огласи' : 'Browse listings'}
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
         </div>
-        <Link
-          to="/$locale/search"
-          params={{ locale }}
-          search={{}}
-          className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
-        >
-          <Search aria-hidden="true" className="size-4" />
-          {mk ? 'Пребарај огласи' : 'Browse listings'}
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
       </div>
     )
   }
 
   return (
     <div className="flex flex-col gap-4">
+      {error && <FormBanner tone="error">{error}</FormBanner>}
+      {notice && <FormBanner tone="success">{notice}</FormBanner>}
       {items.map((savedAd) => (
         <SavedAdCard
           key={savedAd.ad.id}
           savedAd={savedAd}
           locale={locale}
           collections={collectionList}
+          pending={pendingId === savedAd.ad.id}
+          onRemove={() => {
+            void handleRemove(savedAd)
+          }}
         />
       ))}
     </div>

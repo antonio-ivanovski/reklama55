@@ -1,21 +1,14 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Bookmark, BookmarkCheck, Check, CircleAlert, GitCompareArrows, Share2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { useAccountSession } from '#/features/account/use-account'
-import { accountKeys, addFavoriteRequest, removeFavoriteRequest } from '#/lib/account-client'
+import { AlertPopover } from '#/components/AlertPopover'
+import { AdPriceAlertBell } from '#/features/account/AlertControls'
+import { AdSaveAlertOffer } from '#/features/account/AlertOffers'
+import { useSavedItemActions } from '#/features/account/saved-actions'
 import { cn } from '#/lib/cn'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
-import {
-  addSavedAd,
-  MAX_COMPARE,
-  removeSavedAd,
-  setSavedAdCollections,
-  setSavedAdNote,
-  toggleCompare,
-  toggleSavedAd,
-} from '#/lib/local-store'
+import { MAX_COMPARE, toggleCompare } from '#/lib/local-store'
 import { useLocalStore } from '#/lib/use-local-store'
 
 export type AdActionVariant = 'row' | 'card' | 'detail' | 'icon'
@@ -69,12 +62,13 @@ export function SaveButton({
   className,
 }: ActionButtonProps) {
   const store = useLocalStore()
-  const session = useAccountSession()
-  const queryClient = useQueryClient()
+  const actions = useSavedItemActions(locale)
+  const anchorRef = useRef<HTMLSpanElement | null>(null)
   const [pending, setPending] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
+  const [notice, setNotice] = useState('')
+  const [offerOpen, setOfferOpen] = useState(false)
   const saved = Boolean(store.savedAds[String(ad.id)])
-  const authenticated = Boolean(session.data?.authenticated)
   const withText = showLabel ?? variant === 'detail'
   const text = saved ? t(locale, 'ad.saved') : t(locale, 'ad.save')
   const removeLabel = locale === 'mk' ? 'Отстрани од зачувани' : 'Remove from saved'
@@ -83,42 +77,42 @@ export function SaveButton({
   async function handleClick() {
     if (!store.hydrated || pending) return
     const wasSaved = saved
-    const previous = store.savedAds[String(ad.id)]
     setSyncMessage('')
-    toggleSavedAd(ad)
-    if (!authenticated) return
+    setNotice('')
+    setOfferOpen(false)
+    if (!actions.authenticated) {
+      void actions.setFavorite(ad, !wasSaved)
+      if (!wasSaved) setOfferOpen(true)
+      return
+    }
     setPending(true)
-    try {
-      if (wasSaved) await removeFavoriteRequest(ad.id)
-      else await addFavoriteRequest(ad.id)
-      void queryClient.invalidateQueries({ queryKey: accountKeys.favorites, exact: true })
-    } catch {
-      if (wasSaved) {
-        addSavedAd(ad)
-        if (previous) {
-          if (previous.note) setSavedAdNote(ad.id, previous.note)
-          if (previous.collectionIds.length > 0) {
-            setSavedAdCollections(ad.id, previous.collectionIds)
-          }
-        }
-      } else {
-        removeSavedAd(ad.id)
-      }
+    const result = await actions.setFavorite(ad, !wasSaved)
+    if (!result.ok) {
+      if (!wasSaved) setOfferOpen(false)
       setSyncMessage(
         locale === 'mk'
           ? 'Не може да се синхронизира со сметката. Обидот е вратен.'
           : 'Could not sync with your account. Change reverted.',
       )
-    } finally {
-      setPending(false)
+    } else if (!wasSaved) {
+      setOfferOpen(true)
+    } else if (result.alertRemoved) {
+      setNotice(
+        locale === 'mk'
+          ? 'Огласот е отстранет од зачувани, а известувањето за цената е исклучено.'
+          : 'Listing removed from saved and its price alert turned off.',
+      )
     }
+    setPending(false)
   }
 
   return (
-    <span className="relative inline-flex">
+    <span ref={anchorRef} className="relative inline-flex">
       <button
         type="button"
         aria-pressed={saved}
+        aria-haspopup="dialog"
+        aria-expanded={offerOpen}
         aria-label={`${saved ? removeLabel : addLabel}: ${ad.title}`}
         title={syncMessage || text}
         disabled={!store.hydrated || pending}
@@ -141,8 +135,30 @@ export function SaveButton({
         )}
         {withText && <span>{text}</span>}
       </button>
+      {offerOpen && (
+        <AlertPopover
+          anchorRef={anchorRef}
+          onClose={() => {
+            setOfferOpen(false)
+          }}
+          title={locale === 'mk' ? 'Известување за цена' : 'Price alert'}
+          locale={locale}
+        >
+          <AdSaveAlertOffer
+            adId={ad.id}
+            title={ad.title}
+            priceKind={ad.price.kind}
+            currency={ad.price.currency === 'UNKNOWN' ? null : ad.price.currency}
+            locale={locale}
+            onClose={() => {
+              setOfferOpen(false)
+            }}
+            onNotice={setNotice}
+          />
+        </AlertPopover>
+      )}
       <output aria-live="polite" className="sr-only">
-        {syncMessage}
+        {notice || syncMessage}
       </output>
     </span>
   )
@@ -244,6 +260,16 @@ export function AdActions({
   return (
     <div className={cn('inline-flex items-center gap-1.5', className)}>
       <SaveButton ad={ad} locale={locale} variant={variant} showLabel={showLabel} />
+      {variant !== 'detail' && (
+        <AdPriceAlertBell
+          adId={ad.id}
+          title={ad.title}
+          priceKind={ad.price.kind}
+          currency={ad.price.currency === 'UNKNOWN' ? null : ad.price.currency}
+          locale={locale}
+          variant={variant === 'card' ? 'card' : 'row'}
+        />
+      )}
       <CompareButton ad={ad} locale={locale} variant={variant} showLabel={showLabel} />
     </div>
   )

@@ -1,18 +1,13 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { BookmarkCheck, BookmarkPlus } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
-import { useAccountSession } from '#/features/account/use-account'
-import {
-  accountKeys,
-  addSavedSearchRequest,
-  fetchSavedSearchesRequest,
-  removeSavedSearchRequest,
-} from '#/lib/account-client'
-import { canonicalSavedSearchQuery, findRemoteSavedSearchId } from '#/lib/account-sync'
+import { AlertPopover } from '#/components/AlertPopover'
+import { SavedSearchAlertControl } from '#/features/account/AlertControls'
+import { SearchSaveAlertOffer } from '#/features/account/AlertOffers'
+import { useSavedItemActions } from '#/features/account/saved-actions'
+import { canonicalSavedSearchQuery } from '#/lib/account-sync'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
-import { removeSavedSearch, saveSearch } from '#/lib/local-store'
 import { buildSearchQueryString, parseSearchUrl, type SearchUrlState } from '#/lib/search-params'
 import { useLocalStore } from '#/lib/use-local-store'
 
@@ -33,68 +28,75 @@ export function SaveSearchButton({
   className?: string
 }) {
   const store = useLocalStore()
-  const session = useAccountSession()
-  const queryClient = useQueryClient()
+  const actions = useSavedItemActions(locale)
+  const anchorRef = useRef<HTMLDivElement | null>(null)
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState(false)
+  const [offerOpen, setOfferOpen] = useState(false)
   const mk = locale === 'mk'
-  const authenticated = Boolean(session.data?.authenticated)
   const key = savedSearchKey(search)
   const existing = store.hydrated
     ? Object.values(store.savedSearches).find((item) => buildSearchQueryString(item.search) === key)
     : undefined
   const saved = Boolean(existing)
   const text = saved ? (mk ? 'Зачувано' : 'Saved') : mk ? 'Зачувај пребарување' : 'Save search'
+  const queryString = canonicalSavedSearchQuery(search)
 
   async function handleClick() {
     if (!store.hydrated || pending) return
+    setOfferOpen(false)
     if (existing) {
-      removeSavedSearch(existing.id)
       setMessage(mk ? 'Пребарувањето е отстрането од зачувани.' : 'Search removed from saved.')
-      if (!authenticated) return
+      if (!actions.authenticated) {
+        void actions.removeSearch(existing)
+        return
+      }
       setPending(true)
-      try {
-        const remote = await fetchSavedSearchesRequest()
-        const remoteId = findRemoteSavedSearchId(existing, remote.items)
-        if (remoteId != null) await removeSavedSearchRequest(remoteId)
-        void queryClient.invalidateQueries({ queryKey: accountKeys.savedSearches, exact: true })
-      } catch {
-        saveSearch(existing.label, existing.search)
+      const result = await actions.removeSearch(existing)
+      if (!result.ok) {
         setMessage(
           mk
             ? 'Не може да се синхронизира со сметката. Пребарувањето е вратено.'
             : 'Could not sync with your account. Search restored.',
         )
-      } finally {
-        setPending(false)
+      } else if (result.alertRemoved) {
+        setMessage(
+          mk
+            ? 'Пребарувањето е отстрането од зачувани, а известувањето за нови резултати е исклучено.'
+            : 'Search removed from saved and its new-match alert turned off.',
+        )
       }
+      setPending(false)
       return
     }
-    const queryString = canonicalSavedSearchQuery(search)
-    const savedEntry = saveSearch(label, search)
     setMessage(mk ? 'Пребарувањето е зачувано.' : 'Search saved.')
-    if (!authenticated) return
+    if (!actions.authenticated) {
+      void actions.saveSearch(label, search)
+      setOfferOpen(true)
+      return
+    }
     setPending(true)
-    try {
-      const result = await addSavedSearchRequest(queryString)
-      queryClient.setQueryData(accountKeys.savedSearches, result)
-    } catch {
-      removeSavedSearch(savedEntry.id)
+    const result = await actions.saveSearch(label, search)
+    if (!result.ok) {
+      setOfferOpen(false)
       setMessage(
         mk
           ? 'Не може да се синхронизира со сметката. Пробај повторно.'
           : 'Could not sync with your account. Try again.',
       )
-    } finally {
-      setPending(false)
+    } else {
+      setOfferOpen(true)
     }
+    setPending(false)
   }
 
   return (
-    <div className={cn('inline-flex items-center gap-2', className)}>
+    <div ref={anchorRef} className={cn('relative inline-flex items-center gap-1.5', className)}>
       <button
         type="button"
         aria-pressed={saved}
+        aria-haspopup="dialog"
+        aria-expanded={offerOpen}
         disabled={!store.hydrated || pending}
         title={
           mk
@@ -122,6 +124,29 @@ export function SaveSearchButton({
         )}
         {text}
       </button>
+      {actions.authenticated && (
+        <SavedSearchAlertControl queryString={queryString} label={label} locale={locale} iconOnly />
+      )}
+      {offerOpen && (
+        <AlertPopover
+          anchorRef={anchorRef}
+          onClose={() => {
+            setOfferOpen(false)
+          }}
+          title={mk ? 'Известување за нови резултати' : 'New-match alerts'}
+          locale={locale}
+        >
+          <SearchSaveAlertOffer
+            queryString={queryString}
+            label={label}
+            locale={locale}
+            onClose={() => {
+              setOfferOpen(false)
+            }}
+            onNotice={setMessage}
+          />
+        </AlertPopover>
+      )}
       <output aria-live="polite" className="sr-only">
         {message}
       </output>

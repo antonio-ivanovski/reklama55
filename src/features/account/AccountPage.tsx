@@ -15,7 +15,6 @@ import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 
 import { AccountNotificationsPanel } from './AccountNotificationsPanel'
-import { AccountSavedPanel } from './AccountSavedPanel'
 import {
   AccountAvatar,
   AccountSkeleton,
@@ -34,7 +33,7 @@ import {
   useNotificationsQuery,
 } from './use-account'
 
-export type AccountTab = 'ads' | 'saved' | 'messages' | 'notifications' | 'profile'
+export type AccountTab = 'ads' | 'messages' | 'notifications' | 'profile'
 
 export function AccountPage({
   locale,
@@ -95,7 +94,6 @@ export function AccountPage({
       <DashboardTabs locale={locale} tab={tab} onTabChange={onTabChange} />
       <section className="mt-5" aria-live="polite">
         {tab === 'ads' && <MyAdsPanel locale={locale} />}
-        {tab === 'saved' && <AccountSavedPanel locale={locale} />}
         {tab === 'messages' && <MessagesPanel locale={locale} />}
         {tab === 'notifications' && <AccountNotificationsPanel locale={locale} />}
         {tab === 'profile' && <ProfilePanel locale={locale} taxonomy={taxonomy} user={user} />}
@@ -178,7 +176,7 @@ export function DashboardHeader({ locale, user }: { locale: Locale; user: Accoun
 }
 
 const TABS: ReadonlyArray<{
-  id: AccountTab
+  id: AccountTab | 'saved'
   labelMk: string
   labelEn: string
   icon: typeof Megaphone
@@ -211,15 +209,29 @@ export function DashboardTabs({
     >
       {TABS.map((item) => {
         const Icon = item.icon
-        const active = tab === item.id
         const label = mk ? item.labelMk : item.labelEn
+        if (item.id === 'saved') {
+          return (
+            <Link
+              key={item.id}
+              to="/$locale/saved"
+              params={{ locale }}
+              className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-extrabold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2"
+            >
+              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              {label}
+            </Link>
+          )
+        }
+        const itemId = item.id
+        const active = tab === itemId
         const badge =
-          item.id === 'messages' ? unread : item.id === 'notifications' ? unreadNotifications : 0
+          itemId === 'messages' ? unread : itemId === 'notifications' ? unreadNotifications : 0
         return (
           <button
-            key={item.id}
+            key={itemId}
             type="button"
-            onClick={() => onTabChange(item.id)}
+            onClick={() => onTabChange(itemId)}
             aria-current={active ? 'page' : undefined}
             className={cn(
               'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-extrabold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2',
@@ -233,7 +245,7 @@ export function DashboardTabs({
             {badge > 0 && (
               <span
                 aria-label={
-                  item.id === 'notifications'
+                  itemId === 'notifications'
                     ? mk
                       ? `${badge} непрочитани`
                       : `${badge} unread`

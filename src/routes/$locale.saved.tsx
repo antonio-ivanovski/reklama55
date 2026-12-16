@@ -53,8 +53,8 @@ export const Route = createFileRoute('/$locale/saved')({
         : 'Saved — listings, searches and collections | reklama55'
     const description =
       locale === 'mk'
-        ? 'Зачувани огласи, зачувани пребарувања и колекции со белешки. Сè останува само на твојот уред.'
-        : 'Saved listings, saved searches and collections with notes. Everything stays on your device only.'
+        ? 'Зачувани огласи, зачувани пребарувања и колекции со белешки. Остануваат на уредот, а со најава се синхронизираат и со сметката.'
+        : 'Saved listings, saved searches and collections with notes. Kept on your device and synced with your account when signed in.'
     const canonical = absoluteUrl(`/${locale}/saved`)
     return {
       meta: [

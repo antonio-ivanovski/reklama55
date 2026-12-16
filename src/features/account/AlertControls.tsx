@@ -1,6 +1,7 @@
-import { RefreshCw, Bell, BellRing, X } from 'lucide-react'
-import { useId, useState } from 'react'
+import { Bell, BellOff, BellRing, RefreshCw, X } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
 
+import { AlertPopover } from '#/components/AlertPopover'
 import { cn } from '#/lib/cn'
 import type { Locale, PriceKind } from '#/lib/domain'
 import { parseNumericAmount } from '#/lib/money'
@@ -11,7 +12,14 @@ import {
   type AlertSubscription,
 } from '#/lib/notifications'
 
-import { FormBanner, accountPrimaryButtonClass, accountSecondaryButtonClass } from './AccountUi'
+import { FormBanner, accountSecondaryButtonClass } from './AccountUi'
+import {
+  AdAlertForm,
+  adAlertModes,
+  defaultAdAlertMode,
+  usableCurrency,
+  type AdAlertMode,
+} from './AdAlertForm'
 import { alertErrorMessage, alertModeLabel } from './alert-copy'
 import {
   useAccountSession,
@@ -20,35 +28,11 @@ import {
   useSubscribeAlertMutation,
 } from './use-account'
 
-type AdAlertMode = 'added' | 'drop' | 'target' | 'change'
-
-function usableCurrency(currency: string | null | undefined): string | null {
-  if (typeof currency !== 'string') return null
-  const value = currency.trim().toUpperCase()
-  return /^[A-Z]{3}$/.test(value) && value !== 'UNKNOWN' ? value : null
-}
-
-function adAlertModes(priceKind: PriceKind, currency: string | null | undefined): AdAlertMode[] {
-  const modes: AdAlertMode[] = []
-  if (priceKind === 'negotiable') modes.push('added')
-  modes.push('drop')
-  if (usableCurrency(currency)) modes.push('target')
-  modes.push('change')
-  return modes
-}
-
-function currencySymbol(currency: string | null | undefined): string {
-  if (currency === 'EUR') return '€'
-  if (currency === 'USD') return '$'
-  if (currency === 'MKD') return 'ден'
-  return ''
-}
-
 export function findAdAlert(
   state: AlertState | undefined,
   adId: number,
 ): AlertSubscription | undefined {
-  if (!state) return undefined
+  if (!state || !Array.isArray(state.subscriptions)) return undefined
   const target = String(adId)
   return state.subscriptions.find((item) => item.kind === 'ad' && item.target === target)
 }
@@ -57,7 +41,7 @@ export function findSearchAlert(
   state: AlertState | undefined,
   queryString: string,
 ): AlertSubscription | undefined {
-  if (!state) return undefined
+  if (!state || !Array.isArray(state.subscriptions)) return undefined
   return state.subscriptions.find((item) => item.kind === 'search' && item.target === queryString)
 }
 
@@ -85,10 +69,8 @@ export function AdPriceAlertControl({
   const subscribe = useSubscribeAlertMutation()
   const remove = useRemoveAlertMutation()
   const panelId = useId()
-  const thresholdId = `${panelId}-threshold`
-  const modeName = `${panelId}-mode`
   const modes = adAlertModes(priceKind, currency)
-  const defaultMode: AdAlertMode = modes[0] ?? 'drop'
+  const defaultMode = defaultAdAlertMode(priceKind, currency)
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<AdAlertMode>(defaultMode)
   const [threshold, setThreshold] = useState('')
@@ -98,7 +80,6 @@ export function AdPriceAlertControl({
   if (!authenticated) return null
 
   const subscription = findAdAlert(notifications.data, adId)
-  const symbol = currencySymbol(usableCurrency(currency))
   const effectiveMode: AdAlertMode = modes.includes(mode) ? mode : defaultMode
 
   async function handleRemove() {
@@ -211,108 +192,32 @@ export function AdPriceAlertControl({
         {mk ? 'Извести ме за цена' : 'Alert me on price'}
       </button>
       {open && (
-        <form
+        <AdAlertForm
           id={panelId}
-          onSubmit={(event) => {
-            event.preventDefault()
+          locale={locale}
+          priceKind={priceKind}
+          currency={currency}
+          mode={mode}
+          onModeChange={(next) => {
+            setMode(next)
+            setError('')
+          }}
+          threshold={threshold}
+          onThresholdChange={(value) => {
+            setThreshold(value)
+            setError('')
+          }}
+          error={error}
+          pending={subscribe.isPending}
+          onSubmit={() => {
             void handleSubscribe()
           }}
+          onCancel={() => {
+            setOpen(false)
+            setError('')
+          }}
           className="border-ink bg-surface shadow-lift w-[min(23rem,calc(100vw-2rem))] rounded-[20px] border-2 p-3.5"
-        >
-          <fieldset className="m-0 border-0 p-0">
-            <legend className="text-ink text-[11px] font-extrabold tracking-[0.08em] uppercase">
-              {mk ? 'Известување за цената' : 'Price alert'}
-            </legend>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {modes.map((option) => (
-                <label
-                  key={option}
-                  className={cn(
-                    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors',
-                    effectiveMode === option
-                      ? 'border-ink bg-butter text-ink'
-                      : 'border-line bg-surface text-ink hover:border-ink',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name={modeName}
-                    value={option}
-                    checked={effectiveMode === option}
-                    onChange={() => {
-                      setMode(option)
-                      setError('')
-                    }}
-                    className="accent-cobalt size-3.5"
-                  />
-                  {alertModeLabel(option, locale)}
-                </label>
-              ))}
-            </div>
-            {effectiveMode === 'added' && (
-              <p className="text-muted mt-2 text-[11px] leading-relaxed font-semibold">
-                {mk
-                  ? 'Ќе те известиме кога огласот ќе добие фиксна цена.'
-                  : 'We will alert you when the listing gets a fixed price.'}
-              </p>
-            )}
-          </fieldset>
-          {effectiveMode === 'target' && (
-            <div className="mt-2.5 flex flex-col gap-1">
-              <label htmlFor={thresholdId} className="text-muted text-xs font-bold">
-                {mk ? 'Целна цена' : 'Target price'}
-                {symbol ? ` (${symbol})` : ''}
-              </label>
-              <input
-                id={thresholdId}
-                type="text"
-                inputMode="decimal"
-                value={threshold}
-                onChange={(event) => {
-                  setThreshold(event.target.value)
-                  setError('')
-                }}
-                placeholder={mk ? 'пр. 15000' : 'e.g. 15000'}
-                className="border-line bg-surface text-ink focus:border-cobalt focus:ring-cobalt/20 h-10 w-full rounded-xl border px-3 text-sm font-semibold tabular-nums outline-none focus:ring-2"
-              />
-            </div>
-          )}
-          {error && (
-            <FormBanner tone="error" className="mt-2.5">
-              {error}
-            </FormBanner>
-          )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="submit"
-              disabled={subscribe.isPending}
-              className={cn(accountPrimaryButtonClass, 'h-9 px-4 text-xs')}
-            >
-              {subscribe.isPending ? (
-                <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
-              ) : (
-                <Bell aria-hidden="true" className="size-3.5" />
-              )}
-              {subscribe.isPending
-                ? mk
-                  ? 'Се вклучува…'
-                  : 'Turning on…'
-                : mk
-                  ? 'Вклучи известување'
-                  : 'Turn on alert'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                setError('')
-              }}
-              className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
-            >
-              {mk ? 'Откажи' : 'Cancel'}
-            </button>
-          </div>
-        </form>
+        />
       )}
       <output aria-live="polite" className="sr-only">
         {notice}
@@ -321,20 +226,269 @@ export function AdPriceAlertControl({
   )
 }
 
+function AdPriceAlertBellPanel({
+  adId,
+  title,
+  priceKind,
+  currency,
+  locale,
+  subscription,
+  onClose,
+  onNotice,
+}: {
+  adId: number
+  title: string
+  priceKind: PriceKind
+  currency: string | null
+  locale: Locale
+  subscription: AlertSubscription | undefined
+  onClose: () => void
+  onNotice: (message: string) => void
+}) {
+  const mk = locale === 'mk'
+  const subscribe = useSubscribeAlertMutation()
+  const remove = useRemoveAlertMutation()
+  const defaultMode = defaultAdAlertMode(priceKind, currency)
+  const [mode, setMode] = useState<AdAlertMode>(defaultMode)
+  const [threshold, setThreshold] = useState('')
+  const [error, setError] = useState('')
+
+  if (subscription) {
+    const activeSubscription = subscription
+    async function handleRemoveActive() {
+      if (remove.isPending) return
+      setError('')
+      try {
+        await remove.mutateAsync(activeSubscription.id)
+        onNotice(mk ? 'Известувањето за цената е исклучено.' : 'Price alert turned off.')
+        onClose()
+      } catch (cause) {
+        setError(alertErrorMessage(cause, locale))
+      }
+    }
+    return (
+      <div className="flex flex-col gap-2.5">
+        <div className="min-w-0">
+          <p className="text-cobalt text-[10px] font-extrabold tracking-[0.12em] uppercase">
+            {mk ? 'Известување за цената' : 'Price alert'}
+          </p>
+          <p className="text-ink mt-0.5 line-clamp-2 text-sm leading-snug font-extrabold">
+            {title}
+          </p>
+          <p className="text-muted mt-1 text-xs leading-relaxed font-semibold">
+            {alertModeLabel(activeSubscription.mode, locale)}
+          </p>
+        </div>
+        {error && <FormBanner tone="error">{error}</FormBanner>}
+        <div>
+          <button
+            type="button"
+            disabled={remove.isPending}
+            onClick={() => {
+              void handleRemoveActive()
+            }}
+            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+          >
+            {remove.isPending ? (
+              <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
+            ) : (
+              <BellOff aria-hidden="true" className="size-3.5" />
+            )}
+            {mk ? 'Исклучи известување' : 'Turn off alert'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const effectiveMode: AdAlertMode = adAlertModes(priceKind, currency).includes(mode)
+    ? mode
+    : defaultMode
+
+  async function handleSubscribe() {
+    if (subscribe.isPending) return
+    setError('')
+    let price: number | null = null
+    if (effectiveMode === 'target') {
+      price = parseNumericAmount(threshold)
+      if (price === null || price <= 0) {
+        setError(mk ? 'Внеси валидна целна цена.' : 'Enter a valid target price.')
+        return
+      }
+    }
+    const input: AlertInput = {
+      kind: 'ad',
+      target: String(adId),
+      label: title.trim().slice(0, ALERT_LABEL_MAX),
+      mode: effectiveMode,
+      threshold: price,
+      currency: usableCurrency(currency),
+    }
+    try {
+      await subscribe.mutateAsync({ input, locale })
+      onNotice(mk ? 'Известувањата за цената се вклучени.' : 'Price alerts turned on.')
+      onClose()
+    } catch (cause) {
+      setError(alertErrorMessage(cause, locale))
+    }
+  }
+
+  return (
+    <AdAlertForm
+      locale={locale}
+      priceKind={priceKind}
+      currency={currency}
+      mode={mode}
+      onModeChange={(next) => {
+        setMode(next)
+        setError('')
+      }}
+      threshold={threshold}
+      onThresholdChange={(value) => {
+        setThreshold(value)
+        setError('')
+      }}
+      error={error}
+      pending={subscribe.isPending}
+      onSubmit={() => {
+        void handleSubscribe()
+      }}
+      onCancel={onClose}
+    />
+  )
+}
+
+/**
+ * Compact bell used on listing rows and cards. It opens the price-alert form
+ * without changing saved state: an alert can exist for an unsaved listing.
+ */
+export function AdPriceAlertBell({
+  adId,
+  title,
+  priceKind,
+  currency,
+  locale,
+  variant = 'row',
+  className,
+}: {
+  adId: number
+  title: string
+  priceKind: PriceKind
+  currency: string | null
+  locale: Locale
+  variant?: 'row' | 'card'
+  className?: string
+}) {
+  const mk = locale === 'mk'
+  const session = useAccountSession()
+  const authenticated = Boolean(session.data?.authenticated)
+  const notifications = useNotificationsQuery(authenticated)
+  const anchorRef = useRef<HTMLSpanElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  if (!authenticated) return null
+
+  const subscription = findAdAlert(notifications.data, adId)
+  const active = Boolean(subscription)
+  const loading = notifications.isPending && !notifications.data
+  const dialogTitle = mk ? 'Известување за цена' : 'Price alert'
+  const label = loading
+    ? mk
+      ? `Се вчитува известување: ${title}`
+      : `Loading alert: ${title}`
+    : active
+      ? mk
+        ? `Известување за цената: ${title}`
+        : `Price alert: ${title}`
+      : mk
+        ? `Извести ме за цена: ${title}`
+        : `Alert me on price: ${title}`
+  const tooltip = loading
+    ? label
+    : active
+      ? mk
+        ? 'Известување за цената (вклучено)'
+        : 'Price alert on'
+      : mk
+        ? 'Извести ме за цена'
+        : 'Alert me on price'
+
+  return (
+    <span ref={anchorRef} className={cn('relative inline-flex shrink-0', className)}>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={label}
+        title={tooltip}
+        disabled={loading}
+        onClick={() => {
+          if (loading) return
+          setOpen((current) => !current)
+        }}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+          variant === 'card' ? 'size-10' : 'size-9',
+          active
+            ? 'border-ink bg-butter text-ink shadow-tag'
+            : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
+        )}
+      >
+        {loading ? (
+          <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
+        ) : active ? (
+          <BellRing aria-hidden="true" className="size-4 shrink-0" />
+        ) : (
+          <Bell aria-hidden="true" className="size-4 shrink-0" />
+        )}
+      </button>
+      {open && (
+        <AlertPopover
+          anchorRef={anchorRef}
+          onClose={() => {
+            setOpen(false)
+          }}
+          title={dialogTitle}
+          locale={locale}
+        >
+          <AdPriceAlertBellPanel
+            adId={adId}
+            title={title}
+            priceKind={priceKind}
+            currency={currency}
+            locale={locale}
+            subscription={subscription}
+            onClose={() => {
+              setOpen(false)
+            }}
+            onNotice={setNotice}
+          />
+        </AlertPopover>
+      )}
+      <output aria-live="polite" className="sr-only">
+        {notice}
+      </output>
+    </span>
+  )
+}
+
 /**
  * Signed-in saved-search alert opt-in toggle. The target must be the
- * canonical saved-search query string.
+ * canonical saved-search query string. It never saves or unsaves the search.
  */
 export function SavedSearchAlertControl({
   queryString,
   label,
   locale,
   className,
+  iconOnly = false,
 }: {
   queryString: string
   label: string
   locale: Locale
   className?: string
+  iconOnly?: boolean
 }) {
   const mk = locale === 'mk'
   const session = useAccountSession()
@@ -392,22 +546,24 @@ export function SavedSearchAlertControl({
         aria-pressed={active}
         aria-label={buttonLabel}
         title={
-          active
+          error ||
+          (active
             ? mk
               ? 'Исклучи известувања за нови резултати'
               : 'Turn off new-match alerts'
             : mk
               ? 'Вклучи известувања за нови резултати'
-              : 'Turn on new-match alerts'
+              : 'Turn on new-match alerts')
         }
         disabled={pending || !notifications.data}
         onClick={() => {
           void handleToggle()
         }}
         className={cn(
-          'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55',
+          'inline-flex h-9 items-center gap-1.5 rounded-full border font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55',
+          iconOnly ? 'w-9 justify-center p-0' : 'px-3 text-xs',
           active
-            ? 'border-ink bg-butter text-ink'
+            ? 'border-ink bg-butter text-ink shadow-tag'
             : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
         )}
       >
@@ -418,10 +574,13 @@ export function SavedSearchAlertControl({
         ) : (
           <Bell aria-hidden="true" className="size-3.5 shrink-0" />
         )}
-        {buttonText}
+        {!iconOnly && buttonText}
       </button>
       {error && (
-        <span role="alert" className="text-danger text-[11px] leading-snug font-bold">
+        <span
+          role="alert"
+          className={cn('text-danger text-[11px] leading-snug font-bold', iconOnly && 'sr-only')}
+        >
           {error}
         </span>
       )}

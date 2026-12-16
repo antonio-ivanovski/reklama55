@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { AccountPage, type AccountTab } from '#/features/account/AccountPage'
@@ -8,7 +8,7 @@ import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#
 import { getTaxonomyData } from '#/server/public.functions'
 
 export interface AccountSearchParams {
-  tab?: AccountTab
+  tab?: AccountTab | 'saved'
 }
 
 const EMPTY_TAXONOMY: Taxonomy = { categories: [], cities: [] }
@@ -47,6 +47,12 @@ async function loadAccountTaxonomy(): Promise<{ taxonomy: Taxonomy }> {
 export const Route = createFileRoute('/$locale/account')({
   validateSearch: (search: Record<string, unknown>): AccountSearchParams =>
     validateAccountSearch(search),
+  beforeLoad: ({ params, search }) => {
+    if (search.tab === 'saved') {
+      const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
+      throw redirect({ to: '/$locale/saved', params: { locale } })
+    }
+  },
   loader: () => loadAccountTaxonomy(),
   head: ({ params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
@@ -81,7 +87,7 @@ function AccountRoute() {
   const data = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const tab: AccountTab = search.tab ?? 'ads'
+  const tab: AccountTab = search.tab == null || search.tab === 'saved' ? 'ads' : search.tab
   return (
     <AccountPage
       locale={locale}

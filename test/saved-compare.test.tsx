@@ -263,7 +263,7 @@ describe('SavedPage', () => {
     await renderWithRouter(<SavedPage locale="mk" taxonomy={taxonomy} tab="ads" />)
 
     expect(screen.getByRole('heading', { name: 'Зачувано' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Golf 7' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Отвори оглас: Golf 7' })).toBeTruthy()
 
     const chip = screen.getByRole('button', { name: 'Охрид' })
     expect(chip.getAttribute('aria-pressed')).toBe('false')
@@ -289,7 +289,9 @@ describe('SavedPage', () => {
     expect(screen.getByRole('heading', { name: 'BMW во Скопје' })).toBeTruthy()
     expect(screen.getByText('Автомобили')).toBeTruthy()
     expect(screen.getByText('Скопје')).toBeTruthy()
-    const openLink = screen.getByRole('link', { name: 'Отвори' })
+    const openLink = screen.getByRole('link', {
+      name: 'Отвори зачувано пребарување: BMW во Скопје',
+    })
     expect(openLink.getAttribute('href')).toContain('/mk/search?')
 
     await user.click(

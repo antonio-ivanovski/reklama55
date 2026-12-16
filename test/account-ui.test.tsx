@@ -293,21 +293,39 @@ describe('SaveButton account sync', () => {
   })
 
   test('keeps the optimistic save when the account API accepts it', async () => {
-    const calls = mockFetch(() =>
-      Promise.resolve(
+    const emptyAlerts = {
+      preferences: { emailEnabled: true, inAppEnabled: true, immediate: false },
+      subscriptions: [],
+      events: [],
+      emailAvailable: true,
+    }
+    const calls = mockFetch((call) => {
+      if (call.url === '/api/v1/account/notifications' && call.method === 'GET') {
+        return Promise.resolve(
+          new Response(JSON.stringify(emptyAlerts), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }
+      return Promise.resolve(
         new Response(JSON.stringify({ ok: true, adId: 501 }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
-      ),
-    )
+      )
+    })
     await ensureLocalStoreHydrated()
     const user = userEvent.setup()
     renderSaveButton(true)
     const button = screen.getByRole('button', { name: /Зачувај оглас: BMW 501/ })
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
     await user.click(button)
-    await waitFor(() => expect(calls).toHaveLength(1))
+    await waitFor(() =>
+      expect(
+        calls.some((call) => call.url === '/api/v1/account/favorites' && call.method === 'POST'),
+      ).toBe(true),
+    )
     expect(button.getAttribute('aria-pressed')).toBe('true')
     expect(getLocalSnapshot().savedAds['501']?.ad.title).toBe('BMW 501')
     await flushLocalStoreWrites()
