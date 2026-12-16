@@ -45,6 +45,8 @@ function defaultDetailFixture(): DetailFixture {
     specs: [
       { title: 'Contact 070 123 456', value: 'seller@example.com' },
       { title: 'Website www.evil.example', value: 'https://evil.example/spec' },
+      { title: 'Марка', value: 'Volkswagen' },
+      { title: 'Модел', value: 'Passat' },
     ],
     sellerName: 'Seller 070 123 456 www.evil.example',
     image: 'https://reklama5.mk/photos/big/car42.jpg',
@@ -330,7 +332,7 @@ describe('MCP privacy and output bounds', () => {
     expect(String(ad.payload.description_excerpt)).toContain('[contact removed]')
     expect(String(ad.payload.seller_name)).toContain('[contact removed]')
     const specs = ad.payload.specs as Array<{ label?: string; value?: string }>
-    expect(specs.length).toBe(2)
+    expect(specs.length).toBe(4)
     expect(String(specs[0]?.label)).toContain('[contact removed]')
     expect(String(specs[1]?.value)).toContain('[link removed]')
 

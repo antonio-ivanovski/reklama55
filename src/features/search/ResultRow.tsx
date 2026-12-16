@@ -4,6 +4,7 @@ import { ListingRow } from '#/components/ListingRow'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 
 import { useLazyRowEnrichment } from './row-enrichment-provider'
+import { SimilarResults } from './SimilarResults'
 
 interface ResultRowProps {
   ad: AdSummary
@@ -25,16 +26,21 @@ export function ResultRow({
   const { ref, enrichment, loading } = useLazyRowEnrichment(ad.id, initialEnrichment)
 
   return (
-    <div ref={ref}>
-      <ListingRow
-        ad={ad}
-        locale={locale}
-        priority={priority}
-        enrichment={enrichment}
-        enrichmentLoading={loading}
-        showCategory={showCategory}
-        actions={actions}
-      />
-    </div>
+    <SimilarResults adId={ad.id} locale={locale} layout="row">
+      {(similarTrigger) => (
+        <div ref={ref}>
+          <ListingRow
+            ad={ad}
+            locale={locale}
+            priority={priority}
+            enrichment={enrichment}
+            enrichmentLoading={loading}
+            showCategory={showCategory}
+            actions={actions}
+            similarAction={similarTrigger}
+          />
+        </div>
+      )}
+    </SimilarResults>
   )
 }

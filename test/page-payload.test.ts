@@ -235,7 +235,57 @@ describe('light hub payloads', () => {
 
 describe('ad page deferred similar data', () => {
   test('ad page shell loads only the detail and taxonomy; similar ads load separately', async () => {
-    adDetails.set(55, detailRow(55))
+    adDetails.set(
+      55,
+      detailRow(55, {
+        adProperties: [
+          { propertyId: 31, title: 'Марка', value: '85', valueDesc: 'Audi' },
+          { propertyId: 32, title: 'Модел', value: '322', valueDesc: 'A4' },
+        ],
+      }),
+    )
+    filterValues = [
+      {
+        id: 1,
+        controlID: 'f31',
+        categoryId: 24,
+        title: 'Марка',
+        searchControlType: 1,
+        multiple: false,
+        rank: 1,
+        items: [
+          {
+            id: 1,
+            propertyId: 31,
+            title: 'Audi',
+            value: '85',
+            rank: 1,
+            parentId: null,
+            isToList: true,
+          },
+        ],
+      },
+      {
+        id: 2,
+        controlID: 'f32',
+        categoryId: 24,
+        title: 'Модел',
+        searchControlType: 1,
+        multiple: false,
+        rank: 2,
+        items: [
+          {
+            id: 2,
+            propertyId: 32,
+            title: 'A4',
+            value: '322',
+            rank: 1,
+            parentId: 85,
+            isToList: true,
+          },
+        ],
+      },
+    ]
     searchRows = [row(55), row(56), row(57, { isTopAd: true, title: 'Promoted 57' })]
 
     const page = await loadAdPageData(55)

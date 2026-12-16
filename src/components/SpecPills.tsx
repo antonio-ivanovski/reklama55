@@ -1,11 +1,19 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- spec popover is positioned relative to the tile row */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, Sparkles } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 import { BrandLogo } from '#/components/BrandLogo'
 import { bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
 import { SubjectVisual } from '#/components/SubjectVisual'
+import {
+  displaySimilarChoice,
+  isSimilarChoiceBlocked,
+  normalizeSimilarText,
+  useSimilarMatchContext,
+} from '#/features/ads/similar-match'
 import { cn } from '#/lib/cn'
 import type { AdSpec, Locale } from '#/lib/domain'
+import type { SimilarChoice } from '#/lib/similar'
 import { presentSpecs } from '#/lib/spec-presentation'
 import {
   buildSpecTokens,
@@ -598,6 +606,104 @@ export function SpecTiles({
   )
 }
 
+function tokenPropertyId(token: SpecToken): number | null {
+  const match = /-(\d+)-\d+$/.exec(token.key)
+  if (!match?.[1]) return null
+  const propertyId = Number(match[1])
+  return Number.isSafeInteger(propertyId) ? propertyId : null
+}
+
+function choiceForToken(
+  token: SpecToken,
+  choices: SimilarChoice[],
+  locale: Locale,
+): SimilarChoice | null {
+  const propertyId = tokenPropertyId(token)
+  if (propertyId !== null) {
+    const byProperty = choices.find((choice) => choice.propertyId === propertyId)
+    if (byProperty) return byProperty
+  }
+  const label = normalizeSimilarText(token.label)
+  const text = normalizeSimilarText(token.text)
+  return (
+    choices.find((choice) => {
+      const display = displaySimilarChoice(choice, locale)
+      return (
+        normalizeSimilarText(display.label) === label &&
+        normalizeSimilarText(display.value) === text
+      )
+    }) ?? null
+  )
+}
+
+function SpecSelectableDefinitionItem({
+  token,
+  locale,
+  selected,
+  blocked,
+  hintId,
+  hintText,
+  onToggle,
+}: {
+  token: SpecToken
+  locale: Locale
+  selected: boolean
+  blocked: boolean
+  hintId: string
+  hintText: string | undefined
+  onToggle: () => void
+}) {
+  const style = SPEC_CELL_STYLE.detail
+  return (
+    <div
+      title={`${token.label}: ${token.text}`}
+      lang={token.fallback && locale === 'en' ? 'mk' : undefined}
+      data-spec-cell="detail"
+      className={cn('flex min-w-0 flex-col text-left', style.root)}
+    >
+      <dt className={specCellLabelClass('detail')}>
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 flex w-6 items-center justify-center"
+        >
+          <SpecVisualSlot visual={token.visual} size="sm" />
+        </span>
+        {token.label}
+      </dt>
+      <dd className="flex">
+        <button
+          type="button"
+          aria-label={`${token.label}: ${token.text}`}
+          aria-pressed={selected}
+          disabled={blocked}
+          aria-describedby={blocked ? hintId : undefined}
+          title={blocked ? hintText : undefined}
+          onClick={onToggle}
+          className={cn(
+            'inline-flex min-h-9 max-w-full min-w-0 items-center gap-2 rounded-lg border px-2 py-0.5 text-left transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55',
+            selected
+              ? 'border-ink bg-butter text-ink'
+              : blocked
+                ? 'border-transparent bg-transparent text-ink/60'
+                : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              'grid size-4 shrink-0 place-items-center rounded-full border',
+              selected ? 'border-ink bg-ink text-surface' : 'border-ink/30 bg-surface',
+            )}
+          >
+            {selected && <Check className="size-3" />}
+          </span>
+          <span className={specCellValueClass('detail')}>{token.text}</span>
+        </button>
+      </dd>
+    </div>
+  )
+}
+
 /** Calm hairline spec grid used on ad detail pages. */
 export function SpecGrid({
   specs,
@@ -611,12 +717,110 @@ export function SpecGrid({
   categoryName?: string | null
 }) {
   const tokens = buildSpecTokens(presentSpecs(specs, locale), categoryId, categoryName)
+  const similar = useSimilarMatchContext()
+  const [selectionMode, setSelectionMode] = useState(false)
+  const selectionHintId = useId()
   if (tokens.length === 0) return null
-  return (
+
+  const choices = similar?.choices ?? []
+  const hasChoices = Boolean(similar && !similar.failed && choices.length > 0)
+  const selectedSet = new Set(similar?.selected ?? [])
+  const matched = tokens.map((token) => ({
+    token,
+    choice: hasChoices ? choiceForToken(token, choices, locale) : null,
+  }))
+  const activeSelection = selectionMode && hasChoices
+  const labelsByKey = new Map(
+    choices.map((choice) => [choice.key, displaySimilarChoice(choice, locale).label]),
+  )
+  const blockedParents: string[] = []
+  if (activeSelection) {
+    for (const item of matched) {
+      if (!item.choice || !isSimilarChoiceBlocked(item.choice, selectedSet)) continue
+      const parent = labelsByKey.get(item.choice.parentKey ?? '') ?? item.choice.parentKey ?? ''
+      if (parent && !blockedParents.includes(parent)) blockedParents.push(parent)
+    }
+  }
+  const selectedCount =
+    similar && hasChoices
+      ? similar.selected.filter((key) => choices.some((choice) => choice.key === key)).length
+      : 0
+
+  const grid = (
     <dl data-spec-grid className="mt-2 grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
-      {tokens.map((token) => (
-        <SpecDefinitionItem key={token.key} token={token} locale={locale} variant="detail" />
-      ))}
+      {matched.map(({ token, choice }) => {
+        if (activeSelection && choice && similar) {
+          const parent = labelsByKey.get(choice.parentKey ?? '') ?? choice.parentKey ?? ''
+          const blocked = isSimilarChoiceBlocked(choice, selectedSet)
+          const hintText = blocked
+            ? locale === 'mk'
+              ? `Прво избери ${parent}`
+              : `Choose ${parent} first`
+            : undefined
+          return (
+            <SpecSelectableDefinitionItem
+              key={token.key}
+              token={token}
+              locale={locale}
+              selected={selectedSet.has(choice.key)}
+              blocked={blocked}
+              hintId={selectionHintId}
+              hintText={hintText}
+              onToggle={() => similar.onToggleChoice(choice.key)}
+            />
+          )
+        }
+        return <SpecDefinitionItem key={token.key} token={token} locale={locale} variant="detail" />
+      })}
     </dl>
+  )
+
+  if (!hasChoices || !similar) return grid
+
+  return (
+    <div className="min-w-0">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-pressed={selectionMode}
+          onClick={() => setSelectionMode((value) => !value)}
+          className={cn(
+            'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2',
+            selectionMode
+              ? 'border-ink bg-ink text-surface'
+              : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
+          )}
+        >
+          <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+          {locale === 'mk' ? 'Најди слични' : 'Find similar'}
+          {selectedCount > 0 && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'rounded-full px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums',
+                selectionMode ? 'bg-surface/20 text-surface' : 'bg-canvas text-muted',
+              )}
+            >
+              {selectedCount}
+            </span>
+          )}
+        </button>
+        {selectionMode && (
+          <p className="text-muted text-xs leading-relaxed font-semibold">
+            {locale === 'mk'
+              ? 'Избери карактеристики за совпаѓање; резултатите се ажурираат подолу.'
+              : 'Select details to match; results update below.'}
+          </p>
+        )}
+      </div>
+      {activeSelection && blockedParents.length > 0 && (
+        <p id={selectionHintId} className="text-muted mt-2 text-xs leading-relaxed font-semibold">
+          {locale === 'mk'
+            ? `Прво избери ${blockedParents.join(', ')} за зависните карактеристики.`
+            : `Choose ${blockedParents.join(', ')} first for dependent details.`}
+        </p>
+      )}
+      {grid}
+    </div>
   )
 }

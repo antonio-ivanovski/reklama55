@@ -7,11 +7,19 @@ import type {
   Taxonomy,
 } from '#/lib/domain'
 import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
+import { mapAdSpecFilters } from '#/lib/price-cohorts'
 import { applyPricePlausibility } from '#/lib/price-plausibility'
 import { searchStateToParams, type SearchUrlState } from '#/lib/search-params'
+import {
+  SIMILAR_DEFAULT_LIMIT,
+  dedupeAndRankSimilarCandidates,
+  planSimilarQuery,
+  type SimilarChoice,
+  type SimilarMode,
+} from '#/lib/similar'
 import { toExcerpt } from '#/lib/text'
 import { cachedJson } from '#/server/cache.server'
-import { assertApiOk, upstreamRequest } from '#/server/upstream/client.server'
+import { UpstreamError, assertApiOk, upstreamRequest } from '#/server/upstream/client.server'
 import { normalizeAdDetail } from '#/server/upstream/normalize'
 import { adDetailResponseSchema } from '#/server/upstream/raw'
 
@@ -109,44 +117,92 @@ export async function getAdEnrichment(ids: number[]): Promise<Record<string, Row
   return enrichments
 }
 
-export async function getSimilarAds(ad: AdDetail, limit = 6): Promise<AdSummary[]> {
-  if (ad.categoryId == null) return []
-  try {
-    const result = await searchAds({
-      q: '',
-      categoryId: ad.categoryId,
-      cityId: null,
-      priceFrom: null,
-      priceTo: null,
-      sort: 'newest',
-      page: 1,
-      filters: {},
-    })
-    // Keep the existing organic-then-promoted order, dedupe ids after removing
-    // the current ad, and prefer the promoted copy when a promoted ad is
-    // repeated in organic results.
-    const indexById = new Map<number, number>()
-    const pool: AdSummary[] = []
-    for (const item of [...result.organic, ...result.promoted]) {
-      if (item.id === ad.id) continue
-      const existing = indexById.get(item.id)
-      if (existing !== undefined) {
-        if (item.badges.promoted && !pool[existing]?.badges.promoted) pool[existing] = item
-        continue
-      }
-      indexById.set(item.id, pool.length)
-      pool.push(item)
+export interface SimilarAdsOptions {
+  mode?: SimilarMode
+  selected?: string[]
+  limit?: number
+}
+
+export interface SimilarAdsDataResult {
+  items: AdSummary[]
+  choices: SimilarChoice[]
+  selected: string[]
+  search: SearchUrlState | null
+}
+
+function emptySimilarAdsData(): SimilarAdsDataResult {
+  return { items: [], choices: [], selected: [], search: null }
+}
+
+const SIMILAR_ADS_ERROR_MESSAGE = 'Similar listings are temporarily unavailable. Try again shortly.'
+
+function logSimilarAdsError(adId: number, error: unknown): void {
+  console.error(
+    JSON.stringify({
+      message: 'similar ads failed',
+      adId,
+      ...(error instanceof Error ? { errorName: error.name } : {}),
+      ...(error instanceof UpstreamError ? { errorCode: error.code } : {}),
+    }),
+  )
+}
+
+async function computeSimilarAdsForAd(
+  ad: AdDetail,
+  options: SimilarAdsOptions = {},
+): Promise<SimilarAdsDataResult> {
+  const categoryId = ad.categoryId
+  if (categoryId == null || !Number.isInteger(categoryId) || categoryId <= 0) {
+    return emptySimilarAdsData()
+  }
+  const schema = await getFilterSchema(categoryId)
+  const mapped = mapAdSpecFilters(ad, schema)
+  const plan = planSimilarQuery({
+    ad,
+    schema,
+    mapped,
+    ...(options.mode ? { mode: options.mode } : {}),
+    ...(options.selected !== undefined ? { selected: options.selected } : {}),
+  })
+  const choices = plan.choices
+  const firstTier = plan.tiers[0]
+  if (!plan.supported || !firstTier) {
+    return { items: [], choices, selected: [], search: null }
+  }
+
+  const limit = options.limit ?? SIMILAR_DEFAULT_LIMIT
+  let winningTier = firstTier
+  let items: AdSummary[] = []
+  for (const tier of plan.tiers) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- bounded progressive tiers (max 4), stops at the first non-empty query
+    const result = await searchAds(searchStateToParams(tier.search))
+    winningTier = tier
+    const candidates = [...result.organic, ...result.promoted]
+    const ranked = dedupeAndRankSimilarCandidates(ad, candidates, mapped, limit)
+    if (ranked.length > 0) {
+      items = ranked
+      break
     }
-    const cap = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : pool.length
-    return pool.slice(0, cap)
+  }
+  return {
+    items,
+    choices,
+    selected: winningTier.selected,
+    search: winningTier.search,
+  }
+}
+
+/**
+ * Shared structured similar-ads matching (same-model progressive specs,
+ * deterministic relevance, dedupe/source exclusion) used by the public
+ * `getSimilarAds` API while preserving its signature and [] fallback.
+ */
+export async function getSimilarAds(ad: AdDetail, limit = 6): Promise<AdSummary[]> {
+  try {
+    const result = await computeSimilarAdsForAd(ad, { mode: 'auto', limit })
+    return result.items
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        message: 'similar ads failed',
-        adId: ad.id,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    )
+    logSimilarAdsError(ad.id, error)
     return []
   }
 }
@@ -175,6 +231,36 @@ export async function getSimilarAdsForId(id: number, limit = 6): Promise<AdSumma
   const ad = await getAdById(id)
   if (!ad) return []
   return getSimilarAds(ad, limit)
+}
+
+export interface SimilarAdsForIdInput {
+  id: number
+  mode?: SimilarMode
+  selected?: string[]
+}
+
+/**
+ * Deferred ad-page similar-ads payload: bounded matching results plus the
+ * selectable mapped spec choices, the exact winning selection, and a search
+ * state describing the applied query when matching is supported.
+ */
+export async function getSimilarAdsForIdData(
+  input: SimilarAdsForIdInput,
+): Promise<SimilarAdsDataResult> {
+  if (!Number.isInteger(input.id) || input.id <= 0) return emptySimilarAdsData()
+  try {
+    const ad = await getAdById(input.id)
+    if (!ad) return emptySimilarAdsData()
+    return await computeSimilarAdsForAd(ad, {
+      ...(input.mode ? { mode: input.mode } : {}),
+      ...(input.selected !== undefined ? { selected: input.selected } : {}),
+      limit: SIMILAR_DEFAULT_LIMIT,
+    })
+  } catch (error) {
+    logSimilarAdsError(input.id, error)
+    // oxlint-disable-next-line eslint/preserve-caught-error -- client gets a generic retryable message; upstream details must not leak
+    throw new Error(SIMILAR_ADS_ERROR_MESSAGE)
+  }
 }
 
 export interface BrandHubSearchInput {

@@ -266,6 +266,8 @@ export const openapiDocument = {
         tags: ['ads'],
         operationId: 'getSimilarAds',
         summary: 'Get similar ads',
+        description:
+          'Matches structured listing specifications, excluding the source and duplicate ids. May return fewer than the requested limit or no matches. A fixed price is not required.',
         parameters: [
           idParam,
           {

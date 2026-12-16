@@ -55,6 +55,9 @@ Scope notes:
   byte body with whole-turn history trimming, server chat tool outputs to 4,000 characters, and
   automatic client continuations to 6 with per-turn client tool dedupe; details are under
   "Security and trust boundaries".
+- **Similar listings:** `get_similar_ads` and MCP `similar_ads` use the ad page's automatic
+  specification matching. Results can be empty when no close match is available. These are
+  discovery results, not price estimates; use `get_price_context` for price comparisons.
 - **Shared price context engine:** the ad-page card, REST `/api/v1/ads/{id}/price-context`, MCP
   `get_price_context`, AI server tool `/api/agent/chat` and `ask_reklama55` delegation all consume
   the structured comparable engine (`src/lib/price-cohorts.ts`, `src/lib/price-analysis.ts`,

@@ -1,18 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 
 import { JsonLd } from '#/components/JsonLd'
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { AdPage } from '#/features/ads/AdPage'
-import type { AdSummary, Locale } from '#/lib/domain'
+import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
 import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
 import { buildAdHeadCopy } from '#/lib/page-summary'
 import { adBreadcrumbJsonLd, adJsonLd } from '#/lib/seo'
-import { getAdPageData, getSimilarAdsData } from '#/server/public.functions'
-
-const EMPTY_SIMILAR: AdSummary[] = []
-const SIMILAR_STALE_TIME_MS = 5 * 60_000
+import { getAdPageData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/ad/$adId')({
   loader: async ({ params }) => {
@@ -64,26 +60,11 @@ function AdRoute() {
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   const data = Route.useLoaderData()
   const ad = data.ad
-  const adId = ad?.id ?? null
-  const similarQuery = useQuery({
-    queryKey: ['ad-similar', adId],
-    queryFn: async () => {
-      if (adId === null) return { items: [] }
-      return await getSimilarAdsData({ data: { id: adId } })
-    },
-    enabled: adId !== null,
-    staleTime: SIMILAR_STALE_TIME_MS,
-  })
   if (!ad) return null
   return (
     <>
       <JsonLd data={[adJsonLd(locale, ad), adBreadcrumbJsonLd(locale, ad)]} />
-      <AdPage
-        locale={locale}
-        ad={ad}
-        similar={similarQuery.data?.items ?? EMPTY_SIMILAR}
-        categoryPath={data.categoryPath}
-      />
+      <AdPage locale={locale} ad={ad} categoryPath={data.categoryPath} />
     </>
   )
 }

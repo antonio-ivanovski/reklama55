@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Clock, MapPin, Ruler } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 
 import { AdActions } from '#/components/AdActions'
 import { AdDiscountBadge, AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
@@ -26,6 +26,8 @@ interface AdCardProps {
   showCategory?: boolean
   enrichment?: RowEnrichment | null
   enrichmentLoading?: boolean
+  /** Optional lazy action (for example similar listings) placed under the card meta. */
+  similarAction?: ReactNode
 }
 
 export function AdCard({
@@ -36,6 +38,7 @@ export function AdCard({
   showCategory = true,
   enrichment,
   enrichmentLoading = false,
+  similarAction,
 }: AdCardProps) {
   const displayCurrency = useLocalDisplayCurrency()
   const curated = getCuratedCategory(ad.categoryId)
@@ -191,6 +194,7 @@ export function AdCard({
             </span>
           )}
         </div>
+        {similarAction && <div className="w-full">{similarAction}</div>}
       </div>
     </article>
   )

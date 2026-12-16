@@ -3,6 +3,7 @@ import {
   identityPairForSchema,
   isBrandFilter,
   normalizeRangeFilterValue,
+  parseFilterNumber,
   sanitizeFiltersWithSchema,
   type FilterOption,
   type FilterSchema,
@@ -740,4 +741,152 @@ export function planComparableCohorts(ad: AdDetail, schema: FilterSchema): Compa
     default:
       return planGeneric(ad, schema, specs)
   }
+}
+
+export type AdSpecFilterRole =
+  | 'brand'
+  | 'model'
+  | 'year'
+  | 'mileage'
+  | 'fuel'
+  | 'transmission'
+  | 'area'
+  | 'rooms'
+  | 'storage'
+  | 'condition'
+  | 'other'
+
+/**
+ * Schema-validated filter mapped from an ad detail spec, independent of the
+ * ad's price or comparable family. Used by shared similar-listing matching.
+ */
+export interface MappedAdSpecFilter {
+  /** Stable choice key: schema select key or base range key (e.g. f31, f33). */
+  key: string
+  label: string
+  labelEn?: string
+  value: string
+  valueEn?: string
+  filters: Record<string, string>
+  propertyId: number
+  parentKey?: string
+  role: AdSpecFilterRole
+  /** Underlying select/range control key (range uses fromKey). */
+  controlKey: string
+  /** Parsed range endpoints when mapped from a range control. */
+  range?: { from: number; to: number }
+  order: number
+}
+
+function roleForControl(control: { label: string; labelEn?: string }): AdSpecFilterRole {
+  const text = controlText(control)
+  if (PATTERNS.brand.test(text)) return 'brand'
+  if (PATTERNS.model.test(text)) return 'model'
+  if (PATTERNS.year.test(text)) return 'year'
+  if (PATTERNS.mileage.test(text)) return 'mileage'
+  if (PATTERNS.area.test(text)) return 'area'
+  if (PATTERNS.rooms.test(text)) return 'rooms'
+  if (PATTERNS.fuel.test(text)) return 'fuel'
+  if (PATTERNS.transmission.test(text)) return 'transmission'
+  if (PATTERNS.storage.test(text)) return 'storage'
+  if (PATTERNS.condition.test(text)) return 'condition'
+  return 'other'
+}
+
+function rolePatternForControl(control: { label: string; labelEn?: string }): RegExp | undefined {
+  const text = controlText(control)
+  if (PATTERNS.brand.test(text)) return PATTERNS.brand
+  if (PATTERNS.model.test(text)) return PATTERNS.model
+  if (PATTERNS.fuel.test(text)) return PATTERNS.fuel
+  if (PATTERNS.transmission.test(text)) return PATTERNS.transmission
+  if (PATTERNS.rooms.test(text)) return PATTERNS.rooms
+  if (PATTERNS.storage.test(text)) return PATTERNS.storage
+  if (PATTERNS.condition.test(text)) return PATTERNS.condition
+  if (PATTERNS.year.test(text)) return PATTERNS.year
+  if (PATTERNS.area.test(text)) return PATTERNS.area
+  if (PATTERNS.mileage.test(text)) return PATTERNS.mileage
+  return undefined
+}
+
+/**
+ * Maps every validly matched detail spec of an ad onto the category filter
+ * schema, reusing the comparable cohort matchers. Unlike price-cohort plans it
+ * does not depend on a fixed price, family profile or minimum attribute count:
+ * all mapped select/range specs are returned in schema order with stable keys
+ * and dependent parent keys, and every filter was already validated by the
+ * cohort matchers (dependent options use the mapped parent value).
+ */
+export function mapAdSpecFilters(
+  ad: Pick<AdDetail, 'specs'>,
+  schema: FilterSchema,
+): MappedAdSpecFilter[] {
+  if (!schema || schema.controls.length === 0) return []
+  const specs = ad.specs
+  const entries: MappedAdSpecFilter[] = []
+  const selectedOptions = new Map<string, FilterOption>()
+  const settled = new Set<string>()
+  const controlOrder = new Map<string, number>()
+  schema.controls.forEach((control, index) => {
+    controlOrder.set(control.kind === 'range' ? control.fromKey : control.key, index)
+  })
+
+  const selectControls = schema.controls.filter(isSelectControl)
+  let progress = true
+  while (progress) {
+    progress = false
+    for (const control of selectControls) {
+      if (settled.has(control.key)) continue
+      if (control.dependsOn && !settled.has(control.dependsOn)) continue
+      settled.add(control.key)
+      progress = true
+      let parentValue: string | undefined
+      if (control.dependsOn) {
+        parentValue = selectedOptions.get(control.dependsOn)?.value
+        if (!parentValue) continue
+      }
+      const option = matchSelectOption(control, specs, parentValue, rolePatternForControl(control))
+      if (!option) continue
+      selectedOptions.set(control.key, option)
+      entries.push({
+        key: control.key,
+        label: control.label,
+        ...(control.labelEn ? { labelEn: control.labelEn } : {}),
+        value: option.label,
+        ...(option.labelEn ? { valueEn: option.labelEn } : {}),
+        filters: { [control.key]: option.value },
+        propertyId: control.propertyId,
+        ...(control.dependsOn ? { parentKey: control.dependsOn } : {}),
+        role: roleForControl(control),
+        controlKey: control.key,
+        order: controlOrder.get(control.key) ?? entries.length,
+      })
+    }
+  }
+
+  for (const control of schema.controls) {
+    if (!isRangeControl(control)) continue
+    const part = genericRangePart(control, specs)
+    if (!part) continue
+    const fromRaw = part.filters[control.fromKey]
+    const toRaw = part.filters[control.toKey]
+    const from = fromRaw !== undefined ? parseFilterNumber(fromRaw) : null
+    const to = toRaw !== undefined ? parseFilterNumber(toRaw) : null
+    const baseKey = control.fromKey.replace(/_from$/, '')
+    entries.push({
+      key: baseKey,
+      label: control.label,
+      ...(control.labelEn ? { labelEn: control.labelEn } : {}),
+      value: part.criterion.value,
+      ...(part.criterion.valueEn ? { valueEn: part.criterion.valueEn } : {}),
+      filters: part.filters,
+      propertyId: control.propertyId,
+      role: roleForControl(control),
+      controlKey: control.fromKey,
+      ...(from !== null && to !== null ? { range: { from, to } } : {}),
+      order: controlOrder.get(control.fromKey) ?? entries.length,
+    })
+  }
+
+  entries.sort((left, right) => left.order - right.order)
+  return entries
 }

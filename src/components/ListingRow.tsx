@@ -24,6 +24,8 @@ interface ListingRowProps {
   showCategory?: boolean
   /** Save/compare controls; rendered in the price rail on desktop and inline on mobile. */
   actions?: ReactNode
+  /** Optional lazy action (for example similar listings) placed below the row actions. */
+  similarAction?: ReactNode
 }
 
 export function ListingRow({
@@ -34,6 +36,7 @@ export function ListingRow({
   enrichmentLoading = false,
   showCategory = true,
   actions,
+  similarAction,
 }: ListingRowProps) {
   const displayCurrency = useLocalDisplayCurrency()
   const curated = getCuratedCategory(ad.categoryId)
@@ -141,6 +144,8 @@ export function ListingRow({
           </div>
 
           {actions && <div className="flex items-center gap-1.5 md:mt-1">{actions}</div>}
+
+          {similarAction && <div className="w-full md:mt-1">{similarAction}</div>}
 
           <Link
             to="/$locale/ad/$adId"

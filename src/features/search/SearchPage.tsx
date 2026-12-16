@@ -356,6 +356,7 @@ export function SearchPage({
           locale={locale}
           priority={priority}
           initialEnrichment={enrichments[String(ad.id)]}
+          showSimilar
         />
       )
     }

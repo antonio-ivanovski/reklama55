@@ -73,6 +73,53 @@ function stubUpstream(): void {
           ],
         })
       }
+      if (url.pathname.endsWith('/GetSearchProperties')) {
+        return jsonResponse({
+          status: true,
+          values: [
+            {
+              id: 1,
+              controlID: 'f31',
+              categoryId: 24,
+              title: 'Марка',
+              searchControlType: 1,
+              multiple: false,
+              rank: 1,
+              items: [
+                {
+                  id: 1,
+                  propertyId: 31,
+                  title: 'Audi',
+                  value: '85',
+                  rank: 1,
+                  parentId: null,
+                  isToList: true,
+                },
+              ],
+            },
+            {
+              id: 2,
+              controlID: 'f32',
+              categoryId: 24,
+              title: 'Модел',
+              searchControlType: 1,
+              multiple: false,
+              rank: 2,
+              items: [
+                {
+                  id: 2,
+                  propertyId: 32,
+                  title: 'A4',
+                  value: '322',
+                  rank: 1,
+                  parentId: 85,
+                  isToList: true,
+                },
+              ],
+            },
+          ],
+        })
+      }
       if (url.pathname.endsWith('/Search')) {
         return jsonResponse({
           status: true,
@@ -110,7 +157,10 @@ function detail(id: number, categoryId: number | null = 24): AdDetail {
     categoryName: 'Автомобили',
     publishedAt: null,
     dateLabel: null,
-    specs: [],
+    specs: [
+      { propertyId: 31, label: 'Марка', value: 'Audi', valueId: '85' },
+      { propertyId: 32, label: 'Модел', value: 'A4', valueId: '322' },
+    ],
     badges: { promoted: false, highlighted: false, company: false, isNew: false, urgent: false },
     description: '',
     latitude: null,

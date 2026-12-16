@@ -223,6 +223,11 @@ the display label) and a normalized https `videoUrl` on allowlisted hosts.
 `limit` is optional, integer 1–12, default 6 (400 `INVALID_LIMIT`). Returns `{ "items": AdSummary[],
 "count": number }`; 404 when the source ad is missing.
 
+Matching uses the source listing's structured specifications and category filters, not just
+the newest listings in the category. Automatic matching can relax secondary criteria, excludes
+the source and duplicate ids, and may return fewer than `limit` results or none. A fixed price
+is not required. The same default matching powers MCP `similar_ads` and the assistant.
+
 ### `GET /api/v1/ads/{id}/price-context`
 
 `id` must be a positive integer (400 `INVALID_AD_ID`); 404 `NOT_FOUND` when the ad does not exist

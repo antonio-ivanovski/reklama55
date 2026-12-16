@@ -13,7 +13,7 @@ import {
   getAdEnrichment,
   getBrandHubSearchData,
   getCategoryHubSearchData,
-  getSimilarAdsForId,
+  getSimilarAdsForIdData,
   loadAdPageData,
 } from './services/ads.server'
 import { getFilterSchema } from './services/filters.server'
@@ -139,13 +139,19 @@ export const getAdPageData = createServerFn({ method: 'GET' })
   .validator((data: unknown) => adPageInput.parse(data))
   .handler(async ({ data }) => loadAdPageData(data.id))
 
-/** Deferred similar-ads query for the ad page (loaded after first paint). */
+const similarAdsInput = adPageInput.extend({
+  mode: z.enum(['auto', 'alternatives', 'price']).optional(),
+  selected: z.array(z.string().trim().min(1).max(80)).max(64).optional(),
+})
+
+/**
+ * Deferred similar-ads query for the ad page (loaded after first paint):
+ * returns matching items, selectable mapped spec choices, the exact applied
+ * selection, and the search state describing the winning query.
+ */
 export const getSimilarAdsData = createServerFn({ method: 'GET' })
-  .validator((data: unknown) => adPageInput.parse(data))
-  .handler(async ({ data }) => {
-    const items = await getSimilarAdsForId(data.id)
-    return { items }
-  })
+  .validator((data: unknown) => similarAdsInput.parse(data))
+  .handler(async ({ data }) => getSimilarAdsForIdData(data))
 
 export const getTaxonomyData = createServerFn({ method: 'GET' }).handler(async () => {
   const taxonomy = await getTaxonomy()
