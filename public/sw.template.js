@@ -114,6 +114,7 @@ self.addEventListener('install', function (event) {
     (async function () {
       await cacheStaticAssets()
       await cacheRouteShells()
+      await self.skipWaiting()
     })(),
   )
 })
@@ -136,13 +137,6 @@ self.addEventListener('activate', function (event) {
       await cacheRouteShells()
     })(),
   )
-})
-
-self.addEventListener('message', function (event) {
-  const data = event.data
-  if (data && typeof data === 'object' && data.type === 'SKIP_WAITING') {
-    self.skipWaiting()
-  }
 })
 
 async function handleNavigation(request, url) {

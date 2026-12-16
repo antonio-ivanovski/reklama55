@@ -376,7 +376,8 @@ Search responses do not return descriptions or full `adProperties`. Implementati
 - PWA: manifest (`name`, icons 192/512/maskable, theme/background colors, standalone, start_url
   `/{locale}`), service worker (`public/sw.template.js` built by `scripts/build-sw.mjs`) caching
   static assets + route shells on 200 HTML only, never authenticated or API responses blindly;
-  offline banner, update prompt, offline saved view.
+  offline banner, offline saved view; eager service worker updates activate immediately and
+  reload once when a new version takes control (no approval prompt).
 - Tests: RTL for save/unsave, compare count/limit, collection add/note, IDB wrapper happy path and
   PWA manifest/store regressions; no E2E.
 
@@ -497,7 +498,7 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   export/import/clear; guest state; account sync hooks.
 - [x] **B4 PWA:** manifest + icons + theme, hand-written service worker caching static assets +
   route shells only, never `/api/*`, `/_serverFn*`, or cross-origin data; offline saved view,
-  install/update UI; minimal tests for manifest/store.
+  automatic eager updates, install UI; minimal tests for manifest/SW/store.
 
 ### Milestone C — Agent layer (implemented)
 

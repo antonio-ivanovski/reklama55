@@ -244,6 +244,13 @@ function createSwHarness(source: string) {
 }
 
 describe('service worker navigation caching', () => {
+  test('template skips waiting during install so updates activate eagerly', async () => {
+    const source = await Bun.file(join(root, 'public/sw.template.js')).text()
+    expect(source).toContain('await self.skipWaiting()')
+    expect(source).not.toContain('SKIP_WAITING')
+    expect(source).not.toContain("addEventListener('message'")
+  })
+
   test('template allowlists only queryless route shells for the pages cache', async () => {
     const source = await Bun.file(join(root, 'public/sw.template.js')).text()
     expect(source).toContain('reklama55-pages-v2')

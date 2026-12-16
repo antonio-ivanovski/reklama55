@@ -1,5 +1,5 @@
-import { Download, RefreshCw, Share, Smartphone, WifiOff, X } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Download, Share, Smartphone, WifiOff, X } from 'lucide-react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import type { Locale } from '#/lib/domain'
 
@@ -15,9 +15,6 @@ const COPY: Record<
   Locale,
   {
     offline: string
-    updateTitle: string
-    refresh: string
-    later: string
     install: string
     iosHint: string
     close: string
@@ -26,9 +23,6 @@ const COPY: Record<
 > = {
   mk: {
     offline: 'Нема интернет врска. Прикажани се достапните податоци.',
-    updateTitle: 'Достапна е нова верзија',
-    refresh: 'Освежи',
-    later: 'Подоцна',
     install: 'Инсталирај апликација',
     iosHint: 'За да ја инсталираш апликацијата: Сподели → Додај на почетен екран.',
     close: 'Затвори',
@@ -36,9 +30,6 @@ const COPY: Record<
   },
   en: {
     offline: 'You are offline. Available data is shown.',
-    updateTitle: 'A new version is available',
-    refresh: 'Refresh',
-    later: 'Later',
     install: 'Install app',
     iosHint: 'To install: Share → Add to Home Screen.',
     close: 'Close',
@@ -115,75 +106,39 @@ export function PwaControls({ locale }: { locale: Locale }) {
     getIosHintEligible,
     getServerFalse,
   )
-  const [updateReady, setUpdateReady] = useState(false)
-  const [updateDismissed, setUpdateDismissed] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [iosHintDismissed, setIosHintDismissed] = useState(false)
-  const registrationRef = useRef<ServiceWorkerRegistration | null>(null)
-  const reloadOnControllerChangeRef = useRef(false)
 
-  // Service worker registration + update prompt (production only).
+  // Service worker registration + eager updates (production only).
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return undefined
 
-    let disposed = false
-    let watchedWorker: ServiceWorker | null = null
-    let stateChangeHandler: (() => void) | null = null
-    let updateFoundHandler: (() => void) | null = null
+    let hasSeenController = navigator.serviceWorker.controller !== null
+    let reloading = false
 
     const handleControllerChange = () => {
-      if (!reloadOnControllerChangeRef.current) return
-      reloadOnControllerChangeRef.current = false
+      if (!navigator.serviceWorker.controller) return
+      // The first claim on a fresh install is not an update; don't reload for it.
+      if (!hasSeenController) {
+        hasSeenController = true
+        return
+      }
+      if (reloading) return
+      reloading = true
       window.location.reload()
     }
 
-    const markUpdateReady = () => {
-      if (disposed || !navigator.serviceWorker.controller) return
-      setUpdateReady(true)
-      setUpdateDismissed(false)
-    }
-
-    const watchInstallingWorker = (worker: ServiceWorker | null) => {
-      if (!worker || worker === watchedWorker) return
-      if (watchedWorker && stateChangeHandler) {
-        watchedWorker.removeEventListener('statechange', stateChangeHandler)
-      }
-      watchedWorker = worker
-      const onStateChange = () => {
-        if (worker.state === 'installed') markUpdateReady()
-      }
-      stateChangeHandler = onStateChange
-      worker.addEventListener('statechange', onStateChange)
-    }
-
-    const register = async () => {
-      try {
-        const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
-        if (disposed) return
-        registrationRef.current = registration
-        if (registration.waiting) markUpdateReady()
-        watchInstallingWorker(registration.installing)
-        const onUpdateFound = () => watchInstallingWorker(registration.installing)
-        updateFoundHandler = onUpdateFound
-        registration.addEventListener('updatefound', onUpdateFound)
-      } catch {
-        // A failed service worker registration must never break the app shell.
-      }
-    }
-
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange)
-    void register()
+    try {
+      void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+        // A failed service worker registration must never break the app shell.
+      })
+    } catch {
+      // A failed service worker registration must never break the app shell.
+    }
 
     return () => {
-      disposed = true
       navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange)
-      const registration = registrationRef.current
-      if (registration && updateFoundHandler) {
-        registration.removeEventListener('updatefound', updateFoundHandler)
-      }
-      if (watchedWorker && stateChangeHandler) {
-        watchedWorker.removeEventListener('statechange', stateChangeHandler)
-      }
     }
   }, [])
 
@@ -202,18 +157,6 @@ export function PwaControls({ locale }: { locale: Locale }) {
       window.removeEventListener('appinstalled', handleAppInstalled)
     }
   }, [])
-
-  const handleRefresh = () => {
-    const waiting = registrationRef.current?.waiting
-    if (!waiting) {
-      window.location.reload()
-      return
-    }
-    reloadOnControllerChangeRef.current = true
-    // ServiceWorker.postMessage takes no targetOrigin; the rule targets window.postMessage.
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin
-    waiting.postMessage({ type: 'SKIP_WAITING' })
-  }
 
   const handleInstall = async () => {
     const promptEvent = installPrompt
@@ -237,11 +180,10 @@ export function PwaControls({ locale }: { locale: Locale }) {
     setIosHintDismissed(true)
   }
 
-  const showUpdate = updateReady && !updateDismissed
   const showInstall = installPrompt !== null
   // iOS Safari install hint (Share -> Add to Home Screen), never on desktop or standalone.
   const showIosHint = iosHintEligible && !iosHintDismissed
-  const hasBottomBanners = showUpdate || showInstall || showIosHint
+  const hasBottomBanners = showInstall || showIosHint
 
   if (!isOffline && !hasBottomBanners) return null
 
@@ -267,39 +209,6 @@ export function PwaControls({ locale }: { locale: Locale }) {
           lang={locale}
           className="pointer-events-none fixed inset-x-0 bottom-0 z-[65] flex flex-col items-center gap-2 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end sm:px-6"
         >
-          {showUpdate && (
-            <output
-              aria-live="polite"
-              className="border-ink bg-surface text-ink shadow-tag pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border-2 p-3.5"
-            >
-              <span className="bg-butter border-ink grid size-9 shrink-0 place-items-center rounded-xl border-2">
-                <RefreshCw aria-hidden="true" className="size-4" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm leading-snug font-extrabold">
-                  {copy.updateTitle}
-                </span>
-                <span className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleRefresh}
-                    className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold transition-colors"
-                  >
-                    <RefreshCw aria-hidden="true" className="size-3.5" />
-                    {copy.refresh}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUpdateDismissed(true)}
-                    className="border-line bg-surface text-ink hover:border-ink inline-flex h-9 items-center rounded-full border px-3.5 text-xs font-bold transition-colors"
-                  >
-                    {copy.later}
-                  </button>
-                </span>
-              </span>
-            </output>
-          )}
-
           {showInstall && (
             <div className="border-ink bg-surface text-ink shadow-tag pointer-events-auto flex w-full max-w-sm items-center gap-1.5 rounded-2xl border-2 p-1.5">
               <button
