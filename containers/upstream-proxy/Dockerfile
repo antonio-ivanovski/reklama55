@@ -1,4 +1,5 @@
-FROM python:3.12-alpine
+# Docker Official Image mirror on ECR Public avoids Docker Hub auth failures in CI.
+FROM public.ecr.aws/docker/library/python:3.12-alpine
 
 WORKDIR /app
 COPY server.py /app/server.py
