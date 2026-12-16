@@ -135,6 +135,27 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
 - **Out of scope (official links):** account deletion, premium subscriptions/payments and social
   OAuth; the UI links to reklama5.mk for these.
 
+## Listing alerts
+
+`/api/v1/account/notifications` uses the private account BFF for opt-in subscriptions,
+preferences and the inbox. The scheduled Worker uses public listing data, not account tokens.
+The recipient is derived from the verified upstream profile on authenticated access, not from
+a client-supplied address. Account changes made upstream are not visible until that refresh.
+D1 stores the address encrypted with AES-GCM, using separate key derivation for recipients
+and unsubscribe signatures. Rotating the underlying key invalidates old links and requires
+recipient refresh. Treat unsubscribe URLs as sensitive and exclude query strings from logs.
+
+`/api/notifications/unsubscribe` is the narrow exception to session-based writes: a signed,
+expiring capability grants only email opt-out for one subscription or one user. GET is a
+confirmation page; POST applies the change without login. The route has no public CORS,
+uses no-store and no-referrer, and does not change in-app delivery. Cloudflare suppression
+errors disable email and retain a hashed address to prevent repeated attempts. Provider
+acceptance is not proof of inbox delivery; retries after a crash can duplicate a message.
+
+Only the last observed price is kept for comparison. Notification payloads include the
+specific change and selected public facts. Events and stale observations expire after 90 days;
+inactive alert accounts without active sessions are eligible for cleanup after 180 days.
+
 ## Response headers
 
 `src/server.ts` wraps every Worker response (Start HTML pages and Hono API responses alike) with
