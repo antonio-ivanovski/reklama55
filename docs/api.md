@@ -32,7 +32,7 @@ Entry points:
   `/api/openapi.json`, and `/llms.txt` (including `OPTIONS` preflight returning 204). `/mcp`,
   `/robots.txt`, and `/sitemap.xml` do not send CORS headers.
 - `Cache-Control: public, max-age=...` is modest per endpoint (taxonomy/filters 3600s, search 60s,
-  ads/enrichments 120s, meta 300s).
+  ads/enrichments 120s, price context 600s, meta 300s).
 - Malformed query parameters are validated strictly per endpoint; search URL parsing follows the
   site parser and silently drops unknown or malformed parameters and invalid property filters.
   Use the returned `query` object as the canonical applied state.
@@ -98,8 +98,10 @@ property filters `f<propertyId>`, `f<propertyId>_from`, `f<propertyId>_to`. `vie
 
 Flow: `q` gets deterministic MK/EN smart parsing for category/city/price hints, explicit params
 win, filters are validated against the category filter schema (only when `cat` is set), then
-`searchAds` runs. Results are 45 per page with promoted and organic counts separated; `items` are
-full normalized `AdSummary` objects in upstream order.
+`searchAds` runs. If a category filter schema cannot be loaded upstream, the request fails with a
+502/503 upstream error instead of silently running unfiltered. Results are 45 per page with
+promoted and organic counts separated; `items` are full normalized `AdSummary` objects in upstream
+order.
 
 ```bash
 curl 'https://reklama55.antonioivanovski.workers.dev/api/v1/search?q=bmw&cat=24&f31=84'
@@ -144,19 +146,62 @@ curl 'https://reklama55.antonioivanovski.workers.dev/api/v1/search?q=bmw&cat=24&
 ### `GET /api/v1/filters?catId={id}`
 
 `catId` is required and must be a positive integer (400 `INVALID_CATEGORY` otherwise). Returns
-`{ "schema": FilterSchema }` with `select`, `range`, and `unknown` controls. Schema load failures
-degrade to an empty control list by the service.
+`{ "schema": FilterSchema }` with `select`, `range`, and `unknown` controls. Categories without
+filters return a valid empty `controls` list (cached like any other empty schema). Upstream schema
+load failures propagate as 502/503 upstream errors (see error mapping) rather than returning an
+empty schema, so searches are never run unfiltered.
 
 ### `GET /api/v1/ads/{id}`
 
 `id` must be a positive integer (400 `INVALID_AD_ID`). Returns `{ "ad": AdDetail }` or 404
-`NOT_FOUND`. Detail includes public seller fields shown on the site (including phone/email/website)
-and up to 12 image URLs.
+`NOT_FOUND`. Detail includes public seller identity fields only (`id`, `name`, `city`,
+`municipality`, `isVerified`, `isPremium`, `isCompany`, `logoUrl`); seller contact fields
+(`phone`, `email`, `website`) are omitted. Includes up to 12 image URLs and a normalized https
+`videoUrl` on allowlisted hosts.
 
 ### `GET /api/v1/ads/{id}/similar?limit={n}`
 
 `limit` is optional, integer 1–12, default 6 (400 `INVALID_LIMIT`). Returns `{ "items": AdSummary[],
 "count": number }`; 404 when the source ad is missing.
+
+### `GET /api/v1/ads/{id}/price-context`
+
+`id` must be a positive integer (400 `INVALID_AD_ID`); 404 `NOT_FOUND` when the ad does not exist
+or upstream ad lookup fails with the usual 502/503 mapping. Returns `{ "ad_id": number, "context":
+PriceContext | null }` with `Cache-Control: public, max-age=600`.
+
+Comparable price context is computed only for fixed-price EUR ads with a category. Tiers are tried
+in order — brand+model, brand, then category — using price-sorted upstream searches sampled across
+the first, middle and last pages (max 3 pages per tier, prices evenly capped at 60 across the
+sample range so the median/max are not biased by the cheapest page). Only other fixed-price EUR
+listings are counted; the ad itself and duplicates are excluded. If a tier has fewer than 4
+comparable listings the next tier is tried, and `context` is `null` when no tier reaches the
+minimum (or the ad is non-EUR/not fixed price). Median/min/max are returned in EUR, and `position`
+compares `adPrice` to the median: `below` / `above` outside ±10%, otherwise `around`. Results are
+cached upstream-side for 1 hour.
+
+```json
+{
+  "ad_id": 482193,
+  "context": {
+    "categoryId": 24,
+    "comparable": {
+      "category": "Автомобили",
+      "brand": "Volkswagen",
+      "model": "Passat",
+      "year": 2018,
+      "level": "model"
+    },
+    "sampleSize": 12,
+    "min": 5200,
+    "median": 7400,
+    "max": 9900,
+    "currency": "EUR",
+    "adPrice": 8500,
+    "position": "above"
+  }
+}
+```
 
 ### `GET /api/v1/row-enrichments?ids=1,2,3`
 
@@ -167,8 +212,9 @@ Missing or failed ads are skipped.
 ## OpenAPI, llms.txt, robots.txt, sitemap.xml
 
 - OpenAPI 3.1 (`src/server/api/openapi.ts`) documents all REST endpoints, parameters, response
-  schemas (`AdSummary`, `AdDetail`, `FilterControl` union, `SearchResponse`, `ErrorResponse`, etc.)
-  and is served as JSON at both `/api/openapi.json` and `/openapi.json`.
+  schemas (`AdSummary`, `AdDetail`, `PublicSeller`, `PriceContext`, `PriceContextResponse`,
+  `ComparableFields`, `PricePosition`, `FilterControl` union, `SearchResponse`, `ErrorResponse`,
+  etc.) and is served as JSON at both `/api/openapi.json` and `/openapi.json`.
 - `/llms.txt` is markdown-style plain text: key pages, REST endpoint list, machine-readable links,
   MCP tool names, data/limits notes, attribution and disclaimer. No secrets or env values.
 - `/robots.txt` allows all paths and advertises the sitemap.
@@ -186,7 +232,8 @@ sessions, no server-side state, and no request-body logging.
 
 Supported JSON-RPC methods:
 
-- `initialize` → echoes the requested `protocolVersion` (default `2025-03-26`), reports
+- `initialize` → returns the requested `protocolVersion` only when it is supported
+  (`2025-03-26`); missing, unsupported, or oversized values fall back to `2025-03-26`. Reports
   `capabilities.tools.listChanged: false`, `serverInfo: { name: "reklama55", version: "1.0.0" }`,
   and short instructions.
 - `notifications/initialized` and any notification without `id` → HTTP 202 with empty body.
@@ -199,34 +246,51 @@ Supported JSON-RPC methods:
   → `-32700` (HTTP 400); request body over 64 KB → `-32600` (HTTP 413).
 
 All tools carry `annotations: { readOnlyHint: true, untrustedContentHint: true }`. Outputs are
-`{ content: [{ type: "text", text: JSON.stringify(payload) }] }` bounded to roughly 1500
-characters (arrays shrink if needed) and remain valid JSON. Listing/category text is untrusted
-upstream content.
+`{ content: [{ type: "text", text: JSON.stringify(payload) }] }` bounded to 1500 characters
+(arrays shrink if needed) and remain valid JSON. If an output cannot fit the budget, the tool
+returns `isError: true` with text JSON `{ "error": ..., "code": "OUTPUT_TOO_LARGE",
+"retryable": false }`. Listing/category text is untrusted upstream content.
 
 | Tool | Arguments | Returns (compact JSON text) |
 | --- | --- | --- |
 | `search_ads` | `query?`, `category?` (name/id), `city?` (name/id), `price_min?`, `price_max?`, `sort?` (`newest`\|`price_asc`), `page?` (1–500), `filters?` (object of `f*` values) | `total`, `page`, `page_size`, `total_pages`, `applied` (canonical query string), `url`, `returned`, `truncated`, up to 8 `items` (`id`, `title`, `price`, `location?`, `category?`, `url`) |
-| `get_ad` | `id` (required) | `id`, `title`, `price`, `location?`, `category?`, `posted_at?`, `specs` (≤12 `{label,value}`), `description_excerpt?` (≤300 chars), `seller_name?`, `url`, `image?` (first image) |
-| `get_filter_options` | `category?` (name/id) | `category` (`id`, `title`, `title_en`), `controls_total`, `controls_truncated`, controls with `kind`, `key`/`from_key`/`to_key`, `label`/`label_en`, `unit?`, `depends_on?`, `options` (capped at 40, with `options_total`/`options_truncated`) or range `presets` (≤8 with `presets_total`) |
+| `get_ad` | `id` (required) | `id`, `title`, `price`, `location?`, `category?`, `posted_at?`, `specs` (≤12 `{label,value}`), `description_excerpt?` (≤300 chars), `seller_name?`, `url`, `image?` (first image). Never returns seller contact details. |
+| `get_filter_options` | `category` (required, name/id), `control?` (key or label), `parent_value?`, `option_query?`, `page?` (1–500) | Without `control`: `category_id`, `category`, `controls` (≤24 compact summaries `{ key \| from_key+to_key, label, kind, options_count?, depends_on?, unit?, presets? }`, truncated to fit), `total_controls`, `controls_truncated`, `hint`. With `control`: `category_id`, `category`, `control` metadata, `options` (`{ value, label, parent_value? }`, page size 10), `page`, `page_size`, `total_count`, `total_pages`. Range/unknown controls return metadata with empty `options` and `total_count: 0`. |
 | `list_categories` | `parent_id?`, `level?` (1–4) | defaults to top-level roots; `parent_id`, `level`, `total`, `returned`, `truncated`, items `{ id, title, title_en?, has_children }` |
 | `similar_ads` | `id` (required), `limit?` (1–6, default 6) | `id`, `count`, up to 6 compact `items` |
+
+`get_filter_options` mirrors the WebMCP tool model: first call it with `category` only to get the
+compact control list (no option arrays; long labels are shortened to ~60 chars, controls are
+truncated from the end to fit 1500 chars, and `total_controls` stays accurate). Then call again
+with `control` (select key, range `from_key`/`to_key`, or folded MK/EN label) to list choices.
+Options are paginated at 10 per page with labels shortened to ~60 chars (and further if needed to
+fit the budget). Dependent controls (e.g. model after brand) require `parent_value` (option value
+or folded label); omitting it returns `isError: true` with code `FILTER_DEPENDS_ON_PARENT`, and an
+unknown control or parent value returns `FILTER_UNKNOWN` with available keys or example options.
+`option_query` filters options by folded label match; passing `parent_value` to a control that
+does not depend on another returns `INVALID_INPUT`. A missing/unknown `category` returns
+`INVALID_ARGUMENTS` or `CATEGORY_NOT_FOUND`.
 
 Name resolution: numeric ids are checked against the taxonomy; names are matched via folded
 title matching plus the same MK/EN smart-search aliases used by the site. Missing categories or
 cities return `isError: true` with actionable guidance (`CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`).
 
-No-PII and read-only guarantees for MCP:
+No-PII and read-only guarantees (MCP and REST):
 
-- `get_ad` never returns seller `phone`, `email`, or `website` (only the public display name).
-  Public REST `/api/v1/ads/{id}` matches the public site detail and does include those seller
-  contact fields; do not confuse the two surfaces.
+- Both surfaces omit seller contact details. MCP `get_ad` returns only `seller_name`; REST
+  `/api/v1/ads/{id}` returns only public seller identity fields (`id`, `name`, `city`,
+  `municipality`, `isVerified`, `isPremium`, `isCompany`, `logoUrl`). Seller `phone`, `email`,
+  and `website` are never returned by the API or MCP.
+- Category filter schema failures propagate as upstream errors (`502`/`503` on REST; `isError`
+  with `retryable: true` on affected MCP tools) instead of silently returning empty controls.
 - No write, account, login, or messaging methods/tools exist; unknown methods are rejected.
 - No upstream secrets, proxy tokens, or raw upstream URLs are exposed by any endpoint.
 
 ## Limits, attribution and future work
 
 - Bounds: search page ≤500 (45 results/page); MCP search items ≤8; similar ads ≤12 REST / ≤6 MCP;
-  row enrichments ≤8 unique ids; MCP body ≤64 KB; taxonomy/sitemap static lists bounded.
+  row enrichments ≤8 unique ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP
+  body ≤64 KB; taxonomy/sitemap static lists bounded.
 - No full-catalog index or crawler endpoints; taxonomy and filter schemas are cached upstream.
 - Attribution: data comes from the Reklama5 public mobile API. reklama55 is an independent
   project, not affiliated with Reklama5; verify listing details with the seller.

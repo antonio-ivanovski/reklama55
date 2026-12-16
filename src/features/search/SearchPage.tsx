@@ -22,6 +22,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import { AdActions } from '#/components/AdActions'
 import { AdCard } from '#/components/AdCard'
+import { BrowseRail } from '#/components/BrowseRail'
 import { CategoryIcon } from '#/components/CategoryIcon'
 import { CompareTray } from '#/components/CompareTray'
 import { FilterForm } from '#/components/FilterForm'
@@ -31,12 +32,7 @@ import { SaveSearchButton } from '#/components/SaveSearchButton'
 import { SearchEmpty } from '#/components/StatePanels'
 import { SearchAgentTools } from '#/features/agent/SearchAgentTools'
 import { categoryIconFor } from '#/lib/catalog'
-import {
-  categoryBreadcrumb,
-  categoryChildren,
-  categoryOptionLabel,
-  topLevelCategories,
-} from '#/lib/categories'
+import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, RowEnrichment, SearchResult, Taxonomy } from '#/lib/domain'
 import { describeActiveFilters, removeFilterFromState, type FilterSchema } from '#/lib/filters'
@@ -51,6 +47,7 @@ import {
 import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 import { readStoredView, writeStoredView } from '#/lib/view-preference'
 
+import { RecentSearchRecorder } from './RecentSearchRecorder'
 import { ResultRow } from './ResultRow'
 import { useRowEnrichments } from './use-row-enrichments'
 
@@ -206,9 +203,6 @@ export function SearchPage({
   const linkState: SearchUrlState = view === 'grid' ? { ...state, view: 'grid' } : { ...state }
   const breadcrumb = categoryBreadcrumb(taxonomy.categories, state.cat ?? null)
   const category = breadcrumb[breadcrumb.length - 1] ?? null
-  const children = category
-    ? categoryChildren(taxonomy.categories, category.id)
-    : topLevelCategories(taxonomy)
   const filterCount = activeFilterCount(linkState)
   // Upstream can repeat a promoted ad inside the organic list and occasionally duplicates rows.
   // Render each ad once, and never re-list a promoted ad as an organic result.
@@ -365,6 +359,7 @@ export function SearchPage({
 
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <RecentSearchRecorder locale={locale} state={state} taxonomy={taxonomy} />
       <div className="mb-5 flex flex-col gap-3">
         <nav
           aria-label="Патека"
@@ -441,6 +436,16 @@ export function SearchPage({
         </div>
       </div>
 
+      <div className="mb-6">
+        <BrowseRail
+          key={buildSearchQueryString(state)}
+          locale={locale}
+          taxonomy={taxonomy}
+          state={linkState}
+          schema={filterSchema}
+        />
+      </div>
+
       <div className="border-line/80 bg-canvas/95 sticky top-[68px] z-30 -mx-4 mb-5 flex items-center gap-2 border-y px-4 py-2.5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">
         <button
           type="button"
@@ -457,23 +462,6 @@ export function SearchPage({
             </span>
           )}
         </button>
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-          {children.map((child) => (
-            <Link
-              key={child.id}
-              to="/$locale/search"
-              params={{ locale }}
-              search={categoryState(child.id)}
-              className="border-line bg-surface text-ink hover:border-ink inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors"
-            >
-              <CategoryIcon
-                name={categoryIconFor(child.id, child.title).icon}
-                className="text-ink/65 size-3.5 shrink-0"
-              />
-              {categoryOptionLabel(locale, child)}
-            </Link>
-          ))}
-        </div>
       </div>
 
       <div className="grid items-start gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -539,7 +527,7 @@ export function SearchPage({
           )}
 
           {!hasAnyResults ? (
-            <SearchEmpty locale={locale} />
+            <SearchEmpty locale={locale} state={linkState} />
           ) : (
             <div className="flex flex-col gap-10">
               {promotedItems.length > 0 && (

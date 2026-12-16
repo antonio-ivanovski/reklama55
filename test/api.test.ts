@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { apiApp } from '#/server/api/app'
+import type { AdDetail } from '#/lib/domain'
+import type { FilterControl, FilterSchema } from '#/lib/filters'
+import { SITE_URL } from '#/lib/seo'
+import { apiApp, toPublicAdDetail } from '#/server/api/app'
+import {
+  boundedToolResult,
+  buildMcpFilterControls,
+  buildMcpFilterOptions,
+  negotiateProtocolVersion,
+} from '#/server/api/mcp'
+import { clearMemoryCache } from '#/server/cache.server'
 
 const originalFetch = globalThis.fetch
 
@@ -58,7 +68,7 @@ describe('API discovery endpoints', () => {
     const body = await readJson<Record<string, unknown>>(response)
     expect(body.name).toBe('reklama55')
     expect(body.version).toBe('1.0.0')
-    expect(body.siteUrl).toBe('https://reklama55.antonioivanovski.workers.dev')
+    expect(body.siteUrl).toBe(SITE_URL)
     expect(body.openapi).toBe('/api/openapi.json')
     expect(body.mcp).toBe('/mcp')
     expect(body.llms).toBe('/llms.txt')
@@ -87,11 +97,43 @@ describe('API discovery endpoints', () => {
         '/api/v1/filters',
         '/api/v1/ads/{id}',
         '/api/v1/ads/{id}/similar',
+        '/api/v1/ads/{id}/price-context',
         '/api/v1/row-enrichments',
       ]) {
         expect(Object.hasOwn(paths, expected)).toBe(true)
       }
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test reads known OpenAPI component shapes from the app under test
+      const schemas = body?.components as
+        | {
+            schemas?: Record<string, { required?: string[]; properties?: Record<string, unknown> }>
+          }
+        | undefined
+      expect(Object.hasOwn(schemas?.schemas ?? {}, 'PriceContext')).toBe(true)
+      expect(Object.hasOwn(schemas?.schemas ?? {}, 'PriceContextResponse')).toBe(true)
+      expect(Object.hasOwn(schemas?.schemas ?? {}, 'ComparableFields')).toBe(true)
+      expect(Object.hasOwn(schemas?.schemas ?? {}, 'PricePosition')).toBe(true)
+      expect(schemas?.schemas?.PriceContext?.required).toEqual([
+        'categoryId',
+        'comparable',
+        'sampleSize',
+        'min',
+        'median',
+        'max',
+        'currency',
+        'adPrice',
+        'position',
+      ])
     }
+  })
+
+  test('GET /api/v1/meta lists the price-context endpoint', async () => {
+    const response = await apiApp.request('/api/v1/meta')
+    const body = await readJson<{
+      endpoints: Array<{ method: string; path: string; description: string }>
+    }>(response)
+    const endpoint = body.endpoints.find((item) => item.path === '/api/v1/ads/{id}/price-context')
+    expect(endpoint?.method).toBe('GET')
+    expect((endpoint?.description ?? '').length).toBeGreaterThan(0)
   })
 
   test('CORS preflight on public API paths', async () => {
@@ -124,7 +166,7 @@ describe('API discovery endpoints', () => {
     const text = await response.text()
     expect(text).toContain('User-agent: *')
     expect(text).toContain('Allow: /')
-    expect(text).toContain('Sitemap: https://reklama55.antonioivanovski.workers.dev/sitemap.xml')
+    expect(text).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`)
   })
 
   test('GET /sitemap.xml is bounded valid XML with locale alternates', async () => {
@@ -135,15 +177,16 @@ describe('API discovery endpoints', () => {
     const xml = await response.text()
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
-    expect(xml).toContain('https://reklama55.antonioivanovski.workers.dev/mk</loc>')
-    expect(xml).toContain('https://reklama55.antonioivanovski.workers.dev/en</loc>')
-    expect(xml).toContain('https://reklama55.antonioivanovski.workers.dev/mk/search?cat=24</loc>')
+    expect(xml).toContain(`${SITE_URL}/mk</loc>`)
+    expect(xml).toContain(`${SITE_URL}/en</loc>`)
+    expect(xml).toContain(`${SITE_URL}/mk/search?cat=24</loc>`)
     expect(xml).toContain('hreflang="mk"')
     expect(xml).toContain('hreflang="en"')
     expect(xml).toContain('hreflang="x-default"')
     const urlCount = xml.match(/<url>/g)?.length ?? 0
     expect(urlCount).toBeGreaterThan(30)
-    expect(urlCount).toBeLessThan(100)
+    // Bounded static set: pages + category hubs + brand hubs + key searches (+ capped cities).
+    expect(urlCount).toBeLessThan(300)
   })
 })
 
@@ -252,8 +295,48 @@ describe('MCP endpoint', () => {
       params: { name: 'get_filter_options', arguments: {} },
     })
     const noCategoryBody = await readJson<RpcResponse>(noCategory)
-    expect(noCategoryBody.result?.isError).toBeUndefined()
-    expect(noCategoryBody.result?.content?.[0]?.text).toContain('category')
+    expect(noCategoryBody.result?.isError).toBe(true)
+    const noCategoryPayload = JSON.parse(noCategoryBody.result?.content?.[0]?.text ?? '{}') as {
+      code?: string
+      error?: string
+    }
+    expect(noCategoryPayload.code).toBe('INVALID_ARGUMENTS')
+    expect(noCategoryPayload.error).toContain('category')
+  })
+
+  test('negotiates the MCP protocol version', async () => {
+    const unsupported = await postMcp({
+      jsonrpc: '2.0',
+      id: 'v1',
+      method: 'initialize',
+      params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test' } },
+    })
+    const unsupportedBody = await readJson<RpcResponse>(unsupported)
+    expect(unsupportedBody.result?.protocolVersion).toBe('2025-03-26')
+    expect(negotiateProtocolVersion({ protocolVersion: '2025-03-26' })).toBe('2025-03-26')
+    expect(negotiateProtocolVersion({ protocolVersion: ' 2025-03-26 ' })).toBe('2025-03-26')
+    expect(negotiateProtocolVersion({ protocolVersion: 'x'.repeat(64) })).toBe('2025-03-26')
+    expect(negotiateProtocolVersion(undefined)).toBe('2025-03-26')
+  })
+
+  test('get_filter_options schema declares the paginated control inputs', async () => {
+    const response = await postMcp({ jsonrpc: '2.0', id: 'schema', method: 'tools/list' })
+    const body = await readJson<RpcResponse>(response)
+    const tool = body.result?.tools?.find((item) => item.name === 'get_filter_options')
+    expect(tool).toBeDefined()
+    expect(tool?.description.length).toBeLessThanOrEqual(500)
+    expect(tool?.inputSchema.required).toEqual(['category'])
+    const properties = tool?.inputSchema.properties as Record<string, { description?: string }>
+    expect(Object.keys(properties).toSorted()).toEqual([
+      'category',
+      'control',
+      'option_query',
+      'page',
+      'parent_value',
+    ])
+    for (const property of Object.values(properties)) {
+      expect((property.description ?? '').length).toBeLessThanOrEqual(150)
+    }
   })
 })
 
@@ -274,6 +357,15 @@ describe('REST validation and error mapping', () => {
 
     const adZero = await apiApp.request('/api/v1/ads/0')
     expect(adZero.status).toBe(400)
+
+    const priceContextBad = await apiApp.request('/api/v1/ads/abc/price-context')
+    expect(priceContextBad.status).toBe(400)
+    expect((await readJson<{ error: { code: string } }>(priceContextBad)).error.code).toBe(
+      'INVALID_AD_ID',
+    )
+
+    const priceContextZero = await apiApp.request('/api/v1/ads/0/price-context')
+    expect(priceContextZero.status).toBe(400)
 
     const similarLimit = await apiApp.request('/api/v1/ads/123/similar?limit=13')
     expect(similarLimit.status).toBe(400)
@@ -329,5 +421,390 @@ describe('REST validation and error mapping', () => {
     expect(body.error.message).toBe('Upstream unavailable')
     expect(body.error.retryable).toBe(true)
     expect(JSON.stringify(body)).not.toContain('reklama5.mk')
+  })
+
+  test('filter schema upstream failures return sanitized 503 instead of an empty schema', async () => {
+    clearMemoryCache()
+    stubOfflineFetch()
+    const response = await apiApp.request('/api/v1/filters?catId=24')
+    expect(response.status).toBe(503)
+    const body = await readJson<{
+      error: { code: string; message: string; retryable: boolean }
+    }>(response)
+    expect(body.error.code).toBe('UPSTREAM_NETWORK')
+    expect(body.error.message).toBe('Upstream unavailable')
+    expect(body.error.retryable).toBe(true)
+    expect(JSON.stringify(body)).not.toContain('reklama5.mk')
+  })
+})
+
+function sampleAdDetail(): AdDetail {
+  return {
+    id: 42,
+    title: 'Test ad',
+    price: { kind: 'fixed', amount: 100, currency: 'EUR', previousAmount: null },
+    imageUrl: null,
+    imageCount: 0,
+    images: [],
+    cityId: 1,
+    cityName: 'Скопје',
+    categoryId: 24,
+    categoryName: 'Автомобили',
+    publishedAt: null,
+    dateLabel: null,
+    badges: { promoted: false, highlighted: false, company: false, isNew: false, urgent: false },
+    description: 'desc',
+    specs: [],
+    latitude: null,
+    longitude: null,
+    locationText: null,
+    categoryText: null,
+    seller: {
+      id: 7,
+      name: 'Murat S',
+      city: 'Скопје',
+      municipality: 'Бутел',
+      phone: '+389 70 000 000',
+      email: 'seller@example.com',
+      website: 'https://seller.example',
+      isVerified: true,
+      isPremium: false,
+      isCompany: false,
+      logoUrl: null,
+    },
+    originalUrl: 'https://reklama5.mk/AdDetails?ad=42',
+    videoUrl: null,
+    adType: null,
+  }
+}
+
+describe('public ad detail sanitization', () => {
+  test('strips seller contact fields while keeping identity fields', () => {
+    const ad = sampleAdDetail()
+    const publicAd = toPublicAdDetail(ad)
+    expect(publicAd.seller).toEqual({
+      id: 7,
+      name: 'Murat S',
+      city: 'Скопје',
+      municipality: 'Бутел',
+      isVerified: true,
+      isPremium: false,
+      isCompany: false,
+      logoUrl: null,
+    })
+    if (publicAd.seller) {
+      expect('phone' in publicAd.seller).toBe(false)
+      expect('email' in publicAd.seller).toBe(false)
+      expect('website' in publicAd.seller).toBe(false)
+    }
+    const serialized = JSON.stringify(publicAd)
+    expect(serialized).not.toContain('+389')
+    expect(serialized).not.toContain('seller@example.com')
+    expect(serialized).not.toContain('seller.example')
+    expect(ad.seller?.phone).toBe('+389 70 000 000')
+  })
+
+  test('handles a missing seller and documents PublicSeller without contact fields', async () => {
+    const withoutSeller = sampleAdDetail()
+    withoutSeller.seller = null
+    expect(toPublicAdDetail(withoutSeller).seller).toBeNull()
+
+    const response = await apiApp.request('/openapi.json')
+    const body = await readJson<{
+      components: {
+        schemas: Record<string, { properties?: Record<string, unknown>; required?: string[] }>
+      }
+    }>(response)
+    const publicSeller = body.components.schemas.PublicSeller
+    expect(publicSeller).toBeDefined()
+    const properties = Object.keys(publicSeller?.properties ?? {})
+    for (const forbidden of ['phone', 'email', 'website']) {
+      expect(properties).not.toContain(forbidden)
+      expect(publicSeller?.required ?? []).not.toContain(forbidden)
+    }
+    expect(body.components.schemas.Seller).toBeUndefined()
+    expect(JSON.stringify(body.components.schemas.AdDetail)).toContain(
+      '#/components/schemas/PublicSeller',
+    )
+  })
+})
+
+function sampleFilterSchema(): FilterSchema {
+  return {
+    categoryId: 24,
+    controls: [
+      {
+        kind: 'select',
+        key: 'f31',
+        propertyId: 31,
+        label: 'Марка',
+        labelEn: 'Brand',
+        multiple: false,
+        options: [
+          { value: '1', label: 'Volkswagen' },
+          { value: '2', label: 'BMW' },
+        ],
+        display: 'chips',
+        group: 'primary',
+      },
+      {
+        kind: 'select',
+        key: 'f32',
+        propertyId: 32,
+        label: 'Модел',
+        labelEn: 'Model',
+        multiple: false,
+        options: [
+          { value: '10', label: 'Passat', parentValue: '1' },
+          { value: '11', label: 'Golf', parentValue: '1' },
+          { value: '20', label: 'X5', parentValue: '2' },
+        ],
+        dependsOn: 'f31',
+        display: 'chips',
+        group: 'primary',
+      },
+      {
+        kind: 'select',
+        key: 'f33',
+        propertyId: 33,
+        label: 'Гориво',
+        labelEn: 'Fuel',
+        multiple: false,
+        options: Array.from({ length: 12 }, (_, index) => ({
+          value: String(index + 1),
+          label: `Option ${index + 1}`,
+        })),
+        display: 'combobox',
+        group: 'more',
+      },
+      {
+        kind: 'range',
+        fromKey: 'f34_from',
+        toKey: 'f34_to',
+        propertyId: 34,
+        label: 'Година',
+        labelEn: 'Year',
+        presets: [
+          { label: '2016', value: 2016 },
+          { label: '2019', value: 2019 },
+        ],
+        group: 'more',
+      },
+    ],
+  }
+}
+
+function parseToolText(result: {
+  content?: Array<{ text: string }>
+  isError?: boolean
+}): Record<string, unknown> {
+  const text = result.content?.[0]?.text ?? ''
+  expect(text.length).toBeLessThanOrEqual(1500)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test helper reads JSON produced by the tool under test
+  return JSON.parse(text) as Record<string, unknown>
+}
+
+describe('MCP get_filter_options helpers', () => {
+  const category = { id: 24, title: 'Cars' }
+  const schema = sampleFilterSchema()
+
+  test('summary branch lists compact controls without options', () => {
+    const result = buildMcpFilterControls(schema, category)
+    expect(result.isError).toBeUndefined()
+    const payload = parseToolText(result)
+    expect(payload.category_id).toBe(24)
+    expect(payload.category).toBe('Cars')
+    expect(payload.total_controls).toBe(4)
+    expect(payload.controls_truncated).toBe(false)
+    expect(String(payload.hint)).toContain('control')
+    const controls = payload.controls as Array<Record<string, unknown>>
+    expect(controls.map((control) => control.key ?? control.from_key)).toEqual([
+      'f31',
+      'f32',
+      'f33',
+      'f34_from',
+    ])
+    for (const control of controls) {
+      expect('options' in control).toBe(false)
+    }
+    expect(controls[0]).toEqual({ label: 'Марка', kind: 'select', key: 'f31', options_count: 2 })
+    expect(controls[1]?.depends_on).toBe('f31')
+    expect(controls[3]).toMatchObject({
+      from_key: 'f34_from',
+      to_key: 'f34_to',
+      kind: 'range',
+    })
+    expect(Array.isArray(controls[3]?.presets)).toBe(true)
+  })
+
+  test('summary truncates long control lists within budget', () => {
+    const controls: FilterControl[] = Array.from({ length: 60 }, (_, index) => ({
+      kind: 'select',
+      key: `f${500 + index}`,
+      propertyId: 500 + index,
+      label: `Control ${index + 1} ${'very long label '.repeat(8)}`,
+      multiple: false,
+      options: [{ value: '1', label: 'One' }],
+      display: 'chips',
+      group: 'more',
+    }))
+    const payload = parseToolText(buildMcpFilterControls({ categoryId: 24, controls }, category))
+    expect(payload.total_controls).toBe(60)
+    expect(payload.controls_truncated).toBe(true)
+    const included = payload.controls as Array<Record<string, unknown>>
+    expect(included.length).toBeGreaterThan(0)
+    expect(included.length).toBeLessThan(60)
+    expect(included[0]?.key).toBe('f500')
+    for (const control of included) {
+      expect(String(control.label).length).toBeLessThanOrEqual(60)
+    }
+    const emptyPayload = parseToolText(
+      buildMcpFilterControls({ categoryId: 24, controls: [] }, category),
+    )
+    expect(emptyPayload.controls).toEqual([])
+    expect(emptyPayload.total_controls).toBe(0)
+    expect(emptyPayload.controls_truncated).toBe(false)
+  })
+
+  test('option branch resolves control by key or folded label and paginates choices', () => {
+    const byKey = parseToolText(buildMcpFilterOptions(schema, category, { control: 'f31' }))
+    expect(byKey.control).toEqual({ label: 'Марка', kind: 'select', key: 'f31' })
+    expect(byKey.options).toEqual([
+      { value: '1', label: 'Volkswagen' },
+      { value: '2', label: 'BMW' },
+    ])
+    expect(byKey).toMatchObject({
+      category_id: 24,
+      category: 'Cars',
+      page: 1,
+      page_size: 10,
+      total_count: 2,
+      total_pages: 1,
+    })
+    const byLabel = parseToolText(buildMcpFilterOptions(schema, category, { control: 'brand' }))
+    expect(byLabel.options).toEqual(byKey.options)
+
+    const page2 = parseToolText(
+      buildMcpFilterOptions(schema, category, { control: 'Fuel', page: 2 }),
+    )
+    expect(page2.page).toBe(2)
+    expect(page2.page_size).toBe(10)
+    expect(page2.total_count).toBe(12)
+    expect(page2.total_pages).toBe(2)
+    const page2Options = page2.options as Array<{ value: string }>
+    expect(page2Options.map((option) => option.value)).toEqual(['11', '12'])
+
+    const filtered = parseToolText(
+      buildMcpFilterOptions(schema, category, { control: 'f33', optionQuery: '11' }),
+    )
+    expect(filtered.options).toEqual([{ value: '11', label: 'Option 11' }])
+    expect(filtered.total_count).toBe(1)
+    expect(filtered.total_pages).toBe(1)
+
+    const range = parseToolText(
+      buildMcpFilterOptions(schema, category, { control: 'f34_to', page: 2 }),
+    )
+    expect(range.control).toMatchObject({
+      from_key: 'f34_from',
+      to_key: 'f34_to',
+      kind: 'range',
+      label: 'Година',
+    })
+    expect(Array.isArray((range.control as Record<string, unknown>).presets)).toBe(true)
+    expect(range.options).toEqual([])
+    expect(range.total_count).toBe(0)
+    expect(range.total_pages).toBe(0)
+    expect(range.page).toBe(2)
+  })
+
+  test('dependent controls require and filter by parent_value', () => {
+    const missing = buildMcpFilterOptions(schema, category, { control: 'Model' })
+    expect(missing.isError).toBe(true)
+    const missingPayload = parseToolText(missing)
+    expect(missingPayload.code).toBe('FILTER_DEPENDS_ON_PARENT')
+    expect(missingPayload.retryable).toBe(false)
+    expect(String(missingPayload.error)).toContain('f31')
+
+    const volkswagen = parseToolText(
+      buildMcpFilterOptions(schema, category, { control: 'f32', parentValue: 'Volkswagen' }),
+    )
+    expect(volkswagen.options).toEqual([
+      { value: '10', label: 'Passat', parent_value: '1' },
+      { value: '11', label: 'Golf', parent_value: '1' },
+    ])
+    expect(volkswagen.total_count).toBe(2)
+    const bmw = parseToolText(
+      buildMcpFilterOptions(schema, category, { control: 'Model', parentValue: '2' }),
+    )
+    expect(bmw.options).toEqual([{ value: '20', label: 'X5', parent_value: '2' }])
+
+    const badParent = buildMcpFilterOptions(schema, category, {
+      control: 'Model',
+      parentValue: 'Tesla',
+    })
+    expect(badParent.isError).toBe(true)
+    const badParentPayload = parseToolText(badParent)
+    expect(badParentPayload.code).toBe('FILTER_UNKNOWN')
+    expect(String(badParentPayload.error)).toContain('f31')
+
+    const notDependent = buildMcpFilterOptions(schema, category, {
+      control: 'Fuel',
+      parentValue: 'Diesel',
+    })
+    expect(notDependent.isError).toBe(true)
+    expect(parseToolText(notDependent).code).toBe('INVALID_INPUT')
+  })
+
+  test('unknown control returns actionable error with available keys', () => {
+    const result = buildMcpFilterOptions(schema, category, { control: 'Wheels' })
+    expect(result.isError).toBe(true)
+    const payload = parseToolText(result)
+    expect(payload.code).toBe('FILTER_UNKNOWN')
+    expect(payload.retryable).toBe(false)
+    expect(String(payload.error)).toContain('f31')
+    expect(String(payload.error)).toContain('f33')
+  })
+
+  test('long option labels still fit the output budget with page_size 10', () => {
+    const longControls: FilterControl[] = [
+      {
+        kind: 'select',
+        key: 'f99',
+        propertyId: 99,
+        label: `Long ${'control label '.repeat(10)}`,
+        labelEn: `Long ${'control label '.repeat(10)}`,
+        multiple: false,
+        options: Array.from({ length: 10 }, (_, index) => ({
+          value: String(index + 1),
+          label: `Very long option label ${index + 1} ${'x'.repeat(300)}`,
+        })),
+        display: 'combobox',
+        group: 'more',
+      },
+    ]
+    const result = buildMcpFilterOptions({ categoryId: 24, controls: longControls }, category, {
+      control: 'f99',
+    })
+    expect(result.isError).toBeUndefined()
+    const payload = parseToolText(result)
+    expect(payload.page_size).toBe(10)
+    const options = payload.options as Array<{ label: string }>
+    expect(options.length).toBe(10)
+    for (const option of options) {
+      expect(option.label.length).toBeLessThanOrEqual(60)
+    }
+  })
+
+  test('output budget helper returns isError OUTPUT_TOO_LARGE when shrink cannot fit', () => {
+    const result = boundedToolResult({ big: 'x'.repeat(2000) }, () => false)
+    expect(result.isError).toBe(true)
+    expect(parseToolText(result)).toEqual({
+      error: 'Response exceeds size limit',
+      code: 'OUTPUT_TOO_LARGE',
+      retryable: false,
+    })
+    const fits = boundedToolResult({ ok: true }, () => false)
+    expect(fits.isError).toBeUndefined()
+    expect(parseToolText(fits)).toEqual({ ok: true })
   })
 })

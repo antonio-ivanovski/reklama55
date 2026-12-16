@@ -370,6 +370,8 @@ function makeSnapshot(overrides: Partial<LocalSnapshot> = {}): LocalSnapshot {
     savedSearches: {},
     compare: [],
     recentSearches: [],
+    recentlyViewed: [],
+    displayCurrency: 'EUR',
     drafts: {},
     hydrated: true,
     ...overrides,

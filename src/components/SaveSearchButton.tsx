@@ -34,6 +34,7 @@ export function SaveSearchButton({
   const text = saved ? (mk ? 'Зачувано' : 'Saved') : mk ? 'Зачувај пребарување' : 'Save search'
 
   function handleClick() {
+    if (!store.hydrated) return
     if (existing) {
       removeSavedSearch(existing.id)
       setMessage(mk ? 'Пребарувањето е отстрането од зачувани.' : 'Search removed from saved.')
@@ -48,6 +49,7 @@ export function SaveSearchButton({
       <button
         type="button"
         aria-pressed={saved}
+        disabled={!store.hydrated}
         title={
           mk
             ? saved
@@ -59,7 +61,7 @@ export function SaveSearchButton({
         }
         onClick={handleClick}
         className={cn(
-          'inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition-colors focus-visible:outline-offset-2',
+          'inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           saved
             ? 'border-ink bg-butter text-ink shadow-tag'
             : 'border-line bg-surface text-ink hover:border-ink hover:bg-butter/40',

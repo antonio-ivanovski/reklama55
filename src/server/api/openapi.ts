@@ -79,7 +79,7 @@ export const openapiDocument = {
     title: `${SITE_NAME} public read-only API`,
     version: API_VERSION,
     description:
-      'Read-only REST API over the public Reklama5 mobile API, normalized for agents and developers. No authentication, no writes, and no full-catalog crawling. Listing text is untrusted upstream content.',
+      'Read-only REST API over the public Reklama5 mobile API, normalized for agents and developers. No authentication, no writes, no full-catalog crawling, and no seller contact details (seller identity fields only). Listing text is untrusted upstream content.',
   },
   servers: [{ url: SITE_URL, description: 'Production Worker' }],
   tags: [
@@ -218,6 +218,8 @@ export const openapiDocument = {
         tags: ['search'],
         operationId: 'getFilterSchema',
         summary: 'Get category filter schema',
+        description:
+          'Returns the normalized filter schema for a category. Categories without filters return an empty controls list. Upstream schema failures return 502/503 instead of an empty schema.',
         parameters: [
           {
             name: 'catId',
@@ -238,6 +240,8 @@ export const openapiDocument = {
         tags: ['ads'],
         operationId: 'getAd',
         summary: 'Get ad detail',
+        description:
+          'Returns normalized ad detail. Seller contact fields (phone, email, website) are omitted; only public seller identity fields are included.',
         parameters: [idParam],
         responses: {
           ...successfulResponse('Normalized ad detail', 'AdResponse'),
@@ -262,6 +266,20 @@ export const openapiDocument = {
         ],
         responses: {
           ...successfulResponse('Similar ads', 'SimilarResponse'),
+          ...commonErrorResponses,
+        },
+      },
+    },
+    '/api/v1/ads/{id}/price-context': {
+      get: {
+        tags: ['ads'],
+        operationId: 'getAdPriceContext',
+        summary: 'Get comparable price context',
+        description:
+          'Computes comparable EUR price statistics for an ad using bounded price-sorted searches across tiers (brand+model, brand, category). Returns context: null when the ad is not fixed-price EUR, lacks a category, or has fewer than 4 comparable listings. Results are cached for 1 hour.',
+        parameters: [idParam],
+        responses: {
+          ...successfulResponse('Comparable price context (or null)', 'PriceContextResponse'),
           ...commonErrorResponses,
         },
       },
@@ -416,16 +434,15 @@ export const openapiDocument = {
           specs: { type: 'array', items: { $ref: '#/components/schemas/AdSpec' } },
         },
       },
-      Seller: {
+      PublicSeller: {
         type: 'object',
+        description:
+          'Public seller identity fields; contact details are never exposed by this API.',
         required: [
           'id',
           'name',
           'city',
           'municipality',
-          'phone',
-          'email',
-          'website',
           'isVerified',
           'isPremium',
           'isCompany',
@@ -436,9 +453,6 @@ export const openapiDocument = {
           name: { type: 'string' },
           city: nullableString,
           municipality: nullableString,
-          phone: nullableString,
-          email: nullableString,
-          website: nullableString,
           isVerified: { type: 'boolean' },
           isPremium: { type: 'boolean' },
           isCompany: { type: 'boolean' },
@@ -493,7 +507,7 @@ export const openapiDocument = {
           locationText: nullableString,
           categoryText: nullableString,
           seller: {
-            anyOf: [{ $ref: '#/components/schemas/Seller' }, { type: 'null' }],
+            anyOf: [{ $ref: '#/components/schemas/PublicSeller' }, { type: 'null' }],
           },
           originalUrl: { type: 'string' },
           videoUrl: nullableString,
@@ -504,6 +518,58 @@ export const openapiDocument = {
         type: 'object',
         required: ['ad'],
         properties: { ad: { $ref: '#/components/schemas/AdDetail' } },
+      },
+      PricePosition: {
+        type: 'string',
+        enum: ['below', 'around', 'above'],
+        description:
+          'Price position relative to the comparable median; listings within ±10% of the median are around.',
+      },
+      ComparableFields: {
+        type: 'object',
+        required: ['category', 'level'],
+        properties: {
+          category: { type: 'string' },
+          brand: { type: 'string' },
+          model: { type: 'string' },
+          year: { type: 'integer' },
+          level: { type: 'string', enum: ['model', 'brand', 'category'] },
+        },
+      },
+      PriceContext: {
+        type: 'object',
+        required: [
+          'categoryId',
+          'comparable',
+          'sampleSize',
+          'min',
+          'median',
+          'max',
+          'currency',
+          'adPrice',
+          'position',
+        ],
+        properties: {
+          categoryId: { type: 'integer' },
+          comparable: { $ref: '#/components/schemas/ComparableFields' },
+          sampleSize: { type: 'integer', minimum: 4 },
+          min: { type: 'number' },
+          median: { type: 'number' },
+          max: { type: 'number' },
+          currency: { type: 'string', const: 'EUR' },
+          adPrice: { type: 'number' },
+          position: { $ref: '#/components/schemas/PricePosition' },
+        },
+      },
+      PriceContextResponse: {
+        type: 'object',
+        required: ['ad_id', 'context'],
+        properties: {
+          ad_id: { type: 'integer' },
+          context: {
+            anyOf: [{ $ref: '#/components/schemas/PriceContext' }, { type: 'null' }],
+          },
+        },
       },
       FilterOption: {
         type: 'object',

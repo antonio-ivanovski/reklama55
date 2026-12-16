@@ -18,6 +18,8 @@ import { Route as LocaleCompareRouteImport } from './routes/$locale.compare'
 import { Route as LocaleSavedRouteImport } from './routes/$locale.saved'
 import { Route as LocaleSearchRouteImport } from './routes/$locale.search'
 import { Route as LocaleAdAdIdRouteImport } from './routes/$locale.ad.$adId'
+import { Route as LocaleBSlugRouteImport } from './routes/$locale.b.$slug'
+import { Route as LocaleCSlugRouteImport } from './routes/$locale.c.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,6 +66,16 @@ const LocaleAdAdIdRoute = LocaleAdAdIdRouteImport.update({
   path: '/ad/$adId',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocaleBSlugRoute = LocaleBSlugRouteImport.update({
+  id: '/b/$slug',
+  path: '/b/$slug',
+  getParentRoute: () => LocaleRoute,
+} as any)
+const LocaleCSlugRoute = LocaleCSlugRouteImport.update({
+  id: '/c/$slug',
+  path: '/c/$slug',
+  getParentRoute: () => LocaleRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -75,6 +87,8 @@ export interface FileRoutesByFullPath {
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
+  '/$locale/b/$slug': typeof LocaleBSlugRoute
+  '/$locale/c/$slug': typeof LocaleCSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -85,6 +99,8 @@ export interface FileRoutesByTo {
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
+  '/$locale/b/$slug': typeof LocaleBSlugRoute
+  '/$locale/c/$slug': typeof LocaleCSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -97,6 +113,8 @@ export interface FileRoutesById {
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
+  '/$locale/b/$slug': typeof LocaleBSlugRoute
+  '/$locale/c/$slug': typeof LocaleCSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -110,6 +128,8 @@ export interface FileRouteTypes {
     | '/$locale/search'
     | '/$locale/'
     | '/$locale/ad/$adId'
+    | '/$locale/b/$slug'
+    | '/$locale/c/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -120,6 +140,8 @@ export interface FileRouteTypes {
     | '/$locale/search'
     | '/$locale'
     | '/$locale/ad/$adId'
+    | '/$locale/b/$slug'
+    | '/$locale/c/$slug'
   id:
     | '__root__'
     | '/'
@@ -131,6 +153,8 @@ export interface FileRouteTypes {
     | '/$locale/search'
     | '/$locale/'
     | '/$locale/ad/$adId'
+    | '/$locale/b/$slug'
+    | '/$locale/c/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -203,6 +227,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocaleAdAdIdRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/b/$slug': {
+      id: '/$locale/b/$slug'
+      path: '/b/$slug'
+      fullPath: '/$locale/b/$slug'
+      preLoaderRoute: typeof LocaleBSlugRouteImport
+      parentRoute: typeof LocaleRoute
+    }
+    '/$locale/c/$slug': {
+      id: '/$locale/c/$slug'
+      path: '/c/$slug'
+      fullPath: '/$locale/c/$slug'
+      preLoaderRoute: typeof LocaleCSlugRouteImport
+      parentRoute: typeof LocaleRoute
+    }
   }
 }
 
@@ -214,6 +252,8 @@ interface LocaleRouteChildren {
   LocaleSearchRoute: typeof LocaleSearchRoute
   LocaleIndexRoute: typeof LocaleIndexRoute
   LocaleAdAdIdRoute: typeof LocaleAdAdIdRoute
+  LocaleBSlugRoute: typeof LocaleBSlugRoute
+  LocaleCSlugRoute: typeof LocaleCSlugRoute
 }
 
 const LocaleRouteChildren: LocaleRouteChildren = {
@@ -224,6 +264,8 @@ const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleSearchRoute: LocaleSearchRoute,
   LocaleIndexRoute: LocaleIndexRoute,
   LocaleAdAdIdRoute: LocaleAdAdIdRoute,
+  LocaleBSlugRoute: LocaleBSlugRoute,
+  LocaleCSlugRoute: LocaleCSlugRoute,
 }
 
 const LocaleRouteWithChildren =

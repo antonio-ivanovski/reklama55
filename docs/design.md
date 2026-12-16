@@ -47,7 +47,20 @@ Category accents use soft poster blocks: butter, sky `#B9D8FF`, mint `#BFEAD5`, 
 
 ## Iconography and logos
 
-The UI uses one icon family — **`lucide-react`** — plus the brand glyph and real app icons. No emoji in UI chrome.
+UI glyphs use one icon family — **`lucide-react`** — alongside self-hosted custom category illustrations, monochrome brand marks, the brand glyph and real app icons. No emoji in UI chrome.
+
+### Visual asset system
+
+- **Category illustrations:** `CategoryVisual` (`src/components/CategoryVisual.tsx`) resolves `getCategoryIllustrationSlug` (`src/lib/category-visuals.ts`, 57 mapped upstream category IDs — 26 top-level + key subcategories) to self-hosted SVGs in `public/illustrations/categories/<slug>.svg`; unmapped long-tail categories fall back to `CategoryIcon`/`categoryIconFor`. Art direction: `viewBox="0 0 64 64"`, transparent background, bold ink outline `#101417` (`stroke-width` 2.5, round caps/joins), flat fills only from the five poster tones + white/cobalt/signal/ink, 2–4 fills, subject + one supporting prop, no text/gradients/filters/rasters, < 4 KB each, readable at 32–56px. Every mapped slug must have a file.
+- **Brand marks:** `BrandLogo` (`src/components/BrandLogo.tsx`) resolves `brandLogoSlug` (`src/lib/brand-logos.ts`) for upstream brand-option labels and aliases (e.g. `VW Volkswagen` → `volkswagen`, `Mercedes-Benz` → `mercedes`, `Apple ( iPhone)` → `apple`) to self-hosted monochrome SVGs in `public/logos/brands/<slug>.svg` (Simple Icons CC0 subset; attribution and nominative-use note in `THIRD_PARTY_NOTICES.md`). Rendered as a `currentColor` CSS mask so marks inherit ink/context tone; unmatched brands render a two-letter monogram tile. Never fetch brand logos at runtime; do not invent “popular” brand ordering or counts.
+- **Car body types and swatches:** 9 side-profile ink silhouettes (`public/illustrations/body-types/{city,hatchback,sedan,estate,minivan,suv,convertible,coupe,other}.svg`, `viewBox="0 0 96 56"`) via `bodyTypeIllustrationUrl`; fuel chips use Lucide glyphs (`fuelVisualKey`); paint/colour options render small swatches (`colorSwatchHex`).
+
+### Category navigation, hero filters and compact tiles
+
+- **Home tiles:** compact pastel poster tiles (min-height 104–112px, 5 columns at desktop, 4/3/2 responsive, 44px illustration tile, 13–14px label) for all 15 curated categories; a collapsed disclosure below expands the remaining 11 top-level categories in the same grid (`AllCategoriesGrid`). Richness comes from the custom illustration, tone block, ring motif and hover arrow — not extra chrome.
+- **BrowseRail top row:** search pages show a `BrowseRail` spanning the full content width above the results/sidebar grid, replacing subcategory chips in the sidebar and mobile strip. No active category → top-level category tiles; active category → sibling tabs at the current level (active tile butter/ink) with a leading “Сите/All” parent tile and, when the active category has children, a child tile row. Horizontal scroll-snap rows with hidden scrollbars.
+- **Hero quick filters:** `heroFiltersFor` (`src/lib/filter-heroes.ts`) promotes configured schema controls for 18 category IDs into compact rows under the rail: cars → body-type silhouette tiles, brand logo picker (searchable grid of all schema options) and fuel chips; motorcycles → type + brand; real estate → home/apartment type + condition; phones/laptops/tablets/TVs/cameras → brand logo picker + key spec chips; fashion → type + colour swatches; bicycles → type + wheel size; jobs → job field chips. Options always come from the live schema as SSR `<Link>` toggles (selected state, `aria-current`, clears dependent values, no counts). Never invent facet counts or options; schema-less branches show category tiles only.
+- **Listing and price cues:** price-per-m² line on property rows/cards/ad pages when area is parseable; `HandCoins` icon for negotiable prices; “Ново денес / New today” chip for listings under 24h (when upstream `isNew` is absent); video badge and source-report link on ad pages; price-context card with median/range/sample size and caveat; €/MKD segmented toggle in header (persisted locally, pegged 61.5, converted values prefixed `≈`).
 
 ### Icon system
 

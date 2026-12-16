@@ -14,7 +14,8 @@ import type { ComponentProps } from 'react'
 import { ListingRow } from '#/components/ListingRow'
 import { RowGallery } from '#/components/RowGallery'
 import { SpecPills } from '#/components/SpecPills'
-import type { AdImageSet, AdSpec, AdSummary } from '#/lib/domain'
+import type { AdImageSet, AdSpec, AdSummary, RowEnrichment } from '#/lib/domain'
+import { createRowEnrichmentBatcher } from '#/lib/row-enrichment-batcher'
 import { presentSpecs } from '#/lib/spec-presentation'
 import { toExcerpt } from '#/lib/text'
 
@@ -233,5 +234,143 @@ describe('toExcerpt', () => {
     expect(toExcerpt('  short   text\n')).toBe('short text')
     expect(toExcerpt('alpha beta gamma delta', 12)).toBe('alpha beta…')
     expect(toExcerpt('word one, two', 9)).toBe('word one…')
+  })
+})
+
+function waitUntil(condition: () => boolean, timeoutMs = 1000): Promise<void> {
+  const startedAt = Date.now()
+  return new Promise((resolve, reject) => {
+    const poll = () => {
+      if (condition()) {
+        resolve()
+        return
+      }
+      if (Date.now() - startedAt > timeoutMs) {
+        reject(new Error('Timed out waiting for condition'))
+        return
+      }
+      setTimeout(poll, 5)
+    }
+    poll()
+  })
+}
+
+function makeEnrichment(id: number): RowEnrichment {
+  return { descriptionExcerpt: `Description ${id}`, specs: [] }
+}
+
+describe('createRowEnrichmentBatcher', () => {
+  test('schedules the next batch after a full batch so all queued rows enrich', async () => {
+    const cache = new Map<number, RowEnrichment | null>()
+    const calls: number[][] = []
+    const batcher = createRowEnrichmentBatcher({
+      delayMs: 1,
+      getCached: (id) => cache.get(id),
+      setCached: (id, value) => {
+        cache.set(id, value)
+      },
+      fetchEnrichments: async (ids) => {
+        calls.push(ids)
+        const result: Record<string, RowEnrichment> = {}
+        for (const id of ids) result[String(id)] = makeEnrichment(id)
+        return result
+      },
+    })
+    try {
+      for (let id = 1; id <= 14; id++) batcher.request(id)
+      await waitUntil(() => cache.size === 14)
+      expect(calls).toEqual([
+        [1, 2, 3, 4, 5, 6],
+        [7, 8, 9, 10, 11, 12],
+        [13, 14],
+      ])
+      expect(cache.get(14)).toEqual(makeEnrichment(14))
+    } finally {
+      batcher.dispose()
+    }
+  })
+
+  test('retries a failed batch once and then resolves ids to null', async () => {
+    const cache = new Map<number, RowEnrichment | null>()
+    const calls: number[][] = []
+    const errors: string[] = []
+    let failures = 1
+    const batcher = createRowEnrichmentBatcher({
+      delayMs: 1,
+      getCached: (id) => cache.get(id),
+      setCached: (id, value) => {
+        cache.set(id, value)
+      },
+      onError: (error) => {
+        errors.push(error instanceof Error ? error.message : String(error))
+      },
+      fetchEnrichments: async (ids) => {
+        calls.push([...ids])
+        if (failures > 0) {
+          failures -= 1
+          throw new Error('network down')
+        }
+        const result: Record<string, RowEnrichment> = {}
+        for (const id of ids) result[String(id)] = makeEnrichment(id)
+        return result
+      },
+    })
+    try {
+      batcher.request(1)
+      batcher.request(2)
+      await waitUntil(() => cache.size === 2)
+      expect(calls).toEqual([
+        [1, 2],
+        [1, 2],
+      ])
+      expect(errors).toEqual(['network down'])
+      expect(cache.get(1)).toEqual(makeEnrichment(1))
+      expect(cache.get(2)).toEqual(makeEnrichment(2))
+    } finally {
+      batcher.dispose()
+    }
+
+    const failingCache = new Map<number, RowEnrichment | null>()
+    let attempts = 0
+    const failingBatcher = createRowEnrichmentBatcher({
+      delayMs: 1,
+      getCached: (id) => failingCache.get(id),
+      setCached: (id, value) => {
+        failingCache.set(id, value)
+      },
+      fetchEnrichments: async () => {
+        attempts += 1
+        throw new Error('still down')
+      },
+    })
+    try {
+      failingBatcher.request(3)
+      await waitUntil(() => failingCache.has(3))
+      expect(attempts).toBe(2)
+      expect(failingCache.get(3)).toBeNull()
+    } finally {
+      failingBatcher.dispose()
+    }
+  })
+
+  test('resolves ids missing from a successful batch to null', async () => {
+    const cache = new Map<number, RowEnrichment | null>()
+    const batcher = createRowEnrichmentBatcher({
+      delayMs: 1,
+      getCached: (id) => cache.get(id),
+      setCached: (id, value) => {
+        cache.set(id, value)
+      },
+      fetchEnrichments: async () => ({ '2': makeEnrichment(2) }),
+    })
+    try {
+      batcher.request(2)
+      batcher.request(3)
+      await waitUntil(() => cache.size === 2)
+      expect(cache.get(2)).toEqual(makeEnrichment(2))
+      expect(cache.get(3)).toBeNull()
+    } finally {
+      batcher.dispose()
+    }
   })
 })

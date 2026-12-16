@@ -6,11 +6,15 @@ import {
   CalendarDays,
   CheckCircle2,
   ChevronRight,
+  Clapperboard,
   FileText,
+  Flag,
+  HandCoins,
   Images,
   ListChecks,
   Map,
   MapPin,
+  Ruler,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -23,13 +27,18 @@ import { AdCard } from '#/components/AdCard'
 import { AdGallery } from '#/components/AdGallery'
 import { CategoryIcon } from '#/components/CategoryIcon'
 import { CompareTray } from '#/components/CompareTray'
+import { PriceContextCard } from '#/components/PriceContextCard'
 import { SellerContactCard } from '#/components/SellerContactCard'
 import { SpecGrid } from '#/components/SpecPills'
 import { AdAgentTools } from '#/features/agent/AdAgentTools'
 import { categoryIconFor } from '#/lib/catalog'
+import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
-import { formatDate, formatDateTime, formatNumber, formatPrice } from '#/lib/format'
+import { formatDate, formatDateTime, formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
+import { formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
+
+import { RecentlyViewedTracker } from './RecentlyViewedTracker'
 
 interface AdPageProps {
   locale: Locale
@@ -38,6 +47,7 @@ interface AdPageProps {
 }
 
 export function AdPage({ locale, ad, similar }: AdPageProps) {
+  const displayCurrency = useDisplayCurrency()
   const [revealedContact, setRevealedContact] = useState<{
     adId: number
     phone: boolean
@@ -78,6 +88,11 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
   const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryText ?? ad.categoryName ?? '').icon
   const summary = adDetailToSummary(ad)
+  const pricePerSqm = listingPricePerSqm(
+    { price: ad.price, specs: [], categoryId: ad.categoryId },
+    ad.specs,
+  )
+  const PriceIcon = ad.price.kind === 'negotiable' ? HandCoins : Banknote
 
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
@@ -124,6 +139,12 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
                 {t(locale, 'ad.company')}
               </span>
             )}
+            {ad.videoUrl && (
+              <span className="border-ink bg-ink text-surface shadow-tag inline-flex items-center gap-1 rounded-full border-2 px-3 py-1 text-xs font-bold">
+                <Clapperboard aria-hidden="true" className="size-3.5" />
+                {locale === 'mk' ? 'Видео' : 'Video'}
+              </span>
+            )}
           </div>
 
           <h1 className="font-display mt-4 text-[clamp(1.6rem,3.4vw,2.9rem)] leading-[1.12] font-extrabold tracking-[-0.045em] text-balance">
@@ -160,18 +181,25 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
         <div className="shrink-0 lg:pb-1">
           <div className="border-ink bg-butter shadow-tag inline-flex -rotate-1 flex-col gap-1 rounded-[22px] border-2 px-5 py-4 sm:px-6">
             <span className="text-ink/60 inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.14em] uppercase">
-              <Banknote aria-hidden="true" className="size-3.5 shrink-0" />
+              <PriceIcon aria-hidden="true" className="size-3.5 shrink-0" />
               {locale === 'mk' ? 'Цена' : 'Price'}
             </span>
             <span className="font-display text-ink text-[clamp(1.7rem,3.2vw,2.35rem)] leading-none font-extrabold tracking-[-0.04em] tabular-nums">
-              {formatPrice(ad.price, locale)}
+              {formatPriceInCurrency(ad.price, locale, displayCurrency)}
             </span>
+            {pricePerSqm && (
+              <span className="text-ink/70 inline-flex items-center gap-1 text-[11px] font-bold tabular-nums">
+                <Ruler aria-hidden="true" className="size-3.5 shrink-0" />
+                {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
+              </span>
+            )}
             {hasDiscount && ad.price.previousAmount !== null && (
               <span className="text-ink/60 text-xs font-bold">
                 <span className="tabular-nums line-through">
-                  {formatPrice(
+                  {formatPriceInCurrency(
                     { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
                     locale,
+                    displayCurrency,
                   )}
                 </span>{' '}
                 · {locale === 'mk' ? 'намалено' : 'reduced'}
@@ -246,7 +274,18 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
             <p className="text-ink/80 mt-2 text-[13px] leading-relaxed">
               {t(locale, 'ad.safety.body')}
             </p>
+            <a
+              href={ad.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-ink hover:text-cobalt mt-3 inline-flex items-center gap-1.5 text-[13px] font-bold underline underline-offset-2"
+            >
+              <Flag aria-hidden="true" className="size-3.5 shrink-0" />
+              {locale === 'mk' ? 'Пријави оглас на изворот' : 'Report listing at source'}
+            </a>
           </section>
+
+          <PriceContextCard adId={ad.id} locale={locale} />
 
           <dl className="rounded-card border-ink/10 bg-surface shadow-card grid grid-cols-2 gap-3 border p-5 text-sm">
             <div>
@@ -287,6 +326,7 @@ export function AdPage({ locale, ad, similar }: AdPageProps) {
 
       <CompareTray locale={locale} />
       <AdAgentTools locale={locale} ad={ad} revealContact={revealContact} />
+      <RecentlyViewedTracker ad={summary} />
     </div>
   )
 }

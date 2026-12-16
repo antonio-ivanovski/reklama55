@@ -16,8 +16,16 @@ It matches the code in `src/server.ts`, `src/server/security.server.ts`,
   - Titles/subtitles are stripped of HTML; descriptions are sanitized to plain text/excerpts.
   - Raw upstream HTML is never injected into pages; JSON-LD is serialized by
     `src/components/JsonLd.tsx` with `<` escaping before rendering.
-  - Image/video URLs are allowlisted to `reklama5.mk` and `r5.mk` (including subdomains) in
+  - Image URLs are allowlisted to `reklama5.mk` and `r5.mk` (including subdomains) in
     `src/server/upstream/normalize.ts`; everything else is dropped.
+  - Video URLs (`videoUrl`) are allowlisted to `reklama5.mk`, `r5.mk`, `youtube.com`, `youtu.be`,
+    `youtube-nocookie.com`, and `vimeo.com` (exact host or subdomain), normalized to `https`
+    (`http://` and protocol-relative URLs upgraded), and rejected if they carry credentials or
+    whitespace. Everything else is dropped.
+  - Seller `website` values are not host-allowlisted (they are the seller's own site) but are
+    normalized to `https` with `URL` validation: only `http`/`https`, `http://` upgraded to
+    `https://`, credentials/whitespace/invalid URLs rejected, otherwise `null`. Never render it
+    without safe URL handling (no `javascript:`/other schemes can pass).
   - Outbound links to Reklama5 are treated as external; the site does not proxy or embed
     arbitrary third-party origins.
 - **No crawler / no full catalog.** Handlers cap work per request (page ≤500, similar ≤12 REST /
@@ -32,6 +40,19 @@ It matches the code in `src/server.ts`, `src/server/security.server.ts`,
   disallowed until the account/write protocol is captured and reviewed.
 - **No credentials store.** No auth/password store exists; do not add one before the upstream
   protocol is verified.
+- **Seller contact policy.** Seller `phone`, `email`, and `website` are treated as contact PII and
+  are never returned by the public API or MCP. REST `GET /api/v1/ads/{id}` strips them in
+  `toPublicAdDetail` (`src/server/api/app.ts`) and serves only seller identity fields (`id`,
+  `name`, `city`, `municipality`, `isVerified`, `isPremium`, `isCompany`, `logoUrl`; OpenAPI
+  `PublicSeller`); MCP `get_ad` returns only the seller display name. The web UI may reveal
+  contact details on the detail page, but they are not cached in API/MCP responses.
+- **Fail closed on filter schema errors.** `getFilterSchema`
+  (`src/server/services/filters.server.ts`) returns and caches an empty schema only when the
+  upstream explicitly reports a category without filters (`errorCode` 1 or 404) or the category
+  id is invalid/absent. Real upstream failures propagate (no catch-to-empty): REST
+  `/api/v1/search` and `/api/v1/filters` map them to sanitized `502`/`503` JSON errors, and
+  WebMCP tools surface retryable `FILTERS_UNAVAILABLE`/`SEARCH_UNAVAILABLE` errors instead of
+  silently running unfiltered searches.
 
 ## Response headers
 
@@ -78,7 +99,10 @@ Notes:
   transforms keep working; production CSP does not include `unsafe-eval`.
 - **Image/media allowlist** mirrors `ALLOWED_IMAGE_HOSTS` (`reklama5.mk`, `r5.mk` and
   subdomains). If a new image/CDN host is added upstream, update both the normalizer allowlist
-  and the CSP (`img-src`/`media-src`) together.
+  and the CSP (`img-src`/`media-src`) together. Video URLs allow additional external hosts
+  (`youtube.com`, `youtu.be`, `youtube-nocookie.com`, `vimeo.com`) in the normalizer, but the site
+  does not currently embed third-party media under `media-src`; if it ever does, update the CSP
+  deliberately.
 - **`form-action`** allows `'self'` and `https://reklama5.mk` (outbound links/forms to the
   source site); `frame-ancestors 'none'` and `X-Frame-Options: DENY` block clickjacking.
 - **`worker-src 'self'`** allows the same-origin service worker at `/sw.js`.

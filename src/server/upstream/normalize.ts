@@ -24,6 +24,19 @@ import type {
 } from './raw'
 
 const ALLOWED_IMAGE_HOSTS = ['reklama5.mk', 'r5.mk']
+const ALLOWED_VIDEO_HOSTS = [
+  'reklama5.mk',
+  'r5.mk',
+  'youtube.com',
+  'youtu.be',
+  'youtube-nocookie.com',
+  'vimeo.com',
+]
+
+function isAllowedHost(hostname: string, allowedHosts: readonly string[]): boolean {
+  const host = hostname.toLowerCase()
+  return allowedHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
+}
 
 export function normalizeCurrency(raw: string | null | undefined): CurrencyCode {
   const value = (raw ?? '').trim().toLowerCase()
@@ -148,8 +161,7 @@ export function parseAdDate(raw: string | null | undefined): string | null {
 }
 
 function isAllowedImageHost(hostname: string): boolean {
-  const host = hostname.toLowerCase()
-  return ALLOWED_IMAGE_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
+  return isAllowedHost(hostname, ALLOWED_IMAGE_HOSTS)
 }
 
 export function sanitizeImageUrl(
@@ -176,6 +188,49 @@ export function sanitizeImageUrl(
     // Upstream occasionally returns a photo folder URL with no file name (e.g. `/photos/small/`).
     // Reject it instead of rendering a broken <img> request.
     if (!/[^/]+$/.test(url.pathname)) return null
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Allows only https video URLs on allowlisted hosts (Reklama5 and common video
+ * platforms). Upgrades http:// and protocol-relative URLs; rejects credentials.
+ */
+export function sanitizeVideoUrl(raw: string | null | undefined): string | null {
+  const value = (raw ?? '').trim()
+  if (!value || /\s/.test(value)) return null
+  let candidate = value
+  if (candidate.startsWith('//')) candidate = `https:${candidate}`
+  else if (/^http:\/\//i.test(candidate)) candidate = `https://${candidate.slice('http://'.length)}`
+  if (!/^https:\/\//i.test(candidate)) return null
+  try {
+    const url = new URL(candidate)
+    if (url.protocol !== 'https:') return null
+    if (url.username || url.password) return null
+    if (!isAllowedHost(url.hostname, ALLOWED_VIDEO_HOSTS)) return null
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Normalizes a seller website to an https URL. Accepts http/https only, upgrades
+ * http://, and rejects credentials, whitespace, and invalid URLs.
+ */
+export function sanitizeWebsiteUrl(raw: string | null | undefined): string | null {
+  const value = (raw ?? '').trim()
+  if (!value || /\s/.test(value)) return null
+  let candidate = value
+  if (/^http:\/\//i.test(candidate)) candidate = `https://${candidate.slice('http://'.length)}`
+  if (!/^https:\/\//i.test(candidate)) return null
+  try {
+    const url = new URL(candidate)
+    if (url.protocol !== 'https:') return null
+    if (url.username || url.password) return null
+    if (!url.hostname) return null
     return url.toString()
   } catch {
     return null
@@ -304,7 +359,7 @@ export function normalizeSeller(raw: RawSellerRow | undefined): Seller | null {
   if (!raw) return null
   const name = toPlainLine(raw.userName)
   if (!name && raw.userId == null) return null
-  const website = raw.website && /^https?:\/\//i.test(raw.website) ? raw.website : null
+  const website = sanitizeWebsiteUrl(raw.website)
   const logoCandidate =
     raw.userLogo && !/profilepic\.jpg/i.test(raw.userLogo)
       ? raw.userLogo.replace(/^~/, 'https://reklama5.mk')
@@ -378,7 +433,7 @@ export function normalizeAdDetail(raw: RawAdDetailRow, rawSeller?: RawSellerRow)
     categoryText: raw.fullCategoryName ? toPlainLine(raw.fullCategoryName) : null,
     seller: normalizeSeller(rawSeller),
     originalUrl: `https://reklama5.mk/AdDetails?ad=${raw.adId}`,
-    videoUrl: raw.videoUrl && /^https?:\/\//i.test(raw.videoUrl) ? raw.videoUrl : null,
+    videoUrl: sanitizeVideoUrl(raw.videoUrl),
     adType: raw.adType ? toPlainLine(raw.adType) : null,
   }
 }

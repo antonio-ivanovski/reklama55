@@ -41,6 +41,7 @@ import {
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
+import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
 
 export const Route = createFileRoute('/$locale/account')({
   head: ({ params }) => {
@@ -50,13 +51,18 @@ export const Route = createFileRoute('/$locale/account')({
       locale === 'mk'
         ? 'Профил, зачувани огласи и објавување: што работи без сметка и што чека потврден протокол од Reklama5.'
         : 'Account, saved ads and posting: what works without an account and what waits for a verified Reklama5 protocol.'
+    const canonical = absoluteUrl(`/${locale}/account`)
     return {
       meta: [
         { title },
         { name: 'description', content: description },
         { property: 'og:title', content: title },
         { property: 'og:description', content: description },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:url', content: canonical },
+        { property: 'og:locale', content: ogLocale(locale) },
       ],
+      links: canonicalLinks(canonical, localizedAlternateUrls('/account')),
     }
   },
   component: AccountRoute,

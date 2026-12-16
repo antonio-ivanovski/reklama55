@@ -3,6 +3,8 @@ import { z } from 'zod'
 
 import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
 import {
+  FILTER_KEY_PATTERN,
+  FILTER_VALUE_PATTERN,
   extractFilters,
   parseSearchUrl,
   searchStateToParams,
@@ -54,6 +56,32 @@ export const getSearchPageData = createServerFn({ method: 'GET' })
     const enrichments = firstIds.length > 0 ? await getAdEnrichment(firstIds) : {}
 
     return { result, taxonomy, state: validated, filterSchema, enrichments }
+  })
+
+/**
+ * Lightweight brand-hub loader: skips row enrichment (brand hubs render cards,
+ * not enriched rows) and validates the seed filter against the live schema so a
+ * missing/dropped filter can never silently show the whole category.
+ */
+export const getBrandHubData = createServerFn({ method: 'GET' })
+  .validator((data: unknown) =>
+    z
+      .object({
+        cat: z.coerce.number().int().positive(),
+        filterKey: z.string().regex(FILTER_KEY_PATTERN),
+        value: z.string().regex(FILTER_VALUE_PATTERN),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => {
+    const [taxonomy, filterSchema] = await Promise.all([getTaxonomy(), getFilterSchema(data.cat)])
+    const clean = sanitizeFiltersWithSchema({ [data.filterKey]: data.value }, filterSchema)
+    if (clean[data.filterKey] !== data.value) return { available: false as const }
+    const state: SearchUrlState = { cat: data.cat }
+    state[data.filterKey as `f${string}`] = data.value
+    const result = await searchAds(searchStateToParams(state))
+    const category = taxonomy.categories.find((item) => item.id === data.cat) ?? null
+    return { available: true as const, result, filterSchema, category }
   })
 
 export const getFilterSchemaData = createServerFn({ method: 'GET' })

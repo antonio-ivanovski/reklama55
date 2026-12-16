@@ -1,3 +1,4 @@
+import type { DisplayCurrency } from './currency'
 import type { AdBadges, AdImageSet, AdSummary, CurrencyCode, Price, PriceKind } from './domain'
 import type { SearchUrlState } from './search-params'
 import { buildSearchQueryString, parseSearchUrl } from './search-params'
@@ -35,6 +36,11 @@ export interface RecentSearch {
   searchedAt: string
 }
 
+export interface RecentlyViewedAd {
+  ad: AdSummary
+  viewedAt: number
+}
+
 export interface LocalData {
   version: 1
   savedAds: Record<string, SavedAd>
@@ -42,6 +48,8 @@ export interface LocalData {
   savedSearches: Record<string, SavedSearch>
   compare: CompareEntry[]
   recentSearches: RecentSearch[]
+  recentlyViewed: RecentlyViewedAd[]
+  displayCurrency: DisplayCurrency
   drafts: Record<string, unknown>
 }
 
@@ -51,6 +59,7 @@ export interface LocalSnapshot extends LocalData {
 
 export const MAX_COMPARE = 4
 export const MAX_RECENT_SEARCHES = 10
+export const MAX_RECENTLY_VIEWED = 12
 export const STORAGE_VERSION = 1
 
 const DB_NAME = 'reklama55-store'
@@ -307,9 +316,10 @@ export function sanitizeLocalData(input: unknown): LocalData {
 
   const savedSearchesInput = input.savedSearches
   if (isRecord(savedSearchesInput)) {
-    let count = 0
+    // Saved searches are deduped by canonical search key, keeping the newest
+    // entry (greatest createdAt; ties keep the first/existing entry).
+    const idBySearchKey = new Map<string, string>()
     for (const [key, rawSearch] of Object.entries(savedSearchesInput)) {
-      if (count >= MAX_SAVED_SEARCHES) break
       if (!isRecord(rawSearch)) continue
       const id = sanitizeId(rawSearch.id, key)
       if (!id || Object.hasOwn(data.savedSearches, id)) continue
@@ -320,13 +330,25 @@ export function sanitizeLocalData(input: unknown): LocalData {
         typeof rawSearch.label === 'string' ? rawSearch.label : '',
         canonical.search,
       )
-      data.savedSearches[id] = {
+      const entry = {
         id,
         label,
         search: canonical.search,
         createdAt: sanitizeTimestamp(rawSearch.createdAt),
       }
-      count += 1
+      const existingId = idBySearchKey.get(canonical.key)
+      if (existingId !== undefined) {
+        const existing = data.savedSearches[existingId]
+        if (existing && entry.createdAt > existing.createdAt) {
+          delete data.savedSearches[existingId]
+          data.savedSearches[id] = entry
+          idBySearchKey.set(canonical.key, id)
+        }
+        continue
+      }
+      if (idBySearchKey.size >= MAX_SAVED_SEARCHES) break
+      data.savedSearches[id] = entry
+      idBySearchKey.set(canonical.key, id)
     }
   }
 
@@ -368,6 +390,25 @@ export function sanitizeLocalData(input: unknown): LocalData {
     }
   }
 
+  if (Array.isArray(input.recentlyViewed)) {
+    const seenAdIds = new Set<number>()
+    for (const rawEntry of input.recentlyViewed) {
+      if (data.recentlyViewed.length >= MAX_RECENTLY_VIEWED) break
+      if (!isRecord(rawEntry)) continue
+      const ad = sanitizeAdSummary(rawEntry.ad)
+      if (!ad || seenAdIds.has(ad.id)) continue
+      seenAdIds.add(ad.id)
+      const viewedAt = toFiniteNumber(rawEntry.viewedAt)
+      data.recentlyViewed.push({
+        ad,
+        viewedAt: viewedAt !== null && viewedAt >= 0 ? viewedAt : 0,
+      })
+    }
+  }
+
+  // Additive fields: older v1 payloads simply get the defaults.
+  if (input.displayCurrency === 'MKD') data.displayCurrency = 'MKD'
+
   const draftsInput = input.drafts
   if (isRecord(draftsInput)) {
     let count = 0
@@ -397,6 +438,8 @@ function emptyLocalData(): LocalData {
     savedSearches: {},
     compare: [],
     recentSearches: [],
+    recentlyViewed: [],
+    displayCurrency: 'EUR',
     drafts: {},
   }
 }
@@ -418,6 +461,7 @@ let state: LocalData = emptyLocalData()
 let hydrated = false
 let dirtyBeforeHydration = false
 let clearedBeforeHydration = false
+let currencyChangedBeforeHydration = false
 let snapshot: LocalSnapshot = SERVER_SNAPSHOT
 const listeners = new Set<() => void>()
 
@@ -741,7 +785,41 @@ function attachClientListeners(): void {
 // Hydration
 // ---------------------------------------------------------------------------
 
-function mergeLocalData(stored: LocalData, local: LocalData): LocalData {
+function mergeSavedAds(
+  stored: Record<string, SavedAd>,
+  local: Record<string, SavedAd>,
+): Record<string, SavedAd> {
+  const merged: Record<string, SavedAd> = {}
+  const keys = new Set([...Object.keys(stored), ...Object.keys(local)])
+  for (const key of keys) {
+    const storedEntry = stored[key]
+    const localEntry = local[key]
+    if (!storedEntry) {
+      if (localEntry) merged[key] = localEntry
+      continue
+    }
+    if (!localEntry) {
+      merged[key] = storedEntry
+      continue
+    }
+    // Pre-hydration save of an already stored ad must not discard stored
+    // metadata: keep a non-empty local note, union collections, and keep the
+    // original stored savedAt timestamp.
+    const collectionIds: string[] = []
+    for (const id of [...storedEntry.collectionIds, ...localEntry.collectionIds]) {
+      if (!collectionIds.includes(id)) collectionIds.push(id)
+    }
+    merged[key] = {
+      ad: localEntry.ad ?? storedEntry.ad,
+      note: localEntry.note || storedEntry.note,
+      collectionIds,
+      savedAt: storedEntry.savedAt || localEntry.savedAt,
+    }
+  }
+  return merged
+}
+
+function mergeLocalData(stored: LocalData, local: LocalData, currencyTouched: boolean): LocalData {
   const compare: CompareEntry[] = []
   const seenCompare = new Set<number>()
   for (const entry of [...local.compare, ...stored.compare]) {
@@ -759,13 +837,27 @@ function mergeLocalData(stored: LocalData, local: LocalData): LocalData {
     recentSearches.push(entry)
   }
 
+  const recentlyViewed: RecentlyViewedAd[] = []
+  const seenViewed = new Set<number>()
+  for (const entry of [...local.recentlyViewed, ...stored.recentlyViewed]) {
+    if (seenViewed.has(entry.ad.id)) continue
+    seenViewed.add(entry.ad.id)
+    recentlyViewed.push(entry)
+  }
+  recentlyViewed.sort((a, b) => b.viewedAt - a.viewedAt)
+
   return sanitizeLocalData({
     version: STORAGE_VERSION,
-    savedAds: { ...stored.savedAds, ...local.savedAds },
+    savedAds: mergeSavedAds(stored.savedAds, local.savedAds),
     collections: { ...stored.collections, ...local.collections },
+    // Same-id local entries win; sanitizeLocalData dedupes remaining entries by
+    // canonical search key, keeping the newest createdAt (ties keep stored).
     savedSearches: { ...stored.savedSearches, ...local.savedSearches },
     compare,
     recentSearches,
+    recentlyViewed,
+    // Persisted preference wins unless the user explicitly toggled it before hydration.
+    displayCurrency: currencyTouched ? local.displayCurrency : stored.displayCurrency,
     drafts: { ...stored.drafts, ...local.drafts },
   })
 }
@@ -786,13 +878,14 @@ async function hydrate(): Promise<void> {
     // Mutations made before hydration win; stored data is merged in underneath
     // (or discarded entirely after clearAllData/import).
     if (!clearedBeforeHydration && stored) {
-      state = mergeLocalData(stored, state)
+      state = mergeLocalData(stored, state, currencyChangedBeforeHydration)
     }
     dirtyBeforeHydration = false
     clearedBeforeHydration = false
   } else {
     state = stored ?? emptyLocalData()
   }
+  currencyChangedBeforeHydration = false
   hydrated = true
   snapshot = freezeSnapshot(state, true)
   notifyListeners()
@@ -813,6 +906,7 @@ export async function resetLocalStoreForTests(): Promise<void> {
   hydrated = false
   dirtyBeforeHydration = false
   clearedBeforeHydration = false
+  currencyChangedBeforeHydration = false
   hydrationPromise = null
   writeQueue = Promise.resolve()
   remoteReloadQueued = false
@@ -992,6 +1086,55 @@ export function addRecentSearch(label: string, search: SearchUrlState): RecentSe
   ].slice(0, MAX_RECENT_SEARCHES)
   commit({ ...state, recentSearches })
   return entry
+}
+
+export function removeRecentSearch(id: string): void {
+  if (!state.recentSearches.some((entry) => entry.id === id)) return
+  commit({ ...state, recentSearches: state.recentSearches.filter((entry) => entry.id !== id) })
+}
+
+export function clearRecentSearches(): void {
+  if (state.recentSearches.length === 0) return
+  commit({ ...state, recentSearches: [] })
+}
+
+// ---------------------------------------------------------------------------
+// Recently viewed & display currency
+// ---------------------------------------------------------------------------
+
+export function recordViewedAd(ad: AdSummary): void {
+  const entry: RecentlyViewedAd = { ad, viewedAt: Date.now() }
+  const recentlyViewed = [
+    entry,
+    ...state.recentlyViewed.filter((item) => item.ad.id !== ad.id),
+  ].slice(0, MAX_RECENTLY_VIEWED)
+  commit({ ...state, recentlyViewed })
+}
+
+export function removeRecentlyViewed(id: number): void {
+  if (!state.recentlyViewed.some((entry) => entry.ad.id === id)) return
+  commit({
+    ...state,
+    recentlyViewed: state.recentlyViewed.filter((entry) => entry.ad.id !== id),
+  })
+}
+
+export function clearRecentlyViewed(): void {
+  if (state.recentlyViewed.length === 0) return
+  commit({ ...state, recentlyViewed: [] })
+}
+
+export function setDisplayCurrency(currency: DisplayCurrency): void {
+  if (!hydrated) currencyChangedBeforeHydration = true
+  if (state.displayCurrency === currency) {
+    // An explicit pre-hydration pick must still override a stored preference.
+    if (!hydrated) {
+      dirtyBeforeHydration = true
+      schedulePersist()
+    }
+    return
+  }
+  commit({ ...state, displayCurrency: currency })
 }
 
 // ---------------------------------------------------------------------------

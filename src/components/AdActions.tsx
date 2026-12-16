@@ -70,11 +70,13 @@ export function SaveButton({
       aria-pressed={saved}
       aria-label={`${saved ? removeLabel : addLabel}: ${ad.title}`}
       title={text}
+      disabled={!store.hydrated}
       onClick={() => {
+        if (!store.hydrated) return
         toggleSavedAd(ad)
       }}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2',
+        'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
         withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
         saved
           ? 'border-ink bg-butter text-ink shadow-tag -translate-y-0.5'
@@ -120,6 +122,7 @@ export function CompareButton({
   )
 
   function handleClick() {
+    if (!store.hydrated) return
     const result = toggleCompare(ad)
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current)
@@ -143,9 +146,10 @@ export function CompareButton({
         aria-pressed={inCompare}
         aria-label={`${inCompare ? removeLabel : addLabel}: ${ad.title}`}
         title={text}
+        disabled={!store.hydrated}
         onClick={handleClick}
         className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2',
+          'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
           inCompare
             ? 'border-ink bg-cobalt text-surface shadow-tag -translate-y-0.5'

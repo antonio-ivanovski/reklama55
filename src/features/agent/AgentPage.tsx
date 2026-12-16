@@ -47,6 +47,7 @@ import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 
 const EXECUTE_TIMEOUT_MS = 20_000
+const LATE_INJECTION_POLL_MS = 1500
 
 type SupportState = 'checking' | 'unsupported' | 'supported'
 
@@ -220,6 +221,88 @@ function formatOutput(value: unknown): string {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function formatContentText(text: string): string {
+  const trimmed = text.trim()
+  if (trimmed === '') return text
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    if (parsed !== null && typeof parsed === 'object') {
+      return JSON.stringify(parsed, null, 2) ?? text
+    }
+  } catch {
+    // Plain text content is displayed as-is.
+  }
+  return text
+}
+
+function envelopeContentText(value: Record<string, unknown>): string | null {
+  if (!Array.isArray(value.content)) return null
+  const parts: string[] = []
+  for (const item of value.content) {
+    if (isRecord(item) && typeof item.text === 'string' && item.text.trim() !== '') {
+      parts.push(item.text)
+    }
+  }
+  return parts.length > 0 ? parts.join('\n') : null
+}
+
+function errorResult(value: Record<string, unknown>, fallback: string): ToolResultNormalization {
+  const content = envelopeContentText(value)
+  let text: string
+  if (content !== null) {
+    text = content
+  } else if (typeof value.error === 'string' && value.error.trim() !== '') {
+    text = value.error
+  } else if (typeof value.message === 'string' && value.message.trim() !== '') {
+    text = value.message
+  } else if (fallback.trim() !== '') {
+    text = fallback
+  } else {
+    text = formatOutput(value)
+  }
+  return { ok: false, text }
+}
+
+interface ToolResultNormalization {
+  ok: boolean
+  text: string
+}
+
+function normalizeParsedToolResult(value: unknown, rawFallback: string): ToolResultNormalization {
+  if (isRecord(value)) {
+    const isError =
+      value.isError === true || (typeof value.error === 'string' && value.error.trim() !== '')
+    if (isError) return errorResult(value, rawFallback)
+    const content = envelopeContentText(value)
+    if (content !== null) return { ok: true, text: formatContentText(content) }
+    return { ok: true, text: formatOutput(value) }
+  }
+  return { ok: true, text: formatOutput(value) }
+}
+
+/**
+ * Normalizes the value resolved by `document.modelContext.executeTool`.
+ * Returns MCP-style `{ content, isError: true }` envelopes and structured
+ * `{ error, code, retryable }` error payloads as failures instead of successes.
+ */
+export function normalizeToolResult(raw: unknown): ToolResultNormalization {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed === '') return { ok: true, text: raw }
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      return normalizeParsedToolResult(parsed, trimmed)
+    } catch {
+      return { ok: true, text: raw }
+    }
+  }
+  return normalizeParsedToolResult(raw, formatOutput(raw))
+}
+
 async function copyToClipboard(text: string): Promise<boolean> {
   if (
     typeof navigator !== 'undefined' &&
@@ -291,21 +374,60 @@ export function AgentPage({ locale }: { locale: Locale }) {
 
   useEffect(() => {
     let cancelled = false
-    const mc = typeof document === 'undefined' ? undefined : document.modelContext
+    let subscribedMc: WebMCP.ModelContext | null = null
+    let subscribed = false
+    let pollTimer: ReturnType<typeof setInterval> | null = null
 
-    const load = async (showLoading: boolean): Promise<void> => {
+    function currentModelContext(): WebMCP.ModelContext | undefined {
+      return typeof document === 'undefined' ? undefined : document.modelContext
+    }
+
+    function stopPolling(): void {
+      if (pollTimer !== null) {
+        clearInterval(pollTimer)
+        pollTimer = null
+      }
+    }
+
+    async function load(showLoading: boolean): Promise<void> {
+      const mc = currentModelContext()
+      const nextMc = mc ?? null
+      if (nextMc !== subscribedMc || (nextMc && !subscribed)) {
+        if (subscribedMc && subscribed) {
+          try {
+            subscribedMc.removeEventListener('toolchange', handleToolChange)
+          } catch {
+            // Ignore implementations without full EventTarget support.
+          }
+        }
+        subscribedMc = nextMc
+        subscribed = false
+        if (nextMc) {
+          try {
+            nextMc.addEventListener('toolchange', handleToolChange)
+            subscribed = true
+          } catch {
+            subscribed = false
+          }
+        }
+      }
+
       if (!mc) {
+        stopPolling()
         if (!cancelled) {
-          setState({
-            support: 'unsupported',
-            tools: [],
-            loading: false,
-            error: null,
-            version: 0,
-          })
+          setState((previous) =>
+            previous.support === 'unsupported' &&
+            previous.tools.length === 0 &&
+            !previous.loading &&
+            previous.error === null
+              ? previous
+              : { support: 'unsupported', tools: [], loading: false, error: null, version: 0 },
+          )
+          startPolling()
         }
         return
       }
+      stopPolling()
       if (showLoading && !cancelled) {
         setState((previous) => ({
           ...previous,
@@ -338,25 +460,25 @@ export function AgentPage({ locale }: { locale: Locale }) {
       }
     }
 
-    const handleToolChange = () => {
-      void load(false)
+    function handleToolChange(): void {
+      void refresh(false)
     }
 
-    let subscribed = false
-    if (mc) {
-      try {
-        mc.addEventListener('toolchange', handleToolChange)
-        subscribed = true
-      } catch {
-        subscribed = false
-      }
+    function startPolling(): void {
+      if (cancelled || pollTimer !== null) return
+      // Detects a late-injected document.modelContext after the page mounted.
+      pollTimer = setInterval(() => {
+        if (cancelled) return
+        if (currentModelContext()) void refresh(true)
+      }, LATE_INJECTION_POLL_MS)
     }
 
-    const reload = async (): Promise<void> => {
+    async function refresh(showLoading: boolean): Promise<void> {
       await Promise.resolve()
-      if (!cancelled) await load(true)
+      if (!cancelled) await load(showLoading)
     }
-    reloadRef.current = reload
+
+    reloadRef.current = () => refresh(true)
 
     const start = async (): Promise<void> => {
       // Defer state updates out of the synchronous effect body.
@@ -367,10 +489,11 @@ export function AgentPage({ locale }: { locale: Locale }) {
 
     return () => {
       cancelled = true
+      stopPolling()
       reloadRef.current = null
-      if (mc && subscribed) {
+      if (subscribedMc && subscribed) {
         try {
-          mc.removeEventListener('toolchange', handleToolChange)
+          subscribedMc.removeEventListener('toolchange', handleToolChange)
         } catch {
           // Ignore implementations without full EventTarget support.
         }
@@ -609,14 +732,14 @@ export function AgentPage({ locale }: { locale: Locale }) {
               onClick={() => {
                 void reloadRef.current?.()
               }}
-              disabled={!supported || state.loading}
+              disabled={state.loading}
               className="border-ink bg-surface text-ink hover:bg-butter inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             >
               <RotateCw
                 aria-hidden="true"
                 className={cn('size-4', state.loading && 'animate-spin')}
               />
-              {mk ? 'Освежи' : 'Refresh'}
+              {supported ? (mk ? 'Освежи' : 'Refresh') : mk ? 'Провери повторно' : 'Check again'}
             </button>
           </div>
         </div>
@@ -964,9 +1087,10 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
         signal: controller.signal,
       })
       if (!mountedRef.current || controller.signal.aborted) return
+      const normalized = normalizeToolResult(raw)
       setResult({
-        ok: true,
-        text: formatOutput(raw),
+        ok: normalized.ok,
+        text: normalized.text,
         durationMs: Date.now() - startedAt,
         time: new Date().toLocaleTimeString(mk ? 'mk-MK' : 'en-GB'),
       })

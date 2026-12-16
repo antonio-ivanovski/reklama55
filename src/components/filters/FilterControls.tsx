@@ -403,7 +403,7 @@ function RangeControlField({
             inputMode="decimal"
             step="any"
             min={0}
-            value={fromValue}
+            value={fromValue.replace(',', '.')}
             onChange={(event) => onChange(control.fromKey, event.target.value)}
             placeholder="—"
             className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border pr-2.5 pl-11 text-sm font-semibold tabular-nums transition-colors"
@@ -425,7 +425,7 @@ function RangeControlField({
             inputMode="decimal"
             step="any"
             min={0}
-            value={toValue}
+            value={toValue.replace(',', '.')}
             onChange={(event) => onChange(control.toKey, event.target.value)}
             placeholder="—"
             className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border pr-2.5 pl-11 text-sm font-semibold tabular-nums transition-colors"

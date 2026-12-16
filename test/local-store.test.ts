@@ -5,10 +5,13 @@ import {
   EMPTY_LOCAL_SNAPSHOT,
   MAX_COMPARE,
   MAX_RECENT_SEARCHES,
+  MAX_RECENTLY_VIEWED,
   addRecentSearch,
   addSavedAd,
   clearAllData,
   clearCompare,
+  clearRecentSearches,
+  clearRecentlyViewed,
   createCollection,
   deleteCollection,
   ensureLocalStoreHydrated,
@@ -17,14 +20,17 @@ import {
   getLocalSnapshot,
   getServerLocalSnapshot,
   importLocalData,
+  recordViewedAd,
   removeCompare,
   removeDraft,
+  removeRecentlyViewed,
   removeSavedAd,
   removeSavedSearch,
   renameCollection,
   resetLocalStoreForTests,
   sanitizeLocalData,
   saveSearch,
+  setDisplayCurrency,
   setDraft,
   setSavedAdCollections,
   setSavedAdNote,
@@ -177,6 +183,75 @@ describe('saved searches and recent searches', () => {
     expect(getLocalSnapshot().savedSearches[first.id]).toBeUndefined()
   })
 
+  test('sanitizeLocalData dedupes saved searches by canonical key keeping newest', () => {
+    const sanitized = sanitizeLocalData({
+      savedSearches: {
+        old: {
+          id: 'old',
+          label: 'Old',
+          search: { q: 'bmw', cat: 24, page: 3, view: 'grid' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        tie: {
+          id: 'tie',
+          label: 'Tie',
+          search: { q: 'audi' },
+          createdAt: '2026-02-01T00:00:00.000Z',
+        },
+        tie2: {
+          id: 'tie2',
+          label: 'Tie 2',
+          search: { q: 'audi', page: 2 },
+          createdAt: '2026-02-01T00:00:00.000Z',
+        },
+        newest: {
+          id: 'newest',
+          label: 'Newest',
+          search: { q: 'bmw', cat: 24 },
+          createdAt: '2026-03-01T00:00:00.000Z',
+        },
+      },
+    })
+    expect(Object.keys(sanitized.savedSearches)).toEqual(['tie', 'newest'])
+    expect(sanitized.savedSearches.newest?.label).toBe('Newest')
+    expect(sanitized.savedSearches.newest?.search).toEqual({ q: 'bmw', cat: 24 })
+    expect(sanitized.savedSearches.tie?.label).toBe('Tie')
+    expect(sanitized.savedSearches.old).toBeUndefined()
+    expect(sanitized.savedSearches.tie2).toBeUndefined()
+  })
+
+  test('pre-hydration saved search merge dedupes canonical and keeps the newest', async () => {
+    await resetLocalStoreForTests()
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        savedSearches: {
+          s1: {
+            id: 's1',
+            label: 'Stored BMW',
+            search: { q: 'bmw', cat: 24 },
+            createdAt: '2020-01-01T00:00:00.000Z',
+          },
+          s2: {
+            id: 's2',
+            label: 'Stored Audi',
+            search: { q: 'audi' },
+            createdAt: '2020-01-01T00:00:00.000Z',
+          },
+        },
+      }),
+    )
+    saveSearch('Local BMW', { q: 'bmw', cat: 24, page: 4, view: 'grid' })
+    await ensureLocalStoreHydrated()
+    const searches = Object.values(getLocalSnapshot().savedSearches)
+    expect(searches).toHaveLength(2)
+    const bmw = searches.find((entry) => entry.search.q === 'bmw')
+    expect(bmw?.label).toBe('Local BMW')
+    expect(bmw?.search).toEqual({ q: 'bmw', cat: 24 })
+    expect(searches.filter((entry) => entry.search.q === 'audi')).toHaveLength(1)
+  })
+
   test('addRecentSearch dedupes, moves to front and caps at 10', async () => {
     await ensureLocalStoreHydrated()
     const first = addRecentSearch('one', { q: 'one', page: 2 })
@@ -193,6 +268,150 @@ describe('saved searches and recent searches', () => {
     const capped = getLocalSnapshot().recentSearches
     expect(capped.length).toBe(MAX_RECENT_SEARCHES)
     expect(capped[0]?.label).toBe('q14')
+  })
+
+  test('clearRecentSearches empties recent searches without touching saved ones', async () => {
+    await ensureLocalStoreHydrated()
+    saveSearch('BMW', { q: 'bmw' })
+    addRecentSearch('one', { q: 'one' })
+    addRecentSearch('two', { q: 'two' })
+    clearRecentSearches()
+    expect(getLocalSnapshot().recentSearches).toEqual([])
+    expect(Object.keys(getLocalSnapshot().savedSearches)).toHaveLength(1)
+    const before = getLocalSnapshot()
+    clearRecentSearches()
+    expect(getLocalSnapshot()).toBe(before)
+  })
+})
+
+describe('recently viewed', () => {
+  test('records ads newest first, dedupes, caps, persists and clears', async () => {
+    await ensureLocalStoreHydrated()
+    recordViewedAd(makeAd(1))
+    recordViewedAd(makeAd(2))
+    recordViewedAd(makeAd(3))
+    expect(getLocalSnapshot().recentlyViewed.map((entry) => entry.ad.id)).toEqual([3, 2, 1])
+    expect(typeof getLocalSnapshot().recentlyViewed[0]?.viewedAt).toBe('number')
+
+    recordViewedAd(makeAd(1, { title: 'Updated' }))
+    const after = getLocalSnapshot().recentlyViewed
+    expect(after.map((entry) => entry.ad.id)).toEqual([1, 3, 2])
+    expect(after[0]?.ad.title).toBe('Updated')
+
+    await flushLocalStoreWrites()
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}')).toMatchObject({
+      recentlyViewed: [{ ad: { id: 1 } }, { ad: { id: 3 } }, { ad: { id: 2 } }],
+    })
+
+    for (let i = 10; i < 30; i++) recordViewedAd(makeAd(i))
+    const capped = getLocalSnapshot().recentlyViewed
+    expect(capped.length).toBe(MAX_RECENTLY_VIEWED)
+    expect(capped[0]?.ad.id).toBe(29)
+
+    removeRecentlyViewed(29)
+    expect(getLocalSnapshot().recentlyViewed.some((entry) => entry.ad.id === 29)).toBe(false)
+    removeRecentlyViewed(9999)
+
+    clearRecentlyViewed()
+    expect(getLocalSnapshot().recentlyViewed).toEqual([])
+    const before = getLocalSnapshot()
+    clearRecentlyViewed()
+    expect(getLocalSnapshot()).toBe(before)
+  })
+
+  test('sanitizes stored entries and merges pre-hydration views newest first', async () => {
+    const sanitized = sanitizeLocalData({
+      recentlyViewed: [
+        { ad: makeAd(1), viewedAt: 100 },
+        { ad: makeAd(1, { title: 'dup' }), viewedAt: 200 },
+        { ad: { id: 'bad' }, viewedAt: 300 },
+        { ad: makeAd(2), viewedAt: 'nope' },
+        ...Array.from({ length: 20 }, (_, index) => ({
+          ad: makeAd(100 + index),
+          viewedAt: 50,
+        })),
+      ],
+    })
+    expect(sanitized.recentlyViewed.length).toBe(MAX_RECENTLY_VIEWED)
+    expect(sanitized.recentlyViewed[0]).toEqual({ ad: makeAd(1), viewedAt: 100 })
+    expect(sanitized.recentlyViewed[1]).toEqual({ ad: makeAd(2), viewedAt: 0 })
+
+    await resetLocalStoreForTests()
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        recentlyViewed: [
+          { ad: makeAd(1, { title: 'Stored 1' }), viewedAt: 1000 },
+          { ad: makeAd(2), viewedAt: 500 },
+        ],
+      }),
+    )
+    recordViewedAd(makeAd(3))
+    recordViewedAd(makeAd(1, { title: 'Local 1' }))
+    await ensureLocalStoreHydrated()
+    const merged = getLocalSnapshot().recentlyViewed
+    expect(merged.map((entry) => entry.ad.id)).toEqual([1, 3, 2])
+    expect(merged[0]?.ad.title).toBe('Local 1')
+  })
+})
+
+describe('display currency', () => {
+  test('defaults to EUR, persists, and sanitizes stored values', async () => {
+    await ensureLocalStoreHydrated()
+    expect(getLocalSnapshot().displayCurrency).toBe('EUR')
+    const before = getLocalSnapshot()
+    setDisplayCurrency('EUR')
+    expect(getLocalSnapshot()).toBe(before)
+
+    setDisplayCurrency('MKD')
+    expect(getLocalSnapshot().displayCurrency).toBe('MKD')
+    await flushLocalStoreWrites()
+    await resetLocalStoreForTests()
+    await ensureLocalStoreHydrated()
+    expect(getLocalSnapshot().displayCurrency).toBe('MKD')
+
+    expect(sanitizeLocalData({ displayCurrency: 'MKD' }).displayCurrency).toBe('MKD')
+    expect(sanitizeLocalData({ displayCurrency: 'GBP' }).displayCurrency).toBe('EUR')
+    expect(sanitizeLocalData({ displayCurrency: 123 }).displayCurrency).toBe('EUR')
+    expect(sanitizeLocalData(null).displayCurrency).toBe('EUR')
+  })
+
+  test('pre-hydration merge keeps the stored preference unless explicitly changed', async () => {
+    await resetLocalStoreForTests()
+    window.localStorage.clear()
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, displayCurrency: 'MKD' }))
+    await ensureLocalStoreHydrated()
+    expect(getLocalSnapshot().displayCurrency).toBe('MKD')
+
+    await resetLocalStoreForTests()
+    window.localStorage.clear()
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, displayCurrency: 'MKD' }))
+    setDisplayCurrency('EUR')
+    await ensureLocalStoreHydrated()
+    expect(getLocalSnapshot().displayCurrency).toBe('EUR')
+
+    await resetLocalStoreForTests()
+    window.localStorage.clear()
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, displayCurrency: 'EUR' }))
+    setDisplayCurrency('MKD')
+    await ensureLocalStoreHydrated()
+    expect(getLocalSnapshot().displayCurrency).toBe('MKD')
+  })
+
+  test('export/import round-trips currency and recently viewed data', async () => {
+    await ensureLocalStoreHydrated()
+    setDisplayCurrency('MKD')
+    recordViewedAd(makeAd(77))
+    const exported = exportLocalData()
+    clearAllData()
+    expect(getLocalSnapshot().displayCurrency).toBe('EUR')
+    expect(getLocalSnapshot().recentlyViewed).toEqual([])
+
+    expect(importLocalData(exported)).toEqual({ ok: true })
+    const snapshot = getLocalSnapshot()
+    expect(snapshot.displayCurrency).toBe('MKD')
+    expect(snapshot.recentlyViewed[0]?.ad.id).toBe(77)
   })
 })
 
@@ -290,6 +509,47 @@ describe('persistence and hydration', () => {
     expect(snapshot.savedAds['42']?.collectionIds).toEqual([])
     expect(snapshot.collections.c1?.name).toBe('Nice')
     expect(snapshot.hydrated).toBe(true)
+  })
+
+  test('pre-hydration saved ad merge preserves stored note, collections and savedAt', async () => {
+    await resetLocalStoreForTests()
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        collections: {
+          c1: { id: 'c1', name: 'Stored', createdAt: '2020-01-01T00:00:00.000Z' },
+        },
+        savedAds: {
+          '1': {
+            ad: makeAd(1, { title: 'Stored title' }),
+            note: 'stored note',
+            collectionIds: ['c1'],
+            savedAt: '2020-01-01T00:00:00.000Z',
+          },
+          '2': {
+            ad: makeAd(2),
+            note: 'old note',
+            collectionIds: ['c1'],
+            savedAt: '2020-01-01T00:00:00.000Z',
+          },
+        },
+      }),
+    )
+    toggleSavedAd(makeAd(1, { title: 'Local title' }))
+    const localCollection = createCollection('Local')
+    setSavedAdCollections(1, [localCollection.id])
+    addSavedAd(makeAd(2), 'local note')
+    await ensureLocalStoreHydrated()
+
+    const snapshot = getLocalSnapshot()
+    const merged = snapshot.savedAds['1']
+    expect(merged?.note).toBe('stored note')
+    expect(merged?.collectionIds).toEqual(['c1', localCollection.id])
+    expect(merged?.savedAt).toBe('2020-01-01T00:00:00.000Z')
+    expect(merged?.ad.title).toBe('Local title')
+    expect(snapshot.savedAds['2']?.note).toBe('local note')
+    expect(snapshot.savedAds['2']?.collectionIds).toEqual(['c1'])
   })
 
   test('mutation before hydration is not clobbered by stored data', async () => {

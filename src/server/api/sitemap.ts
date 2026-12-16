@@ -1,5 +1,7 @@
+import { listBrandHubPairs } from '#/lib/brand-hubs'
 import { CURATED_CATEGORIES } from '#/lib/catalog'
 import { rootCities } from '#/lib/categories'
+import { listCategoryHubPairs } from '#/lib/category-hubs'
 import { getTaxonomy } from '#/server/services/taxonomy.server'
 
 import { SITE_URL } from './meta'
@@ -46,12 +48,17 @@ export async function buildSitemapXml(): Promise<string> {
     pairs.push({ mk: `/mk${suffix}`, en: `/en${suffix}` })
   }
 
-  const categoryIds: number[] = [
-    ...CURATED_CATEGORIES.map((category) => category.id),
-    ...KEY_SUBCATEGORY_IDS.filter(
-      (id) => !CURATED_CATEGORIES.some((category) => category.id === id),
-    ),
-  ]
+  for (const hub of listCategoryHubPairs()) {
+    pairs.push({ mk: hub.mk, en: hub.en })
+  }
+
+  for (const hub of listBrandHubPairs()) {
+    pairs.push({ mk: hub.mk, en: hub.en })
+  }
+
+  const categoryIds: number[] = KEY_SUBCATEGORY_IDS.filter(
+    (id) => !CURATED_CATEGORIES.some((category) => category.id === id),
+  )
   for (const id of categoryIds) {
     pairs.push({ mk: `/mk/search?cat=${id}`, en: `/en/search?cat=${id}` })
   }

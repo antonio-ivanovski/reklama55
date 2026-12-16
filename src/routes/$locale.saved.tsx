@@ -2,12 +2,37 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { SavedPage, type SavedTab } from '#/features/saved/SavedPage'
-import type { Locale } from '#/lib/domain'
+import type { Locale, Taxonomy } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
+import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
 import { getTaxonomyData } from '#/server/public.functions'
 
 export interface SavedSearchParams {
   tab?: SavedTab
+}
+
+export const EMPTY_SAVED_TAXONOMY: Taxonomy = { categories: [], cities: [] }
+
+/** Loads taxonomy best-effort so the local-first saved page also works offline. */
+export async function loadSavedTaxonomy(
+  load: () => Promise<{ taxonomy: Taxonomy }>,
+): Promise<{ taxonomy: Taxonomy }> {
+  try {
+    const data = await load()
+    const taxonomy = data?.taxonomy
+    if (taxonomy && Array.isArray(taxonomy.categories) && Array.isArray(taxonomy.cities)) {
+      return { taxonomy }
+    }
+    return { taxonomy: EMPTY_SAVED_TAXONOMY }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: 'saved taxonomy load failed; using empty fallback',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    )
+    return { taxonomy: EMPTY_SAVED_TAXONOMY }
+  }
 }
 
 function validateSavedSearch(search: Record<string, unknown>): SavedSearchParams {
@@ -19,7 +44,7 @@ function validateSavedSearch(search: Record<string, unknown>): SavedSearchParams
 export const Route = createFileRoute('/$locale/saved')({
   validateSearch: (search: Record<string, unknown>): SavedSearchParams =>
     validateSavedSearch(search),
-  loader: () => getTaxonomyData(),
+  loader: () => loadSavedTaxonomy(() => getTaxonomyData()),
   head: ({ params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
     const title =
@@ -30,13 +55,18 @@ export const Route = createFileRoute('/$locale/saved')({
       locale === 'mk'
         ? 'Зачувани огласи, зачувани пребарувања и колекции со белешки. Сè останува само на твојот уред.'
         : 'Saved listings, saved searches and collections with notes. Everything stays on your device only.'
+    const canonical = absoluteUrl(`/${locale}/saved`)
     return {
       meta: [
         { title },
         { name: 'description', content: description },
         { property: 'og:title', content: title },
         { property: 'og:description', content: description },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:url', content: canonical },
+        { property: 'og:locale', content: ogLocale(locale) },
       ],
+      links: canonicalLinks(canonical, localizedAlternateUrls('/saved')),
     }
   },
   component: SavedRoute,

@@ -8,7 +8,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 
@@ -118,6 +118,38 @@ afterEach(async () => {
 })
 
 describe('AdActions', () => {
+  test('save, compare and save-search buttons stay disabled until the store hydrates', async () => {
+    await resetLocalStoreForTests()
+    const user = userEvent.setup()
+    render(
+      <div>
+        <SaveButton ad={makeAd(601)} locale="mk" />
+        <CompareButton ad={makeAd(601)} locale="mk" />
+        <SaveSearchButton locale="mk" search={{ q: 'bmw' }} label="bmw" />
+      </div>,
+    )
+    const save = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Зачувај оглас: BMW 601',
+    })
+    const compare = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Додај во споредба: BMW 601',
+    })
+    const saveSearchButton = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Зачувај пребарување',
+    })
+    expect(save.disabled).toBe(true)
+    expect(compare.disabled).toBe(true)
+    expect(saveSearchButton.disabled).toBe(true)
+
+    await waitFor(() => {
+      expect(save.disabled).toBe(false)
+      expect(compare.disabled).toBe(false)
+      expect(saveSearchButton.disabled).toBe(false)
+    })
+    await user.click(save)
+    expect(getLocalSnapshot().savedAds['601']).toBeTruthy()
+  })
+
   test('SaveButton toggles the saved ad in the store and updates aria-pressed', async () => {
     const user = userEvent.setup()
     const ad = makeAd(101)
@@ -250,6 +282,17 @@ describe('SavedPage', () => {
     )
     expect(Object.keys(getLocalSnapshot().savedSearches)).toHaveLength(0)
     expect(screen.getByText('Нема зачувани пребарувања.')).toBeTruthy()
+  })
+
+  test('searches tab falls back to id labels when taxonomy is empty', async () => {
+    saveSearch('BMW во Скопје', { q: 'bmw', cat: 24, city: 1 })
+    await renderWithRouter(
+      <SavedPage locale="mk" taxonomy={{ categories: [], cities: [] }} tab="searches" />,
+    )
+
+    expect(screen.getByRole('heading', { name: 'BMW во Скопје' })).toBeTruthy()
+    expect(screen.getByText('Категорија #24')).toBeTruthy()
+    expect(screen.getByText('Град #1')).toBeTruthy()
   })
 
   test('collections tab creates a collection, validates names and deletes with confirm', async () => {

@@ -460,6 +460,40 @@ export function removeFilterFromState(
   return next
 }
 
+function isFilterKey(key: string): key is `f${string}` {
+  return FILTER_KEY_PATTERN.test(key)
+}
+
+/**
+ * Toggles a single select filter value in URL state: choosing the active value
+ * clears it; choosing another replaces it and drops stale dependents (e.g. a
+ * model tied to the previous brand). Base options survive, page resets to 1.
+ */
+export function toggleSelectFilterState(
+  state: SearchUrlState,
+  schema: FilterSchema | null,
+  key: string,
+  value: string,
+): SearchUrlState {
+  const current = extractFilters(state)
+  const nextFilters =
+    current[key] === value
+      ? setDraftFilterValue(current, schema, key, '')
+      : setDraftFilterValue(current, schema, key, value)
+  const next: SearchUrlState = {}
+  if (state.q) next.q = state.q
+  if (state.cat) next.cat = state.cat
+  if (state.city) next.city = state.city
+  if (state.priceFrom) next.priceFrom = state.priceFrom
+  if (state.priceTo) next.priceTo = state.priceTo
+  if (state.sort) next.sort = state.sort
+  if (state.view) next.view = state.view
+  for (const [filterKey, filterValue] of Object.entries(nextFilters)) {
+    if (filterValue && isFilterKey(filterKey)) next[filterKey] = filterValue
+  }
+  return next
+}
+
 export interface FilterChip {
   id: string
   /** Key passed to removeFilterFromState. */

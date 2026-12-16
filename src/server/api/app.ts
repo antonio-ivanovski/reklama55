@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 
+import type { AdDetail, Seller } from '#/lib/domain'
 import { sanitizeFiltersWithSchema } from '#/lib/filters'
 import {
   extractFilters,
@@ -19,6 +20,7 @@ import {
 } from '#/server/security.server'
 import { getAdById, getAdEnrichment, getSimilarAds } from '#/server/services/ads.server'
 import { getFilterSchema } from '#/server/services/filters.server'
+import { getPriceContextForAd } from '#/server/services/price-context.server'
 import { searchAds } from '#/server/services/search.server'
 import { getTaxonomy } from '#/server/services/taxonomy.server'
 
@@ -28,6 +30,32 @@ import { handleMcpPost, mcpMethodNotAllowed } from './mcp'
 import { API_ENDPOINTS, API_VERSION, DATA_SOURCE, DISCLAIMER, SITE_NAME, SITE_URL } from './meta'
 import { openapiDocument } from './openapi'
 import { buildSitemapXml } from './sitemap'
+
+export type PublicSeller = Omit<Seller, 'phone' | 'email' | 'website'>
+
+export type PublicAdDetail = Omit<AdDetail, 'seller'> & { seller: PublicSeller | null }
+
+/**
+ * Strips seller contact details (phone, email, website) from a public REST ad
+ * detail while keeping the seller's public identity fields.
+ */
+export function toPublicAdDetail(ad: AdDetail): PublicAdDetail {
+  if (!ad.seller) return { ...ad, seller: null }
+  const seller = ad.seller
+  return {
+    ...ad,
+    seller: {
+      id: seller.id,
+      name: seller.name,
+      city: seller.city,
+      municipality: seller.municipality,
+      isVerified: seller.isVerified,
+      isPremium: seller.isPremium,
+      isCompany: seller.isCompany,
+      logoUrl: seller.logoUrl,
+    },
+  }
+}
 
 const CORS_PATHS = new Set(['/openapi.json', '/api/openapi.json', '/llms.txt'])
 const DEFAULT_SIMILAR_LIMIT = 6
@@ -267,7 +295,9 @@ apiApp.get('/api/v1/ads/:id', async (c) => {
     if (id === null) return jsonError(c, 400, 'INVALID_AD_ID', 'id must be a positive integer')
     const ad = await getAdById(id)
     if (!ad) return jsonError(c, 404, 'NOT_FOUND', 'Ad not found')
-    return c.json({ ad }, 200, { 'Cache-Control': 'public, max-age=120' })
+    return c.json({ ad: toPublicAdDetail(ad) }, 200, {
+      'Cache-Control': 'public, max-age=120',
+    })
   } catch (error) {
     return handleApiError(c, error, path)
   }
@@ -300,6 +330,22 @@ apiApp.get('/api/v1/ads/:id/similar', async (c) => {
     const items = await getSimilarAds(ad, limit)
     return c.json({ items, count: items.length }, 200, {
       'Cache-Control': 'public, max-age=120',
+    })
+  } catch (error) {
+    return handleApiError(c, error, path)
+  }
+})
+
+apiApp.get('/api/v1/ads/:id/price-context', async (c) => {
+  const path = '/api/v1/ads/:id/price-context'
+  try {
+    const id = parsePositiveIntStrict(c.req.param('id'))
+    if (id === null) return jsonError(c, 400, 'INVALID_AD_ID', 'id must be a positive integer')
+    const ad = await getAdById(id)
+    if (!ad) return jsonError(c, 404, 'NOT_FOUND', 'Ad not found')
+    const context = await getPriceContextForAd(ad)
+    return c.json({ ad_id: id, context }, 200, {
+      'Cache-Control': 'public, max-age=600',
     })
   } catch (error) {
     return handleApiError(c, error, path)

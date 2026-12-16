@@ -1,4 +1,5 @@
-export const SITE_URL = 'https://reklama55.antonioivanovski.workers.dev'
+export { SITE_URL } from '#/lib/seo'
+
 export const SITE_NAME = 'reklama55'
 export const API_VERSION = '1.0.0'
 export const API_BASE_PATH = '/api/v1'
@@ -42,12 +43,17 @@ export const API_ENDPOINTS: readonly MetaEndpoint[] = [
   {
     method: 'GET',
     path: '/api/v1/ads/{id}',
-    description: 'Normalized ad detail, including public seller fields.',
+    description: 'Normalized ad detail with public seller identity (no contact fields).',
   },
   {
     method: 'GET',
     path: '/api/v1/ads/{id}/similar',
     description: 'Similar organic listings for an ad (limit 1-12, default 6).',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/ads/{id}/price-context',
+    description: 'Comparable EUR price context for an ad (null when data is insufficient).',
   },
   {
     method: 'GET',

@@ -12,6 +12,7 @@
     ".wrangler/**",
     "worker-configuration.d.ts",
     "src/routeTree.gen.ts",
-    "docs/**"
+    "docs/**",
+    ".playwright-cli/**"
   ]
 }

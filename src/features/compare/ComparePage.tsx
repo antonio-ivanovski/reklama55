@@ -40,8 +40,9 @@ import {
 import type { ReactNode } from 'react'
 
 import { cn } from '#/lib/cn'
+import { formatPriceInCurrency, useDisplayCurrency, type DisplayCurrency } from '#/lib/currency'
 import type { AdDetail, Locale } from '#/lib/domain'
-import { formatDate, formatPrice } from '#/lib/format'
+import { formatDate } from '#/lib/format'
 import { clearCompare, MAX_COMPARE, removeCompare } from '#/lib/local-store'
 import type { SpecIconName } from '#/lib/spec-presentation'
 import { presentSpecs } from '#/lib/spec-presentation'
@@ -133,14 +134,18 @@ function buildSpecRows(ads: AdDetail[], locale: Locale): CompareRow[] {
   })
 }
 
-function buildRows(ads: AdDetail[], locale: Locale): CompareRow[] {
+function buildRows(
+  ads: AdDetail[],
+  locale: Locale,
+  displayCurrency: DisplayCurrency,
+): CompareRow[] {
   const mk = locale === 'mk'
   const fixed: CompareRow[] = [
     makeRow(
       'price',
       mk ? 'Цена' : 'Price',
       <Banknote aria-hidden="true" className="size-4" />,
-      ads.map((ad) => formatPrice(ad.price, locale)),
+      ads.map((ad) => formatPriceInCurrency(ad.price, locale, displayCurrency)),
     ),
     makeRow(
       'location',
@@ -332,6 +337,7 @@ function CompareHeader({
 export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number[] }) {
   const mk = locale === 'mk'
   const store = useLocalStore()
+  const displayCurrency = useDisplayCurrency()
   const navigate = useNavigate()
   const safeUrlIds = urlIds.slice(0, MAX_COMPARE)
   const storeIds = store.compare.map((entry) => entry.id)
@@ -530,7 +536,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                 <div className="text-muted mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-semibold">
                   <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1.5 border-2 px-2.5 py-1 font-extrabold tabular-nums">
                     <Banknote aria-hidden="true" className="size-3.5" />
-                    {formatPrice(ad.price, locale)}
+                    {formatPriceInCurrency(ad.price, locale, displayCurrency)}
                   </span>
                   {(ad.locationText ?? ad.cityName) && (
                     <span className="inline-flex items-center gap-1">
@@ -628,7 +634,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                       <div className="text-muted mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold">
                         <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1 border-2 px-2.5 py-0.5 text-xs font-extrabold tabular-nums">
                           <Banknote aria-hidden="true" className="size-3.5" />
-                          {formatPrice(ad.price, locale)}
+                          {formatPriceInCurrency(ad.price, locale, displayCurrency)}
                         </span>
                         {(ad.locationText ?? ad.cityName) && (
                           <span className="inline-flex min-w-0 items-center gap-1">
@@ -650,7 +656,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                 </tr>
               </thead>
               <tbody>
-                {buildRows(ads, locale).map((row) => (
+                {buildRows(ads, locale, displayCurrency).map((row) => (
                   <tr key={row.key} className="align-top">
                     <th
                       scope="row"

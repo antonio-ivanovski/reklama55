@@ -4,7 +4,9 @@ import {
   Banknote,
   Building2,
   Clock,
+  HandCoins,
   MapPin,
+  Ruler,
   Sparkles,
   TrendingDown,
   Zap,
@@ -15,9 +17,11 @@ import { CategoryIcon } from '#/components/CategoryIcon'
 import { RowGallery } from '#/components/RowGallery'
 import { SpecPills } from '#/components/SpecPills'
 import { categoryIconFor, getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
+import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
-import { formatAdAge, formatPrice } from '#/lib/format'
+import { formatAdAge } from '#/lib/format'
 import { t } from '#/lib/i18n'
+import { formatPricePerSqm, isPostedToday, listingPricePerSqm } from '#/lib/listing-facts'
 import { presentAdSpecs } from '#/lib/spec-presentation'
 
 interface ListingRowProps {
@@ -40,6 +44,7 @@ export function ListingRow({
   showCategory = true,
   actions,
 }: ListingRowProps) {
+  const displayCurrency = useDisplayCurrency()
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
   const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryName ?? categoryLabel ?? '').icon
@@ -47,6 +52,9 @@ export function ListingRow({
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
   const pills = presentAdSpecs(ad, enrichment, locale)
   const excerpt = enrichment?.descriptionExcerpt ?? null
+  const pricePerSqm = listingPricePerSqm(ad, enrichment?.specs)
+  const PriceIcon = ad.price.kind === 'negotiable' ? HandCoins : Banknote
+  const postedToday = !ad.badges.isNew && isPostedToday(ad.publishedAt)
 
   return (
     <article className="listing-row rounded-card border-ink/10 bg-surface shadow-card hover:shadow-lift relative border transition-shadow">
@@ -99,15 +107,22 @@ export function ListingRow({
         <div className="border-line/70 md:border-line/70 order-3 flex flex-wrap items-center justify-between gap-3 border-y px-4 py-3 md:col-start-3 md:row-span-3 md:row-start-1 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:border-y-0 md:border-l md:px-4 md:py-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:flex-col md:items-start md:gap-1.5">
             <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex w-fit origin-left -rotate-2 items-center gap-1.5 border-2 px-3 py-1.5 text-[18px] leading-none font-extrabold tabular-nums">
-              <Banknote aria-hidden="true" className="size-4 shrink-0" />
-              {formatPrice(ad.price, locale)}
+              <PriceIcon aria-hidden="true" className="size-4 shrink-0" />
+              {formatPriceInCurrency(ad.price, locale, displayCurrency)}
             </span>
+            {pricePerSqm && (
+              <span className="text-muted inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums">
+                <Ruler aria-hidden="true" className="size-3 shrink-0" />
+                {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
+              </span>
+            )}
             {hasDiscount && ad.price.previousAmount !== null && (
               <span className="text-muted inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums line-through">
                 <TrendingDown aria-hidden="true" className="size-3 shrink-0" />
-                {formatPrice(
+                {formatPriceInCurrency(
                   { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
                   locale,
+                  displayCurrency,
                 )}
               </span>
             )}
@@ -156,6 +171,12 @@ export function ListingRow({
             <span className="text-ink bg-mintblock/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold">
               <Sparkles aria-hidden="true" className="size-3 shrink-0" />
               {t(locale, 'ad.new')}
+            </span>
+          )}
+          {postedToday && (
+            <span className="text-ink bg-mintblock/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold">
+              <Clock aria-hidden="true" className="size-3 shrink-0" />
+              {locale === 'mk' ? 'Ново денес' : 'New today'}
             </span>
           )}
           {ad.badges.urgent && (

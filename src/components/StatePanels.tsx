@@ -1,10 +1,71 @@
 import { Link, useRouter } from '@tanstack/react-router'
-import { AlertTriangle, House, Inbox, RotateCcw } from 'lucide-react'
+import {
+  AlertTriangle,
+  Banknote,
+  House,
+  Inbox,
+  LayoutGrid,
+  MapPin,
+  RotateCcw,
+  Search,
+  type LucideIcon,
+} from 'lucide-react'
 
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
+import { withoutPropertyFilters, type SearchUrlState } from '#/lib/search-params'
 
-export function SearchEmpty({ locale }: { locale: Locale }) {
+interface RecoveryChip {
+  id: string
+  label: string
+  icon: LucideIcon
+  search: SearchUrlState
+}
+
+function recoveryChips(locale: Locale, state: SearchUrlState): RecoveryChip[] {
+  const chips: RecoveryChip[] = []
+  const base = { ...state }
+
+  if (state.priceFrom || state.priceTo) {
+    chips.push({
+      id: 'price',
+      label: locale === 'mk' ? 'Отстрани цена' : 'Clear price',
+      icon: Banknote,
+      search: { ...base, priceFrom: undefined, priceTo: undefined, page: undefined },
+    })
+  }
+  if (state.city) {
+    chips.push({
+      id: 'city',
+      label: locale === 'mk' ? 'Отстрани локација' : 'Clear location',
+      icon: MapPin,
+      search: { ...base, city: undefined, page: undefined },
+    })
+  }
+  if (state.cat) {
+    const next = withoutPropertyFilters(base)
+    delete next.cat
+    delete next.page
+    chips.push({
+      id: 'cat',
+      label: locale === 'mk' ? 'Отстрани категорија и филтри' : 'Clear category & filters',
+      icon: LayoutGrid,
+      search: next,
+    })
+  }
+  if (state.q) {
+    chips.push({
+      id: 'q',
+      label: locale === 'mk' ? 'Отстрани пребарување' : 'Clear search',
+      icon: Search,
+      search: { ...base, q: undefined, page: undefined },
+    })
+  }
+  return chips
+}
+
+export function SearchEmpty({ locale, state }: { locale: Locale; state?: SearchUrlState }) {
+  const recovery = state ? recoveryChips(locale, state) : []
   return (
     <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
       <span className="border-ink bg-butter shadow-tag grid size-14 place-items-center rounded-2xl border-2">
@@ -16,6 +77,30 @@ export function SearchEmpty({ locale }: { locale: Locale }) {
         </h2>
         <p className="text-muted mt-2 text-sm leading-relaxed">{t(locale, 'search.empty.body')}</p>
       </div>
+      {recovery.length > 0 && (
+        <div className="flex max-w-xl flex-col items-center gap-2">
+          <p className="text-muted text-xs font-bold tracking-[0.12em] uppercase">
+            {locale === 'mk' ? 'Пробај пошироко' : 'Try broader'}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {recovery.map((chip) => {
+              const Icon = chip.icon
+              return (
+                <Link
+                  key={chip.id}
+                  to="/$locale/search"
+                  params={{ locale }}
+                  search={chip.search}
+                  className="border-line bg-canvas text-ink hover:border-ink hover:bg-surface inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition-colors"
+                >
+                  <Icon aria-hidden="true" className="text-muted size-3.5 shrink-0" />
+                  {chip.label}
+                </Link>
+              )
+            })}
+          </div>
+        </div>
+      )}
       <Link
         to="/$locale/search"
         params={{ locale }}

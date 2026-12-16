@@ -16,8 +16,9 @@ import {
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
+import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
-import { formatDate, formatPrice } from '#/lib/format'
+import { formatDate } from '#/lib/format'
 import type { Collection, SavedAd } from '#/lib/local-store'
 import {
   createCollection,
@@ -41,6 +42,7 @@ function CollectionCard({
   locale: Locale
   ads: SavedAd[]
 }) {
+  const displayCurrency = useDisplayCurrency()
   const mk = locale === 'mk'
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(collection.name)
@@ -248,7 +250,7 @@ function CollectionCard({
                   <div className="text-muted mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-semibold">
                     <span className="inline-flex items-center gap-1 tabular-nums">
                       <Banknote aria-hidden="true" className="size-3.5 shrink-0" />
-                      {formatPrice(ad.price, locale)}
+                      {formatPriceInCurrency(ad.price, locale, displayCurrency)}
                     </span>
                     {saved.note && (
                       <span className="inline-flex min-w-0 items-center gap-1">

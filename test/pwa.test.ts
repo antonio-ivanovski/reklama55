@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import vm from 'node:vm'
 
 const root = join(import.meta.dir, '..')
 
@@ -95,5 +96,204 @@ describe('PWA manifest', () => {
       height: 180,
     })
     expect(await readPngSize('public/icons/badge-72.png')).toEqual({ width: 72, height: 72 })
+  })
+})
+
+const SW_ORIGIN = 'https://reklama55.test'
+
+class FakeResponse {
+  body: string
+  status: number
+  ok: boolean
+  redirected = false
+  type = 'basic'
+  headers: { get: (name: string) => string | null }
+
+  constructor(body: string, init: { status?: number; headers?: Record<string, string> } = {}) {
+    this.body = body
+    this.status = init.status ?? 200
+    this.ok = this.status >= 200 && this.status < 300
+    const headers = init.headers ?? {}
+    this.headers = {
+      get: (name: string) => {
+        const key = Object.keys(headers).find((item) => item.toLowerCase() === name.toLowerCase())
+        return key ? (headers[key] ?? null) : null
+      },
+    }
+  }
+
+  clone(): FakeResponse {
+    return new FakeResponse(this.body, {
+      status: this.status,
+      headers: { 'content-type': this.headers.get('content-type') ?? '' },
+    })
+  }
+}
+
+interface FetchEventLike {
+  request: {
+    method: string
+    url: string
+    mode: string
+    destination: string
+  }
+  responsePromise: Promise<FakeResponse> | null
+  respondWith(promise: Promise<FakeResponse> | FakeResponse): void
+}
+
+function createSwHarness(source: string) {
+  let online = true
+  const listeners = new Map<string, ((event: FetchEventLike) => void)[]>()
+  const stores = new Map<string, Map<string, FakeResponse>>()
+
+  function normalizeKey(key: string | { url: string }): string {
+    const raw = typeof key === 'string' ? key : key.url
+    const url = new URL(raw, SW_ORIGIN)
+    return url.pathname + url.search
+  }
+
+  const caches = {
+    async open(name: string) {
+      let store = stores.get(name)
+      if (!store) {
+        store = new Map<string, FakeResponse>()
+        stores.set(name, store)
+      }
+      const activeStore = store
+      return {
+        async put(key: string | { url: string }, response: FakeResponse) {
+          activeStore.set(normalizeKey(key), response)
+        },
+        async add() {},
+        async addAll() {},
+      }
+    },
+    async match(key: string | { url: string }) {
+      const normalized = normalizeKey(key)
+      for (const store of stores.values()) {
+        const hit = store.get(normalized)
+        if (hit) return hit
+      }
+      return undefined
+    },
+    async keys() {
+      return [...stores.keys()]
+    },
+    async delete(name: string) {
+      return stores.delete(name)
+    },
+  }
+
+  const selfObject = {
+    location: { origin: SW_ORIGIN },
+    addEventListener(type: string, listener: (event: FetchEventLike) => void) {
+      const set = listeners.get(type) ?? []
+      set.push(listener)
+      listeners.set(type, set)
+    },
+    clients: { claim: async () => {} },
+    skipWaiting: async () => {},
+  }
+
+  const sandbox: Record<string, unknown> = {
+    self: selfObject,
+    caches,
+    fetch: async (input: string | { url: string }) => {
+      if (!online) throw new Error('offline')
+      const raw = typeof input === 'string' ? input : input.url
+      const url = new URL(raw, SW_ORIGIN)
+      return new FakeResponse(`<html>${url.pathname}</html>`, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
+    },
+    Response: FakeResponse,
+    URL,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+  }
+  sandbox.globalThis = sandbox
+  vm.runInNewContext(source, sandbox)
+
+  return {
+    setOnline(next: boolean) {
+      online = next
+    },
+    pageCacheKeys(): string[] {
+      return [...(stores.get('reklama55-pages-v2')?.keys() ?? [])]
+    },
+    async navigate(path: string): Promise<FakeResponse> {
+      const event: FetchEventLike = {
+        request: {
+          method: 'GET',
+          url: new URL(path, SW_ORIGIN).href,
+          mode: 'navigate',
+          destination: 'document',
+        },
+        responsePromise: null,
+        respondWith(promise: Promise<FakeResponse> | FakeResponse) {
+          event.responsePromise = Promise.resolve(promise)
+        },
+      }
+      for (const listener of listeners.get('fetch') ?? []) listener(event)
+      if (!event.responsePromise) throw new Error('Service worker did not respond to navigation')
+      return await event.responsePromise
+    },
+  }
+}
+
+describe('service worker navigation caching', () => {
+  test('template allowlists only queryless route shells for the pages cache', async () => {
+    const source = await Bun.file(join(root, 'public/sw.template.js')).text()
+    expect(source).toContain('reklama55-pages-v2')
+    expect(source).toContain('NAVIGATION_CACHE_ALLOWLIST')
+    expect(source).toContain("url.search === ''")
+    expect(source).toContain('cache.put(cacheKey')
+  })
+
+  test('caches only allowlisted queryless HTML navigations', async () => {
+    const source = await Bun.file(join(root, 'public/sw.template.js')).text()
+    const sw = createSwHarness(source)
+    const shell = await sw.navigate('/mk/saved')
+    expect(shell.status).toBe(200)
+    expect(sw.pageCacheKeys()).toEqual(['/mk/saved'])
+
+    await sw.navigate('/mk')
+    await sw.navigate('/mk/')
+    await sw.navigate('/mk/ad/123')
+    await sw.navigate('/mk/search?q=bmw')
+    await sw.navigate('/mk/saved?tab=searches')
+    await sw.navigate('/mk/account')
+    await sw.navigate('/mk/agent')
+    expect(sw.pageCacheKeys().toSorted()).toEqual(['/mk', '/mk/saved'])
+  })
+
+  test('serves cached route shells and locale roots offline without adding entries', async () => {
+    const source = await Bun.file(join(root, 'public/sw.template.js')).text()
+    const sw = createSwHarness(source)
+    await sw.navigate('/mk/saved')
+    await sw.navigate('/en')
+    await sw.navigate('/mk')
+    expect(sw.pageCacheKeys().toSorted()).toEqual(['/en', '/mk', '/mk/saved'])
+
+    sw.setOnline(false)
+    const savedSearch = await sw.navigate('/mk/saved?tab=searches')
+    expect(savedSearch.body).toContain('/mk/saved')
+    const enAd = await sw.navigate('/en/ad/55')
+    expect(enAd.body).toContain('/en')
+    const mkAd = await sw.navigate('/mk/ad/55')
+    expect(mkAd.body).toContain('/mk')
+    const mkHome = await sw.navigate('/mk')
+    expect(mkHome.body).toContain('/mk')
+    expect(sw.pageCacheKeys().toSorted()).toEqual(['/en', '/mk', '/mk/saved'])
+  })
+
+  test('returns an offline 503 document when no shell is cached', async () => {
+    const source = await Bun.file(join(root, 'public/sw.template.js')).text()
+    const sw = createSwHarness(source)
+    sw.setOnline(false)
+    const response = await sw.navigate('/mk/somewhere')
+    expect(response.status).toBe(503)
   })
 })

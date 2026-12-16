@@ -15,7 +15,8 @@ import {
 } from 'lucide-react'
 
 import { AdCard } from '#/components/AdCard'
-import { CategoryIcon } from '#/components/CategoryIcon'
+import { AllCategoriesGrid } from '#/components/AllCategoriesGrid'
+import { CategoryVisual } from '#/components/CategoryVisual'
 import { CompareTray } from '#/components/CompareTray'
 import { SearchStrip, topLevelCategories } from '#/components/SearchStrip'
 import {
@@ -29,13 +30,13 @@ import type { HomeData, Locale, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
 
+import { RecentActivity } from './RecentActivity'
+
 interface HomePageProps {
   locale: Locale
   home: HomeData
   taxonomy: Taxonomy
 }
-
-const FEATURED_CATEGORIES = CURATED_CATEGORIES.filter((category) => category.featured)
 
 const QUICK_SEARCHES = [
   {
@@ -56,7 +57,15 @@ const QUICK_SEARCHES = [
   { key: 'under', mk: 'До 5.000 €', en: 'Under €5,000', search: { priceTo: 5000 }, icon: Banknote },
 ] as const
 
-function CategoryTile({ category, locale }: { category: CuratedCategory; locale: Locale }) {
+function CategoryTile({
+  category,
+  locale,
+  priority = false,
+}: {
+  category: CuratedCategory
+  locale: Locale
+  priority?: boolean
+}) {
   const tone = TONE_CLASS[category.tone]
   return (
     <Link
@@ -64,23 +73,28 @@ function CategoryTile({ category, locale }: { category: CuratedCategory; locale:
       params={{ locale }}
       search={{ cat: category.id }}
       className={cn(
-        'group relative flex min-h-[142px] flex-col justify-between overflow-hidden rounded-[22px] border border-ink/10 p-4 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-ink hover:shadow-card sm:min-h-[168px] sm:p-5',
+        'group relative flex min-h-[104px] min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-[18px] border border-ink/10 p-3.5 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-ink hover:shadow-card sm:min-h-[112px]',
         tone.bg,
       )}
     >
       <span
         aria-hidden="true"
-        className="border-ink/[0.05] absolute -right-8 -bottom-10 size-32 rounded-full border-[18px] transition-transform duration-500 group-hover:scale-110"
+        className="border-ink/[0.05] absolute -right-6 -bottom-8 size-24 rounded-full border-[14px] transition-transform duration-500 group-hover:scale-110"
       />
-      <div className="relative flex items-start justify-between">
-        <span className="bg-surface/45 text-ink group-hover:bg-surface/75 grid size-12 place-items-center rounded-2xl transition-colors">
-          <CategoryIcon name={category.icon} className="size-6 sm:size-7" />
+      <div className="relative flex items-start justify-between gap-2">
+        <span className="bg-surface/45 text-ink group-hover:bg-surface/75 grid size-11 shrink-0 place-items-center rounded-[14px] transition-colors">
+          <CategoryVisual
+            categoryId={category.id}
+            title={curatedCategoryTitle(category, locale)}
+            size="lg"
+            priority={priority}
+          />
         </span>
-        <span className="border-ink/15 bg-surface/45 text-ink group-hover:bg-ink group-hover:text-surface grid size-8 place-items-center rounded-full border transition-[background-color,color,transform] duration-300 group-hover:rotate-45">
-          <ArrowUpRight aria-hidden="true" className="size-4" />
+        <span className="border-ink/15 bg-surface/45 text-ink group-hover:bg-ink group-hover:text-surface grid size-7 shrink-0 place-items-center rounded-full border transition-[background-color,color,transform] duration-300 group-hover:rotate-45">
+          <ArrowUpRight aria-hidden="true" className="size-3.5" />
         </span>
       </div>
-      <p className="text-ink relative max-w-[16ch] text-[15px] leading-tight font-extrabold tracking-[-0.02em] sm:text-[17px]">
+      <p className="text-ink relative line-clamp-2 max-w-[16ch] text-[13px] leading-tight font-extrabold tracking-[-0.02em] sm:text-[14px]">
         {curatedCategoryTitle(category, locale)}
       </p>
     </Link>
@@ -96,11 +110,10 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
 
   return (
     <div>
-      <section className="relative overflow-hidden pt-8 pb-2 sm:pt-14">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 right-[-10%] -z-0 h-[420px] w-[55%] opacity-70 [background:radial-gradient(circle_at_center,var(--color-skyblock)_0%,transparent_68%)]"
-        />
+      <section className="relative pt-8 pb-2 sm:pt-14">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute top-0 right-[-10%] h-[420px] w-[55%] opacity-70 [background:radial-gradient(circle_at_center,var(--color-skyblock)_0%,transparent_68%)]" />
+        </div>
         <div className="relative mx-auto w-full max-w-[1320px] px-4 sm:px-6 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-[1.35fr_0.65fr] lg:items-end">
             <div className="animate-rise">
@@ -231,12 +244,20 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
           </Link>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-          {FEATURED_CATEGORIES.map((category) => (
-            <CategoryTile key={category.id} category={category} locale={locale} />
+        <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
+          {CURATED_CATEGORIES.map((category, index) => (
+            <CategoryTile
+              key={category.id}
+              category={category}
+              locale={locale}
+              priority={index < 5}
+            />
           ))}
         </div>
+        <AllCategoriesGrid locale={locale} taxonomy={taxonomy} />
       </section>
+
+      <RecentActivity locale={locale} />
 
       {featured.length > 0 && (
         <section className="mx-auto mt-16 w-full max-w-[1320px] px-4 sm:mt-20 sm:px-6 lg:px-8">

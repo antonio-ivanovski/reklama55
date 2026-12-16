@@ -2,8 +2,6 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import {
   Banknote,
   ChevronDown,
-  ChevronRight,
-  FolderTree,
   Info,
   MapPin,
   RotateCcw,
@@ -12,12 +10,10 @@ import {
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
-import { CategoryIcon } from '#/components/CategoryIcon'
 import { FilterIconChip } from '#/components/FilterIcon'
 import { CategoryPicker } from '#/components/filters/CategoryPicker'
 import { FilterControlField } from '#/components/filters/FilterControls'
-import { categoryIconFor } from '#/lib/catalog'
-import { categoryChildren, categoryOptionLabel, rootCities } from '#/lib/categories'
+import { categoryChildren, rootCities } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import {
@@ -63,14 +59,14 @@ export function FilterForm({
       (control) => control.group === 'more' && hasFilterValue(control, applied),
     )
   })
-  const [showAllChildren, setShowAllChildren] = useState(false)
   const [categoryLoading, setCategoryLoading] = useState(false)
 
   const activeCategory = state.cat
     ? (taxonomy.categories.find((category) => category.id === state.cat) ?? null)
     : null
-  const children = activeCategory ? categoryChildren(taxonomy.categories, activeCategory.id) : []
-  const visibleChildren = showAllChildren ? children : children.slice(0, 10)
+  const hasChildren = activeCategory
+    ? categoryChildren(taxonomy.categories, activeCategory.id).length > 0
+    : false
   const primaryControls = schema.controls.filter((control) => control.group === 'primary')
   const moreControls = schema.controls.filter((control) => control.group === 'more')
   const activeMoreCount = moreControls.filter((control) =>
@@ -125,7 +121,6 @@ export function FilterForm({
   const applyLabel = locale === 'mk' ? 'Прикажи резултати' : 'Show results'
   const resetLabel = locale === 'mk' ? 'Исчисти' : 'Clear'
   const moreLabel = locale === 'mk' ? 'Уште филтри' : 'More filters'
-  const subcategoriesLabel = locale === 'mk' ? 'Подкатегории' : 'Subcategories'
 
   return (
     <form
@@ -154,59 +149,6 @@ export function FilterForm({
           idPrefix={`${idPrefix}-picker`}
         />
 
-        {children.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <p className="text-muted inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.12em] uppercase">
-              <FolderTree aria-hidden="true" className="size-3.5 shrink-0" />
-              {subcategoriesLabel}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {visibleChildren.map((child) => {
-                const childIcon = categoryIconFor(child.id, child.title).icon
-                return (
-                  <button
-                    key={child.id}
-                    type="button"
-                    onClick={() => {
-                      void applyCategory(child.id)
-                    }}
-                    className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-[13px] font-semibold transition-colors"
-                  >
-                    <CategoryIcon name={childIcon} className="text-ink/65 size-3.5 shrink-0" />
-                    <span className="max-w-[22ch] truncate">
-                      {categoryOptionLabel(locale, child)}
-                    </span>
-                    <ChevronRight aria-hidden="true" className="text-muted size-3.5 shrink-0" />
-                  </button>
-                )
-              })}
-              {children.length > 10 && (
-                <button
-                  type="button"
-                  aria-expanded={showAllChildren}
-                  onClick={() => setShowAllChildren((value) => !value)}
-                  className="text-muted hover:text-ink inline-flex items-center gap-1 px-2 py-1.5 text-[13px] font-bold underline underline-offset-4"
-                >
-                  {showAllChildren
-                    ? locale === 'mk'
-                      ? 'Помалку'
-                      : 'Show less'
-                    : locale === 'mk'
-                      ? `Уште ${children.length - 10}`
-                      : `${children.length - 10} more`}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(
-                      'size-3.5 shrink-0 transition-transform',
-                      showAllChildren && 'rotate-180',
-                    )}
-                  />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
         {!state.cat && (
           <p className="text-muted flex items-start gap-2 text-xs leading-relaxed">
             <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
@@ -218,7 +160,7 @@ export function FilterForm({
           </p>
         )}
 
-        {state.cat && schema.controls.length === 0 && children.length > 0 && (
+        {state.cat && schema.controls.length === 0 && hasChildren && (
           <p className="border-ink/10 bg-canvas/70 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed font-medium">
             <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <span>
@@ -228,7 +170,7 @@ export function FilterForm({
             </span>
           </p>
         )}
-        {state.cat && schema.controls.length === 0 && children.length === 0 && (
+        {state.cat && schema.controls.length === 0 && !hasChildren && (
           <p className="border-ink/10 bg-canvas/70 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed font-medium">
             <SlidersHorizontal aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <span>

@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 
 import { BrandMark } from '#/components/BrandMark'
+import { CurrencyToggle } from '#/components/CurrencyToggle'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
@@ -160,6 +161,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
           >
             <Search aria-hidden="true" className="size-[18px]" />
           </Link>
+          <CurrencyToggle locale={locale} className="hidden lg:inline-flex" />
           <Link
             to="/$locale/account"
             params={{ locale }}
@@ -253,6 +255,12 @@ export function SiteHeader({ locale }: { locale: Locale }) {
             <Megaphone aria-hidden="true" className="size-4 shrink-0" />
             {t(locale, 'nav.post')}
           </Link>
+          <div className="border-line bg-canvas/50 mt-2 flex items-center justify-between gap-3 rounded-2xl border px-3 py-2">
+            <span className="text-muted text-xs font-bold">
+              {locale === 'mk' ? 'Приказ на цени' : 'Price display'}
+            </span>
+            <CurrencyToggle locale={locale} />
+          </div>
         </div>
       </div>
     </header>

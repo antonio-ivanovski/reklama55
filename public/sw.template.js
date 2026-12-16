@@ -5,13 +5,36 @@ const PRECACHE_ASSETS = /* __PRECACHE_ASSETS__ */ []
 
 const SHELL_CACHE = 'reklama55-shell-v1'
 const ASSETS_CACHE = 'reklama55-assets-v1'
-const PAGES_CACHE = 'reklama55-pages-v1'
+const PAGES_CACHE = 'reklama55-pages-v2'
 const CURRENT_CACHES = [SHELL_CACHE, ASSETS_CACHE, PAGES_CACHE]
 
 const OFFLINE_URL = '/offline.html'
 // Route shells are cached best-effort so /{locale}/saved and /{locale}/compare can boot offline.
 const ROUTE_SHELLS = ['/mk', '/en', '/mk/saved', '/en/saved', '/mk/compare', '/en/compare']
+// Only these exact, queryless route shells may be written to PAGES_CACHE from
+// navigations. Dynamic routes (ads, search, account, agent, ...) stay network-only.
+const NAVIGATION_CACHE_ALLOWLIST = [
+  '/mk',
+  '/mk/',
+  '/en',
+  '/en/',
+  '/mk/saved',
+  '/en/saved',
+  '/mk/compare',
+  '/en/compare',
+]
 const SHELL_FETCH_TIMEOUT_MS = 8000
+
+function shellRouteKey(pathname) {
+  if (NAVIGATION_CACHE_ALLOWLIST.indexOf(pathname) === -1) return null
+  if (pathname === '/mk/') return '/mk'
+  if (pathname === '/en/') return '/en'
+  return pathname
+}
+
+function isCacheableNavigation(url) {
+  return url.search === '' && shellRouteKey(url.pathname) !== null
+}
 
 function isBypassedUrl(url) {
   const pathname = url.pathname
@@ -123,16 +146,23 @@ self.addEventListener('message', function (event) {
 })
 
 async function handleNavigation(request, url) {
+  const cacheKey = shellRouteKey(url.pathname)
+  const cacheable = isCacheableNavigation(url)
   try {
     const response = await fetch(request)
-    if (isHtmlShellResponse(response)) {
+    if (cacheable && cacheKey && isHtmlShellResponse(response)) {
       const cache = await caches.open(PAGES_CACHE)
-      await cache.put(request, response.clone())
+      await cache.put(cacheKey, response.clone())
     }
     return response
   } catch {
-    const exact = await caches.match(request)
-    if (exact) return exact
+    // Offline: allowlisted shells (with or without a query string, e.g.
+    // /mk/saved?tab=searches) fall back to their cached route shell.
+    if (cacheKey) {
+      const cachedShell = await caches.match(cacheKey)
+      if (cachedShell) return cachedShell
+    }
+    // Other routes boot the cached locale root shell; they are never cached.
     const localeRoot = url.pathname === '/en' || url.pathname.indexOf('/en/') === 0 ? '/en' : '/mk'
     const localeShell = await caches.match(localeRoot)
     if (localeShell) return localeShell

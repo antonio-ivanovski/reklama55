@@ -132,3 +132,18 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 4. Go/no-go decision per tier (W1–W5) after captured traffic is verified.
 
 **Tier go/no-go:** W1 pending, W2 pending, W3 pending, W4 pending, W5 pending.
+
+## Brand and hero-filter schema survey (2026-12-16)
+
+Read-only `GetSearchProperties` survey across ~60 categories for the visual BrowseRail/hero filters (all options remain live-schema driven; no counts exist upstream):
+
+- **Cars (24):** 14 controls — `f31` Марка (70 brands), `f32` Модел (2,514, dependent via `parentId`), `f33` year pair, `f36` km pair, `f35` Гориво (6 real: petrol, diesel, petrol/LPG, hybrid diesel-electric, hybrid petrol-electric, electric), `f37` Менувач (3), `f138` registration (2), `f10016` kW pair, `f10042` emission class (6), `f10001` color (8), `f38` Каросерија (9: city, hatchback, sedan, estate, minivan, SUV, convertible, coupe, other; one label has mixed-script „Maли градски“).
+- **Motorcycles (23):** 6 controls — `f131` brand (67), `f134` year pair, `f135` km pair, `f133` type (9: scooter, offroad, sport, touring, chopper, ATV, enduro, other…).
+- **Real estate:** houses/villas (158) 9 controls — area pair `f42`, `f10017` home type (7), `f10018` condition (4), `f10028` furnishing (5), `f44` heating (7), rooms pair `f41`, floors `f43`; apartments (159) 10 controls — area pair `f46`, rooms pair `f45`, `f10029` apartment type (2), `f10030` condition (4), `f10040` furnishing (5), `f47` heating (6), floor pair `f48`; rooms (160) 5; weekend houses (161) 6; shops (167) 5; offices (168) 0; land (173) 3 (area pair + `f88` land type); warehouses (174) 2.
+- **Phones (559):** 5 controls — `f39` brand (31), `f10006` color (15), `f10007` internal storage (14), `f10008` screen size (7), `f10041` RAM (11). Accessories (560) and smartwatches (10004) return 0 controls.
+- **Computers:** laptops (582) 7 controls — `f172` manufacturer (12), CPU GHz, RAM, HDD, CPU model (18), HDD type, screen size (6); desktops (581) 5; tablets (583) 2 — `f10004` brand (40), `f10005` screen (11); parts (584), gaming (10111) 0.
+- **TV/Photo:** TVs (638) 3 controls — `f183` brand (37), `f184` product (7), `f185` size (28); cameras (640) 2 — `f181` resolution (14), `f182` brand (23); audio (641), consoles (647/648) 0.
+- **Fashion:** each of women's/men's clothing and shoes (397–400) has 3 controls — type (18–24 options), size (9–29), color (22). **Bicycles (1033):** 4 — type (3), gender (5), wheel size (15), frame size (13). **Jobs (1300/1301):** 6 — job field (38 options), gender, education, driving license, languages, computer skills.
+- **Zero-schema branches observed:** most Home & Garden children (furniture, appliances, garden), most Sports children, Watches/Jewelry, Baby & Kids, Business/Tools, Services and environment. These rely on rich subcategory tiles only; never synthesize filters for them.
+- **Brand hub seed verification:** 74 curated brand hubs across cars (30), phones (13), laptops (8), tablets (8), TVs (7), cameras (8) verified against live option values; one correction found (laptop Toshiba is value `3088`, not `3089`). Brand logo coverage comes from Simple Icons CC0 assets (83 monochrome SVGs after extending via the npm/jsDelivr mirror for icons missing from the CDN); unmatched brands use monogram fallback.
+- **No facet counts:** hero filters and brand/model chips are links that toggle `f*` URL values; never show per-option hit counts.

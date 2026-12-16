@@ -158,6 +158,75 @@ describe('AgentPage', () => {
     expect(within(firstCard).getByText(/"count": 3/)).toBeTruthy()
   })
 
+  test('treats MCP isError content envelopes as failed executions', async () => {
+    const user = userEvent.setup()
+    const mock = installMockModelContext([searchTool])
+    mock.setExecuteResult(
+      JSON.stringify({
+        content: [{ type: 'text', text: 'Listing not found' }],
+        isError: true,
+      }),
+    )
+    render(<AgentPage locale="mk" />)
+
+    await screen.findByText('Search listings')
+    const card = screen.getByRole('article')
+    await user.click(within(card).getByRole('button', { name: 'Изврши алатка' }))
+
+    expect(await within(card).findByText('Извршувањето не успеа')).toBeTruthy()
+    expect(within(card).getByText('Listing not found')).toBeTruthy()
+    expect(within(card).queryByText('Успешно извршување')).toBeNull()
+  })
+
+  test('treats structured error envelopes as failed executions', async () => {
+    const user = userEvent.setup()
+    const mock = installMockModelContext([searchTool])
+    mock.setExecuteResult({ error: 'Listing not found', code: 'NOT_FOUND', retryable: false })
+    render(<AgentPage locale="mk" />)
+
+    await screen.findByText('Search listings')
+    const card = screen.getByRole('article')
+    await user.click(within(card).getByRole('button', { name: 'Изврши алатка' }))
+
+    expect(await within(card).findByText('Извршувањето не успеа')).toBeTruthy()
+    expect(within(card).getByText('Listing not found')).toBeTruthy()
+    expect(within(card).queryByText('Успешно извршување')).toBeNull()
+  })
+
+  test('shows successful MCP content envelopes as successful results', async () => {
+    const user = userEvent.setup()
+    const mock = installMockModelContext([searchTool])
+    mock.setExecuteResult(
+      JSON.stringify({
+        content: [{ type: 'text', text: JSON.stringify({ count: 2 }) }],
+        isError: false,
+      }),
+    )
+    render(<AgentPage locale="mk" />)
+
+    await screen.findByText('Search listings')
+    const card = screen.getByRole('article')
+    await user.click(within(card).getByRole('button', { name: 'Изврши алатка' }))
+
+    expect(await within(card).findByText('Успешно извршување')).toBeTruthy()
+    expect(within(card).getByText(/"count": 2/)).toBeTruthy()
+  })
+
+  test('detects a late-injected document.modelContext from the retry button', async () => {
+    const user = userEvent.setup()
+    Reflect.deleteProperty(document, 'modelContext')
+    render(<AgentPage locale="mk" />)
+
+    expect(await screen.findByText('WebMCP не е достапен во овој прелистувач')).toBeTruthy()
+    const retry = screen.getByRole<HTMLButtonElement>('button', { name: 'Провери повторно' })
+    expect(retry.disabled).toBe(false)
+
+    installMockModelContext([searchTool])
+    await user.click(retry)
+    expect(await screen.findByText('Search listings')).toBeTruthy()
+    expect(screen.getByText(/WebMCP активен · 1 алатка/)).toBeTruthy()
+  })
+
   test('rejects invalid JSON without calling executeTool', async () => {
     const user = userEvent.setup()
     const mock = installMockModelContext([searchTool])

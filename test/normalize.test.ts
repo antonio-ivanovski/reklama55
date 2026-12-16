@@ -9,6 +9,8 @@ import {
   parseAmount,
   parsePrice,
   sanitizeImageUrl,
+  sanitizeVideoUrl,
+  sanitizeWebsiteUrl,
 } from '#/server/upstream/normalize'
 import { adDetailRowSchema, adRowSchema, sellerRowSchema } from '#/server/upstream/raw'
 
@@ -85,6 +87,40 @@ describe('text and image sanitizing', () => {
     expect(sanitizeImageUrl('https://reklama5.mk/photos/small/abc.jpg')).toBe(
       'https://reklama5.mk/photos/small/abc.jpg',
     )
+  })
+
+  test('allows only allowlisted https video hosts and upgrades http', () => {
+    expect(sanitizeVideoUrl('http://www.youtube.com/watch?v=abc')).toBe(
+      'https://www.youtube.com/watch?v=abc',
+    )
+    expect(sanitizeVideoUrl('//youtu.be/xyz')).toBe('https://youtu.be/xyz')
+    expect(sanitizeVideoUrl('https://youtube-nocookie.com/embed/x')).toBe(
+      'https://youtube-nocookie.com/embed/x',
+    )
+    expect(sanitizeVideoUrl('https://vimeo.com/123')).toBe('https://vimeo.com/123')
+    expect(sanitizeVideoUrl('https://reklama5.mk/video.mp4')).toBe('https://reklama5.mk/video.mp4')
+    expect(sanitizeVideoUrl('https://youtube.com.evil.example/x')).toBeNull()
+    expect(sanitizeVideoUrl('https://evil.example/v.mp4')).toBeNull()
+    expect(sanitizeVideoUrl('https://user:pass@youtube.com/x')).toBeNull()
+    expect(sanitizeVideoUrl('ftp://youtube.com/x')).toBeNull()
+    expect(sanitizeVideoUrl('javascript:alert(1)')).toBeNull()
+    expect(sanitizeVideoUrl('https://youtube.com/a b')).toBeNull()
+    expect(sanitizeVideoUrl('')).toBeNull()
+    expect(sanitizeVideoUrl(null)).toBeNull()
+  })
+
+  test('normalizes seller website URLs to https without credentials', () => {
+    expect(sanitizeWebsiteUrl('http://example.com/shop')).toBe('https://example.com/shop')
+    expect(sanitizeWebsiteUrl('https://example.com')).toBe('https://example.com/')
+    expect(sanitizeWebsiteUrl('HTTPS://Example.com/path')).toBe('https://example.com/path')
+    expect(sanitizeWebsiteUrl('ftp://example.com')).toBeNull()
+    expect(sanitizeWebsiteUrl('javascript:alert(1)')).toBeNull()
+    expect(sanitizeWebsiteUrl('//example.com')).toBeNull()
+    expect(sanitizeWebsiteUrl('https://user:pass@example.com/x')).toBeNull()
+    expect(sanitizeWebsiteUrl('https://exa mple.com')).toBeNull()
+    expect(sanitizeWebsiteUrl(' https://example.com/a b ')).toBeNull()
+    expect(sanitizeWebsiteUrl('')).toBeNull()
+    expect(sanitizeWebsiteUrl(undefined)).toBeNull()
   })
 })
 
@@ -219,6 +255,54 @@ describe('ad normalizers', () => {
     expect(detail?.seller?.name).toBe('Murat S')
     expect(detail?.seller?.logoUrl).toBeNull()
     expect(detail?.originalUrl).toBe('https://reklama5.mk/AdDetails?ad=5928074')
+  })
+
+  test('sanitizes detail video URLs and seller website', () => {
+    const raw = adDetailRowSchema.parse({
+      adId: 123,
+      title: 'Video ad',
+      price: '100',
+      currencyType: '€',
+      videoUrl: 'http://www.youtube.com/watch?v=abc',
+      description: '',
+    })
+    const detail = normalizeAdDetail(
+      raw,
+      sellerRowSchema.parse({
+        userId: 9,
+        userName: 'Seller',
+        website: 'http://example.com/shop',
+        isVerified: false,
+        isPremium: false,
+        userLogo: '',
+        isCompany: false,
+      }),
+    )
+    expect(detail?.videoUrl).toBe('https://www.youtube.com/watch?v=abc')
+    expect(detail?.seller?.website).toBe('https://example.com/shop')
+
+    const badRaw = adDetailRowSchema.parse({
+      adId: 124,
+      title: 'Bad video ad',
+      price: '100',
+      currencyType: '€',
+      videoUrl: 'https://evil.example/v.mp4',
+      description: '',
+    })
+    const badDetail = normalizeAdDetail(
+      badRaw,
+      sellerRowSchema.parse({
+        userId: 10,
+        userName: 'Seller 2',
+        website: 'javascript:alert(1)',
+        isVerified: false,
+        isPremium: false,
+        userLogo: '',
+        isCompany: false,
+      }),
+    )
+    expect(badDetail?.videoUrl).toBeNull()
+    expect(badDetail?.seller?.website).toBeNull()
   })
 })
 

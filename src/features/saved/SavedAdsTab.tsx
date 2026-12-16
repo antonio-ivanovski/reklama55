@@ -20,8 +20,9 @@ import { AdActions } from '#/components/AdActions'
 import { CategoryIcon } from '#/components/CategoryIcon'
 import { categoryIconFor, curatedCategoryTitle, getCuratedCategory } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
+import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
-import { formatAdAge, formatDate, formatPrice } from '#/lib/format'
+import { formatAdAge, formatDate } from '#/lib/format'
 import type { Collection, SavedAd } from '#/lib/local-store'
 import { removeSavedAd, setSavedAdCollections, setSavedAdNote } from '#/lib/local-store'
 
@@ -34,6 +35,7 @@ function SavedAdCard({
   locale: Locale
   collections: Collection[]
 }) {
+  const displayCurrency = useDisplayCurrency()
   const mk = locale === 'mk'
   const ad = savedAd.ad
   const curated = getCuratedCategory(ad.categoryId)
@@ -125,7 +127,7 @@ function SavedAdCard({
           <div className="text-muted mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] font-semibold">
             <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1 border-2 px-2.5 py-0.5 text-xs font-extrabold tabular-nums">
               <Banknote aria-hidden="true" className="size-3.5" />
-              {formatPrice(ad.price, locale)}
+              {formatPriceInCurrency(ad.price, locale, displayCurrency)}
             </span>
             {categoryLabel && (
               <span className="inline-flex min-w-0 items-center gap-1">

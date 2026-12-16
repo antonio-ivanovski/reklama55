@@ -1,13 +1,26 @@
 import { Link } from '@tanstack/react-router'
-import { Banknote, Clock, Images, MapPin, Sparkles, TrendingDown, Zap, ZoomIn } from 'lucide-react'
+import {
+  Banknote,
+  Clock,
+  HandCoins,
+  Images,
+  MapPin,
+  Ruler,
+  Sparkles,
+  TrendingDown,
+  Zap,
+  ZoomIn,
+} from 'lucide-react'
 
 import { AdActions } from '#/components/AdActions'
 import { CategoryIcon } from '#/components/CategoryIcon'
 import { categoryIconFor, getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
+import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdSummary, Locale } from '#/lib/domain'
-import { formatAdAge, formatPrice } from '#/lib/format'
+import { formatAdAge } from '#/lib/format'
 import { t } from '#/lib/i18n'
+import { formatPricePerSqm, isPostedToday, listingPricePerSqm } from '#/lib/listing-facts'
 
 interface AdCardProps {
   ad: AdSummary
@@ -24,11 +37,15 @@ export function AdCard({
   className,
   showCategory = true,
 }: AdCardProps) {
+  const displayCurrency = useDisplayCurrency()
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
   const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryName ?? categoryLabel ?? '').icon
   const age = formatAdAge(ad, locale)
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
+  const pricePerSqm = listingPricePerSqm(ad)
+  const PriceIcon = ad.price.kind === 'negotiable' ? HandCoins : Banknote
+  const postedToday = !ad.badges.isNew && isPostedToday(ad.publishedAt)
 
   return (
     <article className={cn('group relative flex min-w-0 flex-col', className)}>
@@ -68,6 +85,12 @@ export function AdCard({
                 {t(locale, 'ad.new')}
               </span>
             )}
+            {postedToday && (
+              <span className="border-ink/15 bg-mintblock text-ink inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold">
+                <Clock aria-hidden="true" className="size-3 shrink-0" />
+                {locale === 'mk' ? 'Ново денес' : 'New today'}
+              </span>
+            )}
             {ad.badges.urgent && (
               <span className="bg-signal text-ink inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold">
                 <Zap aria-hidden="true" className="size-3 shrink-0" />
@@ -95,8 +118,8 @@ export function AdCard({
 
         <div className="absolute right-3 bottom-3 origin-bottom-right -rotate-2 transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:rotate-0">
           <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1.5 border-2 px-3 py-1.5 text-[17px] leading-none font-extrabold tabular-nums">
-            <Banknote aria-hidden="true" className="size-4 shrink-0" />
-            {formatPrice(ad.price, locale)}
+            <PriceIcon aria-hidden="true" className="size-4 shrink-0" />
+            {formatPriceInCurrency(ad.price, locale, displayCurrency)}
           </span>
         </div>
       </div>
@@ -131,6 +154,13 @@ export function AdCard({
 
         {ad.specs.length > 0 && (
           <p className="text-muted line-clamp-1 text-[13px] font-medium">{ad.specs.join(' · ')}</p>
+        )}
+
+        {pricePerSqm && (
+          <p className="text-muted inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums">
+            <Ruler aria-hidden="true" className="size-3.5 shrink-0" />
+            {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
+          </p>
         )}
 
         <div className="text-muted mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[13px]">
