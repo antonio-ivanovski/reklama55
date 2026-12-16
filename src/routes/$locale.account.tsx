@@ -2,6 +2,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { AccountPage, type AccountTab } from '#/features/account/AccountPage'
+import { safeAccountReturnPath } from '#/lib/account-return'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
 import { buildPageHead } from '#/lib/page-head'
@@ -9,11 +10,13 @@ import { getTaxonomyData } from '#/server/public.functions'
 
 export interface AccountSearchParams {
   tab?: AccountTab | 'saved'
+  returnTo?: string
 }
 
 const EMPTY_TAXONOMY: Taxonomy = { categories: [], cities: [] }
 
 function validateAccountSearch(search: Record<string, unknown>): AccountSearchParams {
+  const next: AccountSearchParams = {}
   const tab = search.tab
   if (
     tab === 'ads' ||
@@ -22,9 +25,11 @@ function validateAccountSearch(search: Record<string, unknown>): AccountSearchPa
     tab === 'notifications' ||
     tab === 'profile'
   ) {
-    return { tab }
+    next.tab = tab
   }
-  return {}
+  const returnTo = safeAccountReturnPath(search.returnTo)
+  if (returnTo) next.returnTo = returnTo
+  return next
 }
 
 async function loadAccountTaxonomy(): Promise<{ taxonomy: Taxonomy }> {
@@ -82,11 +87,13 @@ function AccountRoute() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const tab: AccountTab = search.tab == null || search.tab === 'saved' ? 'ads' : search.tab
+  const returnTo = safeAccountReturnPath(search.returnTo, locale) ?? undefined
   return (
     <AccountPage
       locale={locale}
       taxonomy={data.taxonomy}
       tab={tab}
+      returnTo={returnTo}
       onTabChange={(next) => {
         void navigate({
           search: (previous) => ({ ...previous, tab: next }),

@@ -92,7 +92,7 @@ beforeEach(async () => {
   window.localStorage.clear()
 })
 
-async function renderAuth(locale: Locale = 'mk') {
+async function renderAuth(locale: Locale = 'mk', returnTo?: string) {
   const rootRoute = createRootRoute({ component: () => <Outlet /> })
   const localeRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -102,7 +102,7 @@ async function renderAuth(locale: Locale = 'mk') {
   const accountRoute = createRoute({
     getParentRoute: () => localeRoute,
     path: '/account',
-    component: () => <AuthPanel locale={locale} taxonomy={taxonomy} />,
+    component: () => <AuthPanel locale={locale} taxonomy={taxonomy} returnTo={returnTo} />,
   })
   const savedRoute = createRoute({
     getParentRoute: () => localeRoute,
@@ -217,6 +217,24 @@ describe('AuthPanel', () => {
     expect(calls[0]?.body).toBe(
       JSON.stringify({ email: 'test@example.com', password: 'password123' }),
     )
+  })
+
+  test('redirects to the validated return path after sign in', async () => {
+    const calls = mockFetch(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ authenticated: true, user: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    await renderAuth('mk', '/mk/search?q=bmw')
+    await user.type(screen.getByLabelText(/Е-пошта/), 'test@example.com')
+    await user.type(screen.getByLabelText(/Лозинка/), 'password123')
+    await user.click(screen.getByRole('button', { name: /^Најави се/ }))
+    expect(await screen.findByText('search')).toBeTruthy()
+    expect(calls[0]?.url).toBe('/api/v1/account/login')
   })
 
   test('switches to register and password recovery modes', async () => {

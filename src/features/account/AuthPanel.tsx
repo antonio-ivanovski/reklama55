@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +15,7 @@ import { useState, type FormEvent } from 'react'
 
 import { ACCOUNT_PASSWORD_MIN, accountErrorMessage, isValidAccountEmail } from '#/lib/account'
 import { accountErrorCode } from '#/lib/account-client'
+import { safeAccountReturnPath } from '#/lib/account-return'
 import { rootCities } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
@@ -105,12 +106,16 @@ export function AuthPanel({
   locale,
   taxonomy,
   initialMode = 'login',
+  returnTo,
 }: {
   locale: Locale
   taxonomy: Taxonomy
   initialMode?: AuthMode
+  returnTo?: string
 }) {
   const mk = locale === 'mk'
+  const navigate = useNavigate()
+  const safeReturnTo = returnTo ? safeAccountReturnPath(returnTo, locale) : null
   const [mode, setMode] = useState<AuthMode>(initialMode)
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
@@ -177,6 +182,9 @@ export function AuthPanel({
       {
         onSuccess: () => {
           setLoginPassword('')
+          if (safeReturnTo) {
+            void navigate({ href: safeReturnTo, replace: true, resetScroll: false })
+          }
         },
         onError: (error) => setLoginError(accountErrorMessage(accountErrorCode(error), locale)),
       },

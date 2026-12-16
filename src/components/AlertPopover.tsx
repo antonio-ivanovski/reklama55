@@ -60,10 +60,11 @@ function PopoverCloseButton({ locale, onClose }: { locale: Locale; onClose: () =
   return (
     <button
       type="button"
+      data-autofocus="true"
       onClick={onClose}
       aria-label={label}
       title={label}
-      className="border-line bg-surface text-ink hover:border-ink absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
+      className="border-line bg-surface text-ink hover:border-ink focus-visible:outline-ink absolute top-1 right-1 grid size-11 place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
     >
       <X aria-hidden="true" className="size-4" />
     </button>
@@ -160,7 +161,7 @@ function AnchoredPopover({
         className,
       )}
     >
-      <div className="min-w-0 pr-7">{children}</div>
+      <div className="min-w-0 pr-12">{children}</div>
       <PopoverCloseButton locale={locale} onClose={onClose} />
     </div>
   )
@@ -195,7 +196,7 @@ function MobileSheet({
           className,
         )}
       >
-        <div className="min-w-0 pr-7">{children}</div>
+        <div className="min-w-0 pr-12">{children}</div>
         <PopoverCloseButton locale={locale} onClose={onClose} />
       </div>
     </div>

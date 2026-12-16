@@ -39,11 +39,13 @@ export function AccountPage({
   locale,
   taxonomy,
   tab,
+  returnTo,
   onTabChange,
 }: {
   locale: Locale
   taxonomy: Taxonomy
   tab: AccountTab
+  returnTo?: string
   onTabChange: (tab: AccountTab) => void
 }) {
   const isClient = useIsClient()
@@ -83,7 +85,7 @@ export function AccountPage({
   if (!user) {
     return (
       <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        <AuthPanel locale={locale} taxonomy={taxonomy} />
+        <AuthPanel locale={locale} taxonomy={taxonomy} returnTo={returnTo} />
       </div>
     )
   }

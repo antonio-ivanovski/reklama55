@@ -1,5 +1,5 @@
 import { Bell, RefreshCw } from 'lucide-react'
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 import { cn } from '#/lib/cn'
 import type { Locale, PriceKind } from '#/lib/domain'
@@ -82,11 +82,18 @@ export function AdAlertForm({
   const generatedId = useId()
   const panelId = id ?? generatedId
   const thresholdId = `${panelId}-threshold`
+  const errorId = `${panelId}-error`
   const modeName = `${panelId}-mode`
   const modes = adAlertModes(priceKind, currency)
   const defaultMode = modes[0] ?? 'drop'
   const effectiveMode: AdAlertMode = modes.includes(mode) ? mode : defaultMode
   const symbol = currencySymbol(usableCurrency(currency))
+  const thresholdRef = useRef<HTMLInputElement | null>(null)
+  const targetError = effectiveMode === 'target' && Boolean(error)
+
+  useEffect(() => {
+    if (error && effectiveMode === 'target') thresholdRef.current?.focus()
+  }, [error, effectiveMode])
 
   return (
     <form
@@ -106,7 +113,7 @@ export function AdAlertForm({
             <label
               key={option}
               className={cn(
-                'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors',
+                'inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors',
                 effectiveMode === option
                   ? 'border-ink bg-butter text-ink'
                   : 'border-line bg-surface text-ink hover:border-ink',
@@ -120,7 +127,7 @@ export function AdAlertForm({
                 onChange={() => {
                   onModeChange(option)
                 }}
-                className="accent-cobalt size-3.5"
+                className="accent-cobalt size-4"
               />
               {mk
                 ? (
@@ -157,6 +164,7 @@ export function AdAlertForm({
             {symbol ? ` (${symbol})` : ''}
           </label>
           <input
+            ref={thresholdRef}
             id={thresholdId}
             type="text"
             inputMode="decimal"
@@ -165,13 +173,15 @@ export function AdAlertForm({
             onChange={(event) => {
               onThresholdChange(event.target.value)
             }}
+            aria-invalid={targetError || undefined}
+            aria-describedby={targetError ? errorId : undefined}
             placeholder={mk ? 'пр. 15000' : 'e.g. 15000'}
-            className="border-line bg-surface text-ink focus:border-cobalt focus:ring-cobalt/20 h-10 w-full rounded-xl border px-3 text-sm font-semibold tabular-nums outline-none focus:ring-2"
+            className="border-line bg-surface text-ink focus:border-cobalt focus:ring-cobalt/20 aria-invalid:border-danger aria-invalid:ring-danger/20 h-11 w-full rounded-xl border px-3 text-sm font-semibold tabular-nums outline-none focus:ring-2"
           />
         </div>
       )}
       {error && (
-        <FormBanner tone="error" className="mt-2.5">
+        <FormBanner id={errorId} tone="error" className="mt-2.5">
           {error}
         </FormBanner>
       )}
@@ -179,7 +189,7 @@ export function AdAlertForm({
         <button
           type="submit"
           disabled={pending}
-          className={cn(accountPrimaryButtonClass, 'h-9 px-4 text-xs')}
+          className={cn(accountPrimaryButtonClass, 'px-4 text-xs')}
         >
           {pending ? (
             <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
@@ -194,7 +204,7 @@ export function AdAlertForm({
           <button
             type="button"
             onClick={onCancel}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
             {cancelLabel ?? (mk ? 'Откажи' : 'Cancel')}
           </button>

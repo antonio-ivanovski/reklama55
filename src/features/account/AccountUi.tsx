@@ -61,10 +61,12 @@ export function FormField({
 }
 
 export function FormBanner({
+  id,
   tone,
   children,
   className,
 }: {
+  id?: string
   tone: 'error' | 'success' | 'info'
   children: ReactNode
   className?: string
@@ -72,6 +74,7 @@ export function FormBanner({
   const Icon = tone === 'error' ? CircleAlert : tone === 'success' ? CircleCheck : Info
   return (
     <div
+      id={id}
       role={tone === 'error' ? 'alert' : 'status'}
       aria-live={tone === 'error' ? 'assertive' : 'polite'}
       className={cn(

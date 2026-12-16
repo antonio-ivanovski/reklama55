@@ -56,7 +56,7 @@ export function SavedSearchStrip({ locale }: { locale: Locale }) {
               to="/$locale/search"
               params={{ locale }}
               search={saved.search}
-              className="text-ink hover:text-cobalt inline-flex h-9 max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2"
+              className="text-ink hover:text-cobalt inline-flex h-11 max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2"
             >
               <Search aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
               <span className="min-w-0 truncate">{saved.label}</span>

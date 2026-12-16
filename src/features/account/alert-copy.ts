@@ -67,3 +67,14 @@ export function alertErrorMessage(error: unknown, locale: Locale): string {
     ? 'Известувањето не може да се зачува. Пробај повторно.'
     : 'The alert could not be saved. Try again.'
 }
+
+export function alertLoadErrorMessage(error: unknown, locale: Locale): string {
+  const mk = locale === 'mk'
+  const code = accountErrorCode(error)
+  if (code === 'RATE_LIMITED' || code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') {
+    return accountErrorMessage(code, locale)
+  }
+  return mk
+    ? 'Известувањата не може да се вчитаат. Провери ја врската и пробај повторно.'
+    : 'Alerts could not be loaded. Check your connection and try again.'
+}

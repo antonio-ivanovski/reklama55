@@ -16,7 +16,12 @@ import type { ReactElement, ReactNode } from 'react'
 import { SiteHeader } from '#/components/SiteHeader'
 import { AccountNotificationsPanel } from '#/features/account/AccountNotificationsPanel'
 import { AccountPage } from '#/features/account/AccountPage'
-import { AdPriceAlertControl, SavedSearchAlertControl } from '#/features/account/AlertControls'
+import {
+  AdPriceAlertBell,
+  AdPriceAlertControl,
+  SavedSearchAlertControl,
+} from '#/features/account/AlertControls'
+import { AdSaveAlertOffer } from '#/features/account/AlertOffers'
 import { useNotificationsQuery } from '#/features/account/use-account'
 import { SavedSearchesTab } from '#/features/saved/SavedSearchesTab'
 import type { AccountSessionState } from '#/lib/account'
@@ -57,6 +62,17 @@ function makeState(overrides: Partial<AlertState> = {}): AlertState {
     events: [],
     emailAvailable: true,
     ...overrides,
+  }
+}
+
+function searchSubscription(query = 'q=bmw'): AlertSubscription {
+  return {
+    id: 'sub-search-1',
+    kind: 'search',
+    target: query,
+    label: 'BMW',
+    mode: 'search',
+    emailEnabled: true,
   }
 }
 
@@ -437,6 +453,332 @@ describe('Notification opt-in controls', () => {
       action: 'remove',
       id: 'sub-1',
     })
+  })
+})
+
+describe('Alert control failure and accessibility states', () => {
+  test('saved-search alert control shows a busy loading state before syncing', async () => {
+    let resolveFetch: ((response: Response) => void) | undefined
+    const pending = new Promise<Response>((resolve) => {
+      resolveFetch = resolve
+    })
+    mockFetch((call) => {
+      if (call.url === '/api/v1/account/notifications' && call.method === 'GET') return pending
+      return jsonResponse({})
+    })
+    renderWithQuery(
+      <SavedSearchAlertControl queryString="q=bmw" label="bmw" locale="mk" iconOnly />,
+    )
+    const loading = screen.getByRole('button', {
+      name: 'Известувања за нови резултати: bmw',
+    }) as HTMLButtonElement
+    expect(loading.disabled).toBe(true)
+    expect(loading.getAttribute('aria-busy')).toBe('true')
+    expect(loading.getAttribute('aria-pressed')).toBeNull()
+    expect(loading.className).toContain('h-11')
+
+    await act(async () => {
+      resolveFetch?.(jsonResponse(makeState({ subscriptions: [searchSubscription('q=bmw')] })))
+    })
+    await screen.findByRole('button', { name: 'Известувања за нови резултати: bmw' })
+    await waitFor(() => {
+      const active = screen.getByRole('button', {
+        name: 'Известувања за нови резултати: bmw',
+      })
+      expect(active.getAttribute('aria-pressed')).toBe('true')
+    })
+  })
+
+  test('saved-search alert control exposes a visible retryable load error without treating alerts as off', async () => {
+    let failFirst = true
+    const stateWithAlert = makeState({ subscriptions: [searchSubscription('q=bmw')] })
+    const calls = mockFetch((call) => {
+      if (call.url === '/api/v1/account/notifications' && call.method === 'GET') {
+        if (failFirst) {
+          failFirst = false
+          return jsonResponse(
+            { error: { code: 'INTERNAL_ERROR', message: 'boom', retryable: true } },
+            500,
+          )
+        }
+        return jsonResponse(stateWithAlert)
+      }
+      if (call.url === '/api/v1/account/notifications' && call.method === 'POST') {
+        return jsonResponse({ ok: true })
+      }
+      return jsonResponse(
+        { error: { code: 'NOT_FOUND', message: 'not found', retryable: false } },
+        404,
+      )
+    })
+    const user = userEvent.setup()
+    renderWithQuery(
+      <SavedSearchAlertControl queryString="q=bmw" label="bmw" locale="mk" iconOnly />,
+    )
+
+    const failure = await screen.findByRole('alert')
+    expect(failure.textContent).toContain('Известувањата не може да се вчитаат')
+    expect(failure.className).not.toContain('sr-only')
+    const toggle = screen.getByRole('button', {
+      name: 'Известувања за нови резултати: bmw',
+    }) as HTMLButtonElement
+    expect(toggle.disabled).toBe(true)
+    expect(toggle.getAttribute('aria-pressed')).toBeNull()
+    expect(toggle.className).toContain('w-11')
+
+    const retry = screen.getByRole('button', { name: /Пробај повторно/ })
+    expect(retry.className).toContain('h-11')
+    await user.click(retry)
+    await waitFor(() => {
+      const active = screen.getByRole('button', {
+        name: 'Известувања за нови резултати: bmw',
+      })
+      expect(active.getAttribute('aria-pressed')).toBe('true')
+    })
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+
+  test('saved-search alert control shows mutation failures visibly for icon-only controls', async () => {
+    notificationBackend(makeState(), (call) => {
+      if (call.url === '/api/v1/account/notifications' && call.method === 'POST') {
+        return jsonResponse(
+          { error: { code: 'ALERT_LIMIT_REACHED', message: 'limit', retryable: false } },
+          400,
+        )
+      }
+      return null
+    })
+    const user = userEvent.setup()
+    renderWithQuery(
+      <SavedSearchAlertControl queryString="q=bmw" label="bmw" locale="mk" iconOnly />,
+    )
+    const toggle = screen.getByRole('button', {
+      name: 'Известувања за нови резултати: bmw',
+    }) as HTMLButtonElement
+    await waitFor(() => {
+      expect(toggle.disabled).toBe(false)
+    })
+    await user.click(toggle)
+
+    const failure = await screen.findByRole('alert')
+    expect(failure.textContent).toContain('Го достигна дозволениот број')
+    expect(failure.className).not.toContain('sr-only')
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  test('hides saved-search alert controls with an empty or non-filter query', async () => {
+    const calls = mockFetch(() => {
+      throw new Error('empty query controls must not call the API')
+    })
+    renderWithQuery(
+      <div>
+        <SavedSearchAlertControl queryString="" label="empty" locale="mk" />
+        <SavedSearchAlertControl queryString="view=grid&page=2" label="view" locale="en" />
+      </div>,
+    )
+    expect(screen.queryByRole('button', { name: /Известувања|Alert me/ })).toBeNull()
+    expect(calls).toHaveLength(0)
+  })
+
+  test('price-alert bell blocks opening and submitting when notifications fail, with visible retry', async () => {
+    let failFirst = true
+    let getCount = 0
+    const calls = mockFetch((call) => {
+      if (call.url === '/api/v1/account/notifications' && call.method === 'GET') {
+        getCount += 1
+        if (failFirst) {
+          failFirst = false
+          return jsonResponse(
+            { error: { code: 'INTERNAL_ERROR', message: 'boom', retryable: true } },
+            500,
+          )
+        }
+        return jsonResponse(
+          makeState({
+            subscriptions: [
+              {
+                id: 'sub-ad-1',
+                kind: 'ad',
+                target: '503',
+                label: 'BMW 503',
+                mode: 'drop',
+                threshold: null,
+                currency: 'EUR',
+                emailEnabled: true,
+              },
+            ],
+          }),
+        )
+      }
+      if (call.url === '/api/v1/account/notifications' && call.method === 'POST') {
+        return jsonResponse({ ok: true })
+      }
+      return jsonResponse(
+        { error: { code: 'NOT_FOUND', message: 'not found', retryable: false } },
+        404,
+      )
+    })
+    const user = userEvent.setup()
+    renderWithQuery(
+      <AdPriceAlertBell adId={503} title="BMW 503" priceKind="fixed" currency="EUR" locale="mk" />,
+    )
+
+    const failure = await screen.findByRole('alert')
+    expect(failure.textContent).toContain('Известувањата не може да се вчитаат')
+    expect(failure.className).not.toContain('sr-only')
+    const unavailable = screen.getByRole('button', {
+      name: 'Известувањата за цената не се достапни: BMW 503',
+    }) as HTMLButtonElement
+    expect(unavailable.disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Извести ме за цена: BMW 503' })).toBeNull()
+
+    await user.click(unavailable)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+
+    const retry = screen.getByRole('button', { name: /Пробај повторно/ })
+    expect(retry.className).toContain('h-11')
+    await user.click(retry)
+    const active = await screen.findByRole('button', {
+      name: 'Известување за цената: BMW 503',
+    })
+    expect(active.className).toContain('size-11')
+    expect(getCount).toBe(2)
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+
+  test('price-alert controls and offers do not treat stale cached data with a load error as off', async () => {
+    mockFetch((call) => {
+      if (call.url === '/api/v1/account/notifications' && call.method === 'POST') {
+        return jsonResponse({ ok: true })
+      }
+      return jsonResponse(
+        { error: { code: 'INTERNAL_ERROR', message: 'offline', retryable: true } },
+        500,
+      )
+    })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+    })
+    queryClient.setQueryData(['account', 'session'], SESSION)
+    queryClient.setQueryData(accountKeys.notifications(7), makeState())
+    const query = queryClient.getQueryCache().find({ queryKey: accountKeys.notifications(7) })
+    if (query) {
+      query.setState({
+        ...query.state,
+        status: 'error',
+        error: new Error('offline'),
+        fetchStatus: 'idle',
+      })
+    }
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <div>
+          <SavedSearchAlertControl queryString="q=bmw" label="bmw" locale="mk" iconOnly />
+          <AdPriceAlertBell
+            adId={503}
+            title="BMW 503"
+            priceKind="fixed"
+            currency="EUR"
+            locale="mk"
+          />
+          <AdSaveAlertOffer
+            adId={503}
+            title="BMW 503"
+            priceKind="fixed"
+            currency="EUR"
+            locale="mk"
+            onClose={() => {}}
+            onNotice={() => {}}
+          />
+        </div>
+      </QueryClientProvider>,
+    )
+
+    const failures = await screen.findAllByRole('alert')
+    expect(failures.length).toBeGreaterThanOrEqual(3)
+    for (const failure of failures) {
+      expect(failure.textContent).toContain('Известувањата не може да се вчитаат')
+      expect(failure.className).not.toContain('sr-only')
+    }
+    expect(screen.queryByRole('button', { name: 'Извести ме за цена: BMW 503' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Извести ме' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Вклучи известување' })).toBeNull()
+
+    const searchToggle = screen.getByRole('button', {
+      name: 'Известувања за нови резултати: bmw',
+    }) as HTMLButtonElement
+    expect(searchToggle.disabled).toBe(true)
+    const bell = screen.getByRole('button', {
+      name: 'Известувањата за цената не се достапни: BMW 503',
+    }) as HTMLButtonElement
+    await user.click(bell)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  test('associates target-price validation errors with the input and exposes 44px controls', async () => {
+    notificationBackend(makeState())
+    const user = userEvent.setup()
+    renderWithQuery(
+      <AdPriceAlertControl
+        adId={501}
+        title="BMW 320d"
+        priceKind="fixed"
+        currency="EUR"
+        locale="mk"
+      />,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Извести ме за цена' }))
+    const targetChip = screen.getByRole('radio', { name: 'Целна цена' }).closest('label')
+    expect(targetChip?.className).toContain('h-11')
+    await user.click(screen.getByRole('radio', { name: 'Целна цена' }))
+    const submit = screen.getByRole('button', { name: 'Вклучи известување' })
+    expect(submit.className).toContain('h-11')
+    await user.click(submit)
+
+    const input = screen.getByLabelText('Целна цена (€)')
+    await waitFor(() => {
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+    })
+    const describedBy = input.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    const errorBanner = document.getElementById(describedBy ?? '')
+    expect(errorBanner?.textContent).toContain('Внеси валидна целна цена.')
+    await waitFor(() => {
+      expect(document.activeElement).toBe(input)
+    })
+  })
+
+  test('shows a visible retryable error in the full price alert control when notifications fail', async () => {
+    let failFirst = true
+    notificationBackend(makeState(), (call) => {
+      if (call.url === '/api/v1/account/notifications' && call.method === 'GET' && failFirst) {
+        failFirst = false
+        return jsonResponse(
+          { error: { code: 'INTERNAL_ERROR', message: 'boom', retryable: true } },
+          500,
+        )
+      }
+      return null
+    })
+    const user = userEvent.setup()
+    renderWithQuery(
+      <AdPriceAlertControl
+        adId={501}
+        title="BMW 320d"
+        priceKind="fixed"
+        currency="EUR"
+        locale="mk"
+      />,
+    )
+    const failure = await screen.findByRole('alert')
+    expect(failure.textContent).toContain('Известувањата не може да се вчитаат')
+    expect(screen.queryByRole('button', { name: 'Извести ме за цена' })).toBeNull()
+    const retry = screen.getByRole('button', { name: /Пробај повторно/ })
+    expect(retry.className).toContain('h-11')
+    await user.click(retry)
+    expect(await screen.findByRole('button', { name: 'Извести ме за цена' })).toBeTruthy()
   })
 })
 

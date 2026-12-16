@@ -176,7 +176,7 @@ function SavedSearchCard({
           disabled={pending}
           aria-label={`${mk ? 'Избриши зачувано пребарување' : 'Remove saved search'}: ${saved.label}`}
           title={mk ? 'Избриши зачувано пребарување' : 'Remove saved search'}
-          className={cn(accountDangerButtonClass, 'size-10 shrink-0 px-0')}
+          className={cn(accountDangerButtonClass, 'size-11 shrink-0 px-0')}
         >
           {pending ? (
             <span

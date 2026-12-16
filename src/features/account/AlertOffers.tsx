@@ -1,6 +1,8 @@
+import { useRouter } from '@tanstack/react-router'
 import { Bell, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 
+import { accountSignInHref, safeAccountReturnPath } from '#/lib/account-return'
 import { cn } from '#/lib/cn'
 import type { Locale, PriceKind } from '#/lib/domain'
 import { parseNumericAmount } from '#/lib/money'
@@ -14,7 +16,7 @@ import {
   usableCurrency,
   type AdAlertMode,
 } from './AdAlertForm'
-import { alertErrorMessage, alertModeLabel } from './alert-copy'
+import { alertErrorMessage, alertLoadErrorMessage, alertModeLabel } from './alert-copy'
 import { findAdAlert, findSearchAlert } from './AlertControls'
 import {
   useAccountSession,
@@ -22,6 +24,27 @@ import {
   useRemoveAlertMutation,
   useSubscribeAlertMutation,
 } from './use-account'
+
+function readRouterPath(router: unknown): string | null {
+  if (!router || typeof router !== 'object') return null
+  const state = Reflect.get(router, 'state')
+  if (!state || typeof state !== 'object') return null
+  const location = Reflect.get(state, 'location')
+  if (!location || typeof location !== 'object') return null
+  const pathname = Reflect.get(location, 'pathname')
+  const searchStr = Reflect.get(location, 'searchStr')
+  if (typeof pathname !== 'string' || typeof searchStr !== 'string') return null
+  return `${pathname}${searchStr}`
+}
+
+/** Reads the current app location when a router exists, with a browser fallback. */
+function useAlertReturnTo(locale: Locale): string | null {
+  const router = useRouter({ warn: false })
+  const routerPath = readRouterPath(router)
+  const browserPath =
+    typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : null
+  return safeAccountReturnPath(routerPath ?? browserPath, locale)
+}
 
 interface OfferProps {
   locale: Locale
@@ -57,7 +80,12 @@ function OfferHeading({
 
 function OfferLoading({ label }: { label: string }) {
   return (
-    <button type="button" disabled className={cn(accountPrimaryButtonClass, 'h-9 px-4 text-xs')}>
+    <button
+      type="button"
+      disabled
+      aria-busy="true"
+      className={cn(accountPrimaryButtonClass, 'px-4 text-xs')}
+    >
       <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
       {label}…
     </button>
@@ -76,22 +104,21 @@ function OfferSignIn({
   onClose: () => void
 }) {
   const mk = locale === 'mk'
+  const returnTo = useAlertReturnTo(locale)
+  const signInHref = accountSignInHref(locale, returnTo)
   return (
     <div className="flex flex-col gap-2.5">
       <OfferHeading eyebrow={mk ? 'Зачувано' : 'Saved'} title={heading} />
       <p className="text-muted text-xs leading-relaxed font-semibold">{description}</p>
       <div className="mt-0.5 flex flex-wrap items-center gap-2">
-        <a
-          href={`/${locale}/account`}
-          className={cn(accountPrimaryButtonClass, 'h-9 px-4 text-xs')}
-        >
+        <a href={signInHref} className={cn(accountPrimaryButtonClass, 'px-4 text-xs')}>
           <Bell aria-hidden="true" className="size-3.5" />
           {mk ? 'Најави се за известување' : 'Sign in for alerts'}
         </a>
         <button
           type="button"
           onClick={onClose}
-          className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+          className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
         >
           {mk ? 'Не сега' : 'Not now'}
         </button>
@@ -146,7 +173,7 @@ export function AdSaveAlertOffer({
   }
 
   const subscription = findAdAlert(notifications.data, adId)
-  const loading = notifications.isPending && !notifications.data
+  const loading = !notifications.isError && (notifications.isPending || !notifications.data)
   const eyebrow = mk ? 'Зачуван оглас' : 'Saved listing'
   const defaultHeading =
     defaultMode === 'added'
@@ -166,26 +193,36 @@ export function AdSaveAlertOffer({
     )
   }
 
-  if (notifications.isError && !notifications.data) {
+  if (notifications.isError) {
     return (
       <div className="flex flex-col gap-2.5">
         <OfferHeading eyebrow={eyebrow} title={defaultHeading} detail={title} />
-        <FormBanner tone="error">{alertErrorMessage(notifications.error, locale)}</FormBanner>
+        <FormBanner tone="error">{alertLoadErrorMessage(notifications.error, locale)}</FormBanner>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            disabled={notifications.isFetching}
             onClick={() => {
               void notifications.refetch()
             }}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
-            <RefreshCw aria-hidden="true" className="size-3.5" />
-            {mk ? 'Пробај повторно' : 'Try again'}
+            <RefreshCw
+              aria-hidden="true"
+              className={cn('size-3.5 shrink-0', notifications.isFetching && 'animate-spin')}
+            />
+            {notifications.isFetching
+              ? mk
+                ? 'Се проверува…'
+                : 'Checking…'
+              : mk
+                ? 'Пробај повторно'
+                : 'Try again'}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
             {mk ? 'Затвори' : 'Close'}
           </button>
@@ -225,7 +262,7 @@ export function AdSaveAlertOffer({
               void handleRemoveActive()
             }}
             disabled={remove.isPending}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
             {remove.isPending ? (
               <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
@@ -237,7 +274,7 @@ export function AdSaveAlertOffer({
           <button
             type="button"
             onClick={onClose}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
             {mk ? 'Во ред' : 'Done'}
           </button>
@@ -247,7 +284,7 @@ export function AdSaveAlertOffer({
   }
 
   async function handleSubscribe() {
-    if (subscribe.isPending) return
+    if (subscribe.isPending || notifications.isError || !notifications.data) return
     setError('')
     const effectiveMode: AdAlertMode = adAlertModes(priceKind, currency).includes(mode)
       ? mode
@@ -321,7 +358,7 @@ export function AdSaveAlertOffer({
               onClick={() => {
                 void handleSubscribe()
               }}
-              className={cn(accountPrimaryButtonClass, 'h-9 px-4 text-xs')}
+              className={cn(accountPrimaryButtonClass, 'px-4 text-xs')}
             >
               {subscribe.isPending ? (
                 <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
@@ -343,14 +380,14 @@ export function AdSaveAlertOffer({
                 setExpanded(true)
                 setError('')
               }}
-              className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+              className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
             >
               {mk ? 'Повеќе опции' : 'More options'}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="text-muted hover:text-ink px-1.5 text-xs font-bold underline-offset-2 transition-colors hover:underline focus-visible:outline-offset-2"
+              className="text-muted hover:text-ink inline-flex h-11 items-center rounded-full px-3 text-xs font-bold underline-offset-2 transition-colors hover:underline focus-visible:outline-offset-2"
             >
               {mk ? 'Не сега' : 'Not now'}
             </button>
@@ -396,7 +433,7 @@ export function SearchSaveAlertOffer({
   }
 
   const subscription = findSearchAlert(notifications.data, queryString)
-  const loading = notifications.isPending && !notifications.data
+  const loading = !notifications.isError && (notifications.isPending || !notifications.data)
   const heading = mk
     ? 'Извести ме кога ќе се појават нови резултати?'
     : 'Get notified when new listings match?'
@@ -411,26 +448,36 @@ export function SearchSaveAlertOffer({
     )
   }
 
-  if (notifications.isError && !notifications.data) {
+  if (notifications.isError) {
     return (
       <div className="flex flex-col gap-2.5">
         <OfferHeading eyebrow={eyebrow} title={heading} detail={label} />
-        <FormBanner tone="error">{alertErrorMessage(notifications.error, locale)}</FormBanner>
+        <FormBanner tone="error">{alertLoadErrorMessage(notifications.error, locale)}</FormBanner>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            disabled={notifications.isFetching}
             onClick={() => {
               void notifications.refetch()
             }}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
-            <RefreshCw aria-hidden="true" className="size-3.5" />
-            {mk ? 'Пробај повторно' : 'Try again'}
+            <RefreshCw
+              aria-hidden="true"
+              className={cn('size-3.5 shrink-0', notifications.isFetching && 'animate-spin')}
+            />
+            {notifications.isFetching
+              ? mk
+                ? 'Се проверува…'
+                : 'Checking…'
+              : mk
+                ? 'Пробај повторно'
+                : 'Try again'}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
             {mk ? 'Затвори' : 'Close'}
           </button>
@@ -471,7 +518,7 @@ export function SearchSaveAlertOffer({
               void handleRemoveActive()
             }}
             disabled={remove.isPending}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
             {remove.isPending ? (
               <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
@@ -483,7 +530,7 @@ export function SearchSaveAlertOffer({
           <button
             type="button"
             onClick={onClose}
-            className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+            className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
           >
             {mk ? 'Во ред' : 'Done'}
           </button>
@@ -493,7 +540,7 @@ export function SearchSaveAlertOffer({
   }
 
   async function handleSubscribe() {
-    if (subscribe.isPending) return
+    if (subscribe.isPending || notifications.isError || !notifications.data) return
     setError('')
     try {
       await subscribe.mutateAsync({
@@ -528,7 +575,7 @@ export function SearchSaveAlertOffer({
           onClick={() => {
             void handleSubscribe()
           }}
-          className={cn(accountPrimaryButtonClass, 'h-9 px-4 text-xs')}
+          className={cn(accountPrimaryButtonClass, 'px-4 text-xs')}
         >
           {subscribe.isPending ? (
             <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
@@ -546,7 +593,7 @@ export function SearchSaveAlertOffer({
         <button
           type="button"
           onClick={onClose}
-          className={cn(accountSecondaryButtonClass, 'h-9 px-4 text-xs')}
+          className={cn(accountSecondaryButtonClass, 'px-4 text-xs')}
         >
           {mk ? 'Не сега' : 'Not now'}
         </button>

@@ -3,11 +3,12 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, Grid3x3, List, RotateCcw, X } f
 import type { ReactNode } from 'react'
 
 import { SaveSearchButton } from '#/components/SaveSearchButton'
+import { canonicalSavedSearchQuery } from '#/lib/account-sync'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
-import type { SearchUrlState } from '#/lib/search-params'
+import { hasActiveFilters, type SearchUrlState } from '#/lib/search-params'
 
 export interface ToolbarChip {
   id: string
@@ -158,7 +159,9 @@ export function ResultsToolbar({
           <SortTabs locale={locale} state={state} />
           <ViewToggle locale={locale} view={view} onChange={onChangeView} />
           {extraActions}
-          <SaveSearchButton locale={locale} search={state} label={savedSearchLabel} />
+          {hasActiveFilters(state) && canonicalSavedSearchQuery(state).length > 0 && (
+            <SaveSearchButton locale={locale} search={state} label={savedSearchLabel} />
+          )}
         </div>
       </div>
 

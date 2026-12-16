@@ -18,6 +18,7 @@ import { SaveSearchButton } from '#/components/SaveSearchButton'
 import { SavedSearchesTab } from '#/features/saved/SavedSearchesTab'
 import { SavedSearchStrip } from '#/features/saved/SavedSearchStrip'
 import type { AccountSessionState } from '#/lib/account'
+import { accountSignInHref, safeAccountReturnPath } from '#/lib/account-return'
 import type { AdSummary, Locale, Taxonomy } from '#/lib/domain'
 import {
   addSavedAd,
@@ -460,6 +461,94 @@ describe('Search alerts without saving', () => {
         (call) => call.method === 'DELETE' && call.url === '/api/v1/account/saved-searches/91',
       ),
     ).toBe(true)
+  })
+})
+
+describe('Saved search alert affordances and return context', () => {
+  test('hides save-search and alert actions when no active filters remain', async () => {
+    await ensureLocalStoreHydrated()
+    const calls = mockFetch(() => jsonResponse({}))
+    renderWithQuery(
+      <SaveSearchButton
+        locale="mk"
+        search={{ page: 3, view: 'grid', sort: 'price_asc' }}
+        label="all listings"
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Зачувај пребарување' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Известувања за нови резултати/ })).toBeNull()
+    expect(calls).toHaveLength(0)
+  })
+
+  test('shows save-search sync failures visibly instead of only in a live region', async () => {
+    mockFetch((call) => {
+      if (call.url === '/api/v1/account/notifications' && call.method === 'GET') {
+        return jsonResponse(emptyState())
+      }
+      if (call.url === '/api/v1/account/saved-searches' && call.method === 'POST') {
+        return jsonResponse(
+          { error: { code: 'SAVED_SEARCH_FAILED', message: 'failed', retryable: true } },
+          502,
+        )
+      }
+      return jsonResponse(
+        { error: { code: 'NOT_FOUND', message: 'not found', retryable: false } },
+        404,
+      )
+    })
+    const user = userEvent.setup()
+    renderWithQuery(<SaveSearchButton locale="mk" search={{ q: 'bmw' }} label="„bmw“" />)
+    const save = screen.getByRole('button', { name: 'Зачувај пребарување' })
+    await waitFor(() => {
+      expect((save as HTMLButtonElement).disabled).toBe(false)
+    })
+    await user.click(save)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Не може да се синхронизира со сметката. Пробај повторно.')
+    expect(alert.className).not.toContain('sr-only')
+    expect(save.getAttribute('aria-pressed')).toBe('false')
+    expect(Object.keys(getLocalSnapshot().savedSearches)).toHaveLength(0)
+  })
+
+  test('opens the alert offer with neutral close focus and a validated return link', async () => {
+    const user = userEvent.setup()
+    await renderWithRouter(<SaveSearchButton locale="mk" search={{ q: 'bmw' }} label="„bmw“" />, {
+      authenticated: false,
+      initialEntry: '/mk/search?q=bmw',
+    })
+    const save = screen.getByRole('button', { name: 'Зачувај пребарување' })
+    await waitFor(() => {
+      expect((save as HTMLButtonElement).disabled).toBe(false)
+    })
+    await user.click(save)
+
+    const close = await screen.findByRole('button', { name: 'Затвори' })
+    await waitFor(() => {
+      expect(document.activeElement).toBe(close)
+    })
+    expect(close.className).toContain('size-11')
+
+    const signIn = screen.getByRole('link', { name: 'Најави се за известување' })
+    expect(signIn.getAttribute('href')).toBe(accountSignInHref('mk', '/mk/search?q=bmw'))
+    expect(signIn.getAttribute('href')).toContain('returnTo=')
+    expect(signIn.className).toContain('h-11')
+  })
+
+  test('validates same-origin return paths and builds localized sign-in links', () => {
+    expect(safeAccountReturnPath('/mk/search?q=bmw', 'mk')).toBe('/mk/search?q=bmw')
+    expect(safeAccountReturnPath('/en/ad/5', 'en')).toBe('/en/ad/5')
+    expect(safeAccountReturnPath('/en/ad/5', 'mk')).toBeNull()
+    expect(safeAccountReturnPath('//evil.example/mk', 'mk')).toBeNull()
+    expect(safeAccountReturnPath('https://evil.example/mk', 'mk')).toBeNull()
+    expect(safeAccountReturnPath('javascript:alert(1)', 'mk')).toBeNull()
+    expect(safeAccountReturnPath('/mk\\search', 'mk')).toBeNull()
+    expect(safeAccountReturnPath('/mk\nsearch', 'mk')).toBeNull()
+    expect(safeAccountReturnPath('/api/v1/account/notifications', 'mk')).toBeNull()
+    expect(accountSignInHref('mk', '/mk/search?q=bmw')).toBe(
+      '/mk/account?returnTo=%2Fmk%2Fsearch%3Fq%3Dbmw',
+    )
+    expect(accountSignInHref('en', 'https://evil.example')).toBe('/en/account')
   })
 })
 
