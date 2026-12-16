@@ -16,6 +16,8 @@ interface ResultCardProps {
   initialEnrichment?: RowEnrichment
   /** Opts search-grid cards into the lazy Similar action; other surfaces stay plain. */
   showSimilar?: boolean
+  /** Localized verified match labels from a similar-listings query. */
+  similarMatches?: readonly string[]
 }
 
 /** Grid card wired to the same lazy enrichment as search rows. */
@@ -27,6 +29,7 @@ export function ResultCard({
   showCategory = true,
   initialEnrichment,
   showSimilar = false,
+  similarMatches,
 }: ResultCardProps) {
   const { ref, enrichment, loading } = useLazyRowEnrichment(ad.id, initialEnrichment)
 
@@ -42,6 +45,7 @@ export function ResultCard({
           enrichmentLoading={loading}
           className="flex-1"
           similarAction={similarAction}
+          similarMatches={similarMatches}
         />
       </div>
     )

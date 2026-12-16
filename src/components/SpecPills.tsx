@@ -1,13 +1,12 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- spec popover is positioned relative to the tile row */
 import { Check, Sparkles } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { BrandLogo } from '#/components/BrandLogo'
 import { bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
 import { SubjectVisual } from '#/components/SubjectVisual'
 import {
   displaySimilarChoice,
-  isSimilarChoiceBlocked,
   normalizeSimilarText,
   useSimilarMatchContext,
 } from '#/features/ads/similar-match'
@@ -640,17 +639,11 @@ function SpecSelectableDefinitionItem({
   token,
   locale,
   selected,
-  blocked,
-  hintId,
-  hintText,
   onToggle,
 }: {
   token: SpecToken
   locale: Locale
   selected: boolean
-  blocked: boolean
-  hintId: string
-  hintText: string | undefined
   onToggle: () => void
 }) {
   const style = SPEC_CELL_STYLE.detail
@@ -675,17 +668,12 @@ function SpecSelectableDefinitionItem({
           type="button"
           aria-label={`${token.label}: ${token.text}`}
           aria-pressed={selected}
-          disabled={blocked}
-          aria-describedby={blocked ? hintId : undefined}
-          title={blocked ? hintText : undefined}
           onClick={onToggle}
           className={cn(
-            'inline-flex min-h-9 max-w-full min-w-0 items-center gap-2 rounded-lg border px-2 py-0.5 text-left transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55',
+            'inline-flex min-h-9 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-2 py-0.5 text-left transition-colors focus-visible:outline-offset-2',
             selected
               ? 'border-ink bg-butter text-ink'
-              : blocked
-                ? 'border-transparent bg-transparent text-ink/60'
-                : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
+              : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
           )}
         >
           <span
@@ -719,7 +707,6 @@ export function SpecGrid({
   const tokens = buildSpecTokens(presentSpecs(specs, locale), categoryId, categoryName)
   const similar = useSimilarMatchContext()
   const [selectionMode, setSelectionMode] = useState(false)
-  const selectionHintId = useId()
   if (tokens.length === 0) return null
 
   const choices = similar?.choices ?? []
@@ -730,17 +717,6 @@ export function SpecGrid({
     choice: hasChoices ? choiceForToken(token, choices, locale) : null,
   }))
   const activeSelection = selectionMode && hasChoices
-  const labelsByKey = new Map(
-    choices.map((choice) => [choice.key, displaySimilarChoice(choice, locale).label]),
-  )
-  const blockedParents: string[] = []
-  if (activeSelection) {
-    for (const item of matched) {
-      if (!item.choice || !isSimilarChoiceBlocked(item.choice, selectedSet)) continue
-      const parent = labelsByKey.get(item.choice.parentKey ?? '') ?? item.choice.parentKey ?? ''
-      if (parent && !blockedParents.includes(parent)) blockedParents.push(parent)
-    }
-  }
   const selectedCount =
     similar && hasChoices
       ? similar.selected.filter((key) => choices.some((choice) => choice.key === key)).length
@@ -750,22 +726,12 @@ export function SpecGrid({
     <dl data-spec-grid className="mt-2 grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
       {matched.map(({ token, choice }) => {
         if (activeSelection && choice && similar) {
-          const parent = labelsByKey.get(choice.parentKey ?? '') ?? choice.parentKey ?? ''
-          const blocked = isSimilarChoiceBlocked(choice, selectedSet)
-          const hintText = blocked
-            ? locale === 'mk'
-              ? `Прво избери ${parent}`
-              : `Choose ${parent} first`
-            : undefined
           return (
             <SpecSelectableDefinitionItem
               key={token.key}
               token={token}
               locale={locale}
               selected={selectedSet.has(choice.key)}
-              blocked={blocked}
-              hintId={selectionHintId}
-              hintText={hintText}
               onToggle={() => similar.onToggleChoice(choice.key)}
             />
           )
@@ -785,7 +751,7 @@ export function SpecGrid({
           aria-pressed={selectionMode}
           onClick={() => setSelectionMode((value) => !value)}
           className={cn(
-            'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2',
+            'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2',
             selectionMode
               ? 'border-ink bg-ink text-surface'
               : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
@@ -813,13 +779,6 @@ export function SpecGrid({
           </p>
         )}
       </div>
-      {activeSelection && blockedParents.length > 0 && (
-        <p id={selectionHintId} className="text-muted mt-2 text-xs leading-relaxed font-semibold">
-          {locale === 'mk'
-            ? `Прво избери ${blockedParents.join(', ')} за зависните карактеристики.`
-            : `Choose ${blockedParents.join(', ')} first for dependent details.`}
-        </p>
-      )}
       {grid}
     </div>
   )

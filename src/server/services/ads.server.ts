@@ -10,8 +10,11 @@ import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
 import { mapAdSpecFilters } from '#/lib/price-cohorts'
 import { applyPricePlausibility } from '#/lib/price-plausibility'
 import { searchStateToParams, type SearchUrlState } from '#/lib/search-params'
+import { comparablePriceEur } from '#/lib/search-stream'
 import {
   SIMILAR_DEFAULT_LIMIT,
+  SIMILAR_EXACT_LIMIT,
+  SIMILAR_HYBRID_LIMIT,
   dedupeAndRankSimilarCandidates,
   planSimilarQuery,
   type SimilarChoice,
@@ -121,6 +124,8 @@ export interface SimilarAdsOptions {
   mode?: SimilarMode
   selected?: string[]
   limit?: number
+  /** Ad-page payload: single-query plans get the 8-item exact cap and search link. */
+  ui?: boolean
 }
 
 export interface SimilarAdsDataResult {
@@ -128,10 +133,14 @@ export interface SimilarAdsDataResult {
   choices: SimilarChoice[]
   selected: string[]
   search: SearchUrlState | null
+  /** Returned ad id -> union of verified choice keys from queries that matched it. */
+  matches: Record<string, string[]>
+  /** EUR comparable price band applied by alternatives/price modes, when any. */
+  priceBand: { from: number; to: number } | null
 }
 
 function emptySimilarAdsData(): SimilarAdsDataResult {
-  return { items: [], choices: [], selected: [], search: null }
+  return { items: [], choices: [], selected: [], search: null, matches: {}, priceBand: null }
 }
 
 const SIMILAR_ADS_ERROR_MESSAGE = 'Similar listings are temporarily unavailable. Try again shortly.'
@@ -167,28 +176,80 @@ async function computeSimilarAdsForAd(
   const choices = plan.choices
   const firstTier = plan.tiers[0]
   if (!plan.supported || !firstTier) {
-    return { items: [], choices, selected: [], search: null }
+    return { items: [], choices, selected: [], search: null, matches: {}, priceBand: null }
   }
 
-  const limit = options.limit ?? SIMILAR_DEFAULT_LIMIT
-  let winningTier = firstTier
-  let items: AdSummary[] = []
+  const manual = options.selected !== undefined
+  const singleQuery = plan.tiers.length === 1
+  const limit =
+    options.limit ??
+    (options.ui
+      ? singleQuery
+        ? SIMILAR_EXACT_LIMIT
+        : SIMILAR_HYBRID_LIMIT
+      : SIMILAR_DEFAULT_LIMIT)
+  const candidates: AdSummary[] = []
+  const evidenceKeys = new Map<number, Set<string>>()
+  const evidenceTiers = new Map<number, Set<number>>()
+
   for (const tier of plan.tiers) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- bounded progressive tiers (max 4), stops at the first non-empty query
+    // oxlint-disable-next-line eslint/no-await-in-loop -- bounded hybrid preset queries (max 4) merge deterministically
     const result = await searchAds(searchStateToParams(tier.search))
-    winningTier = tier
-    const candidates = [...result.organic, ...result.promoted]
-    const ranked = dedupeAndRankSimilarCandidates(ad, candidates, mapped, limit)
-    if (ranked.length > 0) {
-      items = ranked
-      break
+    const priceConstrained = tier.priceFrom !== null || tier.priceTo !== null
+    const rows = [...result.organic, ...result.promoted]
+    for (const row of rows) {
+      if (priceConstrained) {
+        const rowPriceEur = comparablePriceEur(row.price)
+        if (rowPriceEur === null) continue
+        if (tier.priceFrom !== null && rowPriceEur < tier.priceFrom) continue
+        if (tier.priceTo !== null && rowPriceEur > tier.priceTo) continue
+      }
+      candidates.push(row)
+      let keys = evidenceKeys.get(row.id)
+      if (!keys) {
+        keys = new Set()
+        evidenceKeys.set(row.id, keys)
+      }
+      for (const key of tier.selected) keys.add(key)
+      let hitTiers = evidenceTiers.get(row.id)
+      if (!hitTiers) {
+        hitTiers = new Set()
+        evidenceTiers.set(row.id, hitTiers)
+      }
+      hitTiers.add(tier.tierIndex)
     }
   }
+
+  const evidence = new Map<number, { keys: string[]; queryHits: number }>()
+  for (const [id, keys] of evidenceKeys) {
+    evidence.set(id, {
+      keys: mapped.filter((entry) => keys.has(entry.key)).map((entry) => entry.key),
+      queryHits: evidenceTiers.get(id)?.size ?? 0,
+    })
+  }
+  const ranked = dedupeAndRankSimilarCandidates(ad, candidates, mapped, limit, evidence)
+  const matches: Record<string, string[]> = {}
+  for (const item of ranked) {
+    matches[String(item.id)] = evidence.get(item.id)?.keys ?? []
+  }
+
+  const selected = manual
+    ? firstTier.selected
+    : mapped
+        .filter((entry) => plan.tiers.some((tier) => tier.selected.includes(entry.key)))
+        .map((entry) => entry.key)
+  const priceBand =
+    firstTier.priceFrom !== null && firstTier.priceTo !== null
+      ? { from: firstTier.priceFrom, to: firstTier.priceTo }
+      : null
+
   return {
-    items,
+    items: ranked,
     choices,
-    selected: winningTier.selected,
-    search: winningTier.search,
+    selected,
+    search: singleQuery ? firstTier.search : null,
+    matches,
+    priceBand,
   }
 }
 
@@ -240,9 +301,11 @@ export interface SimilarAdsForIdInput {
 }
 
 /**
- * Deferred ad-page similar-ads payload: bounded matching results plus the
- * selectable mapped spec choices, the exact winning selection, and a search
- * state describing the applied query when matching is supported.
+ * Deferred ad-page similar-ads payload: multi-query hybrid presets merge up to
+ * 4 bounded searches, rank with verified query evidence and return up to 24
+ * items for local 8-at-a-time reveal (no single search link). Single-query
+ * plans (exact selections, price mode and other one-query presets) return up to
+ * 8 items with their search state.
  */
 export async function getSimilarAdsForIdData(
   input: SimilarAdsForIdInput,
@@ -254,7 +317,7 @@ export async function getSimilarAdsForIdData(
     return await computeSimilarAdsForAd(ad, {
       ...(input.mode ? { mode: input.mode } : {}),
       ...(input.selected !== undefined ? { selected: input.selected } : {}),
-      limit: SIMILAR_DEFAULT_LIMIT,
+      ui: true,
     })
   } catch (error) {
     logSimilarAdsError(input.id, error)

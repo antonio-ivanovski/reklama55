@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Clock, MapPin, Ruler } from 'lucide-react'
+import { Check, Clock, MapPin, Ruler } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 
 import { AdActions } from '#/components/AdActions'
@@ -28,6 +28,8 @@ interface AdCardProps {
   enrichmentLoading?: boolean
   /** Optional lazy action (for example similar listings) placed under the card meta. */
   similarAction?: ReactNode
+  /** Localized verified match labels from a similar-listings query (max 4 shown + overflow). */
+  similarMatches?: readonly string[]
 }
 
 export function AdCard({
@@ -39,6 +41,7 @@ export function AdCard({
   enrichment,
   enrichmentLoading = false,
   similarAction,
+  similarMatches,
 }: AdCardProps) {
   const displayCurrency = useLocalDisplayCurrency()
   const curated = getCuratedCategory(ad.categoryId)
@@ -57,6 +60,9 @@ export function AdCard({
     })
   }, [ad.specs, ad.categoryId, ad.categoryName, enrichment, locale])
   const hasSpecs = Boolean(specView.identity) || specView.tokens.length > 0
+  const matchBadges = similarMatches?.filter((label) => label.trim().length > 0) ?? []
+  const visibleMatches = matchBadges.slice(0, 4)
+  const hiddenMatchCount = matchBadges.length - visibleMatches.length
   const fallbackImage = ad.images.length === 0 ? imageSetFromUrl(ad.imageUrl) : null
   const fallbackSrcSet = fallbackImage ? imageSrcSet(fallbackImage) : ''
 
@@ -166,6 +172,37 @@ export function AdCard({
           singleLine
           className="-mt-0.5"
         />
+
+        {visibleMatches.length > 0 && (
+          <ul
+            aria-label={locale === 'mk' ? 'Совпаѓања по филтри' : 'Matching filters'}
+            className="m-0 flex list-none flex-wrap items-center gap-1 p-0"
+          >
+            {visibleMatches.map((label) => (
+              <li
+                key={label}
+                title={label}
+                className="border-ink/10 bg-canvas text-ink/85 inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] leading-snug font-semibold"
+              >
+                <Check aria-hidden="true" className="text-success size-3 shrink-0" />
+                <span className="min-w-0 truncate">{label}</span>
+              </li>
+            ))}
+            {hiddenMatchCount > 0 && (
+              <li
+                title={matchBadges.slice(4).join(', ')}
+                className="border-ink/10 bg-canvas text-muted inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10.5px] leading-snug font-bold tabular-nums"
+              >
+                <span aria-hidden="true">+{hiddenMatchCount}</span>
+                <span className="sr-only">
+                  {locale === 'mk'
+                    ? `Уште ${hiddenMatchCount} совпаѓања`
+                    : `${hiddenMatchCount} more matches`}
+                </span>
+              </li>
+            )}
+          </ul>
+        )}
 
         {!hasSpecs && enrichmentLoading ? (
           <div className="flex flex-col gap-1.5" aria-hidden="true">

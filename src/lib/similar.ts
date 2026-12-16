@@ -1,8 +1,19 @@
 import type { AdDetail, AdSummary } from './domain'
-import { sanitizeFiltersWithSchema, type FilterSchema } from './filters'
+import { normalizeRangeFilterValue, sanitizeFiltersWithSchema, type FilterSchema } from './filters'
 import { parseAreaSqm } from './listing-facts'
-import { mapAdSpecFilters, type AdSpecFilterRole, type MappedAdSpecFilter } from './price-cohorts'
-import { parseMileageKm, parseVehicleYearFromSpecs } from './price-model'
+import {
+  classifyAdPriceFamily,
+  mapAdSpecFilters,
+  type AdSpecFilterRole,
+  type MappedAdSpecFilter,
+} from './price-cohorts'
+import {
+  MAX_VEHICLE_YEAR,
+  MIN_VEHICLE_YEAR,
+  parseMileageKm,
+  parseVehicleYearFromSpecs,
+} from './price-model'
+import type { PriceFamily } from './price-plausibility'
 import type { SearchUrlState } from './search-params'
 import { comparablePriceEur } from './search-stream'
 
@@ -10,10 +21,20 @@ export type SimilarMode = 'auto' | 'alternatives' | 'price'
 
 export const SIMILAR_MODES: readonly SimilarMode[] = ['auto', 'alternatives', 'price']
 export const SIMILAR_DEFAULT_LIMIT = 6
-/** Upper bound on progressive source queries per similar-ads request. */
+/** Hybrid ad-page results served for local 8-at-a-time reveal. */
+export const SIMILAR_HYBRID_LIMIT = 24
+/** Exact manual selection returns one query and one page of results. */
+export const SIMILAR_EXACT_LIMIT = 8
+/** Upper bound on source queries merged per hybrid preset. */
 export const SIMILAR_MAX_SEARCHES = 4
-/** Price bands tried in order by the price mode and alternatives mode. */
+export const SIMILAR_AUTO_YEAR_RANGE = 2
+export const SIMILAR_ALTERNATIVES_YEAR_RANGE = 3
+export const SIMILAR_ALTERNATIVES_PRICE_BAND_FRACTION = 0.25
+export const SIMILAR_PRICE_BAND_FRACTION = 0.15
+/** Legacy exported fractions kept for callers; hybrid modes use fixed bands. */
 export const SIMILAR_PRICE_BAND_FRACTIONS = [0.2, 0.35, 0.5] as const
+
+const MAX_MEANINGFUL_EXTRAS = 4
 
 export interface SimilarChoice {
   key: string
@@ -46,7 +67,8 @@ export interface SimilarSelectionValidation {
 }
 
 export interface SimilarQueryInput {
-  ad: Pick<AdDetail, 'id' | 'title' | 'specs' | 'price' | 'cityId' | 'categoryId'>
+  ad: Pick<AdDetail, 'id' | 'title' | 'specs' | 'price' | 'cityId' | 'categoryId'> &
+    Partial<Pick<AdDetail, 'categoryName' | 'categoryText'>>
   schema: FilterSchema
   mode?: SimilarMode
   selected?: readonly string[]
@@ -94,9 +116,51 @@ function containsFoldedTerm(haystack: string, needle: string): boolean {
   return ` ${haystack} `.includes(` ${needle} `)
 }
 
-/** Converts schema-mapped ad specs into stable selectable similarity choices. */
+const MANUAL_ONLY_LABEL_PATTERN =
+  /боја|бои|\bcolors?\b|\bcolours?\b|емиси|emission|евро|еуро|euro\s*(?:standard|\d)|километр|миља|милји|\bmileage\b|моќ|сила|\bpower\b|horsepower|киловат|\bkw\b|\bhp\b|\bks\b|коњ/i
+
+const REGISTRATION_LABEL_PATTERN = /регистраци|регистрир|registration/i
+
+const BODY_LABEL_PATTERN = /каросериј|\bbody\b|тип\s+на\s+возило|vehicle\s+type/i
+
+/**
+ * Color, emissions, mileage and power stay selectable manual choices, but are
+ * never included in automatic presets.
+ */
+function isManualOnlyEntry(entry: Pick<MappedAdSpecFilter, 'role' | 'label' | 'labelEn'>): boolean {
+  if (entry.role === 'mileage') return true
+  return MANUAL_ONLY_LABEL_PATTERN.test(`${entry.label} ${entry.labelEn ?? ''}`)
+}
+
+/**
+ * Registration is excluded from similarity choices, validation, presets and
+ * ranking while remaining untouched in the normal mapped specs.
+ */
+function isRegistrationEntry(entry: Pick<MappedAdSpecFilter, 'label' | 'labelEn'>): boolean {
+  return REGISTRATION_LABEL_PATTERN.test(`${entry.label} ${entry.labelEn ?? ''}`)
+}
+
+function isSimilaritySelectableEntry(
+  entry: Pick<MappedAdSpecFilter, 'label' | 'labelEn'>,
+): boolean {
+  return !isRegistrationEntry(entry)
+}
+
+function isAutoPresetEntry(entry: Pick<MappedAdSpecFilter, 'role' | 'label' | 'labelEn'>): boolean {
+  return !isManualOnlyEntry(entry) && !isRegistrationEntry(entry)
+}
+
+function isBodyEntry(entry: Pick<MappedAdSpecFilter, 'label' | 'labelEn'>): boolean {
+  return BODY_LABEL_PATTERN.test(`${entry.label} ${entry.labelEn ?? ''}`)
+}
+
+/**
+ * Converts schema-mapped ad specs into stable selectable similarity choices.
+ * Manual-only specs stay registered/unchecked; registration entries never
+ * become choices.
+ */
 export function toSimilarChoices(mapped: readonly MappedAdSpecFilter[]): SimilarChoice[] {
-  return mapped.map((entry) => ({
+  return mapped.filter(isSimilaritySelectableEntry).map((entry) => ({
     key: entry.key,
     label: entry.label,
     value: entry.value,
@@ -125,7 +189,11 @@ export function validateSimilarSelection(
   const byKey = new Map(mapped.map((entry) => [entry.key, entry]))
   const requested = new Set<string>()
   for (const key of selected) {
-    if (typeof key !== 'string' || !byKey.has(key)) {
+    if (typeof key !== 'string') {
+      return { provided: true, valid: false, keys: [], entries: [] }
+    }
+    const entry = byKey.get(key)
+    if (!entry || !isSimilaritySelectableEntry(entry)) {
       return { provided: true, valid: false, keys: [], entries: [] }
     }
     requested.add(key)
@@ -214,55 +282,307 @@ function dedupeTiers(tiers: readonly SimilarSearchTier[]): SimilarSearchTier[] {
   return result.slice(0, SIMILAR_MAX_SEARCHES)
 }
 
+function familyFor(
+  ad: SimilarQueryInput['ad'],
+  mapped: readonly MappedAdSpecFilter[],
+): PriceFamily {
+  const family = classifyAdPriceFamily({
+    categoryId: ad.categoryId,
+    categoryName: ad.categoryName ?? null,
+    categoryText: ad.categoryText ?? null,
+  })
+  if (family !== 'general') return family
+  if (
+    ad.categoryId === 24 ||
+    mapped.some(
+      (entry) => entry.role === 'fuel' || entry.role === 'transmission' || isBodyEntry(entry),
+    )
+  ) {
+    return 'vehicles'
+  }
+  if (mapped.some((entry) => entry.role === 'area' || entry.role === 'rooms')) return 'real_estate'
+  if (mapped.some((entry) => entry.role === 'storage')) return 'electronics'
+  return family
+}
+
+function yearTargetForEntry(entry: MappedAdSpecFilter, specs: AdDetail['specs']): number | null {
+  const parsed = parseVehicleYearFromSpecs([], specs)
+  if (parsed !== null) return parsed
+  if (entry.range) return Math.round((entry.range.from + entry.range.to) / 2)
+  return null
+}
+
+function reshapeYearEntry(
+  entry: MappedAdSpecFilter,
+  schema: FilterSchema,
+  specs: AdDetail['specs'],
+  delta: number,
+): MappedAdSpecFilter {
+  if (entry.role !== 'year') return entry
+  const target = yearTargetForEntry(entry, specs)
+  if (target === null) return entry
+  const control = schema.controls.find(
+    (item) => item.kind === 'range' && item.fromKey === entry.controlKey,
+  )
+  if (!control || control.kind !== 'range') return entry
+  const from = Math.max(MIN_VEHICLE_YEAR, target - delta)
+  const to = Math.min(MAX_VEHICLE_YEAR, target + delta)
+  const fromValue = normalizeRangeFilterValue(String(from))
+  const toValue = normalizeRangeFilterValue(String(to))
+  if (fromValue === null || toValue === null) return entry
+  const rawFilters = { [control.fromKey]: fromValue, [control.toKey]: toValue }
+  const clean = sanitizeFiltersWithSchema(rawFilters, schema)
+  if (clean[control.fromKey] !== fromValue || clean[control.toKey] !== toValue) return entry
+  const unit = control.unit ?? ''
+  const unitLower = unit.toLowerCase()
+  const suffix =
+    unit &&
+    unitLower !== control.label.toLowerCase() &&
+    unitLower !== (control.labelEn ?? '').toLowerCase()
+      ? ` ${unit}`
+      : ''
+  return {
+    ...entry,
+    filters: clean,
+    value: `${fromValue.replaceAll('.', ',')} – ${toValue.replaceAll('.', ',')}${suffix}`,
+    range: { from, to },
+  }
+}
+
+function presetExtraCandidates(mapped: readonly MappedAdSpecFilter[]): MappedAdSpecFilter[] {
+  return mapped.filter((entry) => !IDENTITY_ROLES.has(entry.role) && isAutoPresetEntry(entry))
+}
+
+function autoExtraEntries(
+  family: PriceFamily,
+  mapped: readonly MappedAdSpecFilter[],
+): MappedAdSpecFilter[] {
+  const candidates = presetExtraCandidates(mapped)
+  if (family === 'vehicles') {
+    return candidates
+      .filter(
+        (entry) =>
+          entry.role === 'year' ||
+          entry.role === 'fuel' ||
+          entry.role === 'transmission' ||
+          isBodyEntry(entry),
+      )
+      .toSorted(compareExtra)
+  }
+  return candidates.toSorted(compareExtra).slice(0, MAX_MEANINGFUL_EXTRAS)
+}
+
+function alternativesExtraEntries(
+  family: PriceFamily,
+  mapped: readonly MappedAdSpecFilter[],
+): MappedAdSpecFilter[] {
+  const candidates = presetExtraCandidates(mapped)
+  if (family === 'vehicles') {
+    const body = candidates.filter((entry) => isBodyEntry(entry))
+    const rest = candidates
+      .filter(
+        (entry) =>
+          !isBodyEntry(entry) &&
+          (entry.role === 'year' || entry.role === 'fuel' || entry.role === 'transmission'),
+      )
+      .toSorted(compareExtra)
+    return [...body, ...rest].slice(0, MAX_MEANINGFUL_EXTRAS)
+  }
+  return candidates.toSorted(compareExtra).slice(0, MAX_MEANINGFUL_EXTRAS)
+}
+
+function priceAnchorEntries(
+  family: PriceFamily,
+  mapped: readonly MappedAdSpecFilter[],
+): MappedAdSpecFilter[] {
+  if (family === 'vehicles') {
+    return mapped
+      .filter(
+        (entry) =>
+          !IDENTITY_ROLES.has(entry.role) && isAutoPresetEntry(entry) && isBodyEntry(entry),
+      )
+      .slice(0, 1)
+  }
+  if (family === 'real_estate') {
+    const area = mapped.find((entry) => entry.role === 'area' && isAutoPresetEntry(entry))
+    if (area) return [area]
+    const rooms = mapped.find((entry) => entry.role === 'rooms' && isAutoPresetEntry(entry))
+    return rooms ? [rooms] : []
+  }
+  if (family === 'electronics') {
+    const storage = mapped.find((entry) => entry.role === 'storage' && isAutoPresetEntry(entry))
+    if (storage) return [storage]
+    const condition = mapped.find((entry) => entry.role === 'condition' && isAutoPresetEntry(entry))
+    return condition ? [condition] : []
+  }
+  const meaningful = mapped
+    .filter((entry) => !IDENTITY_ROLES.has(entry.role) && isAutoPresetEntry(entry))
+    .toSorted(compareExtra)
+  return meaningful.slice(0, 1)
+}
+
 /**
- * Builds bounded, deterministic search tiers for similar ads:
- * - auto: same-model progressive matching (identity always kept, optional
- *   specs relaxed by priority down to model/brand identity; never category-only)
- * - alternatives: category + similar price band + non-identity specs
- * - price: category + progressive price bands around a fixed comparable price
+ * Builds distinct OR-like subsets anchored on the first (most important) extra:
+ * anchor + pairs of the remaining extras, then anchored pairs/single, then the
+ * anchor alone. With [body, year, fuel, transmission] this yields
+ * body+year+fuel, body+year+transmission, body+fuel+transmission, body+year.
+ */
+function anchoredOrSubsets(
+  extras: readonly MappedAdSpecFilter[],
+  maxSets: number,
+): MappedAdSpecFilter[][] {
+  const anchor = extras[0]
+  if (!anchor || maxSets <= 0) return []
+  const rest = extras.slice(1)
+  const sets: MappedAdSpecFilter[][] = []
+  const seen = new Set<string>()
+  const push = (entries: readonly MappedAdSpecFilter[]) => {
+    if (entries.length === 0 || sets.length >= maxSets) return
+    const signature = entries
+      .map((entry) => entry.key)
+      .toSorted()
+      .join('|')
+    if (seen.has(signature)) return
+    seen.add(signature)
+    sets.push([...entries])
+  }
+
+  if (rest.length >= 2) {
+    for (let first = 0; first < rest.length && sets.length < maxSets; first += 1) {
+      for (let second = first + 1; second < rest.length && sets.length < maxSets; second += 1) {
+        const a = rest[first]
+        const b = rest[second]
+        if (a && b) push([anchor, a, b])
+      }
+    }
+    for (const entry of rest) {
+      if (sets.length >= maxSets) break
+      push([anchor, entry])
+    }
+  } else if (rest.length === 1) {
+    const only = rest[0]
+    if (only) push([anchor, only])
+  }
+  push([anchor])
+  return sets
+}
+
+function vehicleAutoCandidateSets(
+  identity: readonly MappedAdSpecFilter[],
+  mapped: readonly MappedAdSpecFilter[],
+): MappedAdSpecFilter[][] {
+  const candidates = presetExtraCandidates(mapped)
+  const body = candidates.find((entry) => isBodyEntry(entry))
+  const year = candidates.find((entry) => entry.role === 'year')
+  const fuel = candidates.find((entry) => entry.role === 'fuel')
+  const transmission = candidates.find((entry) => entry.role === 'transmission')
+  const sets: MappedAdSpecFilter[][] = []
+  const push = (entries: Array<MappedAdSpecFilter | undefined>) => {
+    const chosen = entries.filter((entry): entry is MappedAdSpecFilter => entry !== undefined)
+    const combined = [...identity, ...chosen]
+    if (combined.length > 0) sets.push(combined)
+  }
+  push([body, year, fuel])
+  push([transmission])
+  push([year])
+  push([])
+  return sets
+}
+
+function autoCandidateSets(
+  family: PriceFamily,
+  identity: readonly MappedAdSpecFilter[],
+  extras: readonly MappedAdSpecFilter[],
+  mapped: readonly MappedAdSpecFilter[],
+): MappedAdSpecFilter[][] {
+  if (family === 'vehicles' && identity.length > 0) {
+    return vehicleAutoCandidateSets(identity, mapped)
+  }
+  if (identity.length > 0) {
+    const subsets = anchoredOrSubsets(extras, SIMILAR_MAX_SEARCHES - 1)
+    return [...subsets.map((entries) => [...identity, ...entries]), [...identity]]
+  }
+  return anchoredOrSubsets(extras, SIMILAR_MAX_SEARCHES)
+}
+
+function alternativeCandidateSets(extras: readonly MappedAdSpecFilter[]): MappedAdSpecFilter[][] {
+  return anchoredOrSubsets(extras, SIMILAR_MAX_SEARCHES)
+}
+
+/**
+ * Builds bounded, deterministic hybrid search tiers for similar ads:
+ * - auto: full identity plus year (±2 for vehicles), fuel, transmission and
+ *   body combinations down to identity; other families use their meaningful
+ *   non-manual subsets; never category-only
+ * - alternatives: body-anchored non-identity combinations (year ±3 for
+ *   vehicles) with a ±25% comparable price band when available
+ * - price: family anchor (vehicle body) with a ±15% comparable price band
  * An explicit validated selection is used exactly as one query with no
  * progressive loosening; an empty selection never issues a category-only query.
  */
 export function planSimilarQuery(input: SimilarQueryInput): SimilarQueryPlan {
   const mode = input.mode ?? 'auto'
-  const mapped = input.mapped ?? mapAdSpecFilters(input.ad, input.schema)
-  const choices = toSimilarChoices(mapped)
+  const schema = input.schema
+  const mapped = input.mapped ?? mapAdSpecFilters(input.ad, schema)
+  const family = familyFor(input.ad, mapped)
+  const yearDelta =
+    mode === 'alternatives'
+      ? SIMILAR_ALTERNATIVES_YEAR_RANGE
+      : mode === 'auto'
+        ? SIMILAR_AUTO_YEAR_RANGE
+        : null
+  const modeMapped =
+    yearDelta === null
+      ? mapped
+      : mapped.map((entry) => reshapeYearEntry(entry, schema, input.ad.specs, yearDelta))
+  const choices = toSimilarChoices(modeMapped)
   const unsupported = (): SimilarQueryPlan => ({ supported: false, choices, tiers: [] })
 
   if (!SIMILAR_MODES.includes(mode)) return unsupported()
   const categoryId = input.ad.categoryId
   if (categoryId == null || !Number.isInteger(categoryId) || categoryId <= 0) return unsupported()
 
-  const selection = validateSimilarSelection(mapped, input.selected)
+  const selection = validateSimilarSelection(modeMapped, input.selected)
   if (!selection.valid) return unsupported()
-  const schema = input.schema
 
-  if (mode === 'auto') {
-    if (selection.provided) {
-      const tier = buildTier(categoryId, schema, mapped, selection.entries, { tierIndex: 0 })
+  const priceEur = comparablePriceEur(input.ad.price)
+
+  if (selection.provided) {
+    if (mode === 'auto') {
+      const tier = buildTier(categoryId, schema, modeMapped, selection.entries, { tierIndex: 0 })
       return tier ? { supported: true, choices, tiers: [tier] } : unsupported()
     }
-    const identity = mapped.filter((entry) => IDENTITY_ROLES.has(entry.role))
-    const extras = mapped.filter((entry) => !IDENTITY_ROLES.has(entry.role)).toSorted(compareExtra)
-    const candidateSets: MappedAdSpecFilter[][] = []
-    if (identity.length > 0) {
-      candidateSets.push([...identity, ...extras])
-      if (extras.length > 2) candidateSets.push([...identity, ...extras.slice(0, 2)])
-      if (extras.length > 1) candidateSets.push([...identity, ...extras.slice(0, 1)])
-      candidateSets.push(identity)
-    } else {
-      if (extras.length === 0) return unsupported()
-      candidateSets.push(extras)
-      if (extras.length > 2) {
-        const mid = extras.slice(0, Math.max(1, Math.ceil(extras.length / 2)))
-        if (mid.length < extras.length) candidateSets.push(mid)
-      }
-      if (extras.length > 1) candidateSets.push(extras.slice(0, 1))
+    if (mode === 'alternatives') {
+      const band =
+        priceEur !== null
+          ? similarPriceBand(priceEur, SIMILAR_ALTERNATIVES_PRICE_BAND_FRACTION)
+          : null
+      const tier = buildTier(categoryId, schema, modeMapped, selection.entries, {
+        priceFrom: band?.from ?? null,
+        priceTo: band?.to ?? null,
+        tierIndex: 0,
+      })
+      return tier ? { supported: true, choices, tiers: [tier] } : unsupported()
     }
+    if (priceEur === null) return unsupported()
+    const band = similarPriceBand(priceEur, SIMILAR_PRICE_BAND_FRACTION)
+    if (!band) return unsupported()
+    const tier = buildTier(categoryId, schema, modeMapped, selection.entries, {
+      priceFrom: band.from,
+      priceTo: band.to,
+      tierIndex: 0,
+    })
+    return tier ? { supported: true, choices, tiers: [tier] } : unsupported()
+  }
+
+  if (mode === 'auto') {
+    const identity = modeMapped.filter((entry) => IDENTITY_ROLES.has(entry.role))
+    const extras = autoExtraEntries(family, modeMapped)
+    const candidateSets = autoCandidateSets(family, identity, extras, modeMapped)
     const tiers: SimilarSearchTier[] = []
     for (const entries of candidateSets) {
       if (entries.length === 0) continue
-      const tier = buildTier(categoryId, schema, mapped, entries, { tierIndex: 0 })
+      const tier = buildTier(categoryId, schema, modeMapped, entries, { tierIndex: 0 })
       if (tier) tiers.push(tier)
     }
     const deduped = dedupeTiers(tiers)
@@ -270,83 +590,40 @@ export function planSimilarQuery(input: SimilarQueryInput): SimilarQueryPlan {
   }
 
   if (mode === 'alternatives') {
-    const extras = mapped.filter((entry) => !IDENTITY_ROLES.has(entry.role)).toSorted(compareExtra)
-    const priceEur = comparablePriceEur(input.ad.price)
-    if (selection.provided) {
-      const band =
-        priceEur !== null ? similarPriceBand(priceEur, SIMILAR_PRICE_BAND_FRACTIONS[0]) : null
-      const tier = buildTier(categoryId, schema, mapped, selection.entries, {
+    const band =
+      priceEur !== null
+        ? similarPriceBand(priceEur, SIMILAR_ALTERNATIVES_PRICE_BAND_FRACTION)
+        : null
+    const extras = alternativesExtraEntries(family, modeMapped)
+    const candidateSets = alternativeCandidateSets(extras)
+    const tiers: SimilarSearchTier[] = []
+    const addTier = (entries: readonly MappedAdSpecFilter[]) => {
+      const tier = buildTier(categoryId, schema, modeMapped, entries, {
         priceFrom: band?.from ?? null,
         priceTo: band?.to ?? null,
         tierIndex: 0,
       })
-      return tier ? { supported: true, choices, tiers: [tier] } : unsupported()
-    }
-    const tiers: SimilarSearchTier[] = []
-    const addTier = (
-      entries: readonly MappedAdSpecFilter[],
-      priceFrom: number | null,
-      priceTo: number | null,
-    ) => {
-      const tier = buildTier(categoryId, schema, mapped, entries, {
-        priceFrom,
-        priceTo,
-        tierIndex: 0,
-      })
       if (tier) tiers.push(tier)
     }
-    if (priceEur !== null) {
-      const tight = similarPriceBand(priceEur, SIMILAR_PRICE_BAND_FRACTIONS[0])
-      const wide = similarPriceBand(priceEur, SIMILAR_PRICE_BAND_FRACTIONS[1])
-      if (tight) {
-        if (extras.length > 0) {
-          addTier(extras, tight.from, tight.to)
-          if (extras.length > 1) {
-            const trimmed = extras.slice(0, Math.max(1, Math.ceil(extras.length / 2)))
-            if (trimmed.length < extras.length) addTier(trimmed, tight.from, tight.to)
-          }
-        }
-        addTier([], tight.from, tight.to)
-      }
-      if (wide) addTier([], wide.from, wide.to)
-    } else {
-      if (extras.length === 0) return unsupported()
-      addTier(extras, null, null)
-      if (extras.length > 1) {
-        const trimmed = extras.slice(0, Math.max(1, Math.ceil(extras.length / 2)))
-        if (trimmed.length < extras.length) addTier(trimmed, null, null)
-        addTier(extras.slice(0, 1), null, null)
-      }
+    for (const entries of candidateSets) addTier(entries)
+    if (candidateSets.length === 0) {
+      if (!band) return unsupported()
+      addTier([])
     }
     const deduped = dedupeTiers(tiers)
     return deduped.length > 0 ? { supported: true, choices, tiers: deduped } : unsupported()
   }
 
-  const priceEur = comparablePriceEur(input.ad.price)
   if (priceEur === null) return unsupported()
-  if (selection.provided) {
-    const band = similarPriceBand(priceEur, SIMILAR_PRICE_BAND_FRACTIONS[0])
-    if (!band) return unsupported()
-    const tier = buildTier(categoryId, schema, mapped, selection.entries, {
-      priceFrom: band.from,
-      priceTo: band.to,
-      tierIndex: 0,
-    })
-    return tier ? { supported: true, choices, tiers: [tier] } : unsupported()
-  }
-  const tiers: SimilarSearchTier[] = []
-  for (const fraction of SIMILAR_PRICE_BAND_FRACTIONS) {
-    const band = similarPriceBand(priceEur, fraction)
-    if (!band) continue
-    const tier = buildTier(categoryId, schema, mapped, [], {
-      priceFrom: band.from,
-      priceTo: band.to,
-      tierIndex: 0,
-    })
-    if (tier) tiers.push(tier)
-  }
-  const deduped = dedupeTiers(tiers)
-  return deduped.length > 0 ? { supported: true, choices, tiers: deduped } : unsupported()
+  const band = similarPriceBand(priceEur, SIMILAR_PRICE_BAND_FRACTION)
+  if (!band) return unsupported()
+  const anchors = priceAnchorEntries(family, modeMapped)
+  const tier = buildTier(categoryId, schema, modeMapped, anchors, {
+    priceFrom: band.from,
+    priceTo: band.to,
+    tierIndex: 0,
+  })
+  return tier ? { supported: true, choices, tiers: [tier] } : unsupported()
 }
 
 /**
@@ -362,7 +639,7 @@ export function scoreSimilarCandidate(
   let score = 0
   const candidateText = foldSimilarText(`${candidate.title} ${candidate.specs.join(' ')}`)
   for (const entry of mapped) {
-    if (entry.range) continue
+    if (entry.range || isRegistrationEntry(entry)) continue
     const value = foldSimilarText(entry.value)
     if (!containsFoldedTerm(candidateText, value)) continue
     if (entry.role === 'model') score += 6
@@ -410,18 +687,57 @@ export function scoreSimilarCandidate(
   return score
 }
 
+export interface SimilarCandidateEvidence {
+  keys: readonly string[]
+  queryHits?: number
+}
+
+const EVIDENCE_ROLE_WEIGHT: Record<AdSpecFilterRole, number> = {
+  brand: 3,
+  model: 6,
+  year: 4,
+  area: 4,
+  rooms: 3,
+  mileage: 2,
+  fuel: 3,
+  transmission: 3,
+  storage: 3,
+  condition: 2,
+  other: 2,
+}
+
+function evidenceScoreForKeys(
+  keys: readonly string[],
+  mapped: readonly MappedAdSpecFilter[],
+): number {
+  if (keys.length === 0) return 0
+  const byKey = new Map(mapped.map((entry) => [entry.key, entry]))
+  let score = 0
+  for (const key of keys) {
+    const entry = byKey.get(key)
+    if (entry && !isRegistrationEntry(entry)) score += EVIDENCE_ROLE_WEIGHT[entry.role]
+  }
+  return score
+}
+
 /**
  * Dedupes candidates by id (preferring a promoted copy when repeated), excludes
- * the source ad, and returns a deterministic relevance-ordered cap. Source
- * order is the final tiebreak so equal matches preserve upstream order.
+ * the source ad, and returns a deterministic relevance-ordered cap. Verified
+ * query evidence (choice keys from the matching queries that returned the ad)
+ * ranks ahead of the summary score; source order is the final tiebreak so
+ * equal matches preserve upstream order.
  */
 export function dedupeAndRankSimilarCandidates(
   source: SimilarSourceAd,
   candidates: readonly AdSummary[],
   mapped: readonly MappedAdSpecFilter[],
   limit: number,
+  evidence?: ReadonlyMap<number, SimilarCandidateEvidence>,
 ): AdSummary[] {
-  const byId = new Map<number, { item: AdSummary; order: number; score: number }>()
+  const byId = new Map<
+    number,
+    { item: AdSummary; order: number; score: number; evidenceScore: number; hits: number }
+  >()
   let order = 0
   for (const item of candidates) {
     if (item.id === source.id) continue
@@ -430,14 +746,21 @@ export function dedupeAndRankSimilarCandidates(
       if (item.badges.promoted && !existing.item.badges.promoted) existing.item = item
       continue
     }
+    const matched = evidence?.get(item.id)
     byId.set(item.id, {
       item,
       order: order++,
       score: scoreSimilarCandidate(source, item, mapped),
+      evidenceScore: matched ? evidenceScoreForKeys(matched.keys, mapped) : 0,
+      hits: matched?.queryHits ?? 0,
     })
   }
   const ranked = [...byId.values()].toSorted(
-    (left, right) => right.score - left.score || left.order - right.order,
+    (left, right) =>
+      right.evidenceScore - left.evidenceScore ||
+      right.score - left.score ||
+      right.hits - left.hits ||
+      left.order - right.order,
   )
   const cap = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : ranked.length
   return ranked.slice(0, cap).map((entry) => entry.item)

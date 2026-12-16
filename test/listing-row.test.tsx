@@ -140,6 +140,7 @@ describe('Similar results action', () => {
     expect(panelMounts).toBe(0)
     const trigger = screen.getByRole('button', { name: 'Similar' })
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(trigger.className).toContain('cursor-pointer')
 
     installMatchMedia(true)
     await user.click(trigger)
@@ -169,6 +170,7 @@ describe('Similar results action', () => {
     )
 
     const trigger = screen.getByRole('button', { name: 'Слични' })
+    expect(trigger.className).toContain('cursor-pointer')
     await user.click(trigger)
     const dialog = await screen.findByRole('dialog', { name: 'Слични огласи' })
     expect(within(dialog).getByText('Similar panel for 502')).toBeTruthy()
@@ -230,5 +232,31 @@ describe('Similar results action', () => {
     expect(screen.getByText('Nested card')).toBeTruthy()
     expect(panelMounts).toBe(1)
     expect(screen.getAllByRole('button', { name: 'Similar' })).toHaveLength(1)
+  })
+
+  test('cards show up to four verified match badges plus overflow', async () => {
+    await renderAt(
+      '/en/search?view=grid',
+      <ResultCard
+        ad={makeAd({ id: 505, title: 'Skoda Octavia' })}
+        locale="en"
+        similarMatches={[
+          'Brand: Skoda',
+          'Model: Octavia',
+          'Year: 2020',
+          'Fuel: Diesel',
+          'Transmission: Automatic',
+        ]}
+      />,
+    )
+    const card = screen.getByText('Skoda Octavia').closest('article')
+    if (!card) throw new Error('Expected Skoda card')
+    const withinCard = within(card)
+    expect(withinCard.getByText('Brand: Skoda')).toBeTruthy()
+    expect(withinCard.getByText('Model: Octavia')).toBeTruthy()
+    expect(withinCard.getByText('Year: 2020')).toBeTruthy()
+    expect(withinCard.getByText('Fuel: Diesel')).toBeTruthy()
+    expect(withinCard.queryByText('Transmission: Automatic')).toBeNull()
+    expect(withinCard.getByText('+1')).toBeTruthy()
   })
 })

@@ -224,8 +224,10 @@ the display label) and a normalized https `videoUrl` on allowlisted hosts.
 "count": number }`; 404 when the source ad is missing.
 
 Matching uses the source listing's structured specifications and category filters, not just
-the newest listings in the category. Automatic matching can relax secondary criteria, excludes
-the source and duplicate ids, and may return fewer than `limit` results or none. A fixed price
+the newest listings in the category. Automatic matching combines up to four filtered searches,
+retains mapped brand/model identity where available, and ranks the merged results by matching
+criteria and relevance. It excludes the source and duplicate ids and may return fewer than
+`limit` results or none. A fixed price
 is not required. The same default matching powers MCP `similar_ads` and the assistant.
 
 ### `GET /api/v1/ads/{id}/price-context`

@@ -108,6 +108,30 @@ const CAR_FILTER_VALUES: RawFilterControl[] = [
     rank: 10,
     items: [{ title: 'Црна', value: '1', rank: 1, parentId: null }],
   },
+  {
+    controlID: 'f58',
+    title: 'Емисија',
+    searchControlType: 1,
+    multiple: false,
+    rank: 11,
+    items: [{ title: 'Еуро 6', value: '6', rank: 1, parentId: null }],
+  },
+  {
+    controlID: 'f59',
+    title: 'Моќност',
+    searchControlType: 1,
+    multiple: false,
+    rank: 12,
+    items: [{ title: '110 kW', value: '110', rank: 1, parentId: null }],
+  },
+  {
+    controlID: 'f60',
+    title: 'Регистрација',
+    searchControlType: 1,
+    multiple: false,
+    rank: 13,
+    items: [{ title: 'Регистрирано', value: '1', rank: 1, parentId: null }],
+  },
 ]
 
 const CAR_DETAIL_SPECS: AdSpec[] = [
@@ -119,6 +143,9 @@ const CAR_DETAIL_SPECS: AdSpec[] = [
   { propertyId: 55, label: 'Менувач', value: 'Автомат' },
   { propertyId: 56, label: 'Каросерија', value: 'Седан' },
   { propertyId: 57, label: 'Боја', value: 'Црна' },
+  { propertyId: 58, label: 'Емисија', value: 'Еуро 6' },
+  { propertyId: 59, label: 'Моќност', value: '110 kW' },
+  { propertyId: 60, label: 'Регистрација', value: 'Регистрирано' },
 ]
 
 interface UpstreamCalls {
@@ -351,6 +378,9 @@ describe('shared similar-spec mapping', () => {
       'f55',
       'f56',
       'f57',
+      'f58',
+      'f59',
+      'f60',
     ])
     expect(byKey.get('f31')).toMatchObject({
       label: 'Марка',
@@ -379,12 +409,32 @@ describe('shared similar-spec mapping', () => {
       range: { from: 120000, to: 180000 },
       role: 'mileage',
     })
-    // Additional mapped specs beyond the car price-cohort subset are included.
+    // Additional mapped specs beyond the car price-cohort subset are included,
+    // including manual-only specs and registration (normal specs untouched).
     expect(byKey.get('f56')).toMatchObject({ filters: { f56: '1' }, value: 'Седан' })
     expect(byKey.get('f57')).toMatchObject({ filters: { f57: '1' }, value: 'Црна' })
+    expect(byKey.get('f58')).toMatchObject({ filters: { f58: '6' }, value: 'Еуро 6' })
+    expect(byKey.get('f59')).toMatchObject({ filters: { f59: '110' }, value: '110 kW' })
+    expect(byKey.get('f60')).toMatchObject({
+      filters: { f60: '1' },
+      value: 'Регистрирано',
+    })
 
     const choices = toSimilarChoices(mapped)
-    expect(choices).toHaveLength(8)
+    expect(choices).toHaveLength(10)
+    expect(choices.map((choice) => choice.key)).toEqual([
+      'f31',
+      'f32',
+      'f33',
+      'f36',
+      'f54',
+      'f55',
+      'f56',
+      'f57',
+      'f58',
+      'f59',
+    ])
+    expect(choices.some((choice) => choice.key === 'f60')).toBe(false)
     expect(choices.find((choice) => choice.key === 'f32')).toEqual({
       key: 'f32',
       label: 'Модел',
@@ -399,13 +449,13 @@ describe('shared similar-spec mapping', () => {
       specs: CAR_DETAIL_SPECS,
     })
     const mappedNegotiable = mapAdSpecFilters(negotiable, schema)
-    expect(mappedNegotiable).toHaveLength(8)
+    expect(mappedNegotiable).toHaveLength(11)
     const plan = planSimilarQuery({ ad: negotiable, schema, mapped: mappedNegotiable })
     expect(plan.supported).toBe(true)
     expect(plan.tiers.length).toBeGreaterThan(0)
   })
 
-  test('validates exact selections and rejects unknown or parentless dependent keys', () => {
+  test('validates exact selections, keeps manual-only specs and rejects registration', () => {
     const mapped = mapAdSpecFilters({ specs: CAR_DETAIL_SPECS }, makeSchema())
     expect(validateSimilarSelection(mapped, undefined)).toEqual({
       provided: false,
@@ -424,6 +474,12 @@ describe('shared similar-spec mapping', () => {
     expect(exact.valid).toBe(true)
     expect(exact.keys).toEqual(['f31', 'f32', 'f54'])
 
+    const manual = validateSimilarSelection(mapped, ['f36', 'f57', 'f58', 'f59'])
+    expect(manual.valid).toBe(true)
+    expect(manual.keys).toEqual(['f36', 'f57', 'f58', 'f59'])
+
+    expect(validateSimilarSelection(mapped, ['f31', 'f32', 'f60']).valid).toBe(false)
+    expect(validateSimilarSelection(mapped, ['f60']).valid).toBe(false)
     expect(validateSimilarSelection(mapped, ['f31', 'f32', 'bogus']).valid).toBe(false)
     expect(validateSimilarSelection(mapped, ['f32']).valid).toBe(false)
   })
@@ -436,8 +492,8 @@ describe('shared similar-spec mapping', () => {
     expect(plan.supported).toBe(true)
     expect(plan.tiers).toHaveLength(4)
     expect(plan.tiers.map((tier) => tier.selected)).toEqual([
-      ['f31', 'f32', 'f33', 'f36', 'f54', 'f55', 'f56', 'f57'],
-      ['f31', 'f32', 'f33', 'f36'],
+      ['f31', 'f32', 'f33', 'f54', 'f56'],
+      ['f31', 'f32', 'f55'],
       ['f31', 'f32', 'f33'],
       ['f31', 'f32'],
     ])
@@ -448,25 +504,19 @@ describe('shared similar-spec mapping', () => {
         f32: '322',
         f33_from: '2016',
         f33_to: '2020',
-        f36_from: '120000',
-        f36_to: '180000',
         f54: '2',
-        f55: '2',
         f56: '1',
-        f57: '1',
       },
-      {
-        cat: 24,
-        f31: '85',
-        f32: '322',
-        f33_from: '2016',
-        f33_to: '2020',
-        f36_from: '120000',
-        f36_to: '180000',
-      },
+      { cat: 24, f31: '85', f32: '322', f55: '2' },
       { cat: 24, f31: '85', f32: '322', f33_from: '2016', f33_to: '2020' },
       { cat: 24, f31: '85', f32: '322' },
     ])
+    expect(plan.tiers.every((tier) => !tier.selected.includes('f60'))).toBe(true)
+    expect(
+      plan.tiers.every(
+        (tier) => !['f36', 'f57', 'f58', 'f59'].some((key) => tier.selected.includes(key)),
+      ),
+    ).toBe(true)
 
     const exact = planSimilarQuery({
       ad: makeAd(),
@@ -527,7 +577,7 @@ describe('shared similar ads service', () => {
       row(4, { title: 'Audi A4', price: '9800', subTitle: '2018 • 150.000 km' }),
     ]
     searchResponder = (url) => {
-      // Strictest tier includes fuel/body/color specs -> no matches; next tier matches.
+      // Strictest tiers include fuel/body specs -> no matches; relaxed tiers match.
       if (url.searchParams.has('f54') || url.searchParams.has('f56')) return []
       return searchRows
     }
@@ -536,28 +586,37 @@ describe('shared similar ads service', () => {
     expect(data.items.map((item) => item.id)).toEqual([2, 4, 3])
     expect(data.items[0]?.title).toBe('Audi A4 promoted')
     expect(data.items.some((item) => item.id === 1)).toBe(false)
-    expect(data.selected).toEqual(['f31', 'f32', 'f33', 'f36'])
-    expect(data.search).toEqual({
-      cat: 24,
-      f31: '85',
-      f32: '322',
-      f33_from: '2016',
-      f33_to: '2020',
-      f36_from: '120000',
-      f36_to: '180000',
+    expect(data.selected).toEqual(['f31', 'f32', 'f33', 'f54', 'f55', 'f56'])
+    expect(data.search).toBeNull()
+    expect(data.priceBand).toBeNull()
+    expect(data.matches).toEqual({
+      '2': ['f31', 'f32', 'f33', 'f55'],
+      '4': ['f31', 'f32', 'f33', 'f55'],
+      '3': ['f31', 'f32', 'f33', 'f55'],
     })
+    expect(data.choices.map((choice) => choice.key)).toContain('f56')
     expect(data.choices.map((choice) => choice.key)).toContain('f57')
+    expect(data.choices.map((choice) => choice.key)).toContain('f58')
+    expect(data.choices.map((choice) => choice.key)).toContain('f59')
+    expect(data.choices.map((choice) => choice.key)).toContain('f36')
+    expect(data.choices.map((choice) => choice.key)).not.toContain('f60')
 
     const searches = searchUrls()
-    expect(searches).toHaveLength(2)
+    expect(searches).toHaveLength(SIMILAR_MAX_SEARCHES)
     expect(searches[0]?.searchParams.has('f54')).toBe(true)
-    const winning = searches[1]
-    expect(winning?.searchParams.get('cat')).toBe('24')
-    expect(winning?.searchParams.get('f31')).toBe('85')
-    expect(winning?.searchParams.get('f32')).toBe('322')
-    expect(winning?.searchParams.get('f33_from')).toBe('2016')
-    expect(winning?.searchParams.get('f33_to')).toBe('2020')
-    expect(winning?.searchParams.has('f54')).toBe(false)
+    expect(searches[0]?.searchParams.has('f56')).toBe(true)
+    expect(searches[0]?.searchParams.has('f55')).toBe(false)
+    expect(searches[0]?.searchParams.has('f36')).toBe(false)
+    expect(searches[1]?.searchParams.get('f55')).toBe('2')
+    expect(searches[1]?.searchParams.has('f54')).toBe(false)
+    const relaxed = searches[2]
+    expect(relaxed?.searchParams.get('cat')).toBe('24')
+    expect(relaxed?.searchParams.get('f31')).toBe('85')
+    expect(relaxed?.searchParams.get('f32')).toBe('322')
+    expect(relaxed?.searchParams.get('f33_from')).toBe('2016')
+    expect(relaxed?.searchParams.get('f33_to')).toBe('2020')
+    expect(relaxed?.searchParams.has('f54')).toBe(false)
+    expect(searches[3]?.searchParams.has('f33_from')).toBe(false)
     // Only the source ad detail was fetched; no per-candidate detail calls.
     expect(detailUrls()).toHaveLength(1)
   })
@@ -567,9 +626,10 @@ describe('shared similar ads service', () => {
     searchRows = []
     const data = await getSimilarAdsForIdData({ id: 1 })
     expect(data.items).toEqual([])
-    expect(data.choices.length).toBe(8)
-    expect(data.selected).toEqual(['f31', 'f32'])
-    expect(data.search).toEqual({ cat: 24, f31: '85', f32: '322' })
+    expect(data.matches).toEqual({})
+    expect(data.choices.length).toBe(10)
+    expect(data.selected).toEqual(['f31', 'f32', 'f33', 'f54', 'f55', 'f56'])
+    expect(data.search).toBeNull()
     const searches = searchUrls()
     expect(searches).toHaveLength(SIMILAR_MAX_SEARCHES)
     expect(
@@ -588,9 +648,11 @@ describe('shared similar ads service', () => {
       selected: ['f31', 'f32', 'f54'],
     })
     expect(data.items).toEqual([])
-    expect(data.choices.length).toBe(8)
+    expect(data.matches).toEqual({})
+    expect(data.choices.length).toBe(10)
     expect(data.selected).toEqual(['f31', 'f32', 'f54'])
     expect(data.search).toEqual({ cat: 24, f31: '85', f32: '322', f54: '2' })
+    expect(data.priceBand).toBeNull()
     const searches = searchUrls()
     expect(searches).toHaveLength(1)
     expect(searches[0]?.searchParams.get('f54')).toBe('2')
@@ -605,7 +667,9 @@ describe('shared similar ads service', () => {
     expect(data.items).toEqual([])
     expect(data.selected).toEqual([])
     expect(data.search).toBeNull()
-    expect(data.choices.length).toBe(8)
+    expect(data.matches).toEqual({})
+    expect(data.priceBand).toBeNull()
+    expect(data.choices.length).toBe(10)
     expect(searchUrls()).toHaveLength(0)
 
     adDetails.set(2, rawDetail(2, CAR_DETAIL_SPECS, { price: 'По договор' }))
@@ -617,7 +681,9 @@ describe('shared similar ads service', () => {
     expect(alternatives.items).toEqual([])
     expect(alternatives.selected).toEqual([])
     expect(alternatives.search).toBeNull()
-    expect(alternatives.choices.length).toBe(8)
+    expect(alternatives.matches).toEqual({})
+    expect(alternatives.priceBand).toBeNull()
+    expect(alternatives.choices.length).toBe(10)
     expect(searchUrls()).toHaveLength(0)
   })
 
@@ -664,11 +730,14 @@ describe('shared similar ads service', () => {
     expect(invalidKey.items).toEqual([])
     expect(invalidKey.selected).toEqual([])
     expect(invalidKey.search).toBeNull()
-    expect(invalidKey.choices.length).toBe(8)
+    expect(invalidKey.matches).toEqual({})
+    expect(invalidKey.priceBand).toBeNull()
+    expect(invalidKey.choices.length).toBe(10)
     const parentless = await getSimilarAdsForIdData({ id: 1, selected: ['f32'] })
     expect(parentless.items).toEqual([])
     expect(parentless.search).toBeNull()
-    expect(parentless.choices.length).toBe(8)
+    expect(parentless.matches).toEqual({})
+    expect(parentless.choices.length).toBe(10)
     expect(searchUrls()).toHaveLength(0)
   })
 
@@ -678,47 +747,79 @@ describe('shared similar ads service', () => {
     const data = await getSimilarAdsForIdData({ id: 1, mode: 'alternatives' })
     // Deterministic relevance ranks the Audi title match ahead of the BMW one.
     expect(data.items.map((item) => item.id)).toEqual([3, 2])
-    expect(data.selected).toEqual(['f33', 'f36', 'f54', 'f55', 'f56', 'f57'])
-    expect(data.search).toEqual({
-      cat: 24,
-      priceFrom: 8000,
-      priceTo: 12000,
-      f33_from: '2016',
-      f33_to: '2020',
-      f36_from: '120000',
-      f36_to: '180000',
-      f54: '2',
-      f55: '2',
-      f56: '1',
-      f57: '1',
+    expect(data.selected).toEqual(['f33', 'f54', 'f55', 'f56'])
+    expect(data.search).toBeNull()
+    expect(data.priceBand).toEqual({ from: 7500, to: 12500 })
+    expect(data.matches).toEqual({
+      '3': ['f33', 'f54', 'f55', 'f56'],
+      '2': ['f33', 'f54', 'f55', 'f56'],
     })
-    expect(searchUrls()).toHaveLength(1)
-    const search = searchUrls()[0]
-    expect(search?.searchParams.get('priceFrom')).toBe('8000')
-    expect(search?.searchParams.get('priceTo')).toBe('12000')
-    expect(search?.searchParams.has('f31')).toBe(false)
-    expect(search?.searchParams.has('f32')).toBe(false)
+    expect(data.choices.find((choice) => choice.key === 'f33')?.value).toBe('2015 – 2021')
+    const searches = searchUrls()
+    expect(searches).toHaveLength(4)
+    for (const search of searches) {
+      expect(search.searchParams.get('priceFrom')).toBe('7500')
+      expect(search.searchParams.get('priceTo')).toBe('12500')
+      expect(search.searchParams.has('f31')).toBe(false)
+      expect(search.searchParams.has('f32')).toBe(false)
+      expect(search.searchParams.has('f60')).toBe(false)
+    }
+    const bodyYearFuel = searches[0]
+    expect(bodyYearFuel?.searchParams.get('f33_from')).toBe('2015')
+    expect(bodyYearFuel?.searchParams.get('f33_to')).toBe('2021')
+    expect(bodyYearFuel?.searchParams.get('f54')).toBe('2')
+    expect(bodyYearFuel?.searchParams.get('f55')).toBeNull()
+    expect(bodyYearFuel?.searchParams.get('f56')).toBe('1')
+    const bodyYearTransmission = searches[1]
+    expect(bodyYearTransmission?.searchParams.get('f33_from')).toBe('2015')
+    expect(bodyYearTransmission?.searchParams.get('f55')).toBe('2')
+    expect(bodyYearTransmission?.searchParams.has('f54')).toBe(false)
+    expect(bodyYearTransmission?.searchParams.get('f56')).toBe('1')
+    const bodyFuelTransmission = searches[2]
+    expect(bodyFuelTransmission?.searchParams.has('f33_from')).toBe(false)
+    expect(bodyFuelTransmission?.searchParams.get('f54')).toBe('2')
+    expect(bodyFuelTransmission?.searchParams.get('f55')).toBe('2')
+    expect(bodyFuelTransmission?.searchParams.get('f56')).toBe('1')
+    const bodyYear = searches[3]
+    expect(bodyYear?.searchParams.get('f33_from')).toBe('2015')
+    expect(bodyYear?.searchParams.get('f56')).toBe('1')
+    expect(bodyYear?.searchParams.has('f54')).toBe(false)
   })
 
-  test('price mode uses EUR-converted progressive price bands with no spec fallback', async () => {
+  test('price mode uses body and a EUR-converted ±15% price band', async () => {
     adDetails.set(1, rawDetail(1, CAR_DETAIL_SPECS, { price: '615000', currencyType: 'ден' }))
     searchRows = [row(1), row(2), row(3)]
-    searchResponder = (url) => {
-      if (url.searchParams.get('priceFrom') === '8000') return []
-      return searchRows
-    }
     const data = await getSimilarAdsForIdData({ id: 1, mode: 'price' })
     expect(data.items.map((item) => item.id)).toEqual([2, 3])
-    expect(data.selected).toEqual([])
-    expect(data.search).toEqual({ cat: 24, priceFrom: 6500, priceTo: 13500 })
-    expect(data.choices.length).toBe(8)
+    expect(data.selected).toEqual(['f56'])
+    expect(data.search).toEqual({ cat: 24, priceFrom: 8500, priceTo: 11500, f56: '1' })
+    expect(data.priceBand).toEqual({ from: 8500, to: 11500 })
+    expect(data.matches).toEqual({ '2': ['f56'], '3': ['f56'] })
+    expect(data.choices.length).toBe(10)
     const searches = searchUrls()
-    expect(searches).toHaveLength(2)
-    expect(searches[0]?.searchParams.get('priceFrom')).toBe('8000')
-    expect(searches[0]?.searchParams.get('priceTo')).toBe('12000')
+    expect(searches).toHaveLength(1)
+    expect(searches[0]?.searchParams.get('priceFrom')).toBe('8500')
+    expect(searches[0]?.searchParams.get('priceTo')).toBe('11500')
+    expect(searches[0]?.searchParams.get('f56')).toBe('1')
     expect(searches[0]?.searchParams.has('f31')).toBe(false)
-    expect(searches[1]?.searchParams.get('priceFrom')).toBe('6500')
-    expect(searches[1]?.searchParams.get('priceTo')).toBe('13500')
+  })
+
+  test('price-constrained tiers reject uncomparable and out-of-band rows including top ads', async () => {
+    adDetails.set(1, rawDetail(1))
+    searchRows = [
+      row(1, { title: 'Source' }),
+      row(90, { title: 'Too expensive top ad', price: '20000', isTopAd: true }),
+      row(91, { title: 'Negotiable top ad', price: 'По договор', isTopAd: true }),
+      row(2, { title: 'In-band organic', price: '10000' }),
+      row(4, { title: 'In-band promoted', price: '9500', isTopAd: true }),
+    ]
+    const data = await getSimilarAdsForIdData({ id: 1, mode: 'price' })
+    expect(data.items.map((item) => item.id)).toEqual([2, 4])
+    expect(Object.keys(data.matches).toSorted()).toEqual(['2', '4'])
+    expect(data.matches['2']).toEqual(['f56'])
+    expect(data.matches['4']).toEqual(['f56'])
+    expect(data.priceBand).toEqual({ from: 8500, to: 11500 })
+    expect(searchUrls()).toHaveLength(1)
   })
 
   test('price mode is unsupported without a fixed comparable price and keeps choices', async () => {
@@ -728,7 +829,9 @@ describe('shared similar ads service', () => {
     expect(data.items).toEqual([])
     expect(data.selected).toEqual([])
     expect(data.search).toBeNull()
-    expect(data.choices.length).toBe(8)
+    expect(data.matches).toEqual({})
+    expect(data.priceBand).toBeNull()
+    expect(data.choices.length).toBe(10)
     expect(searchUrls()).toHaveLength(0)
   })
 
@@ -736,7 +839,122 @@ describe('shared similar ads service', () => {
     adDetails.set(1, rawDetail(1, []))
     searchRows = [row(2)]
     const data = await getSimilarAdsForIdData({ id: 1 })
-    expect(data).toEqual({ items: [], choices: [], selected: [], search: null })
+    expect(data).toEqual({
+      items: [],
+      choices: [],
+      selected: [],
+      search: null,
+      matches: {},
+      priceBand: null,
+    })
+    expect(searchUrls()).toHaveLength(0)
+  })
+
+  test('ranks hybrid matches by verified query evidence and exposes per-ad matches', async () => {
+    adDetails.set(1, rawDetail(1))
+    searchResponder = (url) => {
+      if (url.searchParams.has('f56')) return [row(10, { title: 'Candidate 10' })]
+      if (url.searchParams.has('f54')) return []
+      if (url.searchParams.has('f33_from')) {
+        return [row(11, { title: 'Audi A4', subTitle: '2018 • 150.000 km' })]
+      }
+      return [row(12, { title: 'Audi A4', subTitle: '2018 • 150.000 km' })]
+    }
+    const data = await getSimilarAdsForIdData({ id: 1 })
+    expect(data.items.map((item) => item.id)).toEqual([10, 11, 12])
+    expect(data.matches['10']).toEqual(['f31', 'f32', 'f33', 'f54', 'f56'])
+    expect(data.matches['11']).toEqual(['f31', 'f32', 'f33'])
+    expect(data.matches['12']).toEqual(['f31', 'f32', 'f55'])
+    expect(data.search).toBeNull()
+    expect(data.priceBand).toBeNull()
+    expect(searchUrls()).toHaveLength(SIMILAR_MAX_SEARCHES)
+  })
+
+  test('caps hybrid results at 24 and manual selections at 8 with one exact query', async () => {
+    adDetails.set(1, rawDetail(1))
+    searchRows = [row(1), ...Array.from({ length: 30 }, (_, index) => row(100 + index))]
+    searchResponder = (url) =>
+      url.searchParams.get('f31') === '85' && url.searchParams.get('f32') === '322'
+        ? searchRows
+        : []
+    const hybrid = await getSimilarAdsForIdData({ id: 1 })
+    expect(hybrid.items).toHaveLength(24)
+    expect(Object.keys(hybrid.matches)).toHaveLength(24)
+
+    const searchesBefore = searchUrls().length
+    const exact = await getSimilarAdsForIdData({ id: 1, selected: ['f31', 'f32', 'f54'] })
+    expect(exact.items).toHaveLength(8)
+    expect(exact.selected).toEqual(['f31', 'f32', 'f54'])
+    expect(exact.search).toEqual({ cat: 24, f31: '85', f32: '322', f54: '2' })
+    expect(Object.keys(exact.matches)).toHaveLength(8)
+    expect(exact.matches[String(exact.items[0]?.id)]).toEqual(['f31', 'f32', 'f54'])
+    expect(searchUrls().length - searchesBefore).toBe(1)
+  })
+
+  test('keeps manual-only choices in choices and selectable explicitly, but unchecked by presets', async () => {
+    adDetails.set(1, rawDetail(1))
+    searchRows = [row(2)]
+    const preset = await getSimilarAdsForIdData({ id: 1 })
+    const presetKeys = preset.choices.map((choice) => choice.key)
+    expect(presetKeys).toContain('f36')
+    expect(presetKeys).toContain('f57')
+    expect(presetKeys).toContain('f58')
+    expect(presetKeys).toContain('f59')
+    expect(presetKeys).not.toContain('f60')
+    expect(preset.selected).toEqual(['f31', 'f32', 'f33', 'f54', 'f55', 'f56'])
+
+    const data = await getSimilarAdsForIdData({ id: 1, selected: ['f57'] })
+    expect(data.choices.map((choice) => choice.key)).toContain('f57')
+    expect(data.items.map((item) => item.id)).toEqual([2])
+    expect(data.selected).toEqual(['f57'])
+    expect(data.search).toEqual({ cat: 24, f57: '1' })
+    expect(data.matches).toEqual({ '2': ['f57'] })
+
+    const manual = await getSimilarAdsForIdData({
+      id: 1,
+      selected: ['f36', 'f57', 'f58', 'f59'],
+    })
+    expect(manual.selected).toEqual(['f36', 'f57', 'f58', 'f59'])
+    expect(manual.search).toEqual({
+      cat: 24,
+      f36_from: '120000',
+      f36_to: '180000',
+      f57: '1',
+      f58: '6',
+      f59: '110',
+    })
+    expect(manual.matches).toEqual({
+      '2': ['f36', 'f57', 'f58', 'f59'],
+    })
+  })
+
+  test('single-query presets including price return a search link and cap at 8', async () => {
+    adDetails.set(1, rawDetail(1, CAR_DETAIL_SPECS, { price: '615000', currencyType: 'ден' }))
+    searchRows = [row(1), ...Array.from({ length: 30 }, (_, index) => row(200 + index))]
+    const price = await getSimilarAdsForIdData({ id: 1, mode: 'price' })
+    expect(price.items).toHaveLength(8)
+    expect(price.search).toEqual({ cat: 24, priceFrom: 8500, priceTo: 11500, f56: '1' })
+    expect(price.priceBand).toEqual({ from: 8500, to: 11500 })
+    expect(price.selected).toEqual(['f56'])
+    expect(searchUrls()).toHaveLength(1)
+
+    adDetails.set(2, rawDetail(2, CAR_DETAIL_SPECS.slice(0, 2)))
+    searchRows = [row(2), ...Array.from({ length: 30 }, (_, index) => row(300 + index))]
+    const auto = await getSimilarAdsForIdData({ id: 2 })
+    expect(auto.items).toHaveLength(8)
+    expect(auto.selected).toEqual(['f31', 'f32'])
+    expect(auto.search).toEqual({ cat: 24, f31: '85', f32: '322' })
+  })
+
+  test('rejects registration selection without searching', async () => {
+    adDetails.set(1, rawDetail(1))
+    searchRows = [row(2)]
+    const data = await getSimilarAdsForIdData({ id: 1, selected: ['f31', 'f60'] })
+    expect(data.items).toEqual([])
+    expect(data.selected).toEqual([])
+    expect(data.search).toBeNull()
+    expect(data.matches).toEqual({})
+    expect(data.choices.map((choice) => choice.key)).not.toContain('f60')
     expect(searchUrls()).toHaveLength(0)
   })
 

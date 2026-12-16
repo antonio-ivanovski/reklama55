@@ -119,7 +119,7 @@ export function SimilarResults({ adId, locale, layout, children }: SimilarResult
         }
       }}
       className={cn(
-        'inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2 md:h-9',
+        'inline-flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2 md:h-9',
         open
           ? 'border-ink bg-ink text-surface'
           : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
@@ -143,7 +143,7 @@ export function SimilarResults({ adId, locale, layout, children }: SimilarResult
           onClick={() => {
             setFailed(false)
           }}
-          className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-10 items-center justify-center rounded-lg border px-3 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2"
+          className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border px-3 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2"
         >
           {copy.retry}
         </button>
@@ -175,7 +175,7 @@ export function SimilarResults({ adId, locale, layout, children }: SimilarResult
         type="button"
         onClick={closeInline}
         aria-label={copy.close}
-        className="border-line bg-surface text-ink hover:border-ink absolute top-3 right-3 z-10 grid size-11 shrink-0 place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
+        className="border-line bg-surface text-ink hover:border-ink absolute top-3 right-3 z-10 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
       >
         <X aria-hidden="true" className="size-4" />
       </button>
@@ -208,7 +208,7 @@ export function SimilarResults({ adId, locale, layout, children }: SimilarResult
                 type="button"
                 onClick={close}
                 aria-label={copy.close}
-                className="border-line bg-surface text-ink hover:border-ink absolute top-3 right-3 z-10 grid size-11 place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
+                className="border-line bg-surface text-ink hover:border-ink absolute top-3 right-3 z-10 grid size-11 cursor-pointer place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
               >
                 <X aria-hidden="true" className="size-5" />
               </button>
