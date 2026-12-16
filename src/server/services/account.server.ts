@@ -70,6 +70,8 @@ export type AccountServiceErrorCode =
   | 'MESSAGE_NOT_FOUND'
   | 'MESSAGE_SEND_FAILED'
   | 'MESSAGE_ACTION_FAILED'
+  | 'ALERT_LIMIT_REACHED'
+  | 'ALERT_NOT_FOUND'
   | 'UPLOAD_FAILED'
 
 export class AccountServiceError extends Error {

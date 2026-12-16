@@ -18,6 +18,7 @@ import {
   isValidAccountEmail,
 } from '#/lib/account'
 import { AD_IMAGE_NAME_PATTERN, type AdEditRecord, type AdFormSchema } from '#/lib/ad-form'
+import { ALERT_LABEL_MAX } from '#/lib/notifications'
 import {
   AccountConfigError,
   buildClearedSessionCookie,
@@ -65,6 +66,13 @@ import {
   updateUserProfile,
   uploadAdImage,
 } from '#/server/services/account.server'
+import {
+  getAlertState,
+  markAlertsRead,
+  removeAlertSubscription,
+  subscribeAlert,
+  updateAlertPreferences,
+} from '#/server/services/notifications.server'
 import { UpstreamError } from '#/server/upstream/client.server'
 
 export type AccountAppEnv = {
@@ -142,6 +150,49 @@ const replyBodySchema = z.object({
   adId: positiveInt,
   message: z.string().trim().min(1).max(ACCOUNT_MESSAGE_MAX),
 })
+
+const uuidSchema = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+const localeSchema = z.enum(['mk', 'en'])
+
+const alertInputSchema = z.object({
+  kind: z.enum(['ad', 'search']),
+  target: z.string().trim().min(1).max(2000),
+  label: z.string().trim().min(1).max(ALERT_LABEL_MAX),
+  mode: z.enum(['drop', 'change', 'target', 'added', 'search']),
+  threshold: z.number().finite().positive().nullable().optional(),
+  currency: z
+    .string()
+    .trim()
+    .min(1)
+    .max(8)
+    .transform((value) => value.toUpperCase())
+    .refine((value) => /^[A-Z]{3}$/.test(value))
+    .nullable()
+    .optional(),
+})
+
+const alertPreferencesSchema = z.object({
+  emailEnabled: z.boolean(),
+  inAppEnabled: z.boolean(),
+  immediate: z.boolean(),
+})
+
+const notificationsActionBodySchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('subscribe'),
+    input: alertInputSchema,
+    locale: localeSchema,
+  }),
+  z.object({ action: z.literal('remove'), id: uuidSchema }),
+  z.object({
+    action: z.literal('preferences'),
+    preferences: alertPreferencesSchema,
+    locale: localeSchema,
+  }),
+  z.object({ action: z.literal('read'), id: uuidSchema.optional() }),
+])
 
 const adFormValuesSchema = z.object({
   adType: z.enum(['sell', 'buy']),
@@ -224,6 +275,8 @@ const ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
   MESSAGE_NOT_FOUND: 'The conversation was not found.',
   MESSAGE_SEND_FAILED: 'The message could not be sent.',
   MESSAGE_ACTION_FAILED: 'The message action failed.',
+  ALERT_LIMIT_REACHED: 'You have reached the alert limit for this type.',
+  ALERT_NOT_FOUND: 'The alert was not found.',
   UPLOAD_FAILED: 'The image could not be uploaded.',
 }
 
@@ -568,6 +621,33 @@ accountApp.delete(
     if (id == null) throw new AccountServiceError('VALIDATION_ERROR', 400, false)
     await removeSavedSearch(session.token, id)
     return jsonResponse({ ok: true, id }, 200)
+  }),
+)
+
+accountApp.get(
+  '/notifications',
+  accountHandler(async (c) => {
+    const session = await requireAccountSession(c)
+    const state = await getAlertState(c.env, session.token)
+    return jsonResponse(state, 200)
+  }),
+)
+
+accountApp.post(
+  '/notifications',
+  accountHandler(async (c) => {
+    const session = await requireAccountSession(c)
+    const body = await parseJsonBody(c, notificationsActionBodySchema)
+    if (body.action === 'subscribe') {
+      await subscribeAlert(c.env, session.token, body.input, body.locale)
+    } else if (body.action === 'remove') {
+      await removeAlertSubscription(c.env, session.token, body.id)
+    } else if (body.action === 'preferences') {
+      await updateAlertPreferences(c.env, session.token, body.preferences, body.locale)
+    } else {
+      await markAlertsRead(c.env, session.token, body.id)
+    }
+    return jsonResponse({ ok: true }, 200)
   }),
 )
 
