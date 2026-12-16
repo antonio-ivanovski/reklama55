@@ -34,6 +34,7 @@ import {
   selectSearchWindow,
   type SearchCursorIssue,
 } from '#/lib/agent/search-window'
+import { findCityCandidates, resolveCategoryResult, resolveCityResult } from '#/lib/agent/taxonomy'
 import { CURATED_CATEGORIES, curatedCategoryTitle, getCuratedCategory } from '#/lib/catalog'
 import {
   buildCategoryIndex,
@@ -44,7 +45,7 @@ import {
   searchCategoryIndex,
   topLevelCategories,
 } from '#/lib/categories'
-import type { AdDetail, AdSummary, Locale, Taxonomy } from '#/lib/domain'
+import type { AdDetail, AdSummary, Category, City, Locale, Taxonomy } from '#/lib/domain'
 import {
   describeActiveFilters,
   filterControlLabel,
@@ -75,6 +76,7 @@ const MAX_AGENT_CATEGORIES = 30
 const MAX_AGENT_CITIES = 30
 const MAX_AGENT_SPECS = 3
 const MAX_DETAIL_SPECS = 8
+const MAX_AGENT_TAXONOMY_CANDIDATES = 8
 
 export class AgentToolInputError extends Error {
   constructor(message: string) {
@@ -236,11 +238,119 @@ function categoryPath(taxonomy: Taxonomy, id: number, locale: Locale): string {
     .join(' › ')
 }
 
+function formatCategoryCandidates(categories: readonly Category[], locale: Locale): string {
+  return categories
+    .slice(0, MAX_AGENT_TAXONOMY_CANDIDATES)
+    .map((category) => `${category.id} (${categoryOptionLabel(locale, category)})`)
+    .join(', ')
+}
+
+function formatCityCandidates(candidates: ReturnType<typeof findCityCandidates>): string {
+  return candidates.map(({ value }) => `${value.id} (${value.name})`).join(', ')
+}
+
+function resolveSearchCategory(
+  input: { categoryId?: number; category?: string },
+  taxonomy: Taxonomy,
+  locale: Locale,
+): Category | undefined {
+  const rawName = (input.category ?? '').trim()
+  if (input.categoryId !== undefined) {
+    const category = findCategory(taxonomy, input.categoryId)
+    if (!category) {
+      throw new AgentToolInputError(
+        `Category id ${input.categoryId} was not found. Call list_categories to find a valid category id.`,
+      )
+    }
+    if (!rawName) return category
+    const named = resolveCategoryResult(rawName, taxonomy)
+    if (named.status === 'resolved' && named.value.id === category.id) return category
+    if (named.status === 'resolved') {
+      throw new AgentToolInputError(
+        `Category '${clampText(rawName, 60)}' resolves to categoryId ${named.value.id} and conflicts with categoryId ${category.id}. Pass only the intended category name or id.`,
+      )
+    }
+    if (named.status === 'ambiguous') {
+      if (named.candidates.some((candidate) => candidate.id === category.id)) return category
+      const candidates = formatCategoryCandidates(named.candidates, locale)
+      throw new AgentToolInputError(
+        `Category '${clampText(rawName, 60)}' is ambiguous and conflicts with categoryId ${category.id}. Matching ids: ${candidates}. Pass categoryId alone or a more specific category name.`,
+      )
+    }
+    throw new AgentToolInputError(
+      `Category '${clampText(rawName, 60)}' was not found and conflicts with categoryId ${category.id}. Pass categoryId alone or a valid category name from list_categories.`,
+    )
+  }
+  if (!rawName) return undefined
+  const resolved = resolveCategoryResult(rawName, taxonomy)
+  if (resolved.status === 'resolved') return resolved.value
+  if (resolved.status === 'ambiguous') {
+    const candidates = formatCategoryCandidates(resolved.candidates, locale)
+    throw new AgentToolInputError(
+      `Category '${clampText(rawName, 60)}' is ambiguous. Matching ids: ${candidates}. Pass categoryId or a more specific category name.`,
+    )
+  }
+  throw new AgentToolInputError(
+    `Category '${clampText(rawName, 60)}' was not found. Pass a bilingual category name in Macedonian or English, a categoryId, or call list_categories.`,
+  )
+}
+
+function resolveSearchCity(
+  input: { cityId?: number; city?: string },
+  taxonomy: Taxonomy,
+): City | undefined {
+  const rawName = (input.city ?? '').trim()
+  if (input.cityId !== undefined) {
+    const city = findCity(taxonomy, input.cityId)
+    if (!city) {
+      throw new AgentToolInputError(
+        `City id ${input.cityId} was not found. Call list_cities to find a valid city id.`,
+      )
+    }
+    if (!rawName) return city
+    const named = resolveCityResult(rawName, taxonomy)
+    if (named.status === 'resolved' && named.value.id === city.id) return city
+    if (named.status === 'resolved') {
+      throw new AgentToolInputError(
+        `City '${clampText(rawName, 60)}' resolves to cityId ${named.value.id} and conflicts with cityId ${city.id}. Pass only the intended city name or id.`,
+      )
+    }
+    if (named.status === 'ambiguous') {
+      const candidates = findCityCandidates(rawName, taxonomy, {
+        limit: MAX_AGENT_TAXONOMY_CANDIDATES,
+      })
+      if (candidates.some(({ value }) => value.id === city.id)) return city
+      throw new AgentToolInputError(
+        `City '${clampText(rawName, 60)}' is ambiguous and conflicts with cityId ${city.id}. Matching ids: ${formatCityCandidates(candidates)}. Pass cityId alone or a more specific city name.`,
+      )
+    }
+    throw new AgentToolInputError(
+      `City '${clampText(rawName, 60)}' was not found and conflicts with cityId ${city.id}. Pass cityId alone or a valid city name from list_cities.`,
+    )
+  }
+  if (!rawName) return undefined
+  const resolved = resolveCityResult(rawName, taxonomy)
+  if (resolved.status === 'resolved') return resolved.value
+  if (resolved.status === 'ambiguous') {
+    const candidates = findCityCandidates(rawName, taxonomy, {
+      limit: MAX_AGENT_TAXONOMY_CANDIDATES,
+    })
+    throw new AgentToolInputError(
+      `City '${clampText(rawName, 60)}' is ambiguous. Matching ids: ${formatCityCandidates(candidates)}. Pass cityId or a more specific city name.`,
+    )
+  }
+  throw new AgentToolInputError(
+    `City '${clampText(rawName, 60)}' was not found. Pass a bilingual city name (Macedonian or Latin), a cityId, or call list_cities.`,
+  )
+}
+
 async function resolveSearchState(
   input: {
     query?: string
     categoryId?: number
+    category?: string
     cityId?: number
+    city?: string
     priceFrom?: number
     priceTo?: number
     sort?: 'newest' | 'price_asc'
@@ -251,27 +361,15 @@ async function resolveSearchState(
   taxonomy: Taxonomy,
   loadFilterSchema: typeof getFilterSchema,
 ): Promise<{ state: SearchUrlState; filterSchema: FilterSchema }> {
-  let categoryLabel = ''
-  if (input.categoryId !== undefined) {
-    const category = findCategory(taxonomy, input.categoryId)
-    if (!category) {
-      throw new AgentToolInputError(
-        `Category id ${input.categoryId} was not found. Call list_categories to find a valid category id.`,
-      )
-    }
-    categoryLabel = categoryOptionLabel(locale, category)
-  }
-  if (input.cityId !== undefined && !findCity(taxonomy, input.cityId)) {
-    throw new AgentToolInputError(
-      `City id ${input.cityId} was not found. Call list_cities to find a valid city id.`,
-    )
-  }
+  const category = resolveSearchCategory(input, taxonomy, locale)
+  const categoryLabel = category ? categoryOptionLabel(locale, category) : ''
+  const city = resolveSearchCity(input, taxonomy)
 
   const state: SearchUrlState = {}
   const query = (input.query ?? '').trim()
   if (query) state.q = query.slice(0, 80)
-  if (input.categoryId !== undefined) state.cat = input.categoryId
-  if (input.cityId !== undefined) state.city = input.cityId
+  if (category) state.cat = category.id
+  if (city) state.city = city.id
   const bounds = normalizeAgentPriceBounds(input.priceFrom, input.priceTo)
   if (bounds.priceFrom !== undefined) state.priceFrom = bounds.priceFrom
   if (bounds.priceTo !== undefined) state.priceTo = bounds.priceTo
@@ -283,7 +381,7 @@ async function resolveSearchState(
   if (Object.keys(rawFilters).length > 0) {
     if (state.cat === undefined) {
       throw new AgentToolInputError(
-        'Filters require a categoryId. Choose a category with list_categories first or omit filters.',
+        'Filters require a categoryId or category name. Choose a category first or omit filters.',
       )
     }
     filterSchema = await loadFilterSchema(state.cat)
@@ -347,7 +445,7 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
 
   const searchAdsTool = tool({
     description:
-      'Search public classifieds listings by keyword and explicit structured filters. Resolve category/city ids with list_categories/list_cities and filter values with get_filter_options first. Returns compact listings with ids, prices, canonical url, returnedCount, nextCursor and upstream total fields. To continue results, pass nextCursor back as cursor with the exact same criteria. Never invent listings.',
+      'Search public classifieds listings by keyword and explicit structured filters. Pass bilingual category/city names or numeric ids directly; call list_categories/list_cities only when a name is ambiguous or not found. Resolve filter values with get_filter_options first. Returns compact listings with ids, prices, canonical url, applied criteria (including resolved categoryId/cityId), returnedCount, nextCursor and upstream total fields. To continue results, pass nextCursor back as cursor with the exact same criteria. Never invent listings.',
     inputSchema: agentSearchAdsInputSchema,
     execute: async (input): Promise<AgentSearchResult> =>
       await withSafeToolErrors(async () => {
@@ -375,11 +473,17 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
         if (state.q) applied.query = state.q
         if (state.cat !== undefined) {
           const category = findCategory(taxonomy, state.cat)
-          if (category) applied.category = categoryOptionLabel(locale, category)
+          if (category) {
+            applied.categoryId = category.id
+            applied.category = categoryOptionLabel(locale, category)
+          }
         }
         if (state.city !== undefined) {
           const city = findCity(taxonomy, state.city)
-          if (city) applied.city = city.name
+          if (city) {
+            applied.cityId = city.id
+            applied.city = city.name
+          }
         }
         if (state.priceFrom !== undefined) applied.priceFrom = state.priceFrom
         if (state.priceTo !== undefined) applied.priceTo = state.priceTo
@@ -570,7 +674,7 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
 
   const listCategoriesTool = tool({
     description:
-      'Find category ids. Without arguments lists top-level categories; pass query to search taxonomy titles or parentId to list direct children. Use ids with search_ads and get_filter_options.',
+      'Find category ids when a category name is ambiguous or not found, or to browse taxonomy. Without arguments lists top-level categories; pass query to search taxonomy titles or parentId to list direct children. Category names can also be passed directly to search_ads.',
     inputSchema: agentListCategoriesInputSchema,
     execute: async (input): Promise<AgentCategoriesResult> =>
       await withSafeToolErrors(async () => {
@@ -636,7 +740,7 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
 
   const listCitiesTool = tool({
     description:
-      'Find city ids for search_ads. Pass query to search city names (Latin or Cyrillic), or omit it for the main cities.',
+      'Find city ids when a city name is ambiguous or not found. Pass query to search city names (Latin or Cyrillic), or omit it for the main cities. City names can also be passed directly to search_ads.',
     inputSchema: agentListCitiesInputSchema,
     execute: async (input): Promise<AgentCitiesResult> =>
       await withSafeToolErrors(async () => {
@@ -730,7 +834,7 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
 
   const applySearchTool = tool({
     description:
-      'Update the visible search page to the given structured criteria and open it. Use only when the user explicitly asks to show or filter results on the search page.',
+      'Update the visible search page to the given structured criteria and open it. Accepts numeric categoryId/cityId from prior search_ads applied criteria, not category/city names. Use only when the user explicitly asks to show or filter results on the search page.',
     inputSchema: agentApplySearchInputSchema,
   })
 

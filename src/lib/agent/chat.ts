@@ -58,13 +58,15 @@ const optionalPrice = z.number().min(0).max(MAX_ID)
  */
 export function redactAgentContactDetails(input: string): string {
   return input
+    .normalize('NFC')
+    .replace(/\p{Cf}/gu, '')
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[contact removed]')
     .replace(/https?:\/\/[^\s]+|www\.[^\s]+/gi, (match) => {
       const trimmed = match.replace(/[.,;:!?)]+$/u, '')
       return `[link removed]${match.slice(trimmed.length)}`
     })
     .replace(
-      /(?<!\d)(?:\+?389[\s\-/]?\d{2,3}[\s\-/]?\d{3}[\s\-/]?\d{3}|0(?:7\d|[2-4]\d?)[\s\-/]?\d{3}[\s\-/]?\d{3,4})(?!\d)/g,
+      /(?<!\d)(?:\+?389[\s\-/.]?\d{2,3}[\s\-/.]?\d{3}[\s\-/.]?\d{3}|0(?:7\d|[2-4]\d?)[\s\-/.]?\d{3}[\s\-/.]?\d{3,4})(?!\d)/g,
       '[contact removed]',
     )
     .replace(/\[contact removed\](?:\s*\[contact removed\])+/g, '[contact removed]')
@@ -101,9 +103,33 @@ export const agentSearchAdsInputSchema = z.object({
     .int()
     .positive()
     .max(MAX_ID)
-    .describe('Category id from list_categories.')
+    .describe(
+      'Category id from list_categories or prior results. Conflicts with category are rejected.',
+    )
     .optional(),
-  cityId: z.number().int().positive().max(MAX_ID).describe('City id from list_cities.').optional(),
+  category: z
+    .string()
+    .trim()
+    .max(80)
+    .describe(
+      'Category name in Macedonian or English (or curated slug), resolved against the taxonomy. Call list_categories only if ambiguous or not found.',
+    )
+    .optional(),
+  cityId: z
+    .number()
+    .int()
+    .positive()
+    .max(MAX_ID)
+    .describe('City id from list_cities or prior results. Conflicts with city are rejected.')
+    .optional(),
+  city: z
+    .string()
+    .trim()
+    .max(80)
+    .describe(
+      'City name in Macedonian or Latin/English, resolved against the taxonomy. Call list_cities only if ambiguous or not found.',
+    )
+    .optional(),
   priceFrom: optionalPrice.describe('Minimum price in whole euros.').optional(),
   priceTo: optionalPrice.describe('Maximum price in whole euros.').optional(),
   sort: z
@@ -129,6 +155,8 @@ export const agentSearchAdsInputSchema = z.object({
 export const agentApplySearchInputSchema = agentSearchAdsInputSchema.omit({
   page: true,
   cursor: true,
+  category: true,
+  city: true,
 })
 
 export const agentAdIdInputSchema = z.object({
@@ -217,7 +245,9 @@ export interface AgentAdResult {
 
 export interface AgentSearchApplied {
   query?: string
+  categoryId?: number
   category?: string
+  cityId?: number
   city?: string
   priceFrom?: number
   priceTo?: number

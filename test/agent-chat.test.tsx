@@ -199,6 +199,9 @@ describe('redactAgentContactDetails', () => {
       'PODETALNA INFORMACIJA NA [contact removed] ili [contact removed], mail [contact removed], [link removed]. 2015, 190.000 km, 7.600 €',
     )
     expect(redactAgentContactDetails('Skopje 02 312 345')).toBe('Skopje [contact removed]')
+    expect(redactAgentContactDetails('Call 070.123.456 or 070\u200B 123 456')).toBe(
+      'Call [contact removed] or [contact removed]',
+    )
     expect(redactAgentContactDetails('Price €1,299, year 2012, 150 kW')).toBe(
       'Price €1,299, year 2012, 150 kW',
     )

@@ -1,18 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { AgentSearchResult } from '#/lib/agent/chat'
+import type { z } from 'zod'
+
+import {
+  agentApplySearchInputSchema,
+  type agentSearchAdsInputSchema,
+  type AgentSearchResult,
+} from '#/lib/agent/chat'
 import { decodeSearchCursor } from '#/lib/agent/search-window'
 import type { AdSummary, SearchParams, SearchResult, Taxonomy } from '#/lib/domain'
 import { AgentToolInputError, createAgentTools } from '#/server/agent/tools.server'
 
-interface SearchInput {
-  query?: string
-  categoryId?: number
-  priceFrom?: number
-  priceTo?: number
-  page?: number
-  cursor?: string
-}
+type SearchInput = z.input<typeof agentSearchAdsInputSchema>
 
 function ad(id: number, amount = 6000): AdSummary {
   return {
@@ -47,8 +46,18 @@ function result(items: AdSummary[], overrides: Partial<SearchResult> = {}): Sear
 }
 
 const taxonomy: Taxonomy = {
-  categories: [{ id: 24, parentId: 1, title: 'Cars', rank: 1, level: 2, hasChildren: false }],
-  cities: [],
+  categories: [
+    { id: 24, parentId: null, title: 'Автомобили', rank: 1, level: 1, hasChildren: true },
+    { id: 159, parentId: null, title: 'Станови', rank: 2, level: 1, hasChildren: false },
+    { id: 558, parentId: null, title: 'Мобилни телефони', rank: 3, level: 1, hasChildren: true },
+    { id: 559, parentId: 558, title: 'Мобилни телефони', rank: 1, level: 2, hasChildren: false },
+  ],
+  cities: [
+    { id: 1, parentId: null, name: 'Скопје', latitude: null, longitude: null, hasChildren: true },
+    { id: 4, parentId: null, name: 'Тетово', latitude: null, longitude: null, hasChildren: false },
+    { id: 267, parentId: 1, name: 'Центар', latitude: null, longitude: null, hasChildren: false },
+    { id: 400, parentId: 1, name: 'Центар', latitude: null, longitude: null, hasChildren: false },
+  ],
 }
 
 const searchCriteria = { query: 'vw', categoryId: 24, priceFrom: 5000, priceTo: 10000 }
@@ -86,6 +95,63 @@ async function expectCriteriaMismatch(run: () => Promise<unknown>): Promise<void
 }
 
 describe('search_ads shared search window', () => {
+  test('resolves bilingual names directly and returns normalized applied ids', async () => {
+    const { search, calls } = createHarness(() => result([ad(1)]))
+    const first = await search({ query: 'vw', category: 'cars', city: 'Skopje' })
+    expect(calls[0]).toMatchObject({ q: 'vw', categoryId: 24, cityId: 1 })
+    expect(first.applied).toMatchObject({
+      categoryId: 24,
+      category: 'Автомобили',
+      cityId: 1,
+      city: 'Скопје',
+    })
+
+    const macedonian = await search({
+      category: 'Автомобили',
+      categoryId: 24,
+      city: 'Скопје',
+      cityId: 1,
+    })
+    expect(calls[1]).toMatchObject({ categoryId: 24, cityId: 1 })
+    expect(macedonian.applied.categoryId).toBe(24)
+    const disambiguated = await search({
+      category: 'Мобилни телефони',
+      categoryId: 559,
+      city: 'Центар',
+      cityId: 267,
+    })
+    expect(disambiguated.applied).toMatchObject({ categoryId: 559, cityId: 267 })
+    expect('category' in agentApplySearchInputSchema.shape).toBe(false)
+    expect('city' in agentApplySearchInputSchema.shape).toBe(false)
+    expect(agentApplySearchInputSchema.safeParse({ categoryId: 24, cityId: 1 }).success).toBe(true)
+  })
+
+  test('rejects conflicting and ambiguous names before cursor checks or fetching', async () => {
+    const { search, calls } = createHarness(() => result([ad(1)]))
+    async function rejected(input: SearchInput): Promise<AgentToolInputError> {
+      const error = await search(input).then(
+        () => null,
+        (caught: unknown) => caught,
+      )
+      expect(error).toBeInstanceOf(AgentToolInputError)
+      if (!(error instanceof AgentToolInputError)) throw new Error('Expected AgentToolInputError')
+      return error
+    }
+
+    const categoryConflict = await rejected({ category: 'cars', categoryId: 159 })
+    expect(categoryConflict.message).toContain('conflicts with categoryId 159')
+    const cityConflict = await rejected({ city: 'Skopje', cityId: 4 })
+    expect(cityConflict.message).toContain('conflicts with cityId 4')
+    const ambiguousCategory = await rejected({ category: 'Мобилни телефони', cursor: 'bad' })
+    expect(ambiguousCategory.message).toContain('558')
+    expect(ambiguousCategory.message).toContain('559')
+    expect(ambiguousCategory.message).not.toContain('Cursor')
+    const ambiguousCity = await rejected({ city: 'Центар', cursor: 'bad' })
+    expect(ambiguousCity.message).toContain('267')
+    expect(ambiguousCity.message).toContain('400')
+    expect(calls).toHaveLength(0)
+  })
+
   test('normalizes bounds, dedupes, caps at 8 and preserves upstream totals', async () => {
     const items = [
       ...Array.from({ length: 10 }, (_, index) => ad(index + 1)),
