@@ -320,11 +320,17 @@ Client-only live panel inside the normal shell (SSR-safe shell so it is readable
   enrichments) with Zod validation + rate limiting; OpenAPI 3.1 generated at `/api/openapi.json`.
   Public API responses never expose seller phone/email/website or account/write endpoints; the
   account BFF is same-origin only and excluded from OpenAPI/MCP. See `docs/api.md`.
-- **Read-only `/mcp`:** server-side remote MCP companion mirroring public read/search/detail tools
-  only, rate-limited, strictly public, no contact details, no writes, no account tools. Errors use
-  structured `{ error, code, retryable }`; outputs obey the same ≤1,500-character budget and
-  pagination. It is not a replacement for in-page WebMCP tools: page tools operate the visible
-  UI/local store; `/mcp` cannot touch local saved/compare or UI state.
+- **Read-only `/mcp`:** server-side remote MCP companion exposing public read/search/detail
+  capabilities (`search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`,
+  `list_categories`, `list_cities`, `get_price_context`, `similar_ads`) and controlled read-only
+  `ask_reklama55` research delegation. It supports dual-era protocol negotiation (`2025-03-26`
+  through `2025-11-25`, plus modern `2026-07-28` discovery/header validation), `server/discover`,
+  `outputSchema` with matching `structuredContent`, byte-bounded requests, strict public
+  validation and a separate fail-closed delegation rate-limit bucket. Redaction happens before
+  clipping; errors use structured `{ error, code, retryable }`; outputs obey the ≤1,500-character
+  budget with explicit truncation/continuation metadata. No account tools, writes, seller contact
+  details or recursive delegation. It is not a replacement for in-page WebMCP tools: page tools
+  operate the visible UI/local store; `/mcp` cannot touch local saved/compare or UI state.
 - **Security/performance:** rate limits on API/MCP; no upstream token or secret exposure; sanitized
   third-party text everywhere; account tools never cross-origin; `/agent` displays only public tool
   metadata.

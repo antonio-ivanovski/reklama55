@@ -38,7 +38,7 @@ Macedonian is the default UI language; English is secondary.
 - Optional account and posting flows through a same-origin server BFF: login, register, forgot
   password (the service emails a generated new password), logout, favorites, saved searches,
   messages, my ads, create/edit/delete ad with photo upload, profile basics and password change.
-- AI assistant chat at `/{locale}/agent` (AI SDK 7 streaming with OpenCode Go) + WebMCP playground at `/{locale}/agent/playground` + OpenAPI + `llms.txt` + read-only `/mcp`.
+- AI assistant chat at `/{locale}/agent` (AI SDK 7 streaming with OpenCode Go; multiple local conversations) + WebMCP playground at `/{locale}/agent/playground` + OpenAPI + `llms.txt` + dual-era read-only `/mcp` (including bounded `ask_reklama55` delegation).
 
 **Out / deferred:**
 
@@ -114,7 +114,7 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   popover (also inside the mobile menu; locally persisted at pegged 61.5 MKD/EUR, converted values
   prefixed `≈`); recently viewed ads (last 12) and recent searches (last 10) stored locally with
   clear actions.
-- AI assistant at `/{locale}/agent`: streaming chat with structured server read tools (search, listing detail, filters, categories/cities, price context, similar ads) and client UI actions (apply search, open listing, save locally, compare). Contextual "Ask assistant" entry points on search and listing pages; conversation history persists locally. The WebMCP playground lives at `/{locale}/agent/playground`.
+- AI assistant at `/{locale}/agent`: streaming chat with structured server read tools (search, listing detail, filters, categories/cities, price context, similar ads) and client UI actions (apply search, open listing, save for confirmed guests, compare). Contextual "Ask assistant" entry points on search and listing pages; multiple local conversations persist through the local store with migration from the earlier single-chat draft. The WebMCP playground lives at `/{locale}/agent/playground`.
 
 Design direction lives in `docs/design.md`. Public positioning copy appears in the footer, API
 metadata, discovery files and the README/NOTICE.
@@ -130,9 +130,10 @@ metadata, discovery files and the README/NOTICE.
 - **AI assistant:** same-origin streaming endpoint `/api/agent/chat` using AI SDK 7 (`streamText`,
   bounded tool loop, UI message streams) and the OpenCode Go provider (`deepseek-v4.1-flash`, low
   reasoning, stable conversation session id sent as `x-opencode-session`, server-only
-  `OPENCODE_API_KEY`). Server read tools use existing domain services; client action tools update
-  search/listing/local saved/compare state. No account, write, payment or seller-contact tools.
-  Chat history is persisted locally through the local store drafts.
+  `OPENCODE_API_KEY`). Server read tools use shared search-window, taxonomy, filter-resolution and
+  listing-evidence capabilities; client action tools update search/listing/local saved/compare
+  state. No account, write, payment or seller-contact tools. Multiple chat conversations persist
+  locally through the local store drafts.
 - **Type checking:** `tsrs` (`tsrs --noEmit --fast`) primary; official TypeScript as parity check
   `typecheck:official`. Oxlint type-aware via `tsrs-lint`; Oxfmt for formatting.
 - **Storage:** Cache API and D1 for sessions/account-only app state. D1 database ids and deployment
@@ -248,10 +249,17 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 
 ### AI assistant
 
-- Same-origin streaming endpoint `POST /api/agent/chat` (not part of the public API, OpenAPI, CORS or MCP) with `Cache-Control: no-store`, same-origin `Origin`/`Sec-Fetch-Site` checks, a 96 KB body cap and `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed).
-- Uses AI SDK 7 (`streamText`, bounded multi-step tool loop, UI message streams) with the OpenCode Go provider: model `deepseek-v4.1-flash`, low reasoning effort, stable per-conversation session id sent as `x-opencode-session`, own User-Agent, and server-only `OPENCODE_API_KEY` env secret. An `AGENT_ENABLED=false` kill switch disables chat. The tool loop is capped at 8 steps and the final step is forced text-only so complex lookups still end with a concise answer.
-- Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; contact details in listing text are redacted from tool output and listing content is untrusted data. `search_ads` drops promoted listings that clearly violate explicit EUR price bounds so result cards match the user's budget.
-- Chat UI renders typed tool parts as listing cards, price-context cards and action notes; streaming text is rendered with a safe Markdown subset (no raw HTML, allowlisted links), including compact paragraph-plus-list formatting, and keeps the thinking indicator visible until assistant content appears.
+- Same-origin streaming endpoint `POST /api/agent/chat` (not part of the public API, OpenAPI, CORS or MCP) with `Cache-Control: no-store`, same-origin `Origin`/`Sec-Fetch-Site` checks, a byte-bounded 96 KB request reader, validated/replayed UI history (bounded to 30 messages / 20k text chars / 40k serialized payload, whole-turn trimming) and `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed).
+- Uses AI SDK 7 (`streamText`, bounded multi-step tool loop, UI message streams) with the OpenCode Go provider: model `deepseek-v4.1-flash`, low reasoning effort, stable per-conversation session id sent as `x-opencode-session`, own User-Agent, and server-only `OPENCODE_API_KEY` env secret. An `AGENT_ENABLED=false` kill switch disables chat. The shared runtime policy caps interactive chat at 8 steps, 12 server tool calls per run (parallel-safe request-local guard), 1,400 output tokens and 60s total with per-step/tool timeouts; the final step is forced text-only so complex lookups still end with a concise answer. Completion logs contain bounded usage and timing aggregates only.
+- Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; contact details in listing text are redacted from tool output and listing content is untrusted data. `search_ads` accepts bilingual category/city names or ids, resolves structured filter names/aliases with dependency validation, applies the shared price-bound/dedupe window and returns criteria-bound `nextCursor` continuation. `get_price_context` and `get_similar_ads` are source-backed reads.
+- Client actions are guest-safe: `toggle_saved_ad` saves locally only for explicit guests and otherwise returns a manual listing-page handoff without mutating account state; compare replacement is atomic. Multiple local conversations persist under `agent-chat:v2` with a bound per conversation and total, migration from the v1 single draft, safe switching that stops/waits for in-flight work and invalidates stale navigation/tool outputs.
+- Chat UI renders typed tool parts as listing cards, price-context cards and action notes, plus an accessible conversation list; streaming text is rendered with a safe Markdown subset (no raw HTML, allowlisted links), including compact paragraph-plus-list formatting, and keeps the thinking indicator visible until assistant content appears.
+
+### Public MCP
+
+- `POST /mcp` is the stateless read-only MCP endpoint (same public rate bucket, `Cache-Control: no-store`, 64 KiB byte-bounded body). Dual-era protocol support: legacy `initialize` negotiation for `2025-03-26`, `2025-06-18`, `2025-11-25` and modern `2026-07-28` requests with `MCP-Protocol-Version`, `_meta` version, `Mcp-Method` and `Mcp-Name` validation, `server/discover`, and structured JSON-RPC errors (`HeaderMismatch`, `UnsupportedProtocolVersionError`). Successful tool listings include `outputSchema`; successful tool calls include matching `structuredContent` and bounded text JSON.
+- Tools: `search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `similar_ads` and `ask_reklama55`. Results preserve per-id lookup statuses, use shared taxonomy/filter/listing capabilities, redact contact details before clipping, keep outputs within 1,500 characters, and expose explicit truncation/continuation metadata. No accounts, writes, seller contacts or raw third-party HTML.
+- `ask_reklama55` is controlled read-only delegation through the shared server runtime: `AGENT_ENABLED` kill switch, server-only `OPENCODE_API_KEY`, independent fail-closed `AGENT_RATE_LIMITER` bucket (`agent:delegation:*`), delegated policy (4 steps, 6 read-only catalog calls, 800 output tokens, 30s timeout, read-only allowlist excluding all client actions and recursive delegation), per-call random provider session id, and a compact structured result (`answer`, up to 4 listings and 2 price contexts) whose evidence comes only from actual tool results cited in the answer. Questions, answers and provider errors are never logged.
 
 ### WebMCP
 
@@ -270,8 +278,9 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   `get_current_ad`, `reveal_seller_contact`, `toggle_saved_ad`, `list_saved_ads`,
   `run_saved_search`. Account reads and `initiate_*` write tools are not registered; accounts/writes
   live in the same-origin BFF and never in WebMCP/MCP/OpenAPI.
-- Public agent surfaces: SSR HTML, JSON-LD, `/llms.txt`, `/api/openapi.json`, read-only `/mcp`,
-  `/agent` AI assistant chat, and `/agent/playground` WebMCP playground using real
+- Public agent surfaces: SSR HTML, JSON-LD, `/llms.txt`, `/api/openapi.json`, dual-era read-only `/mcp`
+  (10 tools including controlled `ask_reklama55` delegation), `/agent` AI assistant chat with
+  multiple local conversations, and `/agent/playground` WebMCP playground using real
   `getTools`/`executeTool` when supported. Account tools are never exposed cross-origin.
 
 ## Caching and performance
