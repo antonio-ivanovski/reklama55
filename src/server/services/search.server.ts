@@ -1,13 +1,57 @@
-import type { AdSummary, SearchParams, SearchResult } from '#/lib/domain'
-import { FILTER_KEY_PATTERN, FILTER_VALUE_PATTERN } from '#/lib/search-params'
+import type {
+  AdSummary,
+  SearchPageResult,
+  SearchParams,
+  SearchResult,
+  Taxonomy,
+} from '#/lib/domain'
+import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
+import {
+  FILTER_KEY_PATTERN,
+  FILTER_VALUE_PATTERN,
+  cleanSearchState,
+  extractFilters,
+  searchStateToParams,
+  withoutPropertyFilters,
+  type SearchUrlState,
+} from '#/lib/search-params'
 import { cachedJson } from '#/server/cache.server'
 import { assertApiOk, upstreamRequest, type QueryValue } from '#/server/upstream/client.server'
 import { normalizeAdRow } from '#/server/upstream/normalize'
 import { searchResponseSchema } from '#/server/upstream/raw'
 
+import { getFilterSchema } from './filters.server'
 import { buildTaxonomyLookup, getTaxonomy } from './taxonomy.server'
 
 export const SEARCH_PAGE_SIZE = 45
+
+const EMPTY_SCHEMA: FilterSchema = { categoryId: 0, controls: [] }
+
+export interface SearchPageBaseData {
+  result: SearchResult
+  taxonomy: Taxonomy
+  state: SearchUrlState
+  filterSchema: FilterSchema
+}
+
+export interface SearchPageViewData {
+  result: SearchPageResult
+  taxonomy: Taxonomy
+  state: SearchUrlState
+  filterSchema: FilterSchema
+}
+
+/** Drops the redundant flat `items` array for SSR/page client payloads. */
+export function toSearchPageResult(result: SearchResult): SearchPageResult {
+  return {
+    total: result.total,
+    totalPages: result.totalPages,
+    page: result.page,
+    pageSize: result.pageSize,
+    promoted: result.promoted,
+    organic: result.organic,
+  }
+}
 
 export function sanitizeFilters(filters: Record<string, string>): Record<string, string> {
   const clean: Record<string, string> = {}
@@ -76,4 +120,34 @@ export async function searchAds(params: SearchParams): Promise<SearchResult> {
     promoted,
     organic,
   }
+}
+
+/**
+ * Validates search state against the live taxonomy/filter schema and loads the
+ * upstream result without any blocking SSR row enrichment.
+ */
+export async function loadSearchPageData(data: SearchUrlState): Promise<SearchPageBaseData> {
+  const taxonomy = await getTaxonomy()
+  const effective = cleanSearchState(data)
+  const filterSchema = effective.cat
+    ? await getFilterSchema(effective.cat)
+    : (EMPTY_SCHEMA satisfies FilterSchema)
+
+  const validFilters = sanitizeFiltersWithSchema(
+    extractFilters(effective),
+    effective.cat ? filterSchema : null,
+  )
+  const validated = withoutPropertyFilters(effective)
+  for (const [key, value] of Object.entries(validFilters)) {
+    validated[key as `f${string}`] = value
+  }
+
+  const result = await searchAds(searchStateToParams(validated))
+  return { result, taxonomy, state: validated, filterSchema }
+}
+
+/** Lighter page/search-RPC payload: drops the duplicated flat `items` list. */
+export async function loadSearchPageViewData(data: SearchUrlState): Promise<SearchPageViewData> {
+  const page = await loadSearchPageData(data)
+  return { ...page, result: toSearchPageResult(page.result) }
 }

@@ -195,12 +195,14 @@ describe('getHomeData latest dedupe', () => {
 })
 
 describe('category hub light loader', () => {
-  test('returns search results, taxonomy and state without SSR ad-detail enrichments', async () => {
+  test('returns lean split search results, taxonomy and state without SSR enrichments', async () => {
     searchRows = [row(201), row(201), row(202, { isTopAd: true })]
     const data = await getCategoryHubSearchData(24)
     expect(data.state).toEqual({ cat: 24 })
     expect(data.taxonomy.categories.map((category) => category.id)).toEqual([24])
-    expect(data.result.items.map((item) => item.id)).toEqual([201, 201, 202])
+    expect('items' in data.result).toBe(false)
+    expect(data.result.organic.map((item) => item.id)).toEqual([201, 201])
+    expect(data.result.promoted.map((item) => item.id)).toEqual([202])
     expect(data.result.total).toBe(45)
     expect(data.result.totalPages).toBe(2)
 

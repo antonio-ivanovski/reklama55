@@ -17,12 +17,13 @@ import {
   searchPageUrl,
   type BreadcrumbItem,
 } from '#/lib/seo'
-import { getSearchPageData } from '#/server/public.functions'
+import { getSearchPageViewData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/search')({
   validateSearch: (search: Record<string, unknown>): SearchUrlState => parseSearchUrl(search),
   loaderDeps: ({ search }) => parseSearchUrl({ ...search, view: undefined }),
-  loader: ({ deps }) => getSearchPageData({ data: deps }),
+  loader: ({ deps }) => getSearchPageViewData({ data: deps }),
+  preload: false,
   head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
     const state: SearchUrlState = loaderData?.state ?? {}
@@ -113,7 +114,6 @@ function SearchRoute() {
         result={data.result}
         taxonomy={data.taxonomy}
         filterSchema={data.filterSchema}
-        enrichments={data.enrichments}
         urlView={search.view === 'grid' ? 'grid' : undefined}
       />
     </>

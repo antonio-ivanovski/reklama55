@@ -1,15 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 
 import { JsonLd } from '#/components/JsonLd'
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { AdPage } from '#/features/ads/AdPage'
-import type { Locale } from '#/lib/domain'
+import type { AdSummary, Locale } from '#/lib/domain'
 import { formatPrice } from '#/lib/format'
 import { isLocale, t } from '#/lib/i18n'
 import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
 import { adBreadcrumbJsonLd, adJsonLd } from '#/lib/seo'
 import { stripHtml, toExcerpt, toPlainLine } from '#/lib/text'
-import { getAdPageData } from '#/server/public.functions'
+import { getAdPageData, getSimilarAdsData } from '#/server/public.functions'
+
+const EMPTY_SIMILAR: AdSummary[] = []
+const SIMILAR_STALE_TIME_MS = 5 * 60_000
 
 export const Route = createFileRoute('/$locale/ad/$adId')({
   loader: async ({ params }) => {
@@ -17,8 +21,9 @@ export const Route = createFileRoute('/$locale/ad/$adId')({
     if (!Number.isInteger(id) || id <= 0) throw notFound()
     const data = await getAdPageData({ data: { id } })
     if (!data.ad) throw notFound()
-    return { ad: data.ad, similar: data.similar, categoryPath: data.categoryPath }
+    return { ad: data.ad, categoryPath: data.categoryPath }
   },
+  preload: false,
   head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
     const ad = loaderData?.ad
@@ -64,11 +69,26 @@ function AdRoute() {
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   const data = Route.useLoaderData()
   const ad = data.ad
+  const adId = ad?.id ?? null
+  const similarQuery = useQuery({
+    queryKey: ['ad-similar', adId],
+    queryFn: async () => {
+      if (adId === null) return { items: [] }
+      return await getSimilarAdsData({ data: { id: adId } })
+    },
+    enabled: adId !== null,
+    staleTime: SIMILAR_STALE_TIME_MS,
+  })
   if (!ad) return null
   return (
     <>
       <JsonLd data={[adJsonLd(locale, ad), adBreadcrumbJsonLd(locale, ad)]} />
-      <AdPage locale={locale} ad={ad} similar={data.similar} categoryPath={data.categoryPath} />
+      <AdPage
+        locale={locale}
+        ad={ad}
+        similar={similarQuery.data?.items ?? EMPTY_SIMILAR}
+        categoryPath={data.categoryPath}
+      />
     </>
   )
 }

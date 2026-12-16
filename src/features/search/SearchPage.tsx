@@ -27,7 +27,7 @@ import { SearchAgentTools } from '#/features/agent/SearchAgentTools'
 import { SavedSearchStrip } from '#/features/saved/SavedSearchStrip'
 import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
 import { cn } from '#/lib/cn'
-import type { Locale, RowEnrichment, SearchResult, Taxonomy } from '#/lib/domain'
+import type { AdSummary, Locale, RowEnrichment, SearchPageResult, Taxonomy } from '#/lib/domain'
 import { describeActiveFilters, removeFilterFromState, type FilterSchema } from '#/lib/filters'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
@@ -49,12 +49,14 @@ import { RowEnrichmentProvider } from './row-enrichment-provider'
 interface SearchPageProps {
   locale: Locale
   state: SearchUrlState
-  result: SearchResult
+  result: SearchPageResult
   taxonomy: Taxonomy
   filterSchema: FilterSchema
-  enrichments: Record<string, RowEnrichment>
+  enrichments?: Record<string, RowEnrichment>
   urlView?: 'grid'
 }
+
+const EMPTY_ENRICHMENTS: Record<string, RowEnrichment> = {}
 
 interface ChipLink {
   id: string
@@ -85,7 +87,7 @@ export function SearchPage({
   result,
   taxonomy,
   filterSchema,
-  enrichments,
+  enrichments = EMPTY_ENRICHMENTS,
   urlView,
 }: SearchPageProps) {
   const navigate = useNavigate()
@@ -226,7 +228,7 @@ export function SearchPage({
       ? 'grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 xl:grid-cols-3'
       : 'flex w-full max-w-[980px] flex-col gap-3.5'
 
-  function renderResults(items: SearchResult['items'], basePriority: number) {
+  function renderResults(items: AdSummary[], basePriority: number) {
     if (view === 'grid') {
       return items.map((ad, index) => (
         <ResultCard

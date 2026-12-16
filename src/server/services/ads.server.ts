@@ -1,4 +1,12 @@
-import type { AdDetail, AdSummary, RowEnrichment, SearchResult, Taxonomy } from '#/lib/domain'
+import type {
+  AdDetail,
+  AdSummary,
+  Category,
+  RowEnrichment,
+  SearchPageResult,
+  Taxonomy,
+} from '#/lib/domain'
+import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
 import { searchStateToParams, type SearchUrlState } from '#/lib/search-params'
 import { toExcerpt } from '#/lib/text'
 import { cachedJson } from '#/server/cache.server'
@@ -6,14 +14,20 @@ import { assertApiOk, upstreamRequest } from '#/server/upstream/client.server'
 import { normalizeAdDetail } from '#/server/upstream/normalize'
 import { adDetailResponseSchema } from '#/server/upstream/raw'
 
-import { searchAds } from './search.server'
-import { getTaxonomy, resolveCategoryIdFromBreadcrumb } from './taxonomy.server'
+import { getFilterSchema } from './filters.server'
+import { searchAds, toSearchPageResult } from './search.server'
+import {
+  getTaxonomy,
+  resolveCategoryIdFromBreadcrumb,
+  resolveCategoryPathFromBreadcrumb,
+} from './taxonomy.server'
 
 export const AD_DETAIL_TTL_SECONDS = 600
 export const MAX_ENRICHMENT_IDS = 8
 export const ENRICHMENT_CONCURRENCY = 4
 export const EXCERPT_MAX_LENGTH = 220
-export const SSR_ENRICHMENT_COUNT = 6
+/** Search SSR now renders summaries only; rows lazy-load enrichment client-side. */
+export const SSR_ENRICHMENT_COUNT = 0
 
 export async function getAdById(id: number): Promise<AdDetail | null> {
   if (!Number.isInteger(id) || id <= 0) return null
@@ -132,8 +146,72 @@ export async function getSimilarAds(ad: AdDetail, limit = 6): Promise<AdSummary[
   }
 }
 
+export interface AdPageBaseData {
+  ad: AdDetail | null
+  categoryPath: Category[]
+}
+
+/**
+ * Ad-page shell data: detail + category breadcrumb only. Similar ads are loaded
+ * after paint by the route's client query so the detail upstream call is the
+ * only blocking fetch (besides cached taxonomy).
+ */
+export async function loadAdPageData(id: number): Promise<AdPageBaseData> {
+  if (!Number.isInteger(id) || id <= 0) return { ad: null, categoryPath: [] }
+  const [ad, taxonomy] = await Promise.all([getAdById(id), getTaxonomy()])
+  if (!ad) return { ad: null, categoryPath: [] }
+  const categoryPath = resolveCategoryPathFromBreadcrumb(taxonomy.categories, ad.categoryText)
+  return { ad, categoryPath }
+}
+
+/** Loads similar ads for an ad id for the deferred client query. */
+export async function getSimilarAdsForId(id: number, limit = 6): Promise<AdSummary[]> {
+  if (!Number.isInteger(id) || id <= 0) return []
+  const ad = await getAdById(id)
+  if (!ad) return []
+  return getSimilarAds(ad, limit)
+}
+
+export interface BrandHubSearchInput {
+  cat: number
+  filterKey: string
+  value: string
+}
+
+export type BrandHubSearchData =
+  | { available: false }
+  | {
+      available: true
+      result: SearchPageResult
+      filterSchema: FilterSchema
+      category: Category | null
+    }
+
+/**
+ * Lightweight brand-hub loader: validates the seed filter against the live
+ * schema so a missing filter can never silently show the whole category, and
+ * returns the lighter page result without duplicated flat `items`.
+ */
+export async function getBrandHubSearchData(
+  input: BrandHubSearchInput,
+): Promise<BrandHubSearchData> {
+  const [taxonomy, filterSchema] = await Promise.all([getTaxonomy(), getFilterSchema(input.cat)])
+  const clean = sanitizeFiltersWithSchema({ [input.filterKey]: input.value }, filterSchema)
+  if (clean[input.filterKey] !== input.value) return { available: false }
+  const state: SearchUrlState = { cat: input.cat }
+  state[input.filterKey as `f${string}`] = input.value
+  const result = await searchAds(searchStateToParams(state))
+  const category = taxonomy.categories.find((item) => item.id === input.cat) ?? null
+  return {
+    available: true,
+    result: toSearchPageResult(result),
+    filterSchema,
+    category,
+  }
+}
+
 export interface CategoryHubSearchData {
-  result: SearchResult
+  result: SearchPageResult
   taxonomy: Taxonomy
   state: SearchUrlState
 }
@@ -141,7 +219,7 @@ export interface CategoryHubSearchData {
 /**
  * Lightweight category hub data: searches the curated category and returns
  * taxonomy/state without SSR row enrichments (the hub card grid fetches
- * enrichments lazily on the client).
+ * enrichments lazily on the client) or the redundant flat `items` copy.
  */
 export async function getCategoryHubSearchData(categoryId: number): Promise<CategoryHubSearchData> {
   const state: SearchUrlState = { cat: categoryId }
@@ -149,5 +227,5 @@ export async function getCategoryHubSearchData(categoryId: number): Promise<Cate
     searchAds(searchStateToParams(state)),
     getTaxonomy(),
   ])
-  return { result, taxonomy, state }
+  return { result: toSearchPageResult(result), taxonomy, state }
 }

@@ -107,14 +107,22 @@ export interface Taxonomy {
   cities: City[]
 }
 
-export interface SearchResult {
-  items: AdSummary[]
+/**
+ * Search result page payload without the flat `items` copy. Page/SSR payloads
+ * send the same split lists once (`promoted` + `organic`); full REST/MCP
+ * responses keep `items` in {@link SearchResult}.
+ */
+export interface SearchPageResult {
   total: number
   totalPages: number
   page: number
   pageSize: number
   promoted: AdSummary[]
   organic: AdSummary[]
+}
+
+export interface SearchResult extends SearchPageResult {
+  items: AdSummary[]
 }
 
 export type SearchSort = 'newest' | 'price_asc'

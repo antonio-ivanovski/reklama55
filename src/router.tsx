@@ -54,7 +54,8 @@ export function getRouter() {
     context: { queryClient },
     scrollRestoration: true,
     defaultPreload: 'intent',
-    defaultPreloadStaleTime: 0,
+    defaultPreloadDelay: 100,
+    defaultPreloadStaleTime: 30_000,
     parseSearch: parseFlatSearch,
     stringifySearch: stringifyFlatSearch,
   })
