@@ -253,16 +253,16 @@ site URLs and D1 database ids.
 ## CI/CD
 
 `.github/workflows/ci.yml` runs `verify` (`bun run check`, `bun test`, `bun run build`) on pull
-requests and pushes. On `main` (push or manual dispatch) it applies remote D1 migrations
-(`wrangler d1 migrations apply reklama55-accounts --remote`), renders a temporary deploy config with
-the real D1 database id from repository secret `CLOUDFLARE_D1_DATABASE_ID`, then builds and deploys
-the Worker with `wrangler deploy --config wrangler.deploy.jsonc` using repository secrets
+requests and pushes. On `main` (push or manual dispatch) it builds the Worker with `VITE_SITE_URL`
+from repository variable `SITE_URL`, injects the real D1 database id from repository secret
+`CLOUDFLARE_D1_DATABASE_ID` into the generated `dist/server/wrangler.json`, applies remote D1
+migrations (`wrangler d1 migrations apply reklama55-accounts --remote`) and deploys with
+`wrangler deploy --config dist/server/wrangler.json` using repository secrets
 `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, Containers: Edit, D1: Edit, Account Settings: Read)
-and `CLOUDFLARE_ACCOUNT_ID`. The repository variable `SITE_URL` supplies `VITE_SITE_URL` for the
-build. `UPSTREAM_PROXY_TOKEN` and optional `SESSION_ENCRYPTION_KEY` stay Cloudflare Worker secrets
-and are never stored in GitHub. Never echo secrets in workflow steps/logs. Local dev needs no
-Docker (`dev.enable_containers: false`); only deploy builds the container image. Apply local
-migrations with `bun run db:migrate:local` before local account testing.
+and `CLOUDFLARE_ACCOUNT_ID`. `UPSTREAM_PROXY_TOKEN` and optional `SESSION_ENCRYPTION_KEY` stay
+Cloudflare Worker secrets and are never stored in GitHub. Never echo secrets in workflow steps/logs.
+Local dev needs no Docker (`dev.enable_containers: false`); only deploy builds the container image.
+Apply local migrations with `bun run db:migrate:local` before local account testing.
 
 ## Responsible disclosure
 

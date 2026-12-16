@@ -79,7 +79,8 @@ bun run db:migrate:local   # apply D1 account-session migrations to local .wrang
   build uses the reserved placeholder `https://reklama55.example`.
 - **D1 database id:** `wrangler.jsonc` contains a placeholder `database_id`. For local deploys, fill
   in the id returned by `wrangler d1 create reklama55-accounts` without committing it. The deploy
-  workflow injects the real id from the `CLOUDFLARE_D1_DATABASE_ID` secret into a temporary config.
+  workflow injects the real id from the `CLOUDFLARE_D1_DATABASE_ID` secret into the generated
+  build config (`dist/server/wrangler.json`).
 - **Worker secrets:** `UPSTREAM_PROXY_TOKEN` is passed to the proxy container and also derives the
   AES-GCM session key when `SESSION_ENCRYPTION_KEY` is absent (rotating it signs everyone out). The
   AI assistant uses OpenCode Go with `OPENCODE_API_KEY` (model `deepseek-v4.1-flash`, low
@@ -92,9 +93,9 @@ bun run db:migrate:local   # apply D1 account-session migrations to local .wrang
 CI/CD lives in `.github/workflows/ci.yml`:
 
 - **Pull requests** run `verify`: `bun run check`, `bun test`, `bun run build`.
-- **Pushes to `main`** (and manual `workflow_dispatch` runs on `main`) run `verify`, apply pending D1
-  migrations, inject the D1 database id into a temporary deploy config, then build and deploy with
-  `wrangler deploy --config wrangler.deploy.jsonc`.
+- **Pushes to `main`** (and manual `workflow_dispatch` runs on `main`) run `verify`, build, inject the
+  D1 database id into the generated `dist/server/wrangler.json`, apply pending D1 migrations, then
+  deploy with `wrangler deploy --config dist/server/wrangler.json`.
 
 Repository secrets used by the deploy job: `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit,
 Containers: Edit, D1: Edit, Account Settings: Read), `CLOUDFLARE_ACCOUNT_ID`, and

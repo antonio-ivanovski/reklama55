@@ -34,10 +34,11 @@ bun run deploy         # build + wrangler deploy (Docker builds the proxy image;
 ```
 
 CI/CD (`.github/workflows/ci.yml`): PRs run `verify` (`bun run check`, `bun test`, `bun run build`);
-pushes to `main` and manual dispatch on `main` apply D1 migrations, inject the D1 database id from
-`CLOUDFLARE_D1_DATABASE_ID` into a temporary deploy config, then build and deploy with repository
-secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` and repository variable `SITE_URL`
-(supplies `VITE_SITE_URL`). Committed config uses placeholders only. Local dev/preview need no
+pushes to `main` and manual dispatch on `main` build the Worker, inject the D1 database id from
+`CLOUDFLARE_D1_DATABASE_ID` into the generated `dist/server/wrangler.json`, apply D1 migrations,
+then deploy with repository secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` and
+repository variable `SITE_URL` (supplies `VITE_SITE_URL` at build time). Committed config uses
+placeholders only. Local dev/preview need no
 Docker (`dev.enable_containers: false` in `wrangler.jsonc`).
 
 Use Bun for all package operations. Do not add Playwright or browser E2E suites. Scheduled work is
