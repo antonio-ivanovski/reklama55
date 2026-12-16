@@ -58,6 +58,10 @@ The site reads normalized data from the Reklama5 API at `https://reklama5.mk/api
 - Home dates, search dates and ad-detail dates arrive in different string formats. They are parsed
   carefully and rendered in `Europe/Skopje` so server and browser output stay consistent.
 - Detail image URLs may be protocol-relative; only allowlisted Reklama5/R5 image hosts are rendered.
+- Photo variants are fixed upstream and much smaller than their names suggest: observed `small`
+  100×75 (portrait 56×75), `medium` 200×150 (112×150) and `big` 640×480 (360×480). `big` is the
+  largest variant served, so list surfaces paint a fast preview and progressively upgrade to `big`
+  instead of treating `medium` as a display-resolution source.
 - Seller logo paths can be relative or placeholder paths; they are validated before use and fall
   back to initials in the UI.
 

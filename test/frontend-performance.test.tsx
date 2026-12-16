@@ -197,14 +197,14 @@ describe('PriceContextCard', () => {
 })
 
 describe('AdThumbnail', () => {
-  test('serves one responsive small/medium image without the big variant', () => {
+  test('serves one responsive source set with the measured variant widths', () => {
     render(<AdThumbnail image={images[0] ?? null} sizes="36px" />)
     const image = document.querySelector('img')
     expect(image).not.toBeNull()
     expect(image?.getAttribute('src')).toBe('https://reklama5.mk/photos/small/a.jpg')
-    expect(image?.getAttribute('srcset')).toContain('/photos/small/a.jpg')
-    expect(image?.getAttribute('srcset')).toContain('/photos/medium/a.jpg')
-    expect(image?.getAttribute('srcset')).not.toContain('/photos/big/')
+    expect(image?.getAttribute('srcset')).toBe(
+      'https://reklama5.mk/photos/small/a.jpg 100w, https://reklama5.mk/photos/medium/a.jpg 200w, https://reklama5.mk/photos/big/a.jpg 640w',
+    )
     expect(image?.getAttribute('sizes')).toBe('36px')
     expect(image?.getAttribute('loading')).toBe('lazy')
   })
@@ -228,6 +228,10 @@ describe('GalleryThumbnails', () => {
     })
     expect(thumb.querySelector('img')?.getAttribute('srcset')).toContain('/photos/medium/a.jpg')
     expect(thumb.querySelector('img')?.getAttribute('srcset')).not.toContain('/photos/big/')
+    expect(thumb.querySelector('img')?.getAttribute('srcset')).toContain('/photos/small/a.jpg 100w')
+    expect(thumb.querySelector('img')?.getAttribute('srcset')).toContain(
+      '/photos/medium/a.jpg 200w',
+    )
   })
 })
 

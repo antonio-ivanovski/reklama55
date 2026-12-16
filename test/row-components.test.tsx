@@ -7,7 +7,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
@@ -92,36 +92,115 @@ const images: AdImageSet[] = [
 ]
 
 describe('RowGallery', () => {
-  test('navigates responsive photos and loads the full-res image only in the lightbox', async () => {
+  test('paints the fast preview, upgrades the active slide to full-res, and opens full-res in the lightbox', async () => {
     const user = userEvent.setup()
-    render(<RowGallery images={images} title="Тест оглас" locale="mk" />)
+    render(<RowGallery images={images} title="Тест оглас" locale="mk" priority />)
 
     expect(screen.getByText('1 / 2')).toBeTruthy()
-    const first = document.querySelector('img[srcset*="/photos/small/a.jpg"]')
-    expect(first).not.toBeNull()
-    expect(first?.getAttribute('srcset')).toContain('/photos/medium/a.jpg')
-    expect(first?.getAttribute('srcset')).not.toContain('/photos/big/')
-    expect(first?.getAttribute('sizes')).toBeTruthy()
+    const firstPreview = screen.getByAltText('Тест оглас — 1')
+    expect(firstPreview.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
+    expect(firstPreview.getAttribute('srcset')).toBeNull()
+    expect(MockImage.created).toContain('https://reklama5.mk/photos/big/a.jpg')
+    await waitFor(() => {
+      expect(
+        document.querySelector('img[src="https://reklama5.mk/photos/big/a.jpg"]'),
+      ).not.toBeNull()
+    })
 
     await user.click(screen.getByRole('button', { name: 'Следна слика' }))
     expect(screen.getByText('2 / 2')).toBeTruthy()
-    const second = document.querySelector('img[srcset*="/photos/small/b.jpg"]')
-    expect(second).not.toBeNull()
-    expect(second?.getAttribute('srcset')).toContain('/photos/medium/b.jpg')
-    expect(second?.getAttribute('srcset')).not.toContain('/photos/big/')
-    expect(document.querySelector('img[srcset*="/photos/big/"]')).toBeNull()
-    expect(document.querySelector('img[src*="/photos/big/"]')).toBeNull()
-    expect(MockImage.created).toEqual([])
-
-    await user.click(screen.getByRole('button', { name: /^Отвори галерија/ }))
-    const dialog = screen.getByRole('dialog', { name: 'Галерија — Тест оглас' })
-    expect(within(dialog).getByText('2 / 2')).toBeTruthy()
+    const secondPreview = screen.getByAltText('Тест оглас — 2')
+    expect(secondPreview.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/b.jpg')
     await waitFor(() => {
       expect(
         document.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]'),
       ).not.toBeNull()
     })
     expect(MockImage.created).toContain('https://reklama5.mk/photos/big/b.jpg')
+
+    await user.click(screen.getByRole('button', { name: /^Отвори галерија/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Галерија — Тест оглас' })
+    expect(within(dialog).getByText('2 / 2')).toBeTruthy()
+    await waitFor(() => {
+      expect(dialog.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]')).not.toBeNull()
+    })
+  })
+
+  test('defers the full-res preload until the gallery nears the viewport', async () => {
+    const originalObserver = Object.getOwnPropertyDescriptor(globalThis, 'IntersectionObserver')
+    const observers: DeferredIntersectionObserver[] = []
+
+    type DeferredEntry = { target: Element; isIntersecting: boolean }
+    type DeferredCallback = (entries: DeferredEntry[], observer: unknown) => void
+
+    class DeferredIntersectionObserver {
+      readonly root = null
+      readonly rootMargin = ''
+      readonly thresholds: readonly number[] = []
+      private readonly callback: DeferredCallback
+      private readonly targets = new Set<Element>()
+
+      constructor(callback: DeferredCallback) {
+        this.callback = callback
+        observers.push(this)
+      }
+
+      observe(target: Element) {
+        this.targets.add(target)
+      }
+
+      unobserve(target: Element) {
+        this.targets.delete(target)
+      }
+
+      disconnect() {
+        this.targets.clear()
+      }
+
+      takeRecords(): never[] {
+        return []
+      }
+
+      trigger(isIntersecting = true) {
+        this.callback(
+          Array.from(this.targets, (target) => ({ target, isIntersecting })),
+          this,
+        )
+      }
+    }
+
+    Object.defineProperty(globalThis, 'IntersectionObserver', {
+      configurable: true,
+      writable: true,
+      value: DeferredIntersectionObserver,
+    })
+    try {
+      render(<RowGallery images={images} title="Тест оглас" locale="mk" />)
+      expect(screen.getByAltText('Тест оглас — 1').getAttribute('src')).toBe(
+        'https://reklama5.mk/photos/medium/a.jpg',
+      )
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(MockImage.created).toEqual([])
+      expect(document.querySelector('img[src*="/photos/big/"]')).toBeNull()
+
+      await act(async () => {
+        for (const observer of observers) observer.trigger(true)
+      })
+      await waitFor(() => {
+        expect(MockImage.created).toContain('https://reklama5.mk/photos/big/a.jpg')
+        expect(
+          document.querySelector('img[src="https://reklama5.mk/photos/big/a.jpg"]'),
+        ).not.toBeNull()
+      })
+    } finally {
+      if (originalObserver) {
+        Object.defineProperty(globalThis, 'IntersectionObserver', originalObserver)
+      } else {
+        Reflect.deleteProperty(globalThis, 'IntersectionObserver')
+      }
+    }
   })
 
   test('keeps listing rows to one main photo without a thumbnail strip', async () => {

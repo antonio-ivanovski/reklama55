@@ -8,7 +8,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { AdCard } from '#/components/AdCard'
@@ -104,7 +104,7 @@ function makeAd(overrides: Partial<AdSummary> = {}): AdSummary {
   }
 }
 
-async function renderAdCard(ad: AdSummary, enrichment?: RowEnrichment | null) {
+async function renderAdCard(ad: AdSummary, enrichment?: RowEnrichment | null, priority = false) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   })
@@ -113,22 +113,26 @@ async function renderAdCard(ad: AdSummary, enrichment?: RowEnrichment | null) {
   const adRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/$locale/ad/$adId',
-    component: () => <AdCard ad={ad} locale="mk" enrichment={enrichment} />,
+    component: () => <AdCard ad={ad} locale="mk" enrichment={enrichment} priority={priority} />,
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([adRoute]),
     history: createMemoryHistory({ initialEntries: ['/mk/ad/123'] }),
   })
   await router.load()
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  return result
 }
 
 describe('AdCard', () => {
-  test('shows carousel arrows and navigates responsive small/medium photos without big preloads', async () => {
+  test('shows carousel arrows, paints previews first and upgrades the active slide to full-res', async () => {
     const user = userEvent.setup()
     const ad = makeAd({
       id: 501,
@@ -136,37 +140,44 @@ describe('AdCard', () => {
       imageUrl: 'https://reklama5.mk/photos/medium/a.jpg',
       images,
     })
-    await renderAdCard(ad)
+    await renderAdCard(ad, undefined, true)
 
     expect(screen.getByText('1 / 2')).toBeTruthy()
-    const first = document.querySelector('img[srcset*="/photos/small/a.jpg"]')
-    expect(first).not.toBeNull()
-    expect(first?.getAttribute('srcset')).toContain('/photos/medium/a.jpg')
-    expect(first?.getAttribute('srcset')).not.toContain('/photos/big/')
-    expect(first?.getAttribute('sizes')).toBeTruthy()
+    const firstPreview = screen.getByAltText('BMW 320d — 1')
+    expect(firstPreview.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
+    expect(firstPreview.getAttribute('srcset')).toBeNull()
     expect(screen.getByRole('link', { name: 'BMW 320d' }).getAttribute('href')).toBe('/mk/ad/501')
+    await waitFor(() => {
+      expect(MockImage.created).toContain('https://reklama5.mk/photos/big/a.jpg')
+      expect(
+        document.querySelector('img[src="https://reklama5.mk/photos/big/a.jpg"]'),
+      ).not.toBeNull()
+    })
 
     await user.click(screen.getByRole('button', { name: 'Следна слика' }))
     expect(screen.getByText('2 / 2')).toBeTruthy()
-    const second = document.querySelector('img[srcset*="/photos/small/b.jpg"]')
-    expect(second).not.toBeNull()
-    expect(second?.getAttribute('srcset')).toContain('/photos/medium/b.jpg')
-    expect(second?.getAttribute('srcset')).not.toContain('/photos/big/')
-    expect(document.querySelector('img[srcset*="/photos/big/"]')).toBeNull()
-    expect(document.querySelector('img[src*="/photos/big/"]')).toBeNull()
-    expect(MockImage.created).toEqual([])
+    const secondPreview = screen.getByAltText('BMW 320d — 2')
+    expect(secondPreview.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/b.jpg')
+    await waitFor(() => {
+      expect(MockImage.created).toContain('https://reklama5.mk/photos/big/b.jpg')
+      expect(
+        document.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]'),
+      ).not.toBeNull()
+    })
     expect(screen.queryByRole('button', { name: 'Слика 1' })).toBeNull()
   })
 
   test('omits carousel arrows for a single-image card', async () => {
-    await renderAdCard(makeAd({ images: [primaryImage], imageCount: 1 }))
+    await renderAdCard(makeAd({ images: [primaryImage], imageCount: 1 }), undefined, true)
 
     expect(screen.queryByRole('button', { name: 'Следна слика' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Претходна слика' })).toBeNull()
-    const image = document.querySelector('img[srcset*="/photos/small/a.jpg"]')
-    expect(image).not.toBeNull()
-    expect(image?.getAttribute('srcset')).toContain('/photos/medium/a.jpg')
-    expect(image?.getAttribute('srcset')).not.toContain('/photos/big/')
+    const image = screen.getByAltText('BMW 320d')
+    expect(image.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
+    expect(image.getAttribute('srcset')).toBeNull()
+    await waitFor(() => {
+      expect(MockImage.created).toContain('https://reklama5.mk/photos/big/a.jpg')
+    })
   })
 
   test('keeps card actions grouped and the spec line on a single slot', async () => {

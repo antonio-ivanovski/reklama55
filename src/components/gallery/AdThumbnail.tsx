@@ -7,8 +7,9 @@ import { imageSrcSet, imageVariantUrl } from '#/lib/images'
 
 /**
  * Shared responsive thumbnail for non-gallery ad surfaces (saved, compare,
- * recently viewed, account lists). Rows and cards only need small/medium
- * variants, so the browser picks one source natively without a second request.
+ * recently viewed, account lists). The browser picks the smallest adequate
+ * source natively: tiny thumbnails stay on small/medium, larger tiles can use
+ * the full-resolution big variant.
  */
 export function AdThumbnail({
   image,

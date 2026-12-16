@@ -31,13 +31,11 @@ describe('image variants', () => {
     expect(imageSrcSet(imageSetFromUrl('https://example.test/photo.jpg') ?? image)).toBe('')
   })
 
-  test('builds small/medium srcset by default and big only when requested', () => {
+  test('uses the measured upstream widths and includes big by default', () => {
+    expect(IMAGE_VARIANT_WIDTHS).toEqual({ small: 100, medium: 200, big: 640 })
     expect(imageSrcSet(image)).toBe(
-      `${image.small} ${IMAGE_VARIANT_WIDTHS.small}w, https://reklama5.mk/photos/medium/car.jpg ${IMAGE_VARIANT_WIDTHS.medium}w`,
+      `${image.small} 100w, https://reklama5.mk/photos/medium/car.jpg 200w, ${image.big} 640w`,
     )
-    expect(imageSrcSet(image)).not.toContain('/photos/big/')
-    expect(imageSrcSet(image, ['small', 'medium', 'big'])).toContain(
-      `${image.big} ${IMAGE_VARIANT_WIDTHS.big}w`,
-    )
+    expect(imageSrcSet(image, ['small', 'medium'])).not.toContain('/photos/big/')
   })
 })

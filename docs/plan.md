@@ -276,13 +276,16 @@ uses patterned placeholder. Missing description hides excerpt block.
 ### 2.3 Row gallery: low-res first, lazy full-res
 
 Data from search rows includes an `images[]` list (big URLs). Extend normalized `AdSummary` with
-`images: AdImageSet[]` limited to the first 12 images: `{ small, medium, big }` derived by swapping
-`/photos/(big|medium|small)/`; validate hosts via `sanitizeImageUrl`.
+`images: AdImageSet[]` limited to the first 12 images: `{ small, big }` pairs derived by swapping
+`/photos/(big|medium|small)/` (the `medium` preview is derived on demand); validate hosts via
+`sanitizeImageUrl`. Observed upstream sizes are `small` 100×75, `medium` 200×150 and `big` 640×480
+(portrait files are narrower: 56×75, 112×150, 360×480); srcset descriptors must use those real
+widths.
 
 Behaviour:
 
-1. Render low-res (`small`) immediately with explicit aspect ratio, `loading="lazy"` for offscreen
-   rows (first rows eager), `decoding="async"`, aspect wrapper → zero CLS.
+1. Render the fast `medium` preview immediately with explicit aspect ratio, `loading="lazy"` for
+   offscreen rows (first rows eager), `decoding="async"`, aspect wrapper → zero CLS.
 2. When a row approaches the viewport (IntersectionObserver, `rootMargin: 300px`), lazily preload
    the full-res (`big`) primary image with low fetch priority; upgrade the displayed image with a
    short opacity fade, keeping low-res as fallback. Never block rendering on full-res; cancel on
@@ -357,10 +360,12 @@ Search responses do not return descriptions or full `adProperties`. Implementati
 
 - `content-visibility: auto` + `contain-intrinsic-size` on rows; avoid layout thrash from images
   via aspect-ratio wrappers.
-- Images: responsive `srcset` (`small`/`medium`/`big` width descriptors via `imageSrcSet`), low-res
-  immediate, lazy big, low fetch priority for upgrades, abort preloads on unmount, no big images in
-  DOM before upgrade; gallery thumbnail strips defer image sources until near the viewport; `alt`
-  meaningful; lightbox focus trap/restore; 44px hit targets.
+- Images: list rows/cards paint the fast `medium` preview immediately and progressively crossfade in
+  `big` (the largest upstream variant) once near the viewport and loaded, with low fetch priority for
+  upgrades, no `big` images in DOM before upgrade and Save-Data skipping upgrades; compact thumbnails
+  and legacy fallbacks use responsive `srcset` with measured widths via `imageSrcSet`; gallery
+  thumbnail strips defer `small`/`medium` sources until near the viewport; `alt` meaningful;
+  lightbox focus trap/restore; 44px hit targets.
 - Deferred work and payloads: `PriceContextCard` fetches only near the viewport (300px margin, plus
   an explicit show-estimate fallback); similar ads load separately from the ad shell; hub/search
   page loaders skip SSR row enrichment and duplicated `items`; heavy routes (`search`, `ad`,
@@ -373,10 +378,10 @@ Search responses do not return descriptions or full `adProperties`. Implementati
 - Keyboard: row title link, gallery arrows, save/compare buttons reachable in logical order; no
   focusable nested inside links; active filters and sheet controls labelled.
 - Row data payload: limit image sets to first 12 as `small` + `big` pairs to limit dehydration.
-- RTL tests (minimal): row gallery next-image + low-res→full-res upgrade path (mock Image), lightbox
-  open/close, spec pill fallback, description excerpt truncation, scroll enrichment happy path,
-  responsive image srcsets, deferred thumbnails/price-context, route preload policy and narrow
-  store subscriptions.
+- RTL tests (minimal): row gallery next-image + preview→full-res upgrade path and viewport deferral
+  (mock Image/IntersectionObserver), lightbox open/close, spec pill fallback, description excerpt
+  truncation, scroll enrichment happy path, measured responsive image srcsets, deferred
+  thumbnails/price-context, route preload policy and narrow store subscriptions.
   Filter tests: schema normalization (range pairing, dependency, placeholder removal), URL
   sanitize, brand→model reset, apply/reset happy path.
 

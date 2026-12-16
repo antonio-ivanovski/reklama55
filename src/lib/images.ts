@@ -5,13 +5,15 @@ const PHOTO_SIZE_SEGMENT = /\/photos\/(?:big|medium|small|thumbs)\//
 export type AdImageSize = 'small' | 'medium' | 'big'
 
 /**
- * Nominal widths for the upstream fixed photo variants. They only guide
- * `srcset`/`sizes` selection; the browser downloads one chosen variant.
+ * Observed widest dimensions for the upstream fixed photo variants (landscape;
+ * portrait files are narrower: 56/112/360). They only guide `srcset`/`sizes`
+ * selection; the browser downloads one chosen variant. `big` is the largest
+ * variant Reklama5 serves.
  */
 export const IMAGE_VARIANT_WIDTHS: Record<AdImageSize, number> = {
-  small: 240,
-  medium: 640,
-  big: 1280,
+  small: 100,
+  medium: 200,
+  big: 640,
 }
 
 /** Swaps the Reklama5 photo size segment (`big`/`medium`/`small`/`thumbs`). */
@@ -58,7 +60,7 @@ export function imageVariantUrl(
  */
 export function imageSrcSet(
   image: Pick<AdImageSet, 'small' | 'big'>,
-  sizes: readonly AdImageSize[] = ['small', 'medium'],
+  sizes: readonly AdImageSize[] = ['small', 'medium', 'big'],
 ): string {
   const seen = new Set<string>()
   const entries: string[] = []

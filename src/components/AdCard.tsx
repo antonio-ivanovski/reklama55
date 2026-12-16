@@ -71,7 +71,6 @@ export function AdCard({
             className="size-full"
             frameClassName="size-full"
             counterClassName="bottom-2.5 left-2.5"
-            sizes="(min-width: 1280px) 300px, (min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
           />
         ) : (
           <Link

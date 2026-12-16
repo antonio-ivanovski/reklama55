@@ -103,7 +103,7 @@ export function GalleryThumbnails({
       )}
     >
       {images.map((image, imageIndex) => {
-        const srcSet = imageSrcSet(image)
+        const srcSet = imageSrcSet(image, ['small', 'medium'])
         return (
           <button
             key={image.big}

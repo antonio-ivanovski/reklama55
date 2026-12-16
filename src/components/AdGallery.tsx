@@ -36,8 +36,6 @@ export function AdGallery({ images, title, locale, categoryId, categoryName }: A
       thumbnailSize="md"
       thumbnailsClassName="gap-2 pb-1"
       counterClassName="bottom-3 left-3"
-      sizes="(min-width: 1280px) 760px, (min-width: 1024px) calc(100vw - 430px), 100vw"
-      highRes
     />
   )
 }

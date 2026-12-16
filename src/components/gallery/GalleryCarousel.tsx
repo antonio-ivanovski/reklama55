@@ -1,7 +1,7 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-interactions -- carousel group role and keyboard handler have no native element equivalent here */
 import { Link } from '@tanstack/react-router'
 import { ZoomIn } from 'lucide-react'
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { GalleryLightbox } from '#/components/gallery/GalleryLightbox'
 import { GalleryArrow, GalleryCounter } from '#/components/gallery/GalleryParts'
@@ -10,15 +10,16 @@ import { ProgressiveImage } from '#/components/gallery/ProgressiveImage'
 import { useGalleryState, useSwipeNavigation } from '#/components/gallery/use-gallery'
 import { cn } from '#/lib/cn'
 import type { AdImageSet, Locale } from '#/lib/domain'
-import { imageSrcSet, imageVariantUrl } from '#/lib/images'
+import { imageVariantUrl } from '#/lib/images'
+import { isSaveDataEnabled, useNearViewport } from '#/lib/use-image-upgrade'
 
 const LIGHTBOX_BUTTON_CLASS = 'absolute inset-0 z-[1] block cursor-zoom-in text-left'
 
 /**
  * Shared carousel used by search rows, ad cards and the ad detail gallery.
- * Rows and cards render responsive `small`/`medium` sources natively (one
- * request per photo); the detail gallery can include `big`, and the lightbox
- * loads `big` only when the user explicitly opens it.
+ * Every slide paints the fast `medium` preview first and lazily crossfades in
+ * the best available `big` variant once it nears the viewport and finishes
+ * loading; the lightbox upgrades `small` to `big` on explicit open.
  */
 export function GalleryCarousel({
   images,
@@ -39,8 +40,6 @@ export function GalleryCarousel({
   arrowClassName,
   counterClassName,
   imageClassName,
-  sizes = '(min-width: 640px) 320px, 100vw',
-  highRes = false,
   children,
 }: {
   images: AdImageSet[]
@@ -62,14 +61,13 @@ export function GalleryCarousel({
   arrowClassName?: string
   counterClassName?: string
   imageClassName?: string
-  sizes?: string
-  /** Include the wide `big` variant in the responsive source set (detail page). */
-  highRes?: boolean
   children?: ReactNode
 }) {
   const total = images.length
   const { index, setIndex, go, handleKeyDown } = useGalleryState(total)
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const loadedBigRef = useRef<Set<string>>(new Set())
+  const { ref: rootRef, near } = useNearViewport(priority)
   const activeIndex = Math.min(index, Math.max(0, total - 1))
   const current = images[activeIndex]
   const swipe = useSwipeNavigation((delta) => {
@@ -105,23 +103,24 @@ export function GalleryCarousel({
     handleKeyDown(event)
   }
 
-  const slideSrcSet = imageSrcSet(current, highRes ? ['small', 'medium', 'big'] : undefined)
+  const upgradeEnabled = near && !isSaveDataEnabled()
   const slide = (
     <ProgressiveImage
       key={current.big}
       lowSrc={imageVariantUrl(current, 'medium')}
-      srcSet={slideSrcSet}
-      sizes={slideSrcSet ? sizes : undefined}
+      highSrc={current.big}
       alt={total > 1 ? `${title} — ${activeIndex + 1}` : title}
-      enabled={false}
+      enabled={upgradeEnabled}
       fit={fit}
       priority={priority}
+      cache={loadedBigRef}
       imgClassName={imageClassName}
     />
   )
 
   return (
     <div
+      ref={rootRef}
       role="group"
       aria-roledescription="carousel"
       aria-label={title}
