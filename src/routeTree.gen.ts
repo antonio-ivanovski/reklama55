@@ -17,6 +17,7 @@ import { Route as LocaleAgentRouteImport } from './routes/$locale.agent'
 import { Route as LocaleCompareRouteImport } from './routes/$locale.compare'
 import { Route as LocaleNoticeRouteImport } from './routes/$locale.notice'
 import { Route as LocalePostRouteImport } from './routes/$locale.post'
+import { Route as LocalePricesRouteImport } from './routes/$locale.prices'
 import { Route as LocaleSavedRouteImport } from './routes/$locale.saved'
 import { Route as LocaleSearchRouteImport } from './routes/$locale.search'
 import { Route as LocaleAdAdIdRouteImport } from './routes/$locale.ad.$adId'
@@ -24,6 +25,7 @@ import { Route as LocaleAgentPlaygroundRouteImport } from './routes/$locale.agen
 import { Route as LocaleBSlugRouteImport } from './routes/$locale.b.$slug'
 import { Route as LocaleCSlugRouteImport } from './routes/$locale.c.$slug'
 import { Route as LocalePostAdIdRouteImport } from './routes/$locale.post_.$adId'
+import { Route as LocalePricesSlugRouteImport } from './routes/$locale.prices_.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -65,6 +67,11 @@ const LocalePostRoute = LocalePostRouteImport.update({
   path: '/post',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocalePricesRoute = LocalePricesRouteImport.update({
+  id: '/prices',
+  path: '/prices',
+  getParentRoute: () => LocaleRoute,
+} as any)
 const LocaleSavedRoute = LocaleSavedRouteImport.update({
   id: '/saved',
   path: '/saved',
@@ -100,6 +107,11 @@ const LocalePostAdIdRoute = LocalePostAdIdRouteImport.update({
   path: '/post/$adId',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocalePricesSlugRoute = LocalePricesSlugRouteImport.update({
+  id: '/prices_/$slug',
+  path: '/prices/$slug',
+  getParentRoute: () => LocaleRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -109,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/$locale/compare': typeof LocaleCompareRoute
   '/$locale/notice': typeof LocaleNoticeRoute
   '/$locale/post': typeof LocalePostRoute
+  '/$locale/prices': typeof LocalePricesRoute
   '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
@@ -117,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post/$adId': typeof LocalePostAdIdRoute
+  '/$locale/prices/$slug': typeof LocalePricesSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -125,6 +139,7 @@ export interface FileRoutesByTo {
   '/$locale/compare': typeof LocaleCompareRoute
   '/$locale/notice': typeof LocaleNoticeRoute
   '/$locale/post': typeof LocalePostRoute
+  '/$locale/prices': typeof LocalePricesRoute
   '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale': typeof LocaleIndexRoute
@@ -133,6 +148,7 @@ export interface FileRoutesByTo {
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post/$adId': typeof LocalePostAdIdRoute
+  '/$locale/prices/$slug': typeof LocalePricesSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -143,6 +159,7 @@ export interface FileRoutesById {
   '/$locale/compare': typeof LocaleCompareRoute
   '/$locale/notice': typeof LocaleNoticeRoute
   '/$locale/post': typeof LocalePostRoute
+  '/$locale/prices': typeof LocalePricesRoute
   '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
@@ -151,6 +168,7 @@ export interface FileRoutesById {
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post_/$adId': typeof LocalePostAdIdRoute
+  '/$locale/prices_/$slug': typeof LocalePricesSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -162,6 +180,7 @@ export interface FileRouteTypes {
     | '/$locale/compare'
     | '/$locale/notice'
     | '/$locale/post'
+    | '/$locale/prices'
     | '/$locale/saved'
     | '/$locale/search'
     | '/$locale/'
@@ -170,6 +189,7 @@ export interface FileRouteTypes {
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
     | '/$locale/post/$adId'
+    | '/$locale/prices/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -178,6 +198,7 @@ export interface FileRouteTypes {
     | '/$locale/compare'
     | '/$locale/notice'
     | '/$locale/post'
+    | '/$locale/prices'
     | '/$locale/saved'
     | '/$locale/search'
     | '/$locale'
@@ -186,6 +207,7 @@ export interface FileRouteTypes {
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
     | '/$locale/post/$adId'
+    | '/$locale/prices/$slug'
   id:
     | '__root__'
     | '/'
@@ -195,6 +217,7 @@ export interface FileRouteTypes {
     | '/$locale/compare'
     | '/$locale/notice'
     | '/$locale/post'
+    | '/$locale/prices'
     | '/$locale/saved'
     | '/$locale/search'
     | '/$locale/'
@@ -203,6 +226,7 @@ export interface FileRouteTypes {
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
     | '/$locale/post_/$adId'
+    | '/$locale/prices_/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -268,6 +292,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocalePostRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/prices': {
+      id: '/$locale/prices'
+      path: '/prices'
+      fullPath: '/$locale/prices'
+      preLoaderRoute: typeof LocalePricesRouteImport
+      parentRoute: typeof LocaleRoute
+    }
     '/$locale/saved': {
       id: '/$locale/saved'
       path: '/saved'
@@ -317,6 +348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocalePostAdIdRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/prices_/$slug': {
+      id: '/$locale/prices_/$slug'
+      path: '/prices/$slug'
+      fullPath: '/$locale/prices/$slug'
+      preLoaderRoute: typeof LocalePricesSlugRouteImport
+      parentRoute: typeof LocaleRoute
+    }
   }
 }
 
@@ -326,6 +364,7 @@ interface LocaleRouteChildren {
   LocaleCompareRoute: typeof LocaleCompareRoute
   LocaleNoticeRoute: typeof LocaleNoticeRoute
   LocalePostRoute: typeof LocalePostRoute
+  LocalePricesRoute: typeof LocalePricesRoute
   LocaleSavedRoute: typeof LocaleSavedRoute
   LocaleSearchRoute: typeof LocaleSearchRoute
   LocaleIndexRoute: typeof LocaleIndexRoute
@@ -334,6 +373,7 @@ interface LocaleRouteChildren {
   LocaleBSlugRoute: typeof LocaleBSlugRoute
   LocaleCSlugRoute: typeof LocaleCSlugRoute
   LocalePostAdIdRoute: typeof LocalePostAdIdRoute
+  LocalePricesSlugRoute: typeof LocalePricesSlugRoute
 }
 
 const LocaleRouteChildren: LocaleRouteChildren = {
@@ -342,6 +382,7 @@ const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleCompareRoute: LocaleCompareRoute,
   LocaleNoticeRoute: LocaleNoticeRoute,
   LocalePostRoute: LocalePostRoute,
+  LocalePricesRoute: LocalePricesRoute,
   LocaleSavedRoute: LocaleSavedRoute,
   LocaleSearchRoute: LocaleSearchRoute,
   LocaleIndexRoute: LocaleIndexRoute,
@@ -350,6 +391,7 @@ const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleBSlugRoute: LocaleBSlugRoute,
   LocaleCSlugRoute: LocaleCSlugRoute,
   LocalePostAdIdRoute: LocalePostAdIdRoute,
+  LocalePricesSlugRoute: LocalePricesSlugRoute,
 }
 
 const LocaleRouteWithChildren =
