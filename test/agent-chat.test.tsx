@@ -623,12 +623,13 @@ describe('AgentChatPage', () => {
     const { router } = await renderAgentChatPage({ context: { adId: 482193 } })
     expect(screen.getByRole('heading', { name: 'Ask, compare, find.' })).toBeTruthy()
     expect(screen.getByText(/Context: Listing #482193/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Find a Volkswagen Passat under/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Find me similar listings.' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'WebMCP playground' }).getAttribute('href')).toBe(
       '/en/agent/playground',
     )
-    const input = screen.getByLabelText('Message to the assistant')
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
     await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    expect(input.value).toBe('')
     expect(router.state.location.pathname).toBe('/en/agent')
   })
 
@@ -835,7 +836,7 @@ describe('AgentChatPage', () => {
     })
   })
 
-  test('new chat preserves saved conversations and keeps the context initial prompt', async () => {
+  test('new chat preserves saved conversations and does not seed an ad prompt', async () => {
     seedConversations('conversation-a', [
       makeConversation(
         'conversation-a',
@@ -859,7 +860,7 @@ describe('AgentChatPage', () => {
     )
     expect(screen.queryByText('Answer A')).toBeNull()
     const freshInput = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
-    expect(freshInput.value).toBe('What can you tell me about this listing?')
+    expect(freshInput.value).toBe('')
     expect(screen.getByRole('button', { name: 'Question A' })).toBeTruthy()
     await waitFor(() => expect(router.state.location.pathname).toBe('/en/agent'))
     await waitFor(() => {
@@ -1174,13 +1175,16 @@ describe('AgentChatPage', () => {
         '2026-12-16T10:01:00.000Z',
       ),
     ])
+    globalThis.fetch = Object.assign(async () => new Response(null, { status: 404 }), {
+      preconnect: originalFetch.preconnect,
+    })
     const { router } = await renderAgentChatPage({
       initialPath: '/en/agent?ad=482193',
       contextFromRoute: true,
     })
     const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
     await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
-    expect(input.value).toBe('What can you tell me about this listing?')
+    expect(input.value).toBe('')
     expect(screen.getByText(/Context: Listing #482193/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove context' }))
@@ -1326,6 +1330,134 @@ describe('AgentChatPage', () => {
     await waitFor(() => expect(bodies.length).toBe(1))
     expect(bodies[0]?.context).toBeUndefined()
     expect(router.state.location.href).toBe(hrefBefore)
+  })
+
+  test('mini chat follows ad navigation with an existing conversation while preserving draft text', async () => {
+    seedConversations('conversation-a', [
+      makeConversation(
+        'conversation-a',
+        'Question A',
+        'Question A',
+        'Answer A',
+        '2026-12-16T10:02:00.000Z',
+      ),
+    ])
+    const { controller } = await renderAgentChatPage({
+      context: { adId: 111 },
+      initialPath: '/en/agent/conversation-a',
+    })
+    expect(await screen.findByText('Answer A')).toBeTruthy()
+    const fullInput = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(fullInput.hasAttribute('disabled')).toBe(false))
+    expect(fullInput.value).toBe('')
+    expect(screen.getByText(/Context: Listing #111/)).toBeTruthy()
+
+    await updateChatState(controller, { mode: 'mini', context: { adId: 111 } })
+    expect(screen.getByText('Answer A')).toBeTruthy()
+    const miniInput = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    fireEvent.change(miniInput, { target: { value: 'Keep this mini draft' } })
+
+    await updateChatState(controller, { mode: 'mini', context: { adId: 222 } })
+    await waitFor(() => expect(screen.getByText(/Context: Listing #222/)).toBeTruthy())
+    expect(screen.queryByText(/Context: Listing #111/)).toBeNull()
+    expect(screen.getByText('Answer A')).toBeTruthy()
+    expect((screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement).value).toBe(
+      'Keep this mini draft',
+    )
+
+    await updateChatState(controller, { mode: 'hidden', context: undefined })
+    await updateChatState(controller, { mode: 'mini', context: { adId: 333 } })
+    await waitFor(() => expect(screen.getByText(/Context: Listing #333/)).toBeTruthy())
+    expect(screen.queryByText(/Context: Listing #222/)).toBeNull()
+    expect(screen.getByText('Answer A')).toBeTruthy()
+    expect((screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement).value).toBe(
+      'Keep this mini draft',
+    )
+  })
+
+  test('mini ad context stays dismissed for the same listing and resets on a different listing', async () => {
+    const { controller } = await renderAgentChatPage({
+      mode: 'mini',
+      context: { adId: 111 },
+      initialPath: '/en/ad/111',
+    })
+    const input = (await screen.findByLabelText('Message to the assistant')) as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    expect(screen.getByText(/Context: Listing #111/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove context' }))
+    await waitFor(() => expect(screen.queryByText(/Context:/)).toBeNull())
+    expect(input.value).toBe('')
+
+    await updateChatState(controller, { mode: 'hidden', context: undefined })
+    await updateChatState(controller, { mode: 'mini', context: { adId: 111 } })
+    expect(screen.queryByText(/Context:/)).toBeNull()
+
+    await updateChatState(controller, { mode: 'mini', context: { adId: 222 } })
+    await waitFor(() => expect(screen.getByText(/Context: Listing #222/)).toBeTruthy())
+    expect(screen.queryByText(/Context: Listing #111/)).toBeNull()
+
+    fireEvent.change(screen.getByLabelText('Message to the assistant'), {
+      target: { value: 'Draft after follow' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove context' }))
+    await waitFor(() => expect(screen.queryByText(/Context:/)).toBeNull())
+    expect((screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement).value).toBe(
+      'Draft after follow',
+    )
+
+    await updateChatState(controller, { mode: 'hidden', context: undefined })
+    await updateChatState(controller, { mode: 'mini', context: { adId: 222 } })
+    expect(screen.queryByText(/Context:/)).toBeNull()
+    await updateChatState(controller, { mode: 'mini', context: { adId: 111 } })
+    await waitFor(() => expect(screen.getByText(/Context: Listing #111/)).toBeTruthy())
+  })
+
+  test('active turn and automatic continuation keep the original ad context while the next turn uses the latest', async () => {
+    addSavedAd(makeTestAd(1))
+    await flushLocalStoreWrites()
+    const { controller } = await renderAgentChatPage({
+      mode: 'mini',
+      context: { adId: 111 },
+      initialPath: '/en/ad/111',
+    })
+    const bodies: Array<Record<string, unknown>> = []
+    let resolveFirst: ((response: Response) => void) | undefined
+    globalThis.fetch = (async (_request: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(readRequestBody(init) ?? '{}') as Record<string, unknown>)
+      if (bodies.length === 1) {
+        return await new Promise<Response>((resolve) => {
+          resolveFirst = resolve
+        })
+      }
+      if (bodies.length === 2) return assistantTextResponse('Continued answer')
+      return assistantTextResponse('Next turn answer')
+    }) as typeof fetch
+
+    const input = (await screen.findByLabelText('Message to the assistant')) as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'First turn on listing 111')
+    await waitFor(() => expect(bodies.length).toBe(1))
+    expect(bodies[0]?.context).toEqual({ adId: 111 })
+    expect(screen.getByRole('button', { name: 'Stop response' })).toBeTruthy()
+
+    await updateChatState(controller, { context: { adId: 222 } })
+    await waitFor(() => expect(screen.getByText(/Context: Listing #222/)).toBeTruthy())
+    expect(screen.queryByText(/Context: Listing #111/)).toBeNull()
+
+    await act(async () => {
+      resolveFirst?.(clientToolResponse('call-continuation', 'compare_ads', { adIds: [1] }))
+    })
+    await waitFor(() => expect(bodies.length).toBe(2))
+    expect(bodies[1]?.context).toEqual({ adId: 111 })
+    expect(await screen.findByText('Continued answer')).toBeTruthy()
+    const nextInput = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(nextInput.hasAttribute('disabled')).toBe(false))
+
+    submitChatMessage(nextInput, 'Second turn on listing 222')
+    await waitFor(() => expect(bodies.length).toBe(3))
+    expect(bodies[2]?.context).toEqual({ adId: 222 })
+    expect(await screen.findByText('Next turn answer')).toBeTruthy()
   })
 
   test('syncs route context and seed on expanding an existing thread while preserving custom drafts', async () => {

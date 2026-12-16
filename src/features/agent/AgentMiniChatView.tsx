@@ -1,4 +1,4 @@
-import { Bot, Maximize2, MessageSquarePlus, Minus, Sparkles, type LucideIcon } from 'lucide-react'
+import { Bot, Maximize2, MessageSquarePlus, Minus, Sparkles } from 'lucide-react'
 
 import type { AgentRequestContext } from '#/lib/agent/chat'
 import { cn } from '#/lib/cn'
@@ -15,20 +15,19 @@ import {
   contextualPromptFor,
   type AgentChatViewState,
 } from './AgentChatParts'
-
-interface MiniSuggestion {
-  id: string
-  icon: LucideIcon
-  tone: string
-  text: string
-}
+import {
+  agentListingPrompts,
+  matchingListing,
+  type AgentListingInfo,
+  type AgentPromptSuggestion,
+} from './listing-context'
 
 function buildMiniSuggestions(
   locale: Locale,
   context: AgentRequestContext | null | undefined,
-): MiniSuggestion[] {
+): AgentPromptSuggestion[] {
   const mk = locale === 'mk'
-  const suggestions: MiniSuggestion[] = []
+  const suggestions: AgentPromptSuggestion[] = []
   const contextual = contextualPromptFor(locale, context)
   if (contextual) {
     suggestions.push({ id: 'context', icon: Sparkles, tone: 'bg-butter/70', text: contextual })
@@ -45,11 +44,13 @@ function buildMiniSuggestions(
 export function AgentMiniChatView({
   locale,
   chat,
+  listing,
   onMinimize,
   onExpand,
 }: {
   locale: Locale
   chat: AgentChatViewState
+  listing?: AgentListingInfo | null
   onMinimize?: () => void
   onExpand?: (id: string | undefined, context: AgentRequestContext | undefined) => void
 }) {
@@ -59,7 +60,10 @@ export function AgentMiniChatView({
     (conversation) => conversation.id === chat.conversationId,
   )
   const headerTitle = activeConversation?.title || (mk ? 'AI асистент' : 'AI assistant')
-  const suggestions = buildMiniSuggestions(locale, chat.context)
+  const adContext = chat.context?.adId !== undefined
+  const matchedListing = matchingListing(listing, chat.context?.adId)
+  const adPrompts = agentListingPrompts(locale, chat.context?.adId, matchedListing)
+  const suggestions = adPrompts ?? buildMiniSuggestions(locale, chat.context)
 
   return (
     <div className="bg-surface text-ink flex h-full min-h-0 w-full flex-col overflow-hidden">
@@ -120,24 +124,28 @@ export function AgentMiniChatView({
           className="min-h-0 flex-1 overflow-y-auto"
         >
           <div className="flex min-h-full flex-col justify-center gap-3 p-3">
-            <div className="flex items-center gap-2.5">
-              <span className="border-ink bg-butter shadow-tag-sm grid size-9 shrink-0 -rotate-2 place-items-center rounded-xl border-2">
-                <Bot aria-hidden="true" className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="font-display text-sm font-extrabold tracking-[-0.03em]">
-                  {mk ? 'Што бараш денес?' : 'What are you looking for today?'}
-                </h2>
+            <div className="min-w-0">
+              <h2 className="font-display text-sm font-extrabold tracking-[-0.03em]">
+                {adContext
+                  ? mk
+                    ? 'Што те интересира за овој оглас?'
+                    : 'What interests you about this listing?'
+                  : mk
+                    ? 'Што бараш денес?'
+                    : 'What are you looking for today?'}
+              </h2>
+              {!adContext && (
                 <p className="text-muted mt-0.5 text-[11px] leading-relaxed font-semibold">
                   {mk ? 'Избери предлог или напиши порака.' : 'Pick a prompt or type a message.'}
                 </p>
-              </div>
+              )}
             </div>
             {chat.context && (
               <div className="flex">
                 <AgentContextChip
                   locale={locale}
                   context={chat.context}
+                  listing={matchedListing}
                   onRemove={chat.removeContext}
                 />
               </div>
@@ -185,11 +193,12 @@ export function AgentMiniChatView({
               <AgentContextChip
                 locale={locale}
                 context={chat.context}
+                listing={matchedListing}
                 onRemove={chat.removeContext}
               />
             </div>
           )}
-          <AgentComposer locale={locale} variant="mini" chat={chat} />
+          <AgentComposer locale={locale} variant="mini" chat={chat} context={chat.context} />
           <AgentComposerFooter locale={locale} compact />
         </div>
       </div>

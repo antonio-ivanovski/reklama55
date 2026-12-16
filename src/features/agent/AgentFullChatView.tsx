@@ -28,6 +28,12 @@ import {
   AgentTranscript,
   type AgentChatViewState,
 } from './AgentChatParts'
+import {
+  agentListingPrompts,
+  matchingListing,
+  type AgentListingInfo,
+  type AgentPromptSuggestion,
+} from './listing-context'
 
 const DESKTOP_LAYOUT_QUERY = '(min-width: 1024px)'
 
@@ -53,7 +59,15 @@ function useIsDesktopLayout(): boolean {
   )
 }
 
-export function AgentFullChatView({ locale, chat }: { locale: Locale; chat: AgentChatViewState }) {
+export function AgentFullChatView({
+  locale,
+  chat,
+  listing,
+}: {
+  locale: Locale
+  chat: AgentChatViewState
+  listing?: AgentListingInfo | null
+}) {
   const mk = locale === 'mk'
   const isDesktop = useIsDesktopLayout()
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -63,6 +77,7 @@ export function AgentFullChatView({ locale, chat }: { locale: Locale; chat: Agen
     (conversation) => conversation.id === chat.conversationId,
   )
   const headerTitle = activeConversation?.title || (mk ? 'AI асистент' : 'AI assistant')
+  const matchedListing = matchingListing(listing, chat.context?.adId)
 
   useEffect(() => {
     const media = window.matchMedia(DESKTOP_LAYOUT_QUERY)
@@ -136,7 +151,7 @@ export function AgentFullChatView({ locale, chat }: { locale: Locale; chat: Agen
         ) : null}
 
         {isEmpty ? (
-          <EmptyWorkspace locale={locale} chat={chat} />
+          <EmptyWorkspace locale={locale} chat={chat} listing={matchedListing} />
         ) : (
           <>
             <AgentTranscript locale={locale} chat={chat} variant="full" />
@@ -148,11 +163,17 @@ export function AgentFullChatView({ locale, chat }: { locale: Locale; chat: Agen
                     <AgentContextChip
                       locale={locale}
                       context={chat.context}
+                      listing={matchedListing}
                       onRemove={chat.removeContext}
                     />
                   </div>
                 )}
-                <AgentComposer locale={locale} variant="docked" chat={chat} />
+                <AgentComposer
+                  locale={locale}
+                  variant="docked"
+                  chat={chat}
+                  context={chat.context}
+                />
                 <AgentComposerFooter locale={locale} />
               </div>
             </div>
@@ -172,8 +193,25 @@ export function AgentFullChatView({ locale, chat }: { locale: Locale; chat: Agen
   )
 }
 
-function EmptyWorkspace({ locale, chat }: { locale: Locale; chat: AgentChatViewState }) {
+function EmptyWorkspace({
+  locale,
+  chat,
+  listing,
+}: {
+  locale: Locale
+  chat: AgentChatViewState
+  listing: AgentListingInfo | null
+}) {
   const mk = locale === 'mk'
+  const adPrompts = agentListingPrompts(locale, chat.context?.adId, listing)
+  const prompts: AgentPromptSuggestion[] =
+    adPrompts ??
+    AGENT_EXAMPLE_PROMPTS.map((prompt) => ({
+      id: prompt.id,
+      icon: prompt.icon,
+      tone: prompt.tone,
+      text: mk ? prompt.text.mk : prompt.text.en,
+    }))
   return (
     <div
       ref={chat.scrollRef}
@@ -208,6 +246,7 @@ function EmptyWorkspace({ locale, chat }: { locale: Locale; chat: AgentChatViewS
               <AgentContextChip
                 locale={locale}
                 context={chat.context}
+                listing={listing}
                 onRemove={chat.removeContext}
               />
             </div>
@@ -228,21 +267,20 @@ function EmptyWorkspace({ locale, chat }: { locale: Locale; chat: AgentChatViewS
               </div>
             )}
             <div className="mx-auto mt-4 max-w-2xl text-left">
-              <AgentComposer locale={locale} variant="hero" chat={chat} />
+              <AgentComposer locale={locale} variant="hero" chat={chat} context={chat.context} />
             </div>
           </div>
 
           <ul className="mt-4 grid w-full gap-2.5 text-left sm:grid-cols-2">
-            {AGENT_EXAMPLE_PROMPTS.map((prompt) => {
+            {prompts.map((prompt) => {
               const Icon = prompt.icon
-              const text = mk ? prompt.text.mk : prompt.text.en
               return (
                 <li key={prompt.id}>
                   <button
                     type="button"
                     disabled={!chat.ready}
                     onClick={() => {
-                      void chat.submitText(text)
+                      void chat.submitText(prompt.text)
                     }}
                     className="group border-line bg-surface text-ink hover:border-ink hover:bg-butter/35 flex h-full w-full items-start gap-3 rounded-xl border p-3 text-left text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -254,7 +292,7 @@ function EmptyWorkspace({ locale, chat }: { locale: Locale; chat: AgentChatViewS
                     >
                       <Icon aria-hidden="true" className="size-4" />
                     </span>
-                    <span className="min-w-0 pt-1 leading-snug">{text}</span>
+                    <span className="min-w-0 pt-1 leading-snug">{prompt.text}</span>
                   </button>
                 </li>
               )

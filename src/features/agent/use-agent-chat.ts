@@ -93,11 +93,6 @@ function sameAgentContext(
 }
 
 function initialPromptFor(locale: Locale, context: AgentRequestContext | undefined): string {
-  if (context?.adId !== undefined) {
-    return locale === 'mk'
-      ? 'Што можеш да ми кажеш за овој оглас?'
-      : 'What can you tell me about this listing?'
-  }
   if (context?.search?.q) {
     return locale === 'mk'
       ? `Помогни ми да најдам: ${context.search.q}`
@@ -218,6 +213,7 @@ export function useAgentChat(props: AgentChatPageProps) {
 
   const [context, setContext] = useState<AgentRequestContext | undefined>(() => props.context)
   const contextDismissedRef = useRef(false)
+  const contextDismissedAdIdRef = useRef<number | undefined>(undefined)
   const latestContextPropRef = useRef(props.context)
   const contextPropRef = useRef(props.context)
   const contextModeRef = useRef(mode)
@@ -271,22 +267,18 @@ export function useAgentChat(props: AgentChatPageProps) {
       ...(context ? { context } : {}),
     }),
   )
-  useEffect(() => {
-    requestBody.update({
-      conversationId: conversationId ?? '',
-      locale,
-      ...(context ? { context } : {}),
-    })
-  }, [requestBody, conversationId, locale, context])
   const transport = requestBody.transport
 
-  const syncFullContext = useCallback(
+  const syncPageContext = useCallback(
     (nextContext: AgentRequestContext | undefined) => {
       if (sameAgentContext(context, nextContext)) return
       const oldSeed = initialPromptFor(locale, context)
       const nextSeed = initialPromptFor(locale, nextContext)
       setContext(nextContext)
-      if (nextContext !== undefined) contextDismissedRef.current = false
+      if (nextContext !== undefined) {
+        contextDismissedRef.current = false
+        contextDismissedAdIdRef.current = undefined
+      }
       setInput((current) => (current === '' || current === oldSeed ? nextSeed : current))
     },
     [context, locale],
@@ -607,22 +599,22 @@ export function useAgentChat(props: AgentChatPageProps) {
     contextModeRef.current = mode
     if (mode !== 'full' || previousMode !== 'full') return
     if (sameAgentContext(previousProp, props.context)) return
-    syncFullContext(props.context)
-  }, [mode, props.context, locale, syncFullContext])
+    syncPageContext(props.context)
+  }, [mode, props.context, syncPageContext])
 
   useEffect(() => {
     const previousMode = lastModeRef.current
     lastModeRef.current = mode
-    if (previousMode !== 'hidden' || mode !== 'mini') return
-    if (contextDismissedRef.current) return
-    if (messagesRef.current.length > 0 || busy) return
-    if (sameAgentContext(context, props.context)) return
-    const oldSeed = initialPromptFor(locale, context)
-    const nextSeed = initialPromptFor(locale, props.context)
-    // oxlint-disable-next-line react/set-state-in-effect -- reopening a fresh mini chat adopts the current page context
-    setContext(props.context)
-    setInput((current) => (current === '' || current === oldSeed ? nextSeed : current))
-  }, [mode, props.context, context, busy, locale])
+    if (mode !== 'mini') return
+    if (props.context?.adId !== undefined) {
+      if (contextDismissedAdIdRef.current === props.context.adId) return
+    } else {
+      // Non-listing context is adopted only when reopening a fresh chat.
+      if (previousMode !== 'hidden' || contextDismissedRef.current) return
+      if (messagesRef.current.length > 0 || busy) return
+    }
+    syncPageContext(props.context)
+  }, [mode, props.context, busy, syncPageContext])
 
   useEffect(() => {
     if (!hydrated || !restoredRef.current) return
@@ -642,7 +634,7 @@ export function useAgentChat(props: AgentChatPageProps) {
       if (props.threadId !== undefined) {
         handledThreadRef.current = props.threadId
         if (props.threadId === conversationIdRef.current) {
-          syncFullContext(props.context)
+          syncPageContext(props.context)
           return
         }
         if (isValidAgentConversationId(props.threadId)) {
@@ -655,7 +647,7 @@ export function useAgentChat(props: AgentChatPageProps) {
               id: props.threadId,
               navigate: false,
             })
-            syncFullContext(props.context)
+            syncPageContext(props.context)
             return
           }
         }
@@ -677,7 +669,7 @@ export function useAgentChat(props: AgentChatPageProps) {
         })
         return
       }
-      syncFullContext(props.context)
+      syncPageContext(props.context)
       return
     }
 
@@ -723,7 +715,7 @@ export function useAgentChat(props: AgentChatPageProps) {
       missing: true,
       contextOverride: { value: props.context },
     })
-  }, [hydrated, mode, props.threadId, props.context, context, locale, syncFullContext])
+  }, [hydrated, mode, props.threadId, props.context, context, locale, syncPageContext])
 
   function handleConversationScroll() {
     const container = scrollRef.current
@@ -818,6 +810,7 @@ export function useAgentChat(props: AgentChatPageProps) {
 
   function resetInputForFreshChat(nextContext: AgentRequestContext | undefined) {
     contextDismissedRef.current = false
+    contextDismissedAdIdRef.current = undefined
     if (!sameAgentContext(context, nextContext)) setContext(nextContext)
     setInput(initialPromptFor(locale, nextContext))
   }
@@ -922,6 +915,7 @@ export function useAgentChat(props: AgentChatPageProps) {
     if (!context) return
     const previous = context
     contextDismissedRef.current = true
+    contextDismissedAdIdRef.current = previous.adId
     setContext(undefined)
     const seed = initialPromptFor(locale, previous)
     if (seed) setInput((current) => (current === seed ? '' : current))
@@ -947,6 +941,11 @@ export function useAgentChat(props: AgentChatPageProps) {
     setChatError(null)
     clearError()
     setInput('')
+    requestBody.update({
+      conversationId: conversationIdRef.current ?? conversationId ?? '',
+      locale,
+      ...(context ? { context } : {}),
+    })
     if (firstSendThreadId !== null) navigateToThread(firstSendThreadId, true)
     try {
       await sendMessage({ text })

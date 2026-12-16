@@ -26,6 +26,7 @@ import type { Locale } from '#/lib/domain'
 
 import { AgentMarkdown } from './AgentMarkdown'
 import { AgentToolError, AgentToolResult, AgentToolStatus } from './AgentToolViews'
+import { matchingListing, type AgentListingInfo } from './listing-context'
 import type { useAgentChat } from './use-agent-chat'
 
 export type AgentChatViewState = ReturnType<typeof useAgentChat>
@@ -97,22 +98,20 @@ export function contextualPromptFor(
 export function AgentContextChip({
   locale,
   context,
+  listing,
   onRemove,
   className,
 }: {
   locale: Locale
   context: AgentRequestContext | null | undefined
+  listing?: AgentListingInfo | null
   onRemove?: () => void
   className?: string
 }) {
   if (!context) return null
   const mk = locale === 'mk'
-  const parts: string[] = []
-  if (context.adId !== undefined) {
-    parts.push(mk ? `Оглас #${context.adId}` : `Listing #${context.adId}`)
-  }
+  const searchParts: string[] = []
   if (context.search) {
-    const searchParts: string[] = []
     if (context.search.q) searchParts.push(`„${context.search.q}“`)
     if (
       context.search.cat !== undefined ||
@@ -122,22 +121,54 @@ export function AgentContextChip({
     ) {
       searchParts.push(mk ? 'со филтри' : 'with filters')
     }
-    if (searchParts.length > 0) parts.push(searchParts.join(' '))
   }
-  if (parts.length === 0) return null
+  const matchedListing = matchingListing(listing, context.adId)
+  const parts: string[] = []
+  if (context.adId !== undefined) {
+    parts.push(mk ? `Оглас #${context.adId}` : `Listing #${context.adId}`)
+  }
+  if (searchParts.length > 0) parts.push(searchParts.join(' '))
+  if (parts.length === 0 && !matchedListing) return null
+
+  const removeButton = onRemove ? (
+    <button
+      type="button"
+      onClick={onRemove}
+      aria-label={mk ? 'Отстрани контекст' : 'Remove context'}
+      title={mk ? 'Отстрани контекст' : 'Remove context'}
+      className="text-muted hover:text-ink hover:bg-canvas relative -my-1 grid size-7 shrink-0 place-items-center rounded-full transition-colors after:absolute after:-inset-2 after:content-['']"
+    >
+      <X aria-hidden="true" className="size-3.5" />
+    </button>
+  ) : null
+
   return (
     <div
       className={cn(
-        'border-line bg-surface text-ink/85 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border py-1.5 pr-2 pl-3 text-xs font-bold',
+        'border-line bg-surface text-ink/85 inline-flex max-w-full items-center gap-1.5 rounded-full border py-1.5 pr-2 pl-3 text-xs font-bold',
         className,
       )}
     >
       <Sparkles aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
-      <span className="min-w-0 break-words">
-        {mk ? 'Контекст: ' : 'Context: '}
-        {parts.join(' · ')}
-      </span>
-      {context.adId !== undefined && (
+      {matchedListing && context.adId !== undefined ? (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0">{mk ? 'Контекст: ' : 'Context: '}</span>
+          <Link
+            to="/$locale/ad/$adId"
+            params={{ locale, adId: String(context.adId) }}
+            title={matchedListing.title}
+            className="text-cobalt hover:text-cobalt-deep block max-w-[min(58vw,22rem)] min-w-0 truncate underline underline-offset-2"
+          >
+            {matchedListing.title}
+          </Link>
+        </span>
+      ) : (
+        <span className="min-w-0 break-words">
+          {mk ? 'Контекст: ' : 'Context: '}
+          {parts.join(' · ')}
+        </span>
+      )}
+      {!matchedListing && context.adId !== undefined && (
         <Link
           to="/$locale/ad/$adId"
           params={{ locale, adId: String(context.adId) }}
@@ -146,17 +177,7 @@ export function AgentContextChip({
           {mk ? 'Отвори' : 'Open'}
         </Link>
       )}
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={mk ? 'Отстрани контекст' : 'Remove context'}
-          title={mk ? 'Отстрани контекст' : 'Remove context'}
-          className="text-muted hover:text-ink hover:bg-canvas relative -my-1 grid size-7 shrink-0 place-items-center rounded-full transition-colors after:absolute after:-inset-2 after:content-['']"
-        >
-          <X aria-hidden="true" className="size-3.5" />
-        </button>
-      )}
+      {removeButton}
     </div>
   )
 }
@@ -211,6 +232,7 @@ export function AgentComposer({
   locale,
   variant,
   chat,
+  context,
 }: {
   locale: Locale
   variant: 'hero' | 'docked' | 'mini'
@@ -226,11 +248,18 @@ export function AgentComposer({
     | 'busy'
     | 'stop'
   >
+  context?: AgentRequestContext | null
 }) {
   const mk = locale === 'mk'
   const inputId = useId()
   const hero = variant === 'hero'
   const mini = variant === 'mini'
+  const adPlaceholder = context?.adId !== undefined ? contextualPromptFor(locale, context) : ''
+  const placeholder =
+    adPlaceholder ||
+    (mk
+      ? 'Напиши што бараш… (Enter за испраќање, Shift+Enter за нов ред)'
+      : 'Describe what you need… (Enter to send, Shift+Enter for newline)')
   return (
     <form onSubmit={chat.handleFormSubmit} className="w-full">
       <label htmlFor={inputId} className="sr-only">
@@ -256,11 +285,7 @@ export function AgentComposer({
           rows={1}
           maxLength={2000}
           disabled={!chat.hydrated}
-          placeholder={
-            mk
-              ? 'Напиши што бараш… (Enter за испраќање, Shift+Enter за нов ред)'
-              : 'Describe what you need… (Enter to send, Shift+Enter for newline)'
-          }
+          placeholder={placeholder}
           className={cn(
             'text-ink placeholder:text-muted/75 w-full resize-none overflow-y-auto bg-transparent leading-relaxed focus-visible:outline-none disabled:opacity-60',
             hero
