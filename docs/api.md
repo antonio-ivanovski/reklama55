@@ -4,7 +4,8 @@ The Worker exposes a public, read-only surface for agents and developers alongsi
 Start site. reklama55 is an independent, non-commercial experiment using listing data from the
 Reklama5 API, with thanks to the Reklama5 team. It is not affiliated with, sponsored by, or endorsed
 by Reklama5, and has no ads, subscriptions, fees, paid placements, sale of data, or plans to
-monetize.
+monetize. Promoted labels reflect listing data from Reklama5; reklama55 does not sell promotion.
+The full notice is available in the app at `/{locale}/notice` and in [`NOTICE.md`](../NOTICE.md).
 
 All data is normalized from the Reklama5 API. There are no write operations, account endpoints, or
 bulk-crawling endpoints in this public API. The web app's signed-in account features use a separate
@@ -13,8 +14,12 @@ through `/mcp` or WebMCP; see `docs/security.md`). Public `/api/v1/*` and `/mcp`
 per client IP (see [Rate limiting](#rate-limiting)); handlers also bound work with page/id/limit
 caps and compact outputs.
 
-Base URL: configure `VITE_SITE_URL` for your deployment (local dev defaults to
-`http://localhost:3000`). The examples below use `https://your-demo.example` as a placeholder.
+Base URL: configure `VITE_SITE_URL` at build time for your deployment (a public HTTPS origin;
+deploy builds reject missing or placeholder values via `scripts/check-site-url.mjs`). Without it,
+build-time metadata, OpenAPI `servers`, `/api/v1/meta` `siteUrl` and `/llms.txt` use the reserved
+placeholder `https://reklama55.example`; the local dev server still answers at its request origin
+(for example `http://localhost:3000`). `/sitemap.xml` and `/robots.txt` always use the incoming
+request origin. The examples below use `https://your-demo.example` as a placeholder.
 
 Entry points:
 
@@ -24,7 +29,7 @@ Entry points:
 | `GET /api/openapi.json`, `GET /openapi.json` | OpenAPI 3.1 document |
 | `GET /llms.txt` | Agent-oriented plain-text guide |
 | `GET /robots.txt` | Allows all paths, points to the sitemap |
-| `GET /sitemap.xml` | Bounded XML sitemap with `mk`/`en` hreflang alternates |
+| `GET /sitemap.xml` | Bounded static XML sitemap with `mk`/`en` hreflang alternates (no upstream calls) |
 | `POST /mcp` | Stateless MCP Streamable HTTP endpoint (JSON-RPC 2.0) |
 | `POST /api/agent/chat` | Same-origin AI assistant chat stream (not part of the public API, CORS, OpenAPI or MCP; no-store, rate limited by `AGENT_RATE_LIMITER`) |
 
@@ -37,12 +42,12 @@ Entry points:
   `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'`),
   and HSTS on HTTPS production; see `docs/security.md`. Use `X-Request-Id` when correlating with
   server logs.
-- `Access-Control-Allow-Origin: *` is set on public `/api/v1/*`, `/openapi.json`,
-  `/api/openapi.json`, and `/llms.txt` (including `OPTIONS` preflight returning 204). `/mcp`,
-  `/api/v1/account/*` (same-origin BFF), `/robots.txt`, and `/sitemap.xml` do not send CORS
-  headers.
+- `Access-Control-Allow-Origin: *` is set on public `/api/v1/*` (excluding `/api/v1/account/*`),
+  `/openapi.json`, `/api/openapi.json`, and `/llms.txt` (including `OPTIONS` preflight returning
+  204). `/mcp`, `/api/v1/account/*` (same-origin BFF), `/robots.txt`, and `/sitemap.xml` do not
+  send CORS headers.
 - `Cache-Control: public, max-age=...` is modest per endpoint (taxonomy/filters 3600s, search 60s,
-  ads/enrichments 120s, price context 600s, meta 300s).
+  ads/enrichments 120s, price context 600s, meta 300s, OpenAPI/discovery docs 3600s).
 - Malformed query parameters are validated strictly per endpoint; search URL parsing follows the
   site parser and silently drops unknown or malformed parameters and invalid property filters.
   Use the returned `query` object as the canonical applied state.
@@ -56,27 +61,42 @@ Error mapping:
 
 | Status | Codes | Notes |
 | --- | --- | --- |
-| 400 | `INVALID_CATEGORY`, `INVALID_AD_ID`, `INVALID_LIMIT`, `INVALID_IDS`, `TOO_MANY_IDS`, `INVALID_LEVEL`, `INVALID_PARENT` | Invalid request parameters |
-| 404 | `NOT_FOUND` | Missing ad or unknown route (including unknown `/api/*`) |
+| 400 | REST `INVALID_CATEGORY`, `INVALID_AD_ID`, `INVALID_LIMIT`, `INVALID_IDS`, `TOO_MANY_IDS`, `INVALID_LEVEL`, `INVALID_PARENT`; MCP JSON-RPC `-32600`, `-32700`, `-32020`, `-32022` | Invalid request parameters, malformed JSON, header mismatches or unsupported protocol versions |
+| 403 | JSON-RPC `-32600` | Cross-site browser request to `/mcp` (`Sec-Fetch-Site` other than `same-origin`/`none`, or an `Origin` that does not match the request origin) |
+| 404 | `NOT_FOUND`, `CATEGORY_NOT_FOUND` | Missing ad or unknown route (including unknown `/api/*`), or unknown numeric `cat` (search) / `catId` (filters) |
 | 405 | — | Non-POST method on `/mcp` (`Allow: POST`) |
-| 413 | JSON-RPC `-32600` | MCP request body over 64 KB |
+| 413 | JSON-RPC `-32600` | MCP request body over 65,536 bytes, invalid/oversized `Content-Length` or over-budget stream |
+| 415 | JSON-RPC `-32600` | `/mcp` missing or non-`application/json` `Content-Type` (`charset` parameters allowed) |
 | 429 | `RATE_LIMITED` | Per-IP rate limit exceeded; `retryable: true`, `Retry-After: 60` (applies to `/api/v1/*` and `/mcp`) |
 | 500 | `INTERNAL_ERROR` | Unexpected server failure (generic message) |
 | 502 | `UPSTREAM_HTTP`, `UPSTREAM_BAD_RESPONSE`, `UPSTREAM_API_ERROR` | Upstream error; `retryable` reflects the upstream error |
 | 503 | `UPSTREAM_BLOCKED`, `UPSTREAM_TIMEOUT`, `UPSTREAM_NETWORK` | Upstream unavailable; `retryable: true` |
 
+REST errors use the JSON shape above. MCP protocol and transport failures (invalid requests,
+malformed JSON, missing or mismatched modern headers, unsupported protocol versions, unknown
+tools/invalid params, cross-site 403, unsupported media type 415 and oversized bodies 413) use
+JSON-RPC 2.0 error envelopes with the HTTP statuses shown or returned by the MCP handler; tool
+execution failures return HTTP 200 with `result.isError: true` and bounded JSON error text. Per-IP
+429 responses from the middleware use the JSON `RATE_LIMITED` shape even on `/mcp` (not a
+JSON-RPC envelope).
+
 Upstream errors are logged server-side with structured fields; upstream URLs, tokens, and raw
 messages are never returned to clients.
 
 Same-origin account BFF (`/api/v1/account/*`, not documented as public API): cookie
-`__Host-r5_session`, `Cache-Control: no-store`, CSRF origin + `x-r5-csrf: 1` on mutations,
-`AUTH_RATE_LIMITER` fails closed with 503 `ACCOUNTS_UNAVAILABLE`, expired or invalid upstream tokens
-return 401 `SESSION_EXPIRED` and clear the cookie. Public REST/MCP responses never include account
-data, upstream tokens, passwords, or seller contact details.
+`__Host-r5_session` (7-day sliding expiry capped at 30 days absolute, with refreshed cookie on
+renewal), `Cache-Control: no-store`, CSRF origin + `x-r5-csrf: 1` on mutations, 32 KB streaming JSON
+body cap and 7 MB streaming multipart upload cap, `AUTH_RATE_LIMITER` fails closed with 503
+`ACCOUNTS_UNAVAILABLE`, expired or invalid upstream tokens return 401 `SESSION_EXPIRED` and clear
+the cookie, and password change revokes other sessions for the same user. Public REST/MCP responses
+never include account data, upstream tokens, passwords, or seller contact details.
 
 ### `GET /api/v1/meta`
 
-Returns service metadata, the endpoint directory, discovery paths, data source, and disclaimer.
+Returns service metadata, the endpoint directory, discovery paths, data source, disclaimer and the
+callable MCP tool names for the current deployment. `mcpTools` lists nine read-only tools by
+default; setting server-only `MCP_ASK_ENABLED=true` or `1` opts into `ask_reklama55` (ten tools),
+while absent or other values keep it hidden and uncallable.
 
 ```json
 {
@@ -87,13 +107,16 @@ Returns service metadata, the endpoint directory, discovery paths, data source, 
   "endpoints": [{ "method": "GET", "path": "/api/v1/meta", "description": "..." }],
   "openapi": "/api/openapi.json",
   "mcp": "/mcp",
-  "mcpTools": ["search_ads", "get_ad", "get_ads", "compare_listings", "get_filter_options", "list_categories", "list_cities", "get_price_context", "similar_ads", "ask_reklama55"],
+  "mcpTools": ["search_ads", "get_ad", "get_ads", "compare_listings", "get_filter_options", "list_categories", "list_cities", "get_price_context", "similar_ads"],
   "mcpProtocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"],
   "llms": "/llms.txt",
   "dataSource": "Reklama5 API",
-  "disclaimer": "reklama55 is an independent, non-commercial experiment using listing data from Reklama5, with thanks to the Reklama5 team. It is not affiliated with, sponsored by, or endorsed by Reklama5..."
+  "disclaimer": "reklama55 is an independent, non-commercial experiment using listing data from Reklama5..."
 }
 ```
+
+`disclaimer` carries the full independence, non-commercial, promotion, trademark and license
+statement.
 
 ### `GET /api/v1/taxonomy/categories`
 
@@ -120,9 +143,9 @@ property filters `f<propertyId>`, `f<propertyId>_from`, `f<propertyId>_to`. `vie
 Flow: `q` is plain keyword text; category, city, price and sort are explicit params; filters are
 validated against the category filter schema (only when `cat` is set), then `searchAds` runs. If a
 category filter schema cannot be loaded upstream, the request fails with a 502/503 upstream error
-instead of silently running unfiltered. Results are 45 per page with
-promoted and organic counts separated; `items` are full normalized `AdSummary` objects in upstream
-order.
+instead of silently running unfiltered. An unknown numeric `cat` id returns 404
+`CATEGORY_NOT_FOUND` before schema or search upstream calls. Results are 45 per page with promoted
+and organic counts separated; `items` are full normalized `AdSummary` objects in upstream order.
 
 ```bash
 curl 'https://your-demo.example/api/v1/search?q=bmw&cat=24&f31=84'
@@ -166,7 +189,8 @@ curl 'https://your-demo.example/api/v1/search?q=bmw&cat=24&f31=84'
 
 ### `GET /api/v1/filters?catId={id}`
 
-`catId` is required and must be a positive integer (400 `INVALID_CATEGORY` otherwise). Returns
+`catId` is required and must be a positive integer (400 `INVALID_CATEGORY` otherwise). An unknown
+numeric category id returns 404 `CATEGORY_NOT_FOUND` before any filter upstream call. Returns
 `{ "schema": FilterSchema }` with `select`, `range`, and `unknown` controls. Categories without
 filters return a valid empty `controls` list (cached like any other empty schema). Upstream schema
 load failures propagate as 502/503 upstream errors (see error mapping) rather than returning an
@@ -236,15 +260,21 @@ Missing or failed ads are skipped.
 - OpenAPI 3.1 (`src/server/api/openapi.ts`) documents all REST endpoints, parameters, response
   schemas (`AdSummary`, `AdDetail`, `PublicSeller`, `PriceContext`, `PriceContextResponse`,
   `ComparableFields`, `PricePosition`, `FilterControl` union, `SearchResponse`, `ErrorResponse`,
-  etc.) and is served as JSON at both `/api/openapi.json` and `/openapi.json`.
-- `/llms.txt` is markdown-style plain text: key pages, REST endpoint list, machine-readable links,
-  MCP tool names, data/limits notes, attribution and disclaimer. No secrets or env values.
+  etc.), and common error responses including `429` with the `Retry-After` header. It is served as
+  JSON at both `/api/openapi.json` and `/openapi.json` and does not describe MCP or the account BFF.
+- `/llms.txt` is markdown-style plain text: key pages (including localized notice/attribution
+  pages), REST endpoint list under an unambiguous site-origin base URL, machine-readable links, the
+  current deployment's callable MCP tool names (nine by default; opt-in changes when
+  `MCP_ASK_ENABLED=true|1`), data/limits notes, attribution and disclaimer. The opt-in is described
+  without listing a disabled tool as callable, and no secrets or env values are exposed.
 - `/robots.txt` allows all paths and advertises the sitemap.
-- `/sitemap.xml` is bounded (<100 URLs): per locale (`mk`, `en`) home, search, saved, compare,
-  account, agent pages; 15 curated categories plus 8 key subcategories (`?cat=`); up to 10 root
-  cities from the cached taxonomy (`?city=`). If taxonomy loading fails, the static URL set is
-  still served. Every entry includes `hreflang` alternates for `mk`, `en`, and `x-default`; XML
-  special characters are escaped.
+- `/sitemap.xml` is a bounded static XML sitemap (198 URLs currently, no upstream calls): per
+  locale (`mk`, `en`) home, search and agent pages; curated category hub and brand hub pages; and
+  key category search landings (`?cat=`). Noindex pages (`saved`, `compare`, `account`, `post`,
+  `notice`) and city URLs are intentionally excluded, and taxonomy is never fetched for the
+  sitemap. Query-string requests (for example `/sitemap.xml?utm=1`) redirect 301 to
+  `/sitemap.xml` on the request origin. Every entry includes `hreflang` alternates for `mk`, `en`,
+  and `x-default`; XML special characters are escaped.
 
 ## MCP endpoint (`/mcp`)
 
@@ -253,6 +283,11 @@ Stateless MCP Streamable HTTP over JSON-RPC 2.0, supporting both legacy handshak
 `POST` is supported; `GET`/other methods return 405 `{ "error": "Use POST with JSON-RPC 2.0" }`
 with `Allow: POST`. No CORS headers, no sessions, no server-side state, and no request-body
 logging.
+
+Cross-site browser requests (`Sec-Fetch-Site` other than `same-origin`/`none`, or an `Origin` that
+does not match the request origin) are rejected with HTTP 403 JSON-RPC `-32600`; requests must
+declare `Content-Type: application/json` (parameters such as `charset` are allowed) or receive
+HTTP 415 JSON-RPC `-32600`.
 
 Protocol negotiation and request validation:
 
@@ -280,15 +315,17 @@ Supported JSON-RPC methods:
 - `notifications/initialized` and any notification without `id` → HTTP 202 with empty body.
 - `ping` → `{}` (modern results include `resultType: "complete"`).
 - `server/discover` → discovery result above.
-- `tools/list` → the public read-only tools below.
-- `tools/call` → executes a tool. Unknown tool names and structurally invalid params return
-  JSON-RPC `-32602`; argument and upstream failures return a successful JSON-RPC response whose
-  `result` has `isError: true` and text JSON `{ "error": ..., "code": ..., "retryable": ... }`
-  (without `structuredContent`).
-- Errors: invalid request / batch arrays → `-32600` (HTTP 400); malformed JSON → `-32700`
-  (HTTP 400); request body over 65,536 bytes → `-32600` (HTTP 413). Request bodies are read
-  byte-bounded; oversized or malformed `Content-Length` headers and over-budget streams are
-  rejected with HTTP 413 rather than buffered.
+- `tools/list` → the current deployment's public read-only tools below: nine by default, plus
+  `ask_reklama55` only when server-only `MCP_ASK_ENABLED=true|1` opts in.
+- `tools/call` → executes a tool. Unknown tool names (including `ask_reklama55` when not opted in)
+  and structurally invalid params return JSON-RPC `-32602`; argument and upstream failures return a
+  successful JSON-RPC response whose `result` has `isError: true` and text JSON
+  `{ "error": ..., "code": ..., "retryable": ... }` (without `structuredContent`).
+- Errors: cross-site browser requests → HTTP 403 `-32600`; missing or non-`application/json`
+  `Content-Type` → HTTP 415 `-32600`; invalid request / batch arrays → `-32600` (HTTP 400);
+  malformed JSON → `-32700` (HTTP 400); request body over 65,536 bytes → `-32600` (HTTP 413).
+  Request bodies are read byte-bounded; oversized or malformed `Content-Length` headers and
+  over-budget streams are rejected with HTTP 413 rather than buffered.
 
 All tools carry `annotations: { readOnlyHint: true, untrustedContentHint: true }` and declare an
 `outputSchema` describing their structured result object. Successful `tools/call` outputs include
@@ -329,19 +366,21 @@ these tools exposes account or seller contact fields.
 | `list_categories` | `parent_id?`, `level?` (1–4), `query?`, `offset?` (zero-based) | defaults to top-level roots; `parent_id`, `level`, `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, title, title_en?, has_children }` |
 | `list_cities` | `query?`, `offset?` (zero-based) | defaults to main root cities; `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, name }` |
 | `similar_ads` | `id` (required), `limit?` (1–6, default 6) | `id`, `count`, up to 6 compact `items` |
-| `ask_reklama55` | `question` (2–500 chars, trimmed), `locale?` (`mk`\|`en`, default `mk`) | `answer` (≤600 chars), `listings` (≤4 `{ id, url, title, price, location?, category? }`), `priceContexts` (≤2 `{ id, position, sampleSize, median, min, max }`); compact JSON ≤1500 chars |
+| `ask_reklama55` (opt-in; only when `MCP_ASK_ENABLED=true` or `1`) | `question` (2–500 chars, trimmed), `locale?` (`mk`\|`en`, default `mk`) | `answer` (≤600 chars), `listings` (≤4 `{ id, url, title, price, location?, category? }`), `priceContexts` (≤2 `{ id, position, sampleSize, median, min, max }`); compact JSON ≤1500 chars |
 
-`ask_reklama55` validates `question`/`locale` before invoking the bounded read-only shopping
-delegation engine. It is controlled access: disabled when `AGENT_ENABLED` is `false`/`0`
-(`AGENT_DISABLED`), requires server-only `OPENCODE_API_KEY` (`AGENT_NOT_CONFIGURED` otherwise),
-and uses its own fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20/60 s per
-IP, independent of chat `agent:chat:<ip>` and the general `/mcp` bucket; denied calls return
-`isError: true` with `RATE_LIMITED` without running the engine). Engine failures map to bounded
-`isError` JSON with the same `code`/`retryable` (`INVALID_INPUT`, `AGENT_UNAVAILABLE`,
-`AGENT_EMPTY_OUTPUT`). Success is a compact ≤1500-char JSON object (answer ≤600 chars, ≤4
-listings, ≤2 price contexts) with `structuredContent` equal to the parsed text; the tool never
-returns accounts, writes, seller contact details or recursive delegation, and never logs
-questions, answers or raw provider errors.
+`ask_reklama55` is opt-in and disabled by default: it is absent from `tools/list`,
+`initialize`/`server/discover` instructions and `/api/v1/meta`, and `tools/call` returns JSON-RPC
+`-32602` unknown tool unless server-only env `MCP_ASK_ENABLED` is `true` or `1`. When enabled, it
+validates `question`/`locale` before invoking the bounded read-only shopping delegation engine. It
+is still disabled per call when `AGENT_ENABLED` is `false`/`0` (`AGENT_DISABLED`), requires
+server-only `OPENCODE_API_KEY` (`AGENT_NOT_CONFIGURED` otherwise), and uses its own fail-closed
+`AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20/60 s per IP, independent of chat
+`agent:chat:<ip>` and the general `/mcp` bucket; denied calls return `isError: true` with
+`RATE_LIMITED` without running the engine). Engine failures map to bounded `isError` JSON with the
+same `code`/`retryable` (`INVALID_INPUT`, `AGENT_UNAVAILABLE`, `AGENT_EMPTY_OUTPUT`). Success is a
+compact ≤1500-char JSON object (answer ≤600 chars, ≤4 listings, ≤2 price contexts) with
+`structuredContent` equal to the parsed text; the tool never returns accounts, writes, seller
+contact details or recursive delegation, and never logs questions, answers or raw provider errors.
 
 `list_categories` and `list_cities` default to top-level categories and main root cities respectively.
 `query` matches shared taxonomy candidates; `offset` navigates the zero-based result list, and
@@ -388,14 +427,19 @@ No-PII and read-only guarantees (MCP and REST):
   `compare_listings` 2–4 distinct ids; MCP taxonomy list pages ≤30 items before output shrink and
   price context ≤60 comparable prices; similar ads ≤12 REST / ≤6 MCP; row enrichments ≤8 unique
   ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP body ≤65,536 bytes
-  (byte-bounded); `ask_reklama55` delegated runs ≤4 steps, ≤6 read-only server tool calls, 30 s,
-  800 output tokens, answer ≤600 chars, ≤4 listings and ≤2 price contexts; taxonomy/sitemap
-  static lists bounded.
+  (byte-bounded); when opted in, `ask_reklama55` delegated runs ≤4 steps, ≤6 read-only server tool
+  calls, 30 s, 800 output tokens, answer ≤600 chars, ≤4 listings and ≤2 price contexts;
+  taxonomy/sitemap static lists bounded.
 - No full-catalog index or crawler endpoints; taxonomy and filter schemas are cached upstream.
 - Attribution: listing data comes from the Reklama5 API. reklama55 is an independent,
   non-commercial experiment, not affiliated with, sponsored by, or endorsed by Reklama5, with
-  thanks to the Reklama5 team; verify listing details with the seller and use the official
-  Reklama5 site for authoritative listings, account management, posting or payments.
+  thanks to the Reklama5 team, and has no ads, subscriptions, fees, paid placements, sale of data,
+  or plans to monetize; promoted labels reflect Reklama5 listing data and reklama55 does not sell
+  promotion. Reklama5 listings, content, name and trademarks belong to Reklama5 and their
+  respective owners; original reklama55 code is MIT licensed and third-party assets remain under
+  their own licenses. Verify listing details with the seller and use the official Reklama5 site for
+  authoritative listings, account management, posting or payments. The full notice is available at
+  `/{locale}/notice` and in `NOTICE.md`.
 - Handlers cap work per request; edge rate limiting is described below.
 
 ## Rate limiting
@@ -408,15 +452,15 @@ middleware in `src/server/api/app.ts`.
 | --- | --- | --- |
 | `GET /api/v1/*` (also `/api/v1`) | `rate:api:<cf-connecting-ip>` | 120 requests / 60 s per IP |
 | `POST /mcp` (any `/mcp` method) | `rate:mcp:<cf-connecting-ip>` | 120 requests / 60 s per IP |
-| `ask_reklama55` tool call | `agent:delegation:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (fail-closed scope) |
+| Optional `ask_reklama55` tool call (only when `MCP_ASK_ENABLED=true\|1`) | `agent:delegation:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (fail-closed scope) |
 | `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml` | not limited | — |
 
 - The API and MCP buckets have separate keys, so each IP independently gets 120/min on REST and
-  120/min on MCP (both use the same 120/60 binding policy). `ask_reklama55` adds a separate
-  fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20/60 s); when denied it
-  returns a bounded MCP `isError` result with code `RATE_LIMITED` without running the delegation
-  engine, while the general `/mcp` bucket still applies to the HTTP request. `OPTIONS` preflight
-  requests are not counted.
+  120/min on MCP (both use the same 120/60 binding policy). When opted in, `ask_reklama55` adds a
+  separate fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20/60 s); when
+  denied it returns a bounded MCP `isError` result with code `RATE_LIMITED` without running the
+  delegation engine, while the general `/mcp` bucket still applies to the HTTP request. `OPTIONS`
+  preflight requests are not counted.
 - When limited, the response is HTTP **429** with `Retry-After: 60`, `Cache-Control: no-store`,
   and the standard error shape:
 

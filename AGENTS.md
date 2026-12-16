@@ -47,13 +47,14 @@ crawl the catalog, poll private accounts, or build a price history.
 
 ## Architecture map
 
-- `src/routes/` — TanStack Start file routes (`$locale.index`, `search`, `ad.$adId`, `saved`, `compare`, `agent`, `account`, `post`, `post_.$adId` — the underscore keeps `post/$adId` a sibling of `post` instead of nesting under the create layout). Generated `src/routeTree.gen.ts` is not hand-edited.
+- `src/routes/` — TanStack Start file routes (`$locale.index`, `search`, `ad.$adId`, `saved`, `compare`, `agent`, `account`, `post`, `post_.$adId` — the underscore keeps `post/$adId` a sibling of `post` instead of nesting under the create layout, `notice`). Generated `src/routeTree.gen.ts` is not hand-edited.
 - `src/components/` — design-system and feature components (`SiteHeader`/`SiteFooter` shell, `ListingRow`, `AdCard`, `RowGallery`, `GalleryCarousel`, `AdThumbnail`, `SpecTiles`/`SpecGrid`/`SpecIdentityLine`, `SpecPills`, `AdStamps`, `FilterForm`/`FilterSheet`, `BrowseRail`, `CategoryVisual`/`CategoryVisualTile`, `SubjectVisual`, `BrandLogo`, `AllCategoriesGrid`, `CurrencyToggle`, `PriceContextCard`, `FilterIcon`, `BrandMark`, `AdActions`, `CompareTray`, `SaveSearchButton`, `PwaControls`, `JsonLd`).
 - `src/features/` — client feature logic: `ads`, `search` (including `ResultCard`, `row-enrichment-provider`), `home`, `saved`, `compare`, `account` (auth panel, dashboard tabs for my ads/saved/messages/profile, PostAdPage wizard + AdFormSelect, AccountSavedSync/saved-actions/sync, hooks), `agent` (AI chat page/components, WebMCP playground, tool mount components, `agent/tools/*`).
-- `src/lib/` — shared pure TypeScript: domain types/schemas, formatting, i18n, query parsing, URL/SEO helpers (`seo.ts`, `page-head.ts` metadata/OG/Twitter builder), `filters.ts`, `spec-presentation.ts`, `spec-visuals.ts`, `listing-facts.ts`, `capabilities.ts`, `local-store.ts` + `use-local-store.ts`, account types/validation (`account.ts`), dynamic ad form schema/validation/mapping/drafts (`ad-form.ts`), saved sync helpers (`account-sync.ts`), typed same-origin account client (`account-client.ts`), visual registries (`category-visuals.ts` + generated `category-icon-map.ts`, `subject-icons.ts`, `filter-heroes.ts`, `brand-hubs.ts`, `category-hubs.ts`), and `agent/` (`define-tool.ts`, `format.ts`, `use-agent-tool.ts`, `webmcp-env.ts`).
+- `src/lib/` — shared pure TypeScript: domain types/schemas, formatting, i18n, query parsing, URL/SEO helpers (`seo.ts`, `page-head.ts` metadata/OG/Twitter builder), `filters.ts`, `spec-presentation.ts`, `spec-visuals.ts`, `listing-facts.ts`, `capabilities.ts`, `local-store.ts` + `use-local-store.ts`, account types/validation (`account.ts`), dynamic ad form schema/validation/mapping/drafts (`ad-form.ts`), saved sync helpers (`account-sync.ts`), typed same-origin account client (`account-client.ts`), safe sign-in return paths (`account-return.ts`), visual registries (`category-visuals.ts` + generated `category-icon-map.ts`, `subject-icons.ts`, `filter-heroes.ts`, `brand-hubs.ts`, `category-hubs.ts`), and `agent/` (`define-tool.ts`, `format.ts`, `use-agent-tool.ts`, `webmcp-env.ts`).
 - `src/server/` — server-only Reklama5 client (`callUpstreamJson`, `uploadUpstreamImage`), raw/normalized account schemas, services (`ads`, `filters`, `search`, `home`, `taxonomy`, `price-context`, `account.server.ts`, `account-session.server.ts`), `agent/` (`chat.server.ts` streaming chat endpoint, `tools.server.ts` AI SDK tools, `prompt.server.ts`), `og/` (Satori + resvg WASM Open Graph card routes, templates, static font subsets, safe photo fetch, fallbacks), `account-crypto.server.ts` (AES-GCM token encryption, session ids/hashes, `__Host-r5_session` cookie, CSRF origin/header guard), `api/` Hono app (public `/api/v1/*`, OpenAPI, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only `/mcp`, same-origin `/api/v1/account/*` BFF in `api/account.ts`, and same-origin `/api/agent/chat`), `security.server.ts`, `taxonomy-loader.ts`, and the `Reklama5ProxyContainer` Durable Object. D1 schema lives in `migrations/`. Never import server modules from client code.
 - `src/server.ts` — custom Worker entry: routes `/og/*` to the OG image handler, API/discovery/MCP paths to Hono, pages to Start, wraps responses with security headers + `X-Request-Id`, structured 500 logs, exports Durable Object.
 - `public/` — `manifest.webmanifest`, PNG/SVG app icons in `icons/`, 382 custom category illustrations in `illustrations/categories/`, 99 subject glyphs in `illustrations/subjects/`, 9 redesigned car body silhouettes in `illustrations/body-types/`, 83 monochrome brand marks in `logos/brands/`, `og/` prebuilt fallback cards, `offline.html`, `sw.template.js`; `scripts/build-sw.mjs` generates `dist/client/sw.js`; `scripts/build-og-fallbacks.ts` regenerates `src/server/og/fallbacks/` and `public/og/` fallbacks.
+- `scripts/` — `build-sw.mjs` (precache list injection), `check-site-url.mjs` (deploy origin guard), `build-og-fallbacks.ts` (OG fallback regeneration), `agent-bench.ts`.
 - `containers/upstream-proxy/` — Python HTTP/1.1 allowlisted upstream proxy container (no third-party deps).
 - `src/styles.css` — Tailwind v4 entry and design tokens.
 - `docs/` — `plan.md` (engineering plan and notes), `spec.md`, `design.md`, `skills.md`, `upstream-api.md` (Reklama5 API integration notes), `api.md`, `security.md`, `agent-tools.md`, `webmcp/` (`schema.json`, `evals.json`).
@@ -63,11 +64,15 @@ crawl the catalog, poll private accounts, or build a price history.
 
 - **Public positioning and wording:** keep docs and user-facing copy consistent with the
   independent, non-commercial experiment positioning — with thanks to the Reklama5 team, no
-  affiliation/sponsorship/endorsement, no monetization claims, and respectful neutral wording. Do
-  not reintroduce disparaging comparisons, aggressive framing, non-public reverse-engineering
-  notes, private session material, personal deployment URLs, account/resource ids, local paths,
-  real secrets or internal process diaries. Footer/API/discovery copy must stay in sync across
-  locales.
+  affiliation/sponsorship/endorsement, no monetization claims, and respectful neutral wording.
+  Promoted labels reflect Reklama5 listing data; never imply reklama55 sells placement or
+  promotion. The full notice (no ads, subscriptions, fees, paid placements, sale of data or plans
+  to monetize; Reklama5 listings/content/name/trademarks ownership; MIT license scope for original
+  code and third-party asset licenses) must stay in sync across the footer, `/{locale}/notice`,
+  meta disclaimer, `/llms.txt` and `NOTICE.md`. Do not reintroduce disparaging comparisons,
+  aggressive framing, non-public reverse-engineering notes, private session material, personal
+  deployment URLs, account/resource ids, local paths, real secrets or internal process diaries.
+  Footer/API/discovery copy must stay in sync across locales.
 - **Reklama5 integration:** all Reklama5 calls go through `src/server/upstream`. Keep the transport
   seam (`UPSTREAM_TRANSPORT=direct` for local dev via ignored `.dev.vars`; `proxy` for deployments
   through the `REKLAMA5_PROXY` container binding). Never expose the container or proxy token
@@ -83,10 +88,12 @@ crawl the catalog, poll private accounts, or build a price history.
   passwords are never stored (forwarded once to Reklama5). Upstream tokens live AES-GCM-encrypted
   in D1 `sessions` keyed by SHA-256 of a random session id (`SESSION_ENCRYPTION_KEY` optional, else
   derived from server-only `UPSTREAM_PROXY_TOKEN`); cookie `__Host-r5_session` (`Path=/; HttpOnly;
-  Secure; SameSite=Lax`, 7-day sliding); mutations require same-origin `Origin` + `x-r5-csrf: 1`;
-  upstream 401 clears session/cookie; account responses are `Cache-Control: no-store`. Keep
-  official Reklama5 links for account deletion/premium payments; this experiment does not process
-  payments. See `docs/security.md`.
+  Secure; SameSite=Lax`, 7-day sliding with refreshed renewal cookie, capped at 30 days absolute);
+  mutations require same-origin `Origin` + `x-r5-csrf: 1`; upstream 401 clears session/cookie;
+  password change revokes other sessions for the same user; account JSON bodies are stream-read to
+  32 KB and multipart upload requests to 7 MB (413 before parsing) with image bytes ≤6 MB; account
+  responses are `Cache-Control: no-store`. Keep official Reklama5 links for account deletion/premium
+  payments; this experiment does not process payments. See `docs/security.md`.
 - **Workers:** keep compatibility date current, use platform bindings rather than REST calls, use
   WebCrypto randomness, no module-level mutable request state, await or `ctx.waitUntil()` background
   work, structured logs. Observability logs + traces are enabled in `wrangler.jsonc`. Public rate
@@ -144,13 +151,20 @@ crawl the catalog, poll private accounts, or build a price history.
 - **Public API/MCP:** Hono surfaces live in `src/server/api/app.ts` (`/api/v1/*`,
   `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only
   `/mcp`). `/api/v1/account/*` (`src/server/api/account.ts`) is a same-origin BFF for the web app:
-  excluded from wildcard CORS/public bucket/OpenAPI/MCP, never cached. Never expose PII/seller
-  contact, account data, or writes in public API or `/mcp`. Update `docs/api.md` +
-  `src/server/api/openapi.ts` when public endpoints/shapes change.
+  excluded from wildcard CORS/public bucket/OpenAPI/MCP, never cached. `/mcp` exposes the default
+  nine read-only tools and rejects cross-site browser requests (403) and non-JSON `Content-Type`
+  (415). `ask_reklama55` delegation is opt-in via server-only `MCP_ASK_ENABLED=true|1` (default
+  off; `AGENT_ENABLED=false/0` still disables it, requires `OPENCODE_API_KEY`, and uses its own
+  fail-closed `AGENT_RATE_LIMITER` scope); `/api/v1/meta` `mcpTools` and `/llms.txt` must reflect
+  only the callable tools for the deployment. Unknown numeric REST `cat`/`catId` return 404
+  `CATEGORY_NOT_FOUND`. Never expose PII/seller contact, account data, or writes in public API or
+  `/mcp`. Update `docs/api.md` + `src/server/api/openapi.ts` when public endpoints/shapes change.
 - **Local store:** all client persistence goes through `src/lib/local-store.ts` (IndexedDB +
   localStorage fallback, versioned/sanitized, cross-tab sync) and `useLocalStore`. Hydration must
   stay SSR-safe (server snapshot on SSR, hydrate client-only). Bump `STORAGE_VERSION` and sanitize
-  on shape changes.
+  on shape changes. Saved-sync ownership is epoch/generation guarded: detach account-linked saved
+  state on explicit guest state, logout, session expiry or account switch; preserve guest saves and
+  explicitly pending local additions; surface sync status/retry in `SavedPage`.
 - **PWA:** `bun run build` runs `scripts/build-sw.mjs` to inject the precache list into
   `dist/client/sw.js` from `public/sw.template.js`; update the template for caching changes and
   bump cache versions when changing cache semantics. Never cache `/api/*`, `/_serverFn*`,
@@ -164,7 +178,10 @@ crawl the catalog, poll private accounts, or build a price history.
   safe 404 fallbacks); ads add `product:price:*`/availability only for fixed known prices.
   Indexable search landings are clean base/category/city searches; all filtered/sorted/paginated
   combinations stay `noindex, follow`. Sitemap/robots always use the request origin; deploy builds
-  require a public HTTPS `VITE_SITE_URL` via `scripts/check-site-url.mjs`.
+  require a public HTTPS `VITE_SITE_URL` via `scripts/check-site-url.mjs`. `buildSitemapXml` is
+  static (no upstream taxonomy/city URLs), excludes noindex pages (including `/{locale}/notice`),
+  and `/sitemap.xml?query` redirects 301 to `/sitemap.xml`. The notice page is `noindex, follow`
+  and linked from the footer.
 - **Testing:** minimal `bun test` + RTL tests for happy paths and regressions. No Playwright, no
   exhaustive test matrices. Verify with `bun run check`, relevant `bun test`, and `bun run build`
   before finishing.
@@ -189,13 +206,16 @@ crawl the catalog, poll private accounts, or build a price history.
   account UI + posting wizard + messages + sync, SEO/JSON-LD, security/rate limits, D1/account
   hardening, minimal tests.
 - **Accounts/writes:** D1 sessions (`DB`, `migrations/0001_account_sessions.sql`), AES-GCM
-  encrypted upstream token, `__Host-r5_session` cookie, CSRF checks, `AUTH_RATE_LIMITER`,
-  login/register/forgot-password/resend/logout/me, favorites + saved-search automatic background
-  sync (first-link merge, account-authoritative resync, local write-through rollback), messages
+  encrypted upstream token, `__Host-r5_session` cookie (7-day sliding, 30-day absolute cap,
+  refreshed renewal cookie), CSRF checks, streaming bounded bodies (32 KB JSON / 7 MB upload),
+  `AUTH_RATE_LIMITER`, login/register/forgot-password/resend/logout/me, favorites + saved-search
+  automatic background sync (first-link merge, account-authoritative resync, pending local
+  additions, ownership detach on guest/logout/expiry/account switch, local write-through rollback,
+  SavedPage status/retry), messages
   inbox/reply/read/delete, my ads + posting wizard (`/post`,
   `/post/$adId`) with dynamic schema/upload/draft/preview/edit/delete, profile edit + password
-  change. Account deletion/premium payments link to official Reklama5. Account/write actions are
-  not exposed via public API/MCP/WebMCP tools.
+  change (revoking other sessions for the same user). Account deletion/premium payments link to
+  official Reklama5. Account/write actions are not exposed via public API/MCP/WebMCP tools.
 - **Deferred/not implemented:** WebMCP eval run in CI (requires external evaluation setup),
   historical price tracking, Web Push alerts, payments/premium
   promotion, social OAuth.

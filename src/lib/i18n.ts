@@ -45,7 +45,8 @@ const mk = {
   'search.reset': 'Исчисти',
   'search.sort': 'Подреди',
   'search.promoted': 'Промотивни',
-  'search.promotedNote': 'Платено место, одвоено од органските резултати.',
+  'search.promotedNote':
+    'Промотивните ознаки доаѓаат од податоците на Reklama5 и се одвоени од органските резултати. reklama55 не продава промоција.',
   'search.organic': 'Органски резултати',
   'search.empty.title': 'Нема резултати за оваа комбинација.',
   'search.empty.body':
@@ -92,7 +93,8 @@ const mk = {
   'ad.notFound.title': 'Огласот не постои или е отстранет.',
   'ad.notFound.body': 'Можеби е продаден. Пребарај слични огласи во истата категорија.',
   'footer.data':
-    'Независен, некомерцијален експеримент. Не е поврзан со Reklama5. Благодарност до тимот на Reklama5.',
+    'Независен, некомерцијален експеримент со податоци од Reklama5. Не е поврзан, спонзориран или одобрен од Reklama5; благодарност до тимот на Reklama5. Без реклами, претплати, надоместоци, платени места, продажба на податоци или планови за монетизација. Огласите, содржината, името и заштитните знаци на Reklama5 им припаѓаат на Reklama5 и нивните сопственици. Изворниот код на reklama55 е под лиценца MIT.',
+  'footer.notice': 'Известување и атрибуција',
   'footer.mk': 'Македонски',
   'footer.en': 'English',
   'footer.language': 'Јазик',
@@ -156,7 +158,8 @@ const en: Record<MessageKey, string> = {
   'search.reset': 'Clear',
   'search.sort': 'Sort',
   'search.promoted': 'Promoted',
-  'search.promotedNote': 'Paid placement, kept separate from organic results.',
+  'search.promotedNote':
+    'Promoted labels come from Reklama5 listing data and are kept separate from organic results. reklama55 does not sell promotion.',
   'search.organic': 'Organic results',
   'search.empty.title': 'No results for this combination.',
   'search.empty.body':
@@ -203,7 +206,8 @@ const en: Record<MessageKey, string> = {
   'ad.notFound.title': 'This listing does not exist or was removed.',
   'ad.notFound.body': 'It may be sold. Search similar listings in the same category.',
   'footer.data':
-    'Independent, non-commercial experiment. Not affiliated with Reklama5. With thanks to the Reklama5 team.',
+    'Independent, non-commercial experiment using listing data from Reklama5. Not affiliated with, sponsored by, or endorsed by Reklama5; with thanks to the Reklama5 team. No ads, subscriptions, fees, paid placements, sale of data, or plans to monetize. Reklama5 listings, content, name and trademarks belong to Reklama5 and their respective owners. Original reklama55 code is MIT licensed.',
+  'footer.notice': 'Notice and attribution',
   'footer.mk': 'Македонски',
   'footer.en': 'English',
   'footer.language': 'Language',

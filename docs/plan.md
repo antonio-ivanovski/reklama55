@@ -421,22 +421,30 @@ Per `docs/skills.md` and `build-webmcp-tools`; design tools before code.
 `src/server/services/account.server.ts`; no passwords stored; D1 `sessions`
 (`migrations/0001_account_sessions.sql`, hashed session id, AES-GCM encrypted upstream token via
 `SESSION_ENCRYPTION_KEY` or a domain-separated `UPSTREAM_PROXY_TOKEN` derivation, user id, expiry
-with sliding renewal); `__Host-r5_session` Path=/ HttpOnly Secure SameSite=Lax cookie; same-origin
-+ `x-r5-csrf: 1` mutation checks; `AUTH_RATE_LIMITER` scopes (`login`, `register`, `password`,
-`write`, fail-closed on binding errors); generic errors; no tokens/passwords in logs or HTML;
-`Cache-Control: no-store`; upstream 401 clears the session row and cookie. Account routes are
-excluded from wildcard CORS and the public API bucket and are not in OpenAPI/MCP.
+with sliding renewal plus a 30-day absolute cap from `created_at` and refreshed renewal cookie);
+`__Host-r5_session` Path=/ HttpOnly Secure SameSite=Lax cookie; same-origin + `x-r5-csrf: 1`
+mutation checks; `AUTH_RATE_LIMITER` scopes (`login`, `register`, `password`, `write`, fail-closed
+on binding errors); streaming bounded bodies (JSON ≤32 KB, multipart upload requests ≤7 MB,
+magic-byte image checks ≤6 MB); password change deletes other sessions for the same user; generic
+errors; no tokens/passwords in logs or HTML; `Cache-Control: no-store`; upstream 401 clears the
+session row and cookie. Account routes are excluded from wildcard CORS and the public API bucket and
+are not in OpenAPI/MCP.
 
 **Tiers:**
 
 - W1 identity: login, register, forgot password, logout, me, resend verification if supported.
 - W2 favorites + saved searches: account source of truth; first-link merge of local guest items;
   optimistic write-through UI with rollback; automatic background resync on page open/route
-  changes, focus/visibility, reconnect and 5-minute visible polling; saved page switches seamlessly.
+  changes, focus/visibility, reconnect and 5-minute visible polling; pending local additions
+  preserved without resurrecting remote deletions; ownership teardown on explicit guest state,
+  session expiry, logout or account switch with generation/ownership guards rejecting stale
+  in-flight results; SavedPage surfaces idle/syncing/synced/error status and retry. Saved page
+  switches seamlessly.
 - W3 messaging: inbox, unread count, conversation, reply, mark read, delete; no realtime socket
   (refetch on focus/manual).
 - W4 my ads: list, status, statistics if returned, dynamic edit form from
-  `GetPlaceAdForm?catId`, create/edit via `AddUpdateAd`, photo upload, draft autosave locally,
+  `GetPlaceAdForm?catId`, create/edit via `AddUpdateAd`, photo upload (multipart request ≤7 MB,
+  JPEG/PNG/WebP image ≤6 MB magic-byte checks), draft autosave locally,
   preview + explicit publish confirmation, delete with confirm; double-submit guard.
 - W5 profile basics + password change. Account deletion/premium payments link to official
   Reklama5 pages.
@@ -773,7 +781,34 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 - [x] **Metadata builder:** `src/lib/page-head.ts` centralizes complete Open Graph + Twitter metadata for every route: localized title/description/robots, `og:title/description/type/url/site_name/locale/locale:alternate/image/secure_url/type/width/height/alt`, `twitter:card=summary_large_image` + title/description/image/alt, absolute 1200×630 PNG card URLs, canonical + `mk`/`en`/`x-default` alternates only on indexable pages, and safe noindex fallbacks for missing/404 routes. Ads add `og:type=product` and `product:price:amount/currency/availability` only for fixed known prices. Listing text is plain-sanitized and length-clamped; share titles drop the trailing brand suffix while document titles keep it. All route heads migrated; root keeps document essentials plus a complete safe fallback without duplicate tags.
 - [x] **OG image service:** server-only `src/server/og/` renders PNG cards with Satori (`satori/standalone` + layout WASM) and `@resvg/resvg-wasm`, bundled Cyrillic+Latin static WOFF2 subsets (Unbounded 700/800, Onest 400/500/700; OFL notices included) and design-token templates. Routes: `/og/{locale}/{home|search|agent|playground|saved|compare|account|post|edit|default}.png`, `/og/{locale}/c/{slug}.png`, `/og/{locale}/b/{slug}.png`, `/og/{locale}/ad/{id}.png`. Ad cards use a split photo + paper info panel with rotated butter price sticker, sanitized title/category, location/date/id and truthful badges; no-photo/failure uses a category-tone no-photo layout. Ad photos are server-fetched only from allowlisted HTTPS Reklama5/r5 hosts with manual redirects, 1.5 s timeout, 3 MB cap and JPEG/PNG sniffing. GET/HEAD only; invalid routes 404 no-store, non-GET/HEAD 405; generated cards edge-cache via Cache API (static/hubs 1 h browser/24 h edge, ads 30 min/1 h edge), with prebuilt locale fallback PNGs (`public/og/` + embedded) on missing ads/render failure. `/og/*` gets CORP cross-origin; no API bucket, OpenAPI/MCP or service-worker precache changes.
 - [x] **Route indexability:** index home, category/brand hubs, existing ads, agent, and only clean search landings (base, category-only, city-only); keyword query, price bounds, property filters, non-default sort, page > 1 and combined category+city become `noindex, follow`. `saved`, `compare` and `agent/playground` are `noindex, follow`; `account`, `post` and `post/{id}` are `noindex, nofollow`; missing/404 pages render noindex defaults with no canonical/hreflang. All pages (including noindex) still emit complete OG/Twitter metadata.
-- [x] **Canonical/sitemap/robots:** `normalizeCanonicalSearch` drops presentation-only `view` and `sort`, keeping `page > 1`; `isIndexableSearchState` drives robots. Sitemap removes noindex pages (`saved`, `compare`, `account`) while keeping home, clean search landings, agent, hubs and key category/city landings (still bounded, no catalog crawl). `buildSitemapXml(origin)` and `buildRobotsTxt(origin)` use the incoming request origin on `/sitemap.xml` and `/robots.txt`, keeping all sitemap URLs on the sitemap host even if build config differs; robots disallows `/api/`, `/mcp`, `/_serverFn/` and keeps `/og/` crawlable.
+- [x] **Canonical/sitemap/robots:** `normalizeCanonicalSearch` drops presentation-only `view` and `sort`, keeping `page > 1`; `isIndexableSearchState` drives robots. Sitemap is a static bounded URL set (<300 URLs, no upstream taxonomy/city loads) with per-locale home, search and agent, curated category/brand hubs and key category `?cat=` landings; it removes noindex pages (`saved`, `compare`, `account`, `post`, `notice`) and city landings, and query-string requests redirect 301 to `/sitemap.xml`. `buildSitemapXml(origin)` and `buildRobotsTxt(origin)` use the incoming request origin on `/sitemap.xml` and `/robots.txt`, keeping all sitemap URLs on the sitemap host even if build config differs; robots disallows `/api/`, `/mcp`, `/_serverFn/` and keeps `/og/` crawlable.
 - [x] **Structured data:** truthful IDs added to the existing graph — WebSite + embedded Organization IDs, Product + Offer IDs, CollectionPage `@id` and WebSite `isPartOf` reference; existing Product/Offer/CollectionPage/BreadcrumbList/ItemList fields unchanged and no invented brand/condition/ratings/counts.
 - [x] **Origin guard:** deploy workflow validates repository variable `SITE_URL` with `scripts/check-site-url.mjs` before building; the script rejects missing/non-HTTPS/placeholder origins and is also used by `bun run deploy`. Sitemap/robots are request-origin safe; canonical/OG/JSON-LD still require build-time `VITE_SITE_URL`, which the guard enforces.
 - [x] **Verification:** `bun run check` passes, full `bun test` passes (656 tests across 68 files), `bun run build` passes; fresh preview HTML checks cover MK/EN home, indexable vs filtered search, category/brand hubs, ads (photo + no-photo + missing), agent/playground, saved/compare/account/post/edit and 404s (single OG/robots/card tags, no `.example` in sitemap/robots, correct HTTP status/robots/canonical/hreflang); generated cards visually checked at 1200×630 with Cyrillic, long titles/prices, real ad photo, no-photo and fallback states; `/og/*` cache headers/CORP/Cache API key separation verified.
+
+---
+
+## 11. Launch alignment and hardening notes (2026-12-16, implemented)
+
+- [x] **Attribution and notice:** promoted-result copy attributes flags to Reklama5 listing data and
+  states that reklama55 does not sell promotion; footer, `/api/v1/meta` disclaimer and `/llms.txt`
+  mirror the full NOTICE positioning (no affiliation/sponsorship/endorsement, no ads/subscriptions/
+  fees/paid placements/sale of data/monetization, Reklama5 trademarks/content ownership and MIT
+  scope). The bilingual `/{locale}/notice` page is linked from the footer, `noindex, follow` and
+  excluded from the sitemap.
+- [x] **Discovery metadata:** `/api/v1/meta` `mcpTools` and `/llms.txt` advertise the default nine
+  read-only MCP tools; `ask_reklama55` is registered/advertised/callable only with server-only
+  `MCP_ASK_ENABLED=true|1` (default off) and `/llms.txt` uses an unambiguous site-origin base URL.
+  `/mcp` rejects cross-site browser requests (403) and non-JSON `Content-Type` (415); unknown
+  numeric REST `cat`/`catId` return 404 `CATEGORY_NOT_FOUND`; OpenAPI documents 429/`Retry-After`.
+- [x] **Account/session hardening:** session renewal is capped at 30 days absolute and emits a
+  refreshed cookie only when expiry advances; password change revokes other sessions for the same
+  user; JSON bodies are stream-read to 32 KB and multipart upload requests to 7 MB before parsing
+  (413, no upstream call) with image bytes still capped at 6 MB.
+- [x] **Saved sync ownership/status:** ownership epochs and per-account generations reject stale
+  in-flight reconciles after logout, guest state, session expiry or account switch; account-linked
+  saved ads/searches/collections detach while local data with no linked account stays intact;
+  explicitly pending local additions are pushed and cleared without resurrecting remote deletions;
+  SavedPage exposes idle/syncing/synced/error status with retry.
+- [x] **Verification:** targeted shell/notice/API tests and `bun run build` pass (route tree
+  regenerated for `/{locale}/notice`).

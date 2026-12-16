@@ -35,6 +35,16 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   Server tools are read-only catalog lookups; client tools only update local UI/search/saved/
   compare state. No account, messaging, posting, payment or seller-contact tools exist, and
   listing text is passed as untrusted data with prompt-injection instructions.
+- **Public MCP (`POST /mcp`).** Stateless read-only JSON-RPC surface exposing nine public read-only
+  tools by default. The `ask_reklama55` delegation tool is opt-in through server-only
+  `MCP_ASK_ENABLED=true|1` (absent/false keeps it out of `tools/list`, instructions,
+  `/api/v1/meta` and `tools/call`, which returns unknown tool); when enabled it remains subject to
+  the `AGENT_ENABLED=false/0` kill switch, server-only `OPENCODE_API_KEY`, its own fail-closed
+  `AGENT_RATE_LIMITER` scope (`agent:delegation:<ip>`) and the bounded read-only delegation
+  policy. `/mcp` rejects cross-site browser requests (`Sec-Fetch-Site` other than
+  `same-origin`/`none`, or mismatched `Origin`) with HTTP 403 and requires
+  `Content-Type: application/json` (HTTP 415 otherwise), validates dual-era protocol headers, and
+  byte-bounds bodies to 65,536 bytes before parsing.
 - **Third-party listing content is untrusted input.** Reklama5 listing titles, descriptions,
   category names, specs, message text and image URLs are treated as untrusted data:
   - Titles/subtitles are stripped of HTML; descriptions are sanitized to plain text/excerpts.
@@ -70,6 +80,12 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   registration, password recovery or password change and are never stored, logged or cached by
   reklama55. The Reklama5 session token is encrypted at rest in D1; see “Accounts and writes”
   below.
+- **Bounded request bodies.** Account BFF JSON mutations are read with a streaming 32 KB byte cap
+  (`readBoundedText`) and multipart upload requests with a streaming 7 MB byte cap
+  (`readBoundedBytes`) before parsing or validation; malformed or oversized `Content-Length`
+  headers and over-budget chunked streams are rejected with 413 (`VALIDATION_ERROR` for JSON,
+  `UPLOAD_FAILED` for uploads), and no upstream call is made. Upload image bytes remain capped at
+  6 MB with JPEG/PNG/WebP magic-byte checks.
 - **Uploads.** The BFF accepts only `image/jpeg`, `image/png` and `image/webp` up to 6 MB, checks
   magic bytes before forwarding, uploads one file per request, and rejects non-image bodies. Upload
   response filenames must match the generated image-name pattern. Uploaded file names are validated
@@ -98,8 +114,11 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
 
 - **Session storage (D1 `DB`):** `migrations/0001_account_sessions.sql` creates `sessions` keyed by
   the SHA-256 hash of the session id. Rows hold `user_id`, `token_ciphertext`, timestamps and expiry
-  (7 days, sliding renewal in the second half of the lifetime); raw session ids and plaintext
-  upstream tokens are never stored in D1.
+  (7 days, sliding renewal in the second half of the lifetime, with an absolute 30-day cap measured
+  from `created_at`; renewal updates `expires_at` only up to the cap); raw session ids and plaintext
+  upstream tokens are never stored in D1. Reading a session past either expiry deletes the row and
+  treats it as unauthenticated. After a successful password change, all other sessions for the same
+  `user_id` are deleted while the current session is kept; other users are unaffected.
 - **Token encryption:** AES-GCM (WebCrypto, random 12-byte IV per write, key import with
   encrypt/decrypt only). Key source: optional server-only `SESSION_ENCRYPTION_KEY` (base64url
   32-byte key or hashed strong secret); otherwise a domain-separated SHA-256 of the existing
@@ -107,9 +126,13 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
   again); set `SESSION_ENCRYPTION_KEY` to decouple rotation. Failures throw `AccountConfigError` →
   503 `ACCOUNTS_UNAVAILABLE`, never fall back to plaintext.
 - **Cookie:** `__Host-r5_session=<43-char base64url>`; `Path=/; HttpOnly; Secure;
-  SameSite=Lax; Max-Age=604800` (no `Domain`, host-only). Logout, session expiry and upstream
-  authentication failures clear it with `Max-Age=0`. Reading/renewing checks expiry and decrypts
-  the token; D1 errors or missing bindings fail closed for auth routes.
+  SameSite=Lax; Max-Age=604800` (no `Domain`, host-only). When sliding renewal advances the stored
+  expiry (within the 30-day cap), the response includes a refreshed `__Host-r5_session` cookie with
+  a fresh `Max-Age=604800`; if the expiry cannot advance, no cookie is emitted. Logout, session
+  expiry/absolute-cap rejection, and upstream authentication failures clear it with `Max-Age=0`; a
+  `/me` request with a stale cookie clears it as well. Reading/renewing checks both the stored and
+  absolute expiry and decrypts the token; D1 errors or missing bindings fail closed for auth
+  routes.
 - **CSRF/origin:** every mutation (`POST`/`PUT`/`DELETE`) requires same-origin `Origin` (exact match
   with the request URL origin) and the custom `x-r5-csrf: 1` header; the client sends both
   (`credentials: 'same-origin'`). Missing or wrong origin/header → 403 `CSRF_REJECTED`. `GET`
@@ -141,9 +164,15 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
 - **Local saved sync:** first sign-in links the device and merges guest favorites/saved searches
   with the account (canonical query dedupe); afterwards automatic background resync mirrors the
   account (active on authenticated page open, route changes, focus/visibility, reconnect and
-  5-minute visible polling; silent failures retry on the next trigger). Optimistic save/remove
-  actions write through and roll back on API failure, and the device store remains the offline
-  source for saved items.
+  5-minute visible polling; background failures stay silent and leave status for manual retry).
+  Optimistic save/remove actions write through and roll back on API failure, and the device store
+  remains the offline source for saved items. Local additions made before session resolution or
+  while write-through is pending are tracked as pending and pushed/retained without resurrecting
+  remote deletions; confirmation clears their pending markers. Explicit guest state, session
+  expiry (`r5:session-expired`), logout or a different account detaches account-linked saved ads,
+  searches and collections and bumps an ownership epoch so any in-flight sync result is rejected;
+  when no account is linked, local guest data is left intact. `SavedPage` surfaces
+  idle/syncing/synced/error status plus a sync or retry action.
 - **Out of scope (official links):** account deletion, premium subscriptions/payments and social
   OAuth; the UI links to reklama5.mk for these.
 
@@ -219,6 +248,10 @@ Public API surfaces and account routes use Cloudflare Workers Rate Limiting conf
   binding errors so a limiter outage cannot become uncapped model spending. Public `/og/*` PNG
   cards are not in an API bucket; they validate routes strictly, edge-cache successful cards and
   fall back to prebuilt images on render failure.
+- **MCP `ask_reklama55` delegation (opt-in):** when enabled with `MCP_ASK_ENABLED=true|1`, calls
+  use a separate fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20 requests /
+  60 s per IP), independent of chat `agent:chat:<ip>` and the general `/mcp` bucket; permission or
+  config failures fail closed without invoking the delegation engine.
 
 Limits are approximate and per-colo; they are not a global quota. Exceeding a limit returns HTTP
 429 with `Retry-After: 60` and code `RATE_LIMITED` (MCP returns the HTTP-level error body). The
@@ -295,7 +328,12 @@ experiment maintained on a best-effort basis, so no response-time SLA is offered
 - Every cookie-authenticated mutation requires both same-origin `Origin` and `x-r5-csrf: 1`;
   keep CSRF checks server-side even though CSP `form-action` narrows cross-origin forms.
 - Session cookies stay `HttpOnly; Secure; SameSite=Lax` host-only (`__Host-` prefix); tokens are
-  AES-GCM encrypted in D1 and never exposed to client JS, responses, logs or HTML.
+  AES-GCM encrypted in D1 and never exposed to client JS, responses, logs or HTML. Keep renewal
+  within the 30-day absolute cap, delete other sessions for the same user on password change, and
+  keep local saved-sync state ownership-checked on logout/guest/account switch.
+- Keep account JSON bodies streaming-capped at 32 KB and upload requests at 7 MB (image bytes
+  ≤6 MB) without trusting `Content-Length`; keep `/mcp` cross-site 403 and JSON Content-Type 415
+  guards, and keep `MCP_ASK_ENABLED` opt-in default off with its own fail-closed limiter scope.
 - Move CSP toward nonces/hashes if any user- or third-party-derived HTML rendering is introduced;
   all third-party/account text stays sanitized/plain text.
 - Keep uploads restricted to JPEG/PNG/WebP ≤6 MB with magic-byte checks and the exact proxy

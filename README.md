@@ -13,8 +13,9 @@ Macedonian is the default UI language; English is secondary.
 
 **This is an experiment, not a product.** There are no ads, subscriptions, fees, paid placements,
 sale of data, or plans to monetize the project. Promoted labels in the interface only reflect
-listing data from Reklama5; reklama55 does not sell promotion. The experiment may change, break, or
-be unavailable at any time, and has no SLA.
+listing data from Reklama5; reklama55 does not sell promotion. The full notice and attribution are
+available in the app at `/{locale}/notice` (linked from the footer). The experiment may change,
+break, or be unavailable at any time, and has no SLA.
 
 ## Explore
 
@@ -28,16 +29,20 @@ be unavailable at any time, and has no SLA.
 - **Local-first saved & compare:** IndexedDB store with localStorage fallback and cross-tab sync for
   saved ads/notes, collections, saved searches, recent searches, drafts, import/export, and compare
   of up to four listings at `/{locale}/compare?ids=…`. Signed-in saved items stay in step with the
-  Reklama5 account automatically on page open and periodic background refresh.
+  Reklama5 account automatically on page open and periodic background refresh, with pending local
+  additions preserved, state ownership detached on sign-out/account switch, and sync status/retry
+  shown on the saved page.
 - **PWA:** manifest, app icons, offline shell and a hand-written service worker that caches static
   assets and 200 HTML route shells only (never `/api/*`, server functions, or cross-origin data).
 - **Agent layer:** AI assistant chat at `/{locale}/agent` (streaming responses, structured tool
   calls, listing cards, save/compare actions, local history) with contextual "Ask assistant" entry
   points on search and listing pages; page-scoped WebMCP tools and playground at
   `/{locale}/agent/playground`; public read-only REST `/api/v1/*`, OpenAPI 3.1 at
-  `/api/openapi.json` and `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, and
-  stateless read-only `/mcp`. Account, messaging, posting and write actions are not exposed as
-  agent tools, and public API/MCP responses never include seller contact details.
+  `/api/openapi.json` and `/openapi.json`, `/llms.txt`, `/robots.txt`, static `/sitemap.xml`, and
+  stateless read-only `/mcp` (nine default public tools; opt-in `ask_reklama55` delegation only
+  via server-only `MCP_ASK_ENABLED=true|1`, off by default). Account, messaging, posting and write
+  actions are not exposed as agent tools, and public API/MCP responses never include seller contact
+  details.
 - **Visual exploration:** custom ink+tone category illustrations (382 level-1/2 glyphs covering the
   live taxonomy via a generated manifest and semantic level-3/4 mapping), subject glyphs, nine
   car body silhouettes, monochrome brand marks from Simple Icons with monogram fallback, compact home
@@ -45,9 +50,11 @@ be unavailable at any time, and has no SLA.
   ad-page price context, category and brand hubs, search suggestions, recently viewed/searches, and
   a persisted €/MKD display toggle (pegged 61.5, `≈` markers).
 - **Optional account & posting flows:** same-origin `/api/v1/account/*` server BFF on Cloudflare D1
-  sessions with AES-GCM encrypted session tokens, CSRF checks and fail-closed auth rate limits.
-  Includes login/register/forgot-password, profile edit and password change, automatic
-  favorites/saved-search resync, messages, my ads, and a dynamic posting/edit wizard with image upload, draft autosave,
+  sessions with AES-GCM encrypted session tokens, 7-day sliding sessions capped at 30 days
+  absolute, CSRF checks, streaming bounded request bodies (32 KB JSON, 7 MB upload) and fail-closed
+  auth rate limits. Includes login/register/forgot-password, profile edit and password change
+  (revoking other sessions for the same user), automatic favorites/saved-search resync, messages,
+  my ads, and a dynamic posting/edit wizard with image upload, draft autosave,
   preview and delete. Passwords are never stored by reklama55. Account deletion, premium features
   and payments remain on the official Reklama5 site.
 
@@ -88,7 +95,9 @@ bun run db:migrate:local   # apply D1 account-session migrations to local .wrang
   AI assistant uses OpenCode Go with `OPENCODE_API_KEY` (model `deepseek-v4.1-flash`, low
   reasoning, stable session id per conversation sent as `x-opencode-session`). Set secrets with
   `wrangler secret put` for production and put local values in ignored `.dev.vars` (see
-  `.dev.vars.example`); never commit them. Set `AGENT_ENABLED=false` to disable chat.
+  `.dev.vars.example`); never commit them. Set `AGENT_ENABLED=false` to disable chat. Public MCP
+  `ask_reklama55` delegation is off by default and requires server-only `MCP_ASK_ENABLED=true` (or
+  `1`) in addition to `OPENCODE_API_KEY`; the default MCP surface exposes nine read-only tools.
 
 ## Deploying your own copy
 

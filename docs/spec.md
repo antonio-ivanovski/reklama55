@@ -32,13 +32,15 @@ Macedonian is the default UI language; English is secondary.
 - Live public search, filters, categories, cities, home featured ads, ad details and seller info.
 - Keyword search with explicit category, city, price and schema-driven property filters; natural-language discovery is handled by the AI assistant.
 - Saved ads, saved searches, compare (up to 4), collections with notes; local-first, automatically
-  merged and resynced with the signed-in account (account-authoritative after first device link).
+  merged and resynced with the signed-in account (account-authoritative after first device link,
+  preserving pending local additions, detaching owned state on guest/logout/expiry/account switch,
+  and surfacing sync status).
 - Price context on ad pages from comparable API results.
 - PWA: installable, offline shell and offline saved ads.
 - Optional account and posting flows through a same-origin server BFF: login, register, forgot
   password (the service emails a generated new password), logout, favorites, saved searches,
   messages, my ads, create/edit/delete ad with photo upload, profile basics and password change.
-- AI assistant chat at `/{locale}/agent` (AI SDK 7 streaming with OpenCode Go; multiple local conversations) + WebMCP playground at `/{locale}/agent/playground` + OpenAPI + `llms.txt` + dual-era read-only `/mcp` (including bounded `ask_reklama55` delegation).
+- AI assistant chat at `/{locale}/agent` (AI SDK 7 streaming with OpenCode Go; multiple local conversations) + WebMCP playground at `/{locale}/agent/playground` + OpenAPI + `llms.txt` + dual-era read-only `/mcp` (nine default read-only tools; bounded `ask_reklama55` delegation only with opt-in `MCP_ASK_ENABLED=true|1`).
 
 **Out / deferred:**
 
@@ -116,8 +118,9 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   clear actions.
 - AI assistant at `/{locale}/agent`: streaming chat with structured server read tools (search, listing detail, filters, categories/cities, price context, similar ads) and client UI actions (apply search, open listing, save for confirmed guests, compare). Contextual "Ask assistant" entry points on search and listing pages; multiple local conversations persist through the local store with migration from the earlier single-chat draft. The WebMCP playground lives at `/{locale}/agent/playground`.
 
-Design direction lives in `docs/design.md`. Public positioning copy appears in the footer, API
-metadata, discovery files and the README/NOTICE.
+Design direction lives in `docs/design.md`. Public positioning copy appears in the footer,
+the public `/{locale}/notice` page, API metadata/disclaimer, discovery files and the
+README/NOTICE.
 
 ## Architecture
 
@@ -224,17 +227,23 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   session token; sign-in is exchanged server-side and the token is encrypted at rest with AES-GCM in
   D1 `sessions`, keyed by the SHA-256 hash of a random session id (`SESSION_ENCRYPTION_KEY`
   optional; otherwise derived from server-only `UPSTREAM_PROXY_TOKEN`). Cookie
-  `__Host-r5_session` uses `HttpOnly; Secure; SameSite=Lax; Path=/` with a 7-day sliding expiry.
+  `__Host-r5_session` uses `HttpOnly; Secure; SameSite=Lax; Path=/` with a 7-day sliding expiry,
+  a refreshed cookie when renewal advances expiry, and an absolute 30-day cap from creation.
+  Password change revokes other sessions for the same user. Account BFF JSON mutations read at most
+  32 KB and multipart upload requests at most 7 MB through streaming byte-bounded readers (413 on
+  invalid/oversized `Content-Length` or over-budget streams before parsing or upstream calls).
   Mutations require same-origin `Origin` and `x-r5-csrf: 1`; `AUTH_RATE_LIMITER` scopes (`login`,
   `register`, `password`, `write`) fail closed on limiter errors; public GET limiter uses the
   `account` bucket. Passwords are forwarded once and never stored, logged or included in HTML.
 - Write tiers: W1 identity (login/register/forgot-password generated-password email/
   resend-verification/logout/me); W2 favorites + saved searches with first-link local merge,
   canonical dedupe, account-authoritative background resync (page open, focus/visibility,
-  reconnect, 5-minute visible polling) and optimistic write-through rollback; W3 messaging (inbox received/posted, unread counts, thread,
+  reconnect, 5-minute visible polling), optimistic write-through rollback, pending local additions
+  preserved without resurrecting remote deletions, ownership teardown on explicit guest state,
+  session expiry, logout or account switch, and sync status/retry in SavedPage; W3 messaging (inbox received/posted, unread counts, thread,
   reply, mark read, delete); W4 my ads list/stats, dynamic category-driven post/edit form from
-  `GetPlaceAdForm?catId=`, photo upload (JPEG/PNG/WebP ≤6 MB magic-byte checks, main photo/reorder/
-  remove), local draft autosave/restore, preview + explicit publish confirmation, double-submit
+  `GetPlaceAdForm?catId=`, photo upload (multipart request ≤7 MB, JPEG/PNG/WebP ≤6 MB magic-byte
+  checks, main photo/reorder/remove), local draft autosave/restore, preview + explicit publish confirmation, double-submit
   guard, delete confirm; W5 profile edit + password change. Account deletion, premium features,
   payments and social OAuth remain on the official Reklama5 site.
 - Container proxy allowlist is limited to GET/POST `https://reklama5.mk/apiWeb/...` plus POST only
@@ -257,9 +266,9 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 
 ### Public MCP
 
-- `POST /mcp` is the stateless read-only MCP endpoint (same public rate bucket, `Cache-Control: no-store`, 64 KiB byte-bounded body). Dual-era protocol support: legacy `initialize` negotiation for `2025-03-26`, `2025-06-18`, `2025-11-25` and modern `2026-07-28` requests with `MCP-Protocol-Version`, `_meta` version, `Mcp-Method` and `Mcp-Name` validation, `server/discover`, and structured JSON-RPC errors (`HeaderMismatch`, `UnsupportedProtocolVersionError`). Successful tool listings include `outputSchema`; successful tool calls include matching `structuredContent` and bounded text JSON.
-- Tools: `search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `similar_ads` and `ask_reklama55`. Results preserve per-id lookup statuses, use shared taxonomy/filter/listing capabilities, redact contact details before clipping, keep outputs within 1,500 characters, and expose explicit truncation/continuation metadata. No accounts, writes, seller contacts or raw third-party HTML.
-- `ask_reklama55` is controlled read-only delegation through the shared server runtime: `AGENT_ENABLED` kill switch, server-only `OPENCODE_API_KEY`, independent fail-closed `AGENT_RATE_LIMITER` bucket (`agent:delegation:*`), delegated policy (4 steps, 6 read-only catalog calls, 800 output tokens, 30s timeout, read-only allowlist excluding all client actions and recursive delegation), per-call random provider session id, and a compact structured result (`answer`, up to 4 listings and 2 price contexts) whose evidence comes only from actual tool results cited in the answer. Questions, answers and provider errors are never logged.
+- `POST /mcp` is the stateless read-only MCP endpoint (same public rate bucket, `Cache-Control: no-store`, JSON `Content-Type` required or HTTP 415, cross-site browser requests rejected with HTTP 403, 64 KiB byte-bounded body). Dual-era protocol support: legacy `initialize` negotiation for `2025-03-26`, `2025-06-18`, `2025-11-25` and modern `2026-07-28` requests with `MCP-Protocol-Version`, `_meta` version, `Mcp-Method` and `Mcp-Name` validation, `server/discover`, and structured JSON-RPC errors (`HeaderMismatch`, `UnsupportedProtocolVersionError`). Successful tool listings include `outputSchema`; successful tool calls include matching `structuredContent` and bounded text JSON.
+- Tools: default nine read-only tools `search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context` and `similar_ads`, plus opt-in `ask_reklama55` only when server-only `MCP_ASK_ENABLED=true|1`. Results preserve per-id lookup statuses, use shared taxonomy/filter/listing capabilities, redact contact details before clipping, keep outputs within 1,500 characters, and expose explicit truncation/continuation metadata. No accounts, writes, seller contacts or raw third-party HTML.
+- `ask_reklama55` is opt-in and disabled by default (absent from `tools/list`, instructions, `/api/v1/meta`, and unknown-tool calls unless `MCP_ASK_ENABLED=true|1`). When enabled it is controlled read-only delegation through the shared server runtime: `AGENT_ENABLED` kill switch, server-only `OPENCODE_API_KEY`, independent fail-closed `AGENT_RATE_LIMITER` bucket (`agent:delegation:*`), delegated policy (4 steps, 6 read-only catalog calls, 800 output tokens, 30s timeout, read-only allowlist excluding all client actions and recursive delegation), per-call random provider session id, and a compact structured result (`answer`, up to 4 listings and 2 price contexts) whose evidence comes only from actual tool results cited in the answer. Questions, answers and provider errors are never logged.
 
 ### WebMCP
 
@@ -279,7 +288,8 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   `run_saved_search`. Account reads and `initiate_*` write tools are not registered; accounts/writes
   live in the same-origin BFF and never in WebMCP/MCP/OpenAPI.
 - Public agent surfaces: SSR HTML, JSON-LD, `/llms.txt`, `/api/openapi.json`, dual-era read-only `/mcp`
-  (10 tools including controlled `ask_reklama55` delegation), `/agent` AI assistant chat with
+  (nine default read-only tools, plus opt-in `ask_reklama55` delegation only when
+  `MCP_ASK_ENABLED=true|1`), `/agent` AI assistant chat with
   multiple local conversations, and `/agent/playground` WebMCP playground using real
   `getTools`/`executeTool` when supported. Account tools are never exposed cross-origin.
 

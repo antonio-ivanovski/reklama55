@@ -10,7 +10,7 @@ import {
   buildMcpFilterOptions,
   negotiateProtocolVersion,
 } from '#/server/api/mcp'
-import { MCP_TOOL_NAMES } from '#/server/api/meta'
+import { MCP_OPT_IN_TOOL_NAMES, MCP_TOOL_NAMES } from '#/server/api/meta'
 import { buildRobotsTxt } from '#/server/api/robots'
 import { buildSitemapXml } from '#/server/api/sitemap'
 import { clearMemoryCache } from '#/server/cache.server'
@@ -111,6 +111,13 @@ describe('API discovery endpoints', () => {
     expect(body.llms).toBe('/llms.txt')
     expect(Array.isArray(body.endpoints)).toBe(true)
     expect(typeof body.disclaimer).toBe('string')
+    expect(body.disclaimer).toContain('not affiliated with, sponsored by, or endorsed by Reklama5')
+    expect(body.disclaimer).toContain(
+      'no ads, subscriptions, fees, paid placements, sale of data, or plans to monetize',
+    )
+    expect(body.disclaimer).toContain('does not sell promotion')
+    expect(body.disclaimer).toContain('trademarks belong to Reklama5')
+    expect(body.disclaimer).toContain('MIT licensed')
   })
 
   test('OpenAPI document is served at both paths', async () => {
@@ -125,6 +132,24 @@ describe('API discovery endpoints', () => {
       expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff')
       const body = bodies[index]
       expect(body?.openapi).toBe('3.1.0')
+      const info = body?.info
+      if (
+        typeof info !== 'object' ||
+        info === null ||
+        !('description' in info) ||
+        typeof info.description !== 'string'
+      ) {
+        throw new Error('OpenAPI info.description missing')
+      }
+      expect(info.description).toContain(
+        'not affiliated with, sponsored by, or endorsed by Reklama5',
+      )
+      expect(info.description).toContain(
+        'No ads, subscriptions, fees, paid placements, sale of data, or plans to monetize',
+      )
+      expect(info.description).toContain('does not sell promotion')
+      expect(info.description).toContain('trademarks belong to Reklama5')
+      expect(info.description).toContain('original reklama55 code is MIT licensed')
       const paths = body?.paths as Record<string, unknown>
       for (const expected of [
         '/api/v1/meta',
@@ -174,6 +199,7 @@ describe('API discovery endpoints', () => {
     expect(endpoint?.method).toBe('GET')
     expect((endpoint?.description ?? '').length).toBeGreaterThan(0)
     expect(body.mcpTools).not.toContain('ask_reklama55')
+    expect(body.mcpTools).toEqual([...MCP_TOOL_NAMES])
     expect(body.mcpTools).toHaveLength(9)
     expect(body.mcpProtocolVersions).toContain('2026-07-28')
     expect(body.mcpProtocolVersions).toContain('2025-03-26')
@@ -187,6 +213,7 @@ describe('API discovery endpoints', () => {
     )
     const body = await readJson<{ mcpTools: string[] }>(response)
     expect(body.mcpTools).toContain('ask_reklama55')
+    expect(body.mcpTools).toEqual([...MCP_TOOL_NAMES, ...MCP_OPT_IN_TOOL_NAMES])
     expect(body.mcpTools).toHaveLength(10)
   })
 
@@ -201,20 +228,41 @@ describe('API discovery endpoints', () => {
     expect(mcpPreflight.headers.get('Access-Control-Allow-Origin')).toBeNull()
   })
 
-  test('GET /llms.txt describes pages, API and MCP', async () => {
+  test('GET /llms.txt describes pages, API, default MCP tools and attribution', async () => {
     const response = await apiApp.request('/llms.txt')
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toContain('text/plain')
     const text = await response.text()
     expect(text).toContain('# reklama55')
+    expect(text).toContain(`Base URL: ${SITE_URL}\n`)
+    expect(text).not.toContain(`Base URL: ${SITE_URL}/api/v1`)
     expect(text).toContain('/api/v1')
     expect(text).toContain('/mcp')
     expect(text).toContain('/openapi.json')
-    expect(text).toContain('search_ads')
-    for (const name of ['get_ads', 'compare_listings', 'get_price_context', 'list_cities']) {
-      expect(text).toContain(name)
-    }
+    expect(text).toContain('/mk/notice')
+    expect(text).toContain('/en/notice')
+    expect(text).toContain(
+      'MCP public tools: `search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `similar_ads`',
+    )
+    expect(text).not.toContain('ask_reklama55')
+    expect(text).toContain('MCP_ASK_ENABLED=true')
+    expect(text).toContain('not affiliated with, sponsored by, or endorsed by Reklama5')
+    expect(text).toContain('does not sell promotion')
+    expect(text).toContain('MIT licensed')
     expect(text).not.toContain('UPSTREAM_PROXY_TOKEN')
+  })
+
+  test('GET /llms.txt reflects the MCP_ASK_ENABLED opt-in and advertises it only when enabled', async () => {
+    const response = await apiApp.request(
+      '/llms.txt',
+      undefined,
+      fakeEnv({ MCP_ASK_ENABLED: 'true' }),
+    )
+    expect(response.status).toBe(200)
+    const text = await response.text()
+    expect(text).toContain('`ask_reklama55`')
+    expect(text).toContain('MCP `ask_reklama55` is opt-in and enabled on this deployment')
+    expect(text).not.toContain('Default MCP exposes the nine read-only tools listed above.')
   })
 
   test('GET /robots.txt disallows internals and uses the request origin for the sitemap', async () => {
@@ -326,6 +374,11 @@ describe('MCP endpoint', () => {
     expect(initBody.result?.protocolVersion).toBe('2025-03-26')
     expect(initBody.result?.capabilities?.tools?.listChanged).toBe(false)
     expect(initBody.result?.serverInfo?.name).toBe('reklama55')
+    const baseInstructions = initBody.result?.instructions ?? ''
+    expect(baseInstructions).toContain('not affiliated with, sponsored by, or endorsed by Reklama5')
+    expect(baseInstructions).toContain('does not sell promotion')
+    expect(baseInstructions).toContain('original reklama55 code is MIT licensed')
+    expect(baseInstructions).not.toContain('ask_reklama55')
 
     const notification = await postMcp({ jsonrpc: '2.0', method: 'notifications/initialized' })
     expect(notification.status).toBe(202)
@@ -353,10 +406,7 @@ describe('MCP endpoint', () => {
       'similar_ads',
     ])
     expect(names).not.toContain('ask_reklama55')
-    const metaToolNames: readonly string[] = MCP_TOOL_NAMES.filter(
-      (name) => name !== 'ask_reklama55',
-    )
-    expect(names).toEqual([...metaToolNames])
+    expect(names).toEqual([...MCP_TOOL_NAMES])
     for (const tool of tools) {
       expect(tool.annotations?.readOnlyHint).toBe(true)
       expect(tool.annotations?.untrustedContentHint).toBe(true)
@@ -396,6 +446,21 @@ describe('MCP endpoint', () => {
     )
     expect(enabledNames).toContain('ask_reklama55')
     expect(enabledNames).toHaveLength(10)
+
+    const enabledInit = await postMcp(
+      {
+        jsonrpc: '2.0',
+        id: 230,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test' } },
+      },
+      {},
+      fakeEnv({ MCP_ASK_ENABLED: 'true' }),
+    )
+    const enabledInstructions =
+      (await readJson<RpcResponse>(enabledInit)).result?.instructions ?? ''
+    expect(enabledInstructions).toContain('ask_reklama55 is opt-in and enabled on this deployment')
+    expect(enabledInstructions).toContain('does not sell promotion')
 
     const enabledCall = await postMcp(
       {

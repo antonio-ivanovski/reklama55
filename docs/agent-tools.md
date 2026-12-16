@@ -320,17 +320,22 @@ Client-only live panel inside the normal shell (SSR-safe shell so it is readable
   enrichments) with Zod validation + rate limiting; OpenAPI 3.1 generated at `/api/openapi.json`.
   Public API responses never expose seller phone/email/website or account/write endpoints; the
   account BFF is same-origin only and excluded from OpenAPI/MCP. See `docs/api.md`.
-- **Read-only `/mcp`:** server-side remote MCP companion exposing public read/search/detail
-  capabilities (`search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`,
-  `list_categories`, `list_cities`, `get_price_context`, `similar_ads`) and controlled read-only
-  `ask_reklama55` research delegation. It supports dual-era protocol negotiation (`2025-03-26`
-  through `2025-11-25`, plus modern `2026-07-28` discovery/header validation), `server/discover`,
-  `outputSchema` with matching `structuredContent`, byte-bounded requests, strict public
-  validation and a separate fail-closed delegation rate-limit bucket. Redaction happens before
-  clipping; errors use structured `{ error, code, retryable }`; outputs obey the ≤1,500-character
-  budget with explicit truncation/continuation metadata. No account tools, writes, seller contact
-  details or recursive delegation. It is not a replacement for in-page WebMCP tools: page tools
-  operate the visible UI/local store; `/mcp` cannot touch local saved/compare or UI state.
+- **Read-only `/mcp`:** server-side remote MCP companion exposing nine default public read-only
+  tools (`search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`,
+  `list_categories`, `list_cities`, `get_price_context`, `similar_ads`). `ask_reklama55` research
+  delegation is opt-in and disabled by default: it is absent from `tools/list`, instructions and
+  `/api/v1/meta`, and `tools/call` returns JSON-RPC unknown-tool unless server-only
+  `MCP_ASK_ENABLED=true|1` is set; when enabled it is controlled read-only delegation with its own
+  fail-closed rate-limit bucket, still disabled by `AGENT_ENABLED=false/0`, and requires server
+  `OPENCODE_API_KEY`. It supports dual-era protocol negotiation (`2025-03-26` through
+  `2025-11-25`, plus modern `2026-07-28` discovery/header validation), `server/discover`,
+  `outputSchema` with matching `structuredContent`, byte-bounded requests (65,536 bytes),
+  `Content-Type: application/json` required (HTTP 415 otherwise), cross-site browser requests
+  rejected with HTTP 403, and strict public validation. Redaction happens before clipping; errors
+  use structured `{ error, code, retryable }`; outputs obey the ≤1,500-character budget with
+  explicit truncation/continuation metadata. No account tools, writes, seller contact details or
+  recursive delegation. It is not a replacement for in-page WebMCP tools: page tools operate the
+  visible UI/local store; `/mcp` cannot touch local saved/compare or UI state.
 - **Security/performance:** rate limits on API/MCP; no upstream token or secret exposure; sanitized
   third-party text everywhere; account tools never cross-origin; `/agent` displays only public tool
   metadata.

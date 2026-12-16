@@ -184,7 +184,7 @@ apiApp.get('/api/openapi.json', serveOpenApi)
 apiApp.get('/openapi.json', serveOpenApi)
 
 apiApp.get('/llms.txt', (c) =>
-  c.body(buildLlmsTxt(), 200, {
+  c.body(buildLlmsTxt(c.env), 200, {
     'Content-Type': 'text/plain; charset=utf-8',
     'Cache-Control': 'public, max-age=3600',
   }),

@@ -50,6 +50,7 @@ function buildShellRouter(initialEntry: string) {
         page('/agent', 'agent'),
         page('/account', 'account'),
         page('/post', 'post'),
+        page('/notice', 'notice'),
       ]),
     ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
@@ -246,5 +247,34 @@ describe('SiteFooter', () => {
     expect(within(footer).getByRole('link', { name: 'English' }).getAttribute('href')).toBe('/en')
     expect(within(footer).getByText(/Податоци од Reklama5/)).toBeTruthy()
     expect(within(footer).getByText(/Независен, некомерцијален експеримент/)).toBeTruthy()
+    const noticeLink = within(footer).getByRole('link', { name: 'Известување и атрибуција' })
+    expect(noticeLink.getAttribute('href')).toBe('/mk/notice')
+    expect(noticeLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    const text = footer.textContent ?? ''
+    expect(text).toContain('Независен, некомерцијален експеримент со податоци од Reklama5.')
+    expect(text).toContain('Не е поврзан, спонзориран или одобрен од Reklama5')
+    expect(text).toContain(
+      'Без реклами, претплати, надоместоци, платени места, продажба на податоци или планови за монетизација.',
+    )
+    expect(text).toContain('заштитните знаци на Reklama5 им припаѓаат на Reklama5')
+    expect(text).toContain('Изворниот код на reklama55 е под лиценца MIT.')
+  })
+
+  test('renders the English notice link and full positioning copy', async () => {
+    await renderShell('/en')
+
+    const footer = screen.getByRole('contentinfo')
+    const noticeLink = within(footer).getByRole('link', { name: 'Notice and attribution' })
+    expect(noticeLink.getAttribute('href')).toBe('/en/notice')
+    const text = footer.textContent ?? ''
+    expect(text).toContain(
+      'Independent, non-commercial experiment using listing data from Reklama5.',
+    )
+    expect(text).toContain('Not affiliated with, sponsored by, or endorsed by Reklama5')
+    expect(text).toContain(
+      'No ads, subscriptions, fees, paid placements, sale of data, or plans to monetize.',
+    )
+    expect(text).toContain('trademarks belong to Reklama5 and their respective owners.')
+    expect(text).toContain('Original reklama55 code is MIT licensed.')
   })
 })
