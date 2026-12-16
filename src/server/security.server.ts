@@ -3,6 +3,7 @@ const MAX_CLIENT_KEY_LENGTH = 64
 
 export type RateLimitBucket = 'api' | 'mcp' | 'account'
 export type AuthRateLimitScope = 'login' | 'register' | 'password' | 'write'
+export type AgentRateLimitScope = 'chat' | 'delegation'
 
 export interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>
@@ -108,23 +109,25 @@ export async function checkAuthRateLimit(
   }
 }
 
-export function agentRateLimitKey(clientIp: string): string {
-  return `agent:chat:${clientIp}`
+export function agentRateLimitKey(clientIp: string, scope: AgentRateLimitScope = 'chat'): string {
+  return `agent:${scope}:${clientIp}`
 }
 
 /**
- * Stricter, fail-closed limiter for the AI chat endpoint (`AGENT_RATE_LIMITER`,
- * 20/60s per IP). Missing binding in local dev/tests allows; binding errors
- * deny so a limiter outage cannot turn into uncapped model spending.
+ * Stricter, fail-closed limiter for AI assistant surfaces (`AGENT_RATE_LIMITER`,
+ * 20/60s per IP and scope). Missing binding in local dev/tests allows; binding
+ * errors deny so a limiter outage cannot turn into uncapped model spending.
+ * Chat uses the default `chat` scope; delegation uses its own `delegation` scope.
  */
 export async function checkAgentRateLimit(
   env: RateLimitEnv | undefined,
   clientIp: string,
+  scope: AgentRateLimitScope = 'chat',
 ): Promise<RateLimitResult> {
   const limiter = env?.AGENT_RATE_LIMITER
   if (!limiter || typeof limiter.limit !== 'function') return { allowed: true }
   try {
-    const { success } = await limiter.limit({ key: agentRateLimitKey(clientIp) })
+    const { success } = await limiter.limit({ key: agentRateLimitKey(clientIp, scope) })
     if (success) return { allowed: true }
     return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS }
   } catch (error) {

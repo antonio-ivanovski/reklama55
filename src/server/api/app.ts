@@ -193,7 +193,7 @@ apiApp.get('/sitemap.xml', async (c) => {
   }
 })
 
-apiApp.post('/mcp', (c) => handleMcpPost(c.req.raw))
+apiApp.post('/mcp', (c) => handleMcpPost(c.req.raw, c.env))
 apiApp.all('/mcp', () => mcpMethodNotAllowed())
 
 apiApp.get('/api/v1/taxonomy/categories', async (c) => {

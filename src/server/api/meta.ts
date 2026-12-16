@@ -72,6 +72,7 @@ export const MCP_TOOL_NAMES = [
   'list_cities',
   'get_price_context',
   'similar_ads',
+  'ask_reklama55',
 ] as const
 
 export const MCP_LEGACY_PROTOCOL_VERSIONS = ['2025-03-26', '2025-06-18', '2025-11-25'] as const

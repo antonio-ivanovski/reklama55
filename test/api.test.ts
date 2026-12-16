@@ -243,6 +243,7 @@ describe('MCP endpoint', () => {
       'list_cities',
       'get_price_context',
       'similar_ads',
+      'ask_reklama55',
     ])
     const metaToolNames: readonly string[] = MCP_TOOL_NAMES
     expect(names).toEqual([...metaToolNames])
@@ -363,7 +364,7 @@ describe('MCP endpoint', () => {
     )
     const modernToolsResult = (await readJson<RpcResponse>(modernTools)).result
     expect(modernToolsResult?.resultType).toBe('complete')
-    expect(modernToolsResult?.tools?.length).toBe(9)
+    expect(modernToolsResult?.tools?.length).toBe(10)
     expect(modernToolsResult?.ttlMs).toBeGreaterThan(0)
     expect(modernToolsResult?.cacheScope).toBe('public')
 

@@ -327,6 +327,19 @@ these tools exposes account or seller contact fields.
 | `list_categories` | `parent_id?`, `level?` (1–4), `query?`, `offset?` (zero-based) | defaults to top-level roots; `parent_id`, `level`, `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, title, title_en?, has_children }` |
 | `list_cities` | `query?`, `offset?` (zero-based) | defaults to main root cities; `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, name }` |
 | `similar_ads` | `id` (required), `limit?` (1–6, default 6) | `id`, `count`, up to 6 compact `items` |
+| `ask_reklama55` | `question` (2–500 chars, trimmed), `locale?` (`mk`\|`en`, default `mk`) | `answer` (≤600 chars), `listings` (≤4 `{ id, url, title, price, location?, category? }`), `priceContexts` (≤2 `{ id, position, sampleSize, median, min, max }`); compact JSON ≤1500 chars |
+
+`ask_reklama55` validates `question`/`locale` before invoking the bounded read-only shopping
+delegation engine. It is controlled access: disabled when `AGENT_ENABLED` is `false`/`0`
+(`AGENT_DISABLED`), requires server-only `OPENCODE_API_KEY` (`AGENT_NOT_CONFIGURED` otherwise),
+and uses its own fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20/60 s per
+IP, independent of chat `agent:chat:<ip>` and the general `/mcp` bucket; denied calls return
+`isError: true` with `RATE_LIMITED` without running the engine). Engine failures map to bounded
+`isError` JSON with the same `code`/`retryable` (`INVALID_INPUT`, `AGENT_UNAVAILABLE`,
+`AGENT_EMPTY_OUTPUT`). Success is a compact ≤1500-char JSON object (answer ≤600 chars, ≤4
+listings, ≤2 price contexts) with `structuredContent` equal to the parsed text; the tool never
+returns accounts, writes, seller contact details or recursive delegation, and never logs
+questions, answers or raw provider errors.
 
 `list_categories` and `list_cities` default to top-level categories and main root cities respectively.
 `query` matches shared taxonomy candidates; `offset` navigates the zero-based result list, and
@@ -373,7 +386,9 @@ No-PII and read-only guarantees (MCP and REST):
   `compare_listings` 2–4 distinct ids; MCP taxonomy list pages ≤30 items before output shrink and
   price context ≤60 comparable prices; similar ads ≤12 REST / ≤6 MCP; row enrichments ≤8 unique
   ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP body ≤65,536 bytes
-  (byte-bounded); taxonomy/sitemap static lists bounded.
+  (byte-bounded); `ask_reklama55` delegated runs ≤4 steps, ≤6 read-only server tool calls, 30 s,
+  800 output tokens, answer ≤600 chars, ≤4 listings and ≤2 price contexts; taxonomy/sitemap
+  static lists bounded.
 - No full-catalog index or crawler endpoints; taxonomy and filter schemas are cached upstream.
 - Attribution: listing data comes from the Reklama5 API. reklama55 is an independent,
   non-commercial experiment, not affiliated with, sponsored by, or endorsed by Reklama5, with
@@ -391,11 +406,15 @@ middleware in `src/server/api/app.ts`.
 | --- | --- | --- |
 | `GET /api/v1/*` (also `/api/v1`) | `rate:api:<cf-connecting-ip>` | 120 requests / 60 s per IP |
 | `POST /mcp` (any `/mcp` method) | `rate:mcp:<cf-connecting-ip>` | 120 requests / 60 s per IP |
+| `ask_reklama55` tool call | `agent:delegation:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (fail-closed scope) |
 | `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml` | not limited | — |
 
 - The API and MCP buckets have separate keys, so each IP independently gets 120/min on REST and
-  120/min on MCP (both use the same 120/60 binding policy). `OPTIONS` preflight requests are not
-  counted.
+  120/min on MCP (both use the same 120/60 binding policy). `ask_reklama55` adds a separate
+  fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20/60 s); when denied it
+  returns a bounded MCP `isError` result with code `RATE_LIMITED` without running the delegation
+  engine, while the general `/mcp` bucket still applies to the HTTP request. `OPTIONS` preflight
+  requests are not counted.
 - When limited, the response is HTTP **429** with `Retry-After: 60`, `Cache-Control: no-store`,
   and the standard error shape:
 
