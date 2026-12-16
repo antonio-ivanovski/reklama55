@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 
 import { BrandGlyph, BrandMark } from '#/components/BrandMark'
-import { CategoryIcon } from '#/components/CategoryIcon'
+import { CategoryVisual } from '#/components/CategoryVisual'
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
 
@@ -72,7 +72,12 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             search={{ cat: 1 }}
             className={footerLinkClass}
           >
-            <CategoryIcon name="car" className="text-muted size-4 shrink-0" />
+            <CategoryVisual
+              categoryId={1}
+              title={mk ? 'Моторни возила' : 'Vehicles'}
+              size="2xs"
+              className="shrink-0"
+            />
             {mk ? 'Моторни возила' : 'Vehicles'}
           </Link>
           <Link
@@ -81,7 +86,12 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             search={{ cat: 157 }}
             className={footerLinkClass}
           >
-            <CategoryIcon name="building" className="text-muted size-4 shrink-0" />
+            <CategoryVisual
+              categoryId={157}
+              title={mk ? 'Недвижности' : 'Property'}
+              size="2xs"
+              className="shrink-0"
+            />
             {mk ? 'Недвижности' : 'Property'}
           </Link>
           <Link
@@ -90,7 +100,12 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             search={{ cat: 558 }}
             className={footerLinkClass}
           >
-            <CategoryIcon name="smartphone" className="text-muted size-4 shrink-0" />
+            <CategoryVisual
+              categoryId={558}
+              title={mk ? 'Мобилни телефони' : 'Phones'}
+              size="2xs"
+              className="shrink-0"
+            />
             {mk ? 'Мобилни телефони' : 'Phones'}
           </Link>
         </div>

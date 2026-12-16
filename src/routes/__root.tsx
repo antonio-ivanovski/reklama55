@@ -26,7 +26,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       {
         name: 'description',
         content:
-          'Паметно пребарување на огласи низ Македонија: автомобили, недвижности, техника и сè помеѓу. Податоци од Reklama5, чисто и брзо.',
+          'Независен, некомерцијален експеримент со огласи низ Македонија: автомобили, недвижности, техника и сè помеѓу. Податоци од Reklama5.',
       },
       { name: 'theme-color', content: '#f2f4ef' },
       { name: 'apple-mobile-web-app-capable', content: 'yes' },

@@ -306,7 +306,9 @@ const CATEGORY_KEYWORD_RULES: CategoryKeywordRule[] = [
 const CATEGORY_TONE_CYCLE: CategoryTone[] = ['butter', 'sky', 'mint', 'peach', 'lilac']
 
 /**
- * Resolves a fitting icon + tone for any category, curated or long-tail.
+ * Resolves deterministic tone metadata (plus the legacy icon-name field) for any
+ * category, curated or long-tail. Visual rendering always goes through
+ * `CategoryVisual` / `getCategoryIllustrationSlug`; tones drive tinted tiles.
  * Non-curated tones cycle deterministically by id so tiles stay varied but stable.
  */
 export function categoryIconFor(

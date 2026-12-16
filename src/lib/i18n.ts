@@ -92,7 +92,7 @@ const mk = {
   'ad.notFound.title': 'Огласот не постои или е отстранет.',
   'ad.notFound.body': 'Можеби е продаден. Пребарај слични огласи во истата категорија.',
   'footer.data':
-    'Податоците за огласите доаѓаат од јавниот API на Reklama5. reklama55 е независен прелистувач.',
+    'Независен, некомерцијален експеримент. Не е поврзан со Reklama5. Благодарност до тимот на Reklama5.',
   'footer.mk': 'Македонски',
   'footer.en': 'English',
   'footer.language': 'Јазик',
@@ -197,7 +197,7 @@ const en: Record<MessageKey, string> = {
   'ad.notFound.title': 'This listing does not exist or was removed.',
   'ad.notFound.body': 'It may be sold. Search similar listings in the same category.',
   'footer.data':
-    'Listing data comes from Reklama5’s public API. reklama55 is an independent browser.',
+    'Independent, non-commercial experiment. Not affiliated with Reklama5. With thanks to the Reklama5 team.',
   'footer.mk': 'Македонски',
   'footer.en': 'English',
   'footer.language': 'Language',

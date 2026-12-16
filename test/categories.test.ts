@@ -8,6 +8,10 @@ import {
   topLevelCategories,
 } from '#/lib/categories'
 import type { Category, Taxonomy } from '#/lib/domain'
+import {
+  resolveCategoryIdFromBreadcrumb,
+  resolveCategoryPathFromBreadcrumb,
+} from '#/server/services/taxonomy.server'
 
 function category(
   id: number,
@@ -43,6 +47,21 @@ describe('category hierarchy helpers', () => {
     expect(categoryChildren(categories, 9001).map((entry) => entry.id)).toEqual([9011, 9010])
     expect(categoryChildren(categories, 9012)).toEqual([])
     expect(topLevelCategories(taxonomy).map((entry) => entry.id)).toEqual([9002, 9001])
+  })
+
+  test('resolves category breadcrumb text to an ordered taxonomy path', () => {
+    const path = resolveCategoryPathFromBreadcrumb(
+      categories,
+      'Возила / Автомобили / Електрични автомобили',
+    )
+    expect(path.map((entry) => entry.id)).toEqual([9001, 9010, 9012])
+    expect(
+      resolveCategoryPathFromBreadcrumb(categories, 'Возила / Непостоечка').map(
+        (entry) => entry.id,
+      ),
+    ).toEqual([9001])
+    expect(resolveCategoryPathFromBreadcrumb(categories, null)).toEqual([])
+    expect(resolveCategoryIdFromBreadcrumb(categories, 'Возила / Автомобили')).toBe(9010)
   })
 
   test('category index finds children and matches Latin transliteration', () => {

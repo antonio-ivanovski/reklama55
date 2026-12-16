@@ -22,7 +22,7 @@ import {
 import { getFilterSchema } from './services/filters.server'
 import { getHomeData } from './services/home.server'
 import { searchAds } from './services/search.server'
-import { getTaxonomy } from './services/taxonomy.server'
+import { getTaxonomy, resolveCategoryPathFromBreadcrumb } from './services/taxonomy.server'
 
 const EMPTY_SCHEMA: FilterSchema = { categoryId: 0, controls: [] }
 
@@ -112,9 +112,10 @@ export const getAdPageData = createServerFn({ method: 'GET' })
   .validator((data: unknown) => adPageInput.parse(data))
   .handler(async ({ data }) => {
     const ad = await getAdById(data.id)
-    if (!ad) return { ad: null, similar: [] }
-    const similar = await getSimilarAds(ad)
-    return { ad, similar }
+    if (!ad) return { ad: null, similar: [], categoryPath: [] }
+    const [similar, taxonomy] = await Promise.all([getSimilarAds(ad), getTaxonomy()])
+    const categoryPath = resolveCategoryPathFromBreadcrumb(taxonomy.categories, ad.categoryText)
+    return { ad, similar, categoryPath }
   })
 
 export const getTaxonomyData = createServerFn({ method: 'GET' }).handler(async () => {

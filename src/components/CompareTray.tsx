@@ -1,8 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, GitCompareArrows, Images, X } from 'lucide-react'
 
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
+import { adPrimaryImageSet } from '#/lib/images'
 import { clearCompare, MAX_COMPARE } from '#/lib/local-store'
 import { useLocalStore } from '#/lib/use-local-store'
 
@@ -39,13 +41,15 @@ export function CompareTray({ locale, hidden = false }: { locale: Locale; hidden
                     index > 0 && '-ml-2',
                   )}
                 >
-                  {entry.ad.imageUrl ? (
-                    <img src={entry.ad.imageUrl} alt="" className="size-full object-cover" />
-                  ) : (
-                    <span className="pattern-grid text-ink/70 grid size-full place-items-center">
-                      <Images className="size-3.5" />
-                    </span>
-                  )}
+                  <AdThumbnail
+                    image={adPrimaryImageSet(entry.ad, 'medium')}
+                    className="size-full"
+                    fallback={
+                      <span className="pattern-grid text-ink/70 grid size-full place-items-center">
+                        <Images className="size-3.5" />
+                      </span>
+                    }
+                  />
                 </li>
               ))}
             </ul>

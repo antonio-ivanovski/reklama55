@@ -100,6 +100,9 @@ describe('SearchStrip suggestions', () => {
     const input = await screen.findByRole('combobox', { name: /Пребарај/ })
     await user.type(input, 'avto')
     const option = await screen.findByRole('option', { name: /Автомобили/ })
+    const illustration = option.querySelector('img')
+    expect(illustration?.getAttribute('src')).toBe('/illustrations/categories/cars.svg')
+    expect(illustration?.getAttribute('aria-hidden')).toBe('true')
     await user.click(option)
 
     await waitFor(() => {

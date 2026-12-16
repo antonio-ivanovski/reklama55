@@ -5,70 +5,37 @@ import {
   BadgeCheck,
   Banknote,
   BookmarkCheck,
-  Building2,
   CalendarDays,
   Check,
   Clock,
-  Cog,
-  Cpu,
-  DoorOpen,
   Eraser,
   ExternalLink,
-  Flame,
-  Fuel,
-  Gauge,
   GitCompareArrows,
-  HardDrive,
   Images,
   Layers,
   MapPin,
-  MemoryStick,
   Minus,
-  Palette,
   Plus,
   RefreshCw,
-  Ruler,
   Search,
-  Smartphone,
-  Sparkles,
   Tag,
   Trash2,
   TriangleAlert,
-  Zap,
-  type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
+import { SubjectVisual } from '#/components/SubjectVisual'
 import { cn } from '#/lib/cn'
 import { formatPriceInCurrency, useDisplayCurrency, type DisplayCurrency } from '#/lib/currency'
 import type { AdDetail, Locale } from '#/lib/domain'
 import { formatDate } from '#/lib/format'
+import { adPrimaryImageSet } from '#/lib/images'
 import { clearCompare, MAX_COMPARE, removeCompare } from '#/lib/local-store'
-import type { SpecIconName } from '#/lib/spec-presentation'
+import { specSubjectIcon, type SpecIconName } from '#/lib/spec-presentation'
 import { presentSpecs } from '#/lib/spec-presentation'
 import { useLocalStore } from '#/lib/use-local-store'
 import { getCompareData } from '#/server/public.functions'
-
-const SPEC_ICONS: Record<SpecIconName, LucideIcon> = {
-  calendar: CalendarDays,
-  gauge: Gauge,
-  zap: Zap,
-  fuel: Fuel,
-  cog: Cog,
-  ruler: Ruler,
-  door: DoorOpen,
-  layers: Layers,
-  flame: Flame,
-  sparkles: Sparkles,
-  palette: Palette,
-  memory: MemoryStick,
-  'hard-drive': HardDrive,
-  cpu: Cpu,
-  smartphone: Smartphone,
-  tag: Tag,
-  'map-pin': MapPin,
-  building: Building2,
-}
 
 interface CompareRow {
   key: string
@@ -76,6 +43,16 @@ interface CompareRow {
   icon: ReactNode
   cells: Array<string | null>
   shared: boolean
+}
+
+function CompareThumbnail({ ad }: { ad: AdDetail }) {
+  return (
+    <AdThumbnail
+      image={adPrimaryImageSet(ad)}
+      className="border-ink/10 bg-line aspect-[4/3] w-full rounded-xl border"
+      imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+    />
+  )
 }
 
 function normalizeValue(value: string): string {
@@ -123,12 +100,11 @@ function buildSpecRows(ads: AdDetail[], locale: Locale): CompareRow[] {
   }
   return order.map((key) => {
     const label = meta.get(key)
-    const Icon = label ? SPEC_ICONS[label.icon] : Tag
     const cells = maps.map((map) => map.get(key)?.text ?? null)
     return makeRow(
       `spec-${key}`,
       label?.label ?? key,
-      <Icon aria-hidden="true" className="size-4" />,
+      <SubjectVisual slug={specSubjectIcon(label?.icon ?? 'tag')} size="sm" />,
       cells,
     )
   })
@@ -515,13 +491,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                 params={{ locale, adId: String(ad.id) }}
                 className="block w-full shrink-0 sm:w-48"
               >
-                <span className="border-ink/10 bg-line relative block aspect-[4/3] overflow-hidden rounded-xl border">
-                  {ad.imageUrl ? (
-                    <img src={ad.imageUrl} alt="" className="size-full object-cover" />
-                  ) : (
-                    <span className="pattern-grid bg-mintblock/50 block size-full" />
-                  )}
-                </span>
+                <CompareThumbnail ad={ad} />
               </Link>
               <div className="min-w-0 flex-1">
                 <h2 className="text-base leading-snug font-extrabold tracking-[-0.01em]">
@@ -595,19 +565,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                         params={{ locale, adId: String(ad.id) }}
                         className="group block"
                       >
-                        <span className="border-ink/10 bg-line relative block aspect-[4/3] overflow-hidden rounded-xl border">
-                          {ad.imageUrl ? (
-                            <img
-                              src={ad.imageUrl}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                            />
-                          ) : (
-                            <span className="pattern-grid bg-mintblock/50 block size-full" />
-                          )}
-                        </span>
+                        <CompareThumbnail ad={ad} />
                       </Link>
                       <div className="mt-3 flex items-start justify-between gap-2">
                         <h2 className="text-[15px] leading-snug font-extrabold tracking-[-0.01em]">

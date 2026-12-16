@@ -1,5 +1,5 @@
 import { BRAND_HUBS, brandHubSearchState } from './brand-hubs'
-import { categoryIconFor, type CategoryIconName, type CategoryTone } from './catalog'
+import { categoryIconFor, type CategoryTone } from './catalog'
 import { buildCategoryIndex, rootCities, searchCategoryIndex } from './categories'
 import type { City, Locale, Taxonomy } from './domain'
 import type { SearchUrlState } from './search-params'
@@ -11,7 +11,6 @@ export type SearchSuggestion =
       id: number
       label: string
       path: string
-      icon: CategoryIconName
       tone: CategoryTone
       search: SearchUrlState
     }
@@ -157,7 +156,6 @@ export function getSearchSuggestions(
         id: entry.id,
         label: entry.title,
         path: entry.path,
-        icon: meta.icon,
         tone: meta.tone,
         search: { cat: entry.id },
       }

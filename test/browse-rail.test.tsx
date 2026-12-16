@@ -208,13 +208,19 @@ describe('BrowseRail category rows and visual heroes', () => {
     expect(screen.getByRole('heading', { name: 'Гориво' })).toBeTruthy()
     const petrol = screen.getByRole('link', { name: 'Бензин' })
     expect(petrol.getAttribute('aria-current')).toBe('true')
-    expect(petrol.className).toContain('bg-ink')
+    expect(petrol.className).toContain('bg-butter')
     expect(hrefParams(petrol).get('f35')).toBeNull()
+    expect(petrol.querySelector('img')?.getAttribute('src')).toBe(
+      '/illustrations/subjects/fuel.svg',
+    )
 
     const diesel = screen.getByRole('link', { name: 'Дизел' })
     expect(diesel.getAttribute('aria-current')).toBeNull()
     expect(hrefParams(diesel).get('f35')).toBe('258')
-    expect(diesel.querySelector('svg')).not.toBeNull()
+    expect(diesel.querySelector('img')?.getAttribute('src')).toBe(
+      '/illustrations/subjects/fuel-diesel.svg',
+    )
+    expect(diesel.querySelector('svg')).toBeNull()
 
     expect(screen.getByRole('heading', { name: 'Марка' })).toBeTruthy()
     const allBrands = screen.getByRole('link', { name: 'Сите: Марка' })

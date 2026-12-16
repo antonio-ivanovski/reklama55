@@ -17,12 +17,14 @@ import {
 import { useEffect, useState } from 'react'
 
 import { AdActions } from '#/components/AdActions'
-import { CategoryIcon } from '#/components/CategoryIcon'
-import { categoryIconFor, curatedCategoryTitle, getCuratedCategory } from '#/lib/catalog'
+import { CategoryVisual } from '#/components/CategoryVisual'
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
+import { curatedCategoryTitle, getCuratedCategory } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
 import { formatAdAge, formatDate } from '#/lib/format'
+import { adPrimaryImageSet } from '#/lib/images'
 import type { Collection, SavedAd } from '#/lib/local-store'
 import { removeSavedAd, setSavedAdCollections, setSavedAdNote } from '#/lib/local-store'
 
@@ -40,8 +42,8 @@ function SavedAdCard({
   const ad = savedAd.ad
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
-  const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryName ?? categoryLabel ?? '').icon
   const age = formatAdAge(ad, locale)
+  const image = adPrimaryImageSet(ad)
   const [draft, setDraft] = useState<string | null>(null)
   const note = draft ?? savedAd.note
   const trimmedDraft = draft === null ? savedAd.note : draft.trim().slice(0, 1000)
@@ -82,19 +84,10 @@ function SavedAdCard({
           params={{ locale, adId: String(ad.id) }}
           className="block w-full shrink-0 sm:w-44"
         >
-          <span className="border-ink/10 bg-line relative block aspect-[4/3] overflow-hidden rounded-xl border">
-            {ad.imageUrl ? (
-              <img
-                src={ad.imageUrl}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="size-full object-cover"
-              />
-            ) : (
-              <span className="pattern-grid bg-mintblock/50 block size-full" />
-            )}
-          </span>
+          <AdThumbnail
+            image={image}
+            className="border-ink/10 bg-line aspect-[4/3] w-full rounded-xl border"
+          />
         </Link>
 
         <div className="min-w-0 flex-1">
@@ -131,7 +124,12 @@ function SavedAdCard({
             </span>
             {categoryLabel && (
               <span className="inline-flex min-w-0 items-center gap-1">
-                <CategoryIcon name={categoryIcon} className="size-3.5 shrink-0" />
+                <CategoryVisual
+                  categoryId={ad.categoryId}
+                  title={ad.categoryName ?? categoryLabel ?? ''}
+                  size="2xs"
+                  className="shrink-0"
+                />
                 <span className="truncate">{categoryLabel}</span>
               </span>
             )}

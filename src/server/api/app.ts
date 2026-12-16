@@ -140,7 +140,7 @@ apiApp.get('/api/v1/meta', (c) =>
     {
       name: SITE_NAME,
       description:
-        'Public read-only REST API over the Reklama5 mobile API, normalized for agents and developers.',
+        'Public read-only REST API from reklama55, an independent, non-commercial experiment using listing data from Reklama5, normalized for agents and developers.',
       version: API_VERSION,
       siteUrl: SITE_URL,
       endpoints: API_ENDPOINTS,

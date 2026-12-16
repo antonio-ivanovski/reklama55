@@ -1,110 +1,64 @@
-/**
- * Maps upstream category IDs to self-hosted ink+tone illustration slugs.
- * Every slug here has a matching file at `public/illustrations/categories/<slug>.svg`.
- * Long-tail categories fall back to the Lucide `CategoryIcon` visual.
- */
-export const CATEGORY_ILLUSTRATIONS: Record<number, string> = {
-  // Top-level categories (26)
-  1: 'vehicles',
-  157: 'property',
-  189: 'home-garden',
-  396: 'fashion',
-  558: 'phones',
-  580: 'computers',
-  637: 'tv-photo',
-  753: 'music-instruments',
-  776: 'watches-jewelry',
-  856: 'baby-kids',
-  919: 'beauty-health',
-  959: 'music-film',
-  987: 'books',
-  1019: 'office-supplies',
-  1032: 'hobbies-pets',
-  1063: 'sports',
-  1193: 'antiques-art',
-  1207: 'business-tools',
-  1235: 'food-cooking',
-  1254: 'shops',
-  1255: 'services',
-  1256: 'jobs',
-  1257: 'events',
-  1258: 'travel',
-  1259: 'personal-contacts',
-  1260: 'other',
-  // Vehicles
-  24: 'cars',
-  23: 'motorcycles',
-  34: 'auto-parts',
-  // Property
-  158: 'houses',
-  159: 'apartments',
-  160: 'rooms',
-  167: 'shops',
-  173: 'land',
-  // Phones, computers, TV/photo
-  559: 'phones',
-  560: 'phone-accessories',
-  10004: 'smartwatch',
-  581: 'desktops',
-  582: 'laptops',
-  583: 'tablets',
-  638: 'tvs',
-  640: 'cameras',
-  // Fashion, watches, hobbies, sports
-  397: 'womens-clothing',
-  398: 'mens-clothing',
-  399: 'womens-shoes',
-  400: 'mens-shoes',
-  777: 'jewelry',
-  1033: 'bicycles',
-  1039: 'pets',
-  // Home & garden
-  190: 'living-room',
-  193: 'kitchen',
-  202: 'appliances',
-  205: 'garden',
-  // Food, baby, business, services
-  1236: 'beverages',
-  861: 'baby-gear',
-  864: 'toys',
-  1222: 'industrial-machines',
-  1223: 'industrial-machines',
-  1302: 'construction-services',
-  1303: 'repair-services',
-}
+import { CATEGORY_ICON_SLUGS, CATEGORY_PRIMARY_SLUGS } from './category-icon-map'
+
+export { CATEGORY_ICON_SLUGS, CATEGORY_PRIMARY_SLUGS }
+
+const FALLBACK_SLUG = 'other'
 
 interface CategoryKeywordRule {
   pattern: RegExp
   slug: string
 }
 
-/** Conservative keyword fallback for closely related long-tail children. */
+/**
+ * Conservative fallback for newly added upstream categories that are not yet in
+ * the generated ID manifest. Every target is a same-family custom glyph; unknown
+ * titles fall back to the dedicated "other" illustration (never to a Lucide icon).
+ */
 const CATEGORY_KEYWORD_RULES: CategoryKeywordRule[] = [
+  { pattern: /лаптоп|laptop/, slug: 'laptops' },
+  { pattern: /компјутер|computer|\bpc\b/, slug: 'computers' },
+  { pattern: /телефон|\bphones?\b/, slug: 'phones' },
   { pattern: /автомобил|\bcars?\b/, slug: 'cars' },
   { pattern: /мотоцикл|motorcycle/, slug: 'motorcycles' },
-  { pattern: /авто ?делови|auto ?parts?/, slug: 'auto-parts' },
-  { pattern: /станови|апартман|apartments?/, slug: 'apartments' },
-  { pattern: /куќ[аи]|вили|houses?|villas?/, slug: 'houses' },
-  { pattern: /лаптоп|laptop/, slug: 'laptops' },
-  { pattern: /телевизор|\btvs?\b/, slug: 'tvs' },
-  { pattern: /велосипед|bicycles?|\bbikes?\b/, slug: 'bicycles' },
-  { pattern: /миленик|животни|\bpets?\b|animals?/, slug: 'pets' },
+  { pattern: /велосипед|bicycle|\bbikes?\b/, slug: 'bicycles' },
+  { pattern: /апартман|станови|apartment|\bflat\b/, slug: 'apartments' },
+  { pattern: /куќ|вил|house|villa/, slug: 'houses' },
   { pattern: /земјиште|плац|парцел|\bland\b/, slug: 'land' },
+  { pattern: /книг|\bbook/, slug: 'books' },
+  { pattern: /облека|обувк|мода|fashion|clothing|shoes?/, slug: 'fashion' },
+  { pattern: /храна|готвење|food|cook/, slug: 'food-cooking' },
+  { pattern: /работа|вработување|\bjob/, slug: 'jobs' },
+  { pattern: /услуг|сервис|service/, slug: 'services' },
+  { pattern: /играчк|\btoy/, slug: 'toys' },
+  { pattern: /бебе|детск|baby|\bkid/, slug: 'baby-kids' },
+  { pattern: /миленик|животни|\bpets?\b|animal/, slug: 'pets' },
+  { pattern: /спорт|sport/, slug: 'sports' },
+  { pattern: /часовник|накит|watch|jewel/, slug: 'watches-jewelry' },
+  { pattern: /музик|music|instrument/, slug: 'music-instruments' },
+  { pattern: /останато|разно|\bother\b|\bmisc\b/, slug: 'other' },
 ]
 
 export function categoryIllustrationUrl(slug: string): string {
   return `/illustrations/categories/${slug}.svg`
 }
 
+/**
+ * Resolves any upstream category (levels 1-4) to a custom icon slug. The
+ * generated ID manifest covers the full live taxonomy; keyword rules and the
+ * dedicated "other" glyph keep future upstream additions inside the same family.
+ */
 export function getCategoryIllustrationSlug(
   categoryId: number | null | undefined,
   title?: string | null,
-): string | null {
+): string {
   if (categoryId != null) {
-    const byId = CATEGORY_ILLUSTRATIONS[categoryId]
-    if (byId) return byId
+    const mapped = CATEGORY_ICON_SLUGS[categoryId]
+    if (mapped) return mapped
   }
   const haystack = (title ?? '').toLowerCase()
-  if (!haystack) return null
-  return CATEGORY_KEYWORD_RULES.find((rule) => rule.pattern.test(haystack))?.slug ?? null
+  if (haystack) {
+    const matched = CATEGORY_KEYWORD_RULES.find((rule) => rule.pattern.test(haystack))
+    if (matched) return matched.slug
+  }
+  return FALLBACK_SLUG
 }

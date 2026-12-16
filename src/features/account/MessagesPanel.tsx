@@ -14,11 +14,13 @@ import {
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { ACCOUNT_MESSAGE_MAX, accountErrorMessage } from '#/lib/account'
 import type { AccountConversation } from '#/lib/account'
 import { accountErrorCode } from '#/lib/account-client'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
+import { imageSetFromUrl } from '#/lib/images'
 
 import {
   FormBanner,
@@ -262,19 +264,10 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                           active && 'border-ink bg-skyblock/35 shadow-tag',
                         )}
                       >
-                        <span className="border-line bg-canvas relative block size-16 shrink-0 overflow-hidden rounded-xl border">
-                          {item.adImageUrl ? (
-                            <img
-                              src={item.adImageUrl}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              className="size-full object-cover"
-                            />
-                          ) : (
-                            <span className="pattern-grid bg-mintblock/50 block size-full" />
-                          )}
-                        </span>
+                        <AdThumbnail
+                          image={imageSetFromUrl(item.adImageUrl, 'medium')}
+                          className="border-line bg-canvas size-16 shrink-0 rounded-xl border"
+                        />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start justify-between gap-2">
                             <span className="line-clamp-2 text-sm leading-snug font-extrabold tracking-[-0.01em]">
@@ -360,19 +353,10 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                   )}
                 </div>
                 <div className="flex items-start gap-3">
-                  <span className="border-line bg-canvas relative block size-14 shrink-0 overflow-hidden rounded-xl border">
-                    {conversation.adImageUrl ? (
-                      <img
-                        src={conversation.adImageUrl}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <span className="pattern-grid bg-mintblock/50 block size-full" />
-                    )}
-                  </span>
+                  <AdThumbnail
+                    image={imageSetFromUrl(conversation.adImageUrl, 'medium')}
+                    className="border-line bg-canvas size-14 shrink-0 rounded-xl border"
+                  />
                   <div className="min-w-0 flex-1">
                     <h2 className="line-clamp-2 text-base leading-snug font-extrabold tracking-[-0.02em]">
                       {conversation.adTitle}

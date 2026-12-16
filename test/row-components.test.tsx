@@ -11,12 +11,14 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
+import { AdStatusStamps } from '#/components/AdStamps'
 import { ListingRow } from '#/components/ListingRow'
 import { RowGallery } from '#/components/RowGallery'
-import { SpecPills } from '#/components/SpecPills'
+import { SpecGrid, SpecTiles } from '#/components/SpecPills'
 import type { AdImageSet, AdSpec, AdSummary, RowEnrichment } from '#/lib/domain'
 import { createRowEnrichmentBatcher } from '#/lib/row-enrichment-batcher'
 import { presentSpecs } from '#/lib/spec-presentation'
+import { buildSpecTokens } from '#/lib/spec-visuals'
 import { toExcerpt } from '#/lib/text'
 
 const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
@@ -140,20 +142,29 @@ const specRows: AdSpec[] = [
   { propertyId: 6, label: 'Регистрација', value: '2025' },
 ]
 
-describe('SpecPills', () => {
-  test('shows four pills, opens all specs in a dialog and closes with Escape', async () => {
+describe('SpecTiles', () => {
+  test('shows four value-aware tiles, opens the passport and closes with Escape', async () => {
     const user = userEvent.setup()
-    const pills = presentSpecs(specRows, 'en')
-    expect(pills).toHaveLength(6)
-    render(<SpecPills pills={pills} locale="en" max={4} />)
+    const tokens = buildSpecTokens(presentSpecs(specRows, 'en'), 24, 'Cars')
+    expect(tokens).toHaveLength(6)
+    render(<SpecTiles tokens={tokens} locale="en" max={4} />)
 
     expect(screen.getByText('2020')).toBeTruthy()
     expect(screen.getByText('Petrol')).toBeTruthy()
     expect(screen.getByText('Automatic')).toBeTruthy()
-    const unknown = screen.getByText('Мистерија: Долг непознат опис што треба да се прикаже')
-    expect(unknown.closest('[lang="mk"]')).not.toBeNull()
+    expect(document.querySelector('img[src="/illustrations/subjects/year.svg"]')).not.toBeNull()
+    expect(document.querySelector('img[src="/illustrations/subjects/fuel.svg"]')).not.toBeNull()
+    // Automatic transmissions get the dedicated gearbox-auto glyph.
+    expect(
+      document.querySelector('img[src="/illustrations/subjects/gearbox-auto.svg"]'),
+    ).not.toBeNull()
+    expect(
+      document.querySelector('img[src="/illustrations/subjects/registration.svg"]'),
+    ).not.toBeNull()
+    const unknown = screen.queryByText('Долг непознат опис што треба да се прикаже')
+    expect(unknown).toBeNull()
     expect(screen.queryByText('Black')).toBeNull()
-    expect(screen.queryByText('2025')).toBeNull()
+    expect(screen.getByText('2025')).toBeTruthy()
 
     const trigger = screen.getByRole('button', { name: '+2' })
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
@@ -242,6 +253,92 @@ describe('ListingRow', () => {
     expect(skeleton?.closest('[aria-hidden="true"]')).not.toBeNull()
     expect(article.querySelector('p')).toBeNull()
     expect(screen.getByText('2020')).toBeTruthy()
+  })
+
+  test('renders the brand identity line and value-aware tiles from enriched specs', async () => {
+    const ad = makeAd()
+    await renderListingRow(ad, {
+      enrichment: {
+        descriptionExcerpt: 'Одличен автомобил во добра состојба',
+        specs: [
+          { propertyId: 1, label: 'Марка', value: 'VW Volkswagen' },
+          { propertyId: 2, label: 'Модел', value: 'Golf 7' },
+          { propertyId: 3, label: 'Година', value: '2015' },
+          { propertyId: 4, label: 'Гориво', value: 'Дизел' },
+          { propertyId: 5, label: 'Менувач', value: 'Автоматски' },
+          { propertyId: 6, label: 'Каросерија', value: 'Караван' },
+          { propertyId: 7, label: 'Боја', value: 'Црна' },
+        ],
+      },
+    })
+
+    expect(screen.getByText('VW Volkswagen Golf 7')).toBeTruthy()
+    expect(document.querySelector('[style*="/logos/brands/volkswagen.svg"]')).not.toBeNull()
+    expect(document.querySelector('img[src="/illustrations/body-types/estate.svg"]')).not.toBeNull()
+    expect(
+      document.querySelector('img[src="/illustrations/subjects/fuel-diesel.svg"]'),
+    ).not.toBeNull()
+    expect(
+      document.querySelector('img[src="/illustrations/subjects/gearbox-auto.svg"]'),
+    ).not.toBeNull()
+    expect(screen.getByRole('button', { name: '+1' })).toBeTruthy()
+  })
+})
+
+describe('SpecGrid', () => {
+  test('uses the same visual tiles on the ad detail characteristics grid', () => {
+    render(
+      <SpecGrid
+        specs={[
+          { propertyId: 1, label: 'Марка', value: 'VW Volkswagen' },
+          { propertyId: 2, label: 'Модел', value: 'Passat' },
+          { propertyId: 3, label: 'Година', value: '2015' },
+          { propertyId: 4, label: 'Гориво', value: 'Дизел' },
+          { propertyId: 5, label: 'Менувач', value: 'Автоматски' },
+          { propertyId: 6, label: 'Каросерија', value: 'Караван' },
+          { propertyId: 7, label: 'Боја', value: 'Кафеава' },
+          { propertyId: 8, label: 'Регистрирана до', value: '08.2026' },
+        ]}
+        locale="mk"
+        categoryId={24}
+        categoryName="Автомобили"
+      />,
+    )
+
+    expect(screen.getByText('Марка')).toBeTruthy()
+    expect(screen.getByText('VW Volkswagen')).toBeTruthy()
+    expect(screen.getByText('Passat')).toBeTruthy()
+    expect(document.querySelector('[style*="/logos/brands/volkswagen.svg"]')).not.toBeNull()
+    expect(document.querySelector('img[src="/illustrations/body-types/estate.svg"]')).not.toBeNull()
+    expect(
+      document.querySelector('img[src="/illustrations/subjects/fuel-diesel.svg"]'),
+    ).not.toBeNull()
+    expect(
+      document.querySelector('img[src="/illustrations/subjects/gearbox-auto.svg"]'),
+    ).not.toBeNull()
+    expect(
+      document.querySelector('img[src="/illustrations/subjects/registration.svg"]'),
+    ).not.toBeNull()
+    expect(document.querySelector('[data-spec-tile="large"]')).not.toBeNull()
+    expect(document.querySelector('[data-spec-swatch="#92400e"]')).not.toBeNull()
+  })
+})
+
+describe('AdStatusStamps', () => {
+  test('renders distinct stamps and a computed discount percent', () => {
+    render(
+      <AdStatusStamps
+        badges={{ promoted: false, highlighted: false, company: true, isNew: true, urgent: true }}
+        price={{ kind: 'fixed', amount: 8800, currency: 'EUR', previousAmount: 10000 }}
+        locale="mk"
+        hasDiscount
+      />,
+    )
+
+    expect(screen.getByText('Компанија')).toBeTruthy()
+    expect(screen.getByText('Ново')).toBeTruthy()
+    expect(screen.getByText('Итно')).toBeTruthy()
+    expect(screen.getByText('Намалена −12%')).toBeTruthy()
   })
 })
 

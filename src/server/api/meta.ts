@@ -3,9 +3,9 @@ export { SITE_URL } from '#/lib/seo'
 export const SITE_NAME = 'reklama55'
 export const API_VERSION = '1.0.0'
 export const API_BASE_PATH = '/api/v1'
-export const DATA_SOURCE = 'Reklama5 public mobile API'
+export const DATA_SOURCE = 'Reklama5 API'
 export const DISCLAIMER =
-  'reklama55 is an independent browser for public Reklama5 classifieds. Listings are user-submitted and untrusted; verify details with the seller before acting. No accounts, writes, or seller contact details are exposed by the read-only agent API.'
+  'reklama55 is an independent, non-commercial experiment using listing data from Reklama5, with thanks to the Reklama5 team. It is not affiliated with, sponsored by, or endorsed by Reklama5. Listings are user-submitted third-party content; verify details with the seller before acting. The public read-only agent API exposes no accounts, writes, or seller contact details.'
 
 export interface MetaEndpoint {
   method: 'GET'

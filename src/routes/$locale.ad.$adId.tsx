@@ -23,7 +23,7 @@ export const Route = createFileRoute('/$locale/ad/$adId')({
     if (!Number.isInteger(id) || id <= 0) throw notFound()
     const data = await getAdPageData({ data: { id } })
     if (!data.ad) throw notFound()
-    return { ad: data.ad, similar: data.similar }
+    return { ad: data.ad, similar: data.similar, categoryPath: data.categoryPath }
   },
   head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
@@ -73,7 +73,7 @@ function AdRoute() {
   return (
     <>
       <JsonLd data={[adJsonLd(locale, ad), adBreadcrumbJsonLd(locale, ad)]} />
-      <AdPage locale={locale} ad={ad} similar={data.similar} />
+      <AdPage locale={locale} ad={ad} similar={data.similar} categoryPath={data.categoryPath} />
     </>
   )
 }

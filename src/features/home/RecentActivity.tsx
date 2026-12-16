@@ -1,8 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, Banknote, Clock, HandCoins, History, Search, Trash2 } from 'lucide-react'
 
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
+import { adPrimaryImageSet } from '#/lib/images'
 import { clearRecentSearches, clearRecentlyViewed } from '#/lib/local-store'
 import { useLocalStore } from '#/lib/use-local-store'
 
@@ -102,6 +104,7 @@ export function RecentActivity({ locale }: { locale: Locale }) {
             <ul className="-mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
               {viewed.map(({ ad }) => {
                 const PriceIcon = ad.price.kind === 'negotiable' ? HandCoins : Banknote
+                const image = adPrimaryImageSet(ad)
                 return (
                   <li key={ad.id} className="w-44 shrink-0 snap-start sm:w-48">
                     <Link
@@ -109,19 +112,11 @@ export function RecentActivity({ locale }: { locale: Locale }) {
                       params={{ locale, adId: String(ad.id) }}
                       className="rounded-card border-ink/10 bg-surface shadow-card hover:shadow-lift group flex h-full flex-col overflow-hidden border transition-shadow focus-visible:outline-offset-2"
                     >
-                      <span className="border-line/70 bg-line relative block aspect-[4/3] overflow-hidden border-b">
-                        {ad.imageUrl ? (
-                          <img
-                            src={ad.imageUrl}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                          />
-                        ) : (
-                          <span className="pattern-grid bg-mintblock/50 block size-full" />
-                        )}
-                      </span>
+                      <AdThumbnail
+                        image={image}
+                        className="border-line/70 bg-line aspect-[4/3] w-full border-b"
+                        imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      />
                       <span className="flex flex-1 flex-col gap-1.5 p-3">
                         <span className="text-ink line-clamp-2 text-[13px] leading-snug font-bold">
                           {ad.title}

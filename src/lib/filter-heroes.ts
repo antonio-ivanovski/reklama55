@@ -1,5 +1,6 @@
 import type { FilterOption, FilterSchema } from './filters'
 import { foldText } from './search-text'
+import type { SubjectIconSlug } from './subject-icons'
 
 export type HeroVisual = 'body' | 'brand' | 'fuel' | 'chips' | 'swatches'
 
@@ -22,6 +23,8 @@ export interface HeroFilterOption {
   labelEn?: string
   visual: HeroVisual
   visualKey?: string
+  /** Custom subject glyph for option chips that map to a visual concept. */
+  icon?: SubjectIconSlug
 }
 
 export interface HeroFilter {
@@ -157,7 +160,7 @@ export function colorSwatchHex(label: string): string | null {
   return COLOR_SWATCHES.find((swatch) => swatch.pattern.test(folded))?.hex ?? null
 }
 
-/** Coarse fuel family used to pick a Lucide icon for fuel chips. */
+/** Coarse fuel family used to pick a custom subject glyph for fuel chips. */
 export function fuelVisualKey(label: string): FuelVisualKey {
   const folded = foldText(label)
   if (/\b(?:hibrid|hybrid)\b/.test(folded)) return 'hybrid'
@@ -168,7 +171,88 @@ export function fuelVisualKey(label: string): FuelVisualKey {
   return 'other'
 }
 
-function toHeroOption(option: FilterOption, visual: HeroVisual): HeroFilterOption {
+const FUEL_SUBJECT: Record<FuelVisualKey, SubjectIconSlug> = {
+  petrol: 'fuel',
+  diesel: 'fuel-diesel',
+  electric: 'fuel-electric',
+  hybrid: 'fuel-hybrid',
+  lpg: 'fuel-lpg',
+  other: 'fuel-other',
+}
+
+/** Maps a fuel filter option label to the shared custom subject glyph. */
+export function fuelSubjectIcon(label: string): SubjectIconSlug {
+  return FUEL_SUBJECT[fuelVisualKey(label)]
+}
+
+/** Maps hero option labels to custom subject glyphs for concept-mapped chip rows. */
+export function heroOptionIcon(
+  categoryId: number,
+  key: string,
+  label: string,
+): SubjectIconSlug | undefined {
+  const folded = foldText(label)
+  if (!folded) return undefined
+
+  if (key === 'f35') return fuelSubjectIcon(label)
+
+  if (categoryId === 23 && key === 'f133') {
+    if (/skuter|scooter/.test(folded)) return 'moto-scooter'
+    if (/choper|chopper/.test(folded)) return 'moto-chopper'
+    if (/\batv\b|chetiri trkala|quad/.test(folded)) return 'moto-atv'
+    if (/terenski|offroad|off-road/.test(folded)) return 'moto-offroad'
+    if (/turing|touring/.test(folded)) return 'moto-touring'
+    if (/sportski|\bsport\b/.test(folded)) return 'moto-sport'
+    if (/kros|enduro|motocross/.test(folded)) return 'moto-enduro'
+    return 'moto-other'
+  }
+
+  if (categoryId === 158 && key === 'f10017') {
+    if (/multi/.test(folded)) return 'home-multifamily'
+    if (/dupleks|lepena|townhouse/.test(folded)) return 'home-townhouse'
+    if (/polovina|\bhalf\b/.test(folded)) return 'home-half'
+    if (/vila|villa/.test(folded)) return 'home-villa'
+    if (/dvo-semejna|dvo semejna|two-family|two family|duplex/.test(folded)) return 'home-duplex'
+    if (/edna semejna|samostojna|single|detached/.test(folded)) return 'home-single'
+    return 'home-other'
+  }
+
+  if ((categoryId === 158 && key === 'f10018') || (categoryId === 159 && key === 'f10030')) {
+    if (/renovir|renovat/.test(folded)) return 'condition-renovated'
+    if (/gradba|construction/.test(folded)) return 'condition-building'
+    if (/stara|\bstar\b|\bold\b|used/.test(folded)) return 'condition-old'
+    if (/nova|\bnov\b|\bnew\b/.test(folded)) return 'condition'
+    return undefined
+  }
+
+  if (categoryId === 159 && key === 'f10029') {
+    if (/zgrada|building|block/.test(folded)) return 'building'
+    if (/kukja|house/.test(folded)) return 'house-type'
+    return undefined
+  }
+
+  if (categoryId === 173 && key === 'f88') {
+    if (/gradezhno|construction|building/.test(folded)) return 'land-construction'
+    if (/zemjodelsko|agricultural|farm/.test(folded)) return 'land-agricultural'
+    if (/ostanato|\bother\b/.test(folded)) return 'land-other'
+    return undefined
+  }
+
+  if (categoryId === 1033 && key === 'f10043') {
+    if (/elektrichen|electric|e-bike/.test(folded)) return 'bike-electric'
+    if (/mehanichki|mechanical|classic|pedal/.test(folded)) return 'bike-mechanical'
+    return undefined
+  }
+
+  return undefined
+}
+
+function toHeroOption(
+  option: FilterOption,
+  visual: HeroVisual,
+  categoryId: number,
+  key: string,
+): HeroFilterOption {
   const hero: HeroFilterOption = {
     value: option.value,
     label: option.label,
@@ -176,10 +260,16 @@ function toHeroOption(option: FilterOption, visual: HeroVisual): HeroFilterOptio
     visual,
   }
   if (visual === 'body') hero.visualKey = carBodyVariant(option.label)
-  else if (visual === 'fuel') hero.visualKey = fuelVisualKey(option.label)
-  else if (visual === 'swatches') {
+  else if (visual === 'fuel') {
+    const fuel = fuelVisualKey(option.label)
+    hero.visualKey = fuel
+    hero.icon = FUEL_SUBJECT[fuel]
+  } else if (visual === 'swatches') {
     const hex = colorSwatchHex(option.label)
     if (hex) hero.visualKey = hex
+  } else if (visual === 'chips') {
+    const icon = heroOptionIcon(categoryId, key, option.label)
+    if (icon) hero.icon = icon
   }
   return hero
 }
@@ -205,7 +295,9 @@ export function heroFiltersFor(
       label: control.label,
       ...(control.labelEn ? { labelEn: control.labelEn } : {}),
       visual: entry.visual,
-      options: control.options.map((option) => toHeroOption(option, entry.visual)),
+      options: control.options.map((option) =>
+        toHeroOption(option, entry.visual, categoryId, control.key),
+      ),
     })
   }
   return heroes

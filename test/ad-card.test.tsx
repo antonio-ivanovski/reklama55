@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
+import { AdCard } from '#/components/AdCard'
+import type { AdImageSet, AdSummary } from '#/lib/domain'
+
+const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
+
+class MockImage {
+  onload: (() => void) | null = null
+  onerror: (() => void) | null = null
+  decoding = 'auto'
+  private currentSrc = ''
+
+  get src(): string {
+    return this.currentSrc
+  }
+
+  set src(value: string) {
+    this.currentSrc = value
+    if (value) {
+      queueMicrotask(() => {
+        this.onload?.()
+      })
+    }
+  }
+}
+
+function installMockImage() {
+  Object.defineProperty(globalThis, 'Image', {
+    configurable: true,
+    writable: true,
+    value: MockImage,
+  })
+}
+
+beforeEach(() => {
+  installMockImage()
+})
+
+afterEach(() => {
+  if (originalImageDescriptor) {
+    Object.defineProperty(globalThis, 'Image', originalImageDescriptor)
+  } else {
+    Reflect.deleteProperty(globalThis, 'Image')
+  }
+})
+
+const primaryImage: AdImageSet = {
+  small: 'https://reklama5.mk/photos/small/a.jpg',
+  big: 'https://reklama5.mk/photos/big/a.jpg',
+}
+
+const images: AdImageSet[] = [
+  primaryImage,
+  {
+    small: 'https://reklama5.mk/photos/small/b.jpg',
+    big: 'https://reklama5.mk/photos/big/b.jpg',
+  },
+]
+
+function makeAd(overrides: Partial<AdSummary> = {}): AdSummary {
+  return {
+    id: 123,
+    title: 'BMW 320d',
+    price: { kind: 'fixed', amount: 18500, currency: 'EUR', previousAmount: null },
+    imageUrl: 'https://reklama5.mk/photos/medium/a.jpg',
+    imageCount: 1,
+    images: [primaryImage],
+    cityId: 285,
+    cityName: 'Битола',
+    categoryId: 24,
+    categoryName: 'Автомобили',
+    publishedAt: null,
+    dateLabel: 'Денес',
+    specs: ['2020', '200,000 km'],
+    badges: { promoted: false, highlighted: false, company: false, isNew: false, urgent: false },
+    ...overrides,
+  }
+}
+
+async function renderAdCard(ad: AdSummary) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  queryClient.setQueryData(['account', 'session'], { authenticated: false, user: null })
+  const rootRoute = createRootRoute()
+  const adRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/$locale/ad/$adId',
+    component: () => <AdCard ad={ad} locale="mk" />,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([adRoute]),
+    history: createMemoryHistory({ initialEntries: ['/mk/ad/123'] }),
+  })
+  await router.load()
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+}
+
+describe('AdCard', () => {
+  test('shows carousel arrows, navigates photos and upgrades from low-res to full-res', async () => {
+    const user = userEvent.setup()
+    const ad = makeAd({
+      id: 501,
+      imageCount: 2,
+      imageUrl: 'https://reklama5.mk/photos/medium/a.jpg',
+      images,
+    })
+    await renderAdCard(ad)
+
+    expect(screen.getByText('1 / 2')).toBeTruthy()
+    expect(
+      document.querySelector('img[src="https://reklama5.mk/photos/small/a.jpg"]'),
+    ).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'BMW 320d' }).getAttribute('href')).toBe('/mk/ad/501')
+
+    await user.click(screen.getByRole('button', { name: 'Следна слика' }))
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+    expect(
+      document.querySelector('img[src="https://reklama5.mk/photos/small/b.jpg"]'),
+    ).not.toBeNull()
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]'),
+      ).not.toBeNull()
+    })
+    expect(document.querySelector('img[src="https://reklama5.mk/photos/medium/a.jpg"]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Слика 1' })).toBeNull()
+  })
+
+  test('omits carousel arrows for a single-image card', async () => {
+    await renderAdCard(makeAd({ images: [primaryImage], imageCount: 1 }))
+
+    expect(screen.queryByRole('button', { name: 'Следна слика' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Претходна слика' })).toBeNull()
+    expect(
+      document.querySelector('img[src="https://reklama5.mk/photos/small/a.jpg"]'),
+    ).not.toBeNull()
+  })
+})

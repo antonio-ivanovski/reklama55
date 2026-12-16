@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { AdSpec, AdSummary, Price } from '#/lib/domain'
 import {
+  discountPercent,
   formatPricePerSqm,
   isPostedToday,
   listingPricePerSqm,
@@ -141,5 +142,17 @@ describe('isPostedToday', () => {
     expect(isPostedToday('', now)).toBe(false)
     expect(isPostedToday('not-a-date', now)).toBe(false)
     expect(isPostedToday(new Date(Date.now() - 60_000).toISOString())).toBe(true)
+  })
+})
+
+describe('discountPercent', () => {
+  test('computes a truthful whole-percent discount only when price dropped', () => {
+    expect(discountPercent({ amount: 8800, previousAmount: 10000 })).toBe(12)
+    expect(discountPercent({ amount: 9990, previousAmount: 10000 })).toBe(0)
+    expect(discountPercent({ amount: 10000, previousAmount: 10000 })).toBeNull()
+    expect(discountPercent({ amount: 12000, previousAmount: 10000 })).toBeNull()
+    expect(discountPercent({ amount: null, previousAmount: 10000 })).toBeNull()
+    expect(discountPercent({ amount: 8000, previousAmount: null })).toBeNull()
+    expect(discountPercent({ amount: 0, previousAmount: 10000 })).toBeNull()
   })
 })

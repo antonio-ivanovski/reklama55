@@ -1,13 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import {
-  Banknote,
-  ChevronDown,
-  Info,
-  MapPin,
-  RotateCcw,
-  Search,
-  SlidersHorizontal,
-} from 'lucide-react'
+import { ChevronDown, Info, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
 import { FilterIconChip } from '#/components/FilterIcon'
@@ -187,7 +179,7 @@ export function FilterForm({
           htmlFor={`${idPrefix}-q`}
           className="text-ink inline-flex items-center gap-2 text-sm font-bold"
         >
-          <FilterIconChip icon={Search} tone="cobalt" size="sm" />
+          <FilterIconChip slug="search" tone="cobalt" size="sm" />
           {locale === 'mk' ? 'Клучен збор' : 'Keyword'}
         </label>
         <input
@@ -207,7 +199,7 @@ export function FilterForm({
           htmlFor={`${idPrefix}-city`}
           className="text-ink inline-flex items-center gap-2 text-sm font-bold"
         >
-          <FilterIconChip icon={MapPin} tone="mint" size="sm" />
+          <FilterIconChip slug="map-pin" tone="mint" size="sm" />
           {locale === 'mk' ? 'Локација' : 'Location'}
         </label>
         <span className="relative flex min-w-0 items-center">
@@ -237,7 +229,7 @@ export function FilterForm({
       <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className="text-ink mb-2 text-sm font-bold">
           <span className="inline-flex items-center gap-2">
-            <FilterIconChip icon={Banknote} tone="butter" size="sm" />
+            <FilterIconChip slug="price" tone="butter" size="sm" />
             {locale === 'mk' ? 'Цена (€)' : 'Price (€)'}
           </span>
         </legend>

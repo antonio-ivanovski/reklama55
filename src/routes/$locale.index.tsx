@@ -24,8 +24,8 @@ export const Route = createFileRoute('/$locale/')({
         : 'reklama55 — classifieds across North Macedonia: vehicles, property and tech'
     const description =
       locale === 'mk'
-        ? 'Пребарај автомобили, станови, телефони и илјадници други огласи низ Македонија. Чист интерфејс, чесно означени промоции, брзо на телефон и компјутер.'
-        : 'Search cars, apartments, phones and thousands of other listings across North Macedonia. Clean interface, honest promoted labels, fast on mobile and desktop.'
+        ? 'Независен, некомерцијален експеримент: пребарај автомобили, станови, телефони и други огласи низ Македонија преку чист интерфејс со јасно означени промоции.'
+        : 'Independent, non-commercial experiment: search cars, apartments, phones and other listings across North Macedonia through a clean interface with clearly labelled promotions.'
     const canonical = absoluteUrl(`/${locale}`)
     return {
       meta: [

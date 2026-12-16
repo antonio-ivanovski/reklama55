@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight, BookmarkCheck, BookmarkX, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { accountErrorMessage } from '#/lib/account'
 import {
   accountKeys,
@@ -14,6 +15,7 @@ import { findRemoteSavedSearchId } from '#/lib/account-sync'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { formatPrice } from '#/lib/format'
+import { adPrimaryImageSet } from '#/lib/images'
 import { addSavedAd, removeSavedAd, removeSavedSearch, saveSearch } from '#/lib/local-store'
 import { useLocalStore } from '#/lib/use-local-store'
 
@@ -173,17 +175,7 @@ export function AccountSavedPanel({ locale }: { locale: Locale }) {
                   params={{ locale, adId: String(ad.id) }}
                   className="border-line bg-canvas block size-16 shrink-0 overflow-hidden rounded-xl border"
                 >
-                  {ad.imageUrl ? (
-                    <img
-                      src={ad.imageUrl}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <span className="pattern-grid bg-mintblock/50 block size-full" />
-                  )}
+                  <AdThumbnail image={adPrimaryImageSet(ad, 'medium')} className="size-full" />
                 </Link>
                 <div className="min-w-0 flex-1">
                   <Link

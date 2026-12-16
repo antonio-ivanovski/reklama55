@@ -16,12 +16,14 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import type { AccountAd } from '#/lib/account'
 import { accountErrorMessage } from '#/lib/account'
 import { accountErrorCode } from '#/lib/account-client'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
+import { imageSetFromUrl } from '#/lib/images'
 
 import {
   FormBanner,
@@ -217,19 +219,10 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
               key={ad.id}
               className="border-ink/10 bg-surface shadow-card flex flex-col gap-4 rounded-[22px] border p-4 sm:flex-row sm:items-start"
             >
-              <span className="border-line bg-canvas relative block h-28 w-full shrink-0 overflow-hidden rounded-xl border sm:w-36">
-                {ad.mainImageUrl ? (
-                  <img
-                    src={ad.mainImageUrl}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <span className="pattern-grid bg-mintblock/50 block size-full" />
-                )}
-              </span>
+              <AdThumbnail
+                image={imageSetFromUrl(ad.mainImageUrl)}
+                className="border-line bg-canvas h-28 w-full shrink-0 rounded-xl border sm:w-36"
+              />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h3 className="min-w-0 text-base leading-snug font-extrabold tracking-[-0.01em] break-words">

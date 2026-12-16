@@ -3,8 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import {
   carBodyVariant,
   colorSwatchHex,
+  fuelSubjectIcon,
   fuelVisualKey,
   heroFiltersFor,
+  heroOptionIcon,
   HERO_CATEGORY_IDS,
   type HeroVisual,
 } from '#/lib/filter-heroes'
@@ -282,5 +284,77 @@ describe('fuelVisualKey', () => {
     expect(fuelVisualKey('Бензин / плин')).toBe('lpg')
     expect(fuelVisualKey('Petrol / LPG')).toBe('lpg')
     expect(fuelVisualKey('Непознато')).toBe('other')
+  })
+
+  test('maps fuel labels to custom subject glyphs', () => {
+    expect(fuelSubjectIcon('Бензин')).toBe('fuel')
+    expect(fuelSubjectIcon('Дизел')).toBe('fuel-diesel')
+    expect(fuelSubjectIcon('Електричен автомобил')).toBe('fuel-electric')
+    expect(fuelSubjectIcon('Хибрид (бензин / електро)')).toBe('fuel-hybrid')
+    expect(fuelSubjectIcon('Бензин / плин')).toBe('fuel-lpg')
+    expect(fuelSubjectIcon('Непознато')).toBe('fuel-other')
+  })
+})
+
+describe('heroOptionIcon', () => {
+  test('maps motorcycle type labels to distinct subject glyphs', () => {
+    expect(heroOptionIcon(23, 'f133', 'Скутер')).toBe('moto-scooter')
+    expect(heroOptionIcon(23, 'f133', 'Чопер / Chopper')).toBe('moto-chopper')
+    expect(heroOptionIcon(23, 'f133', 'ATV/со четири тркала')).toBe('moto-atv')
+    expect(heroOptionIcon(23, 'f133', 'Теренски / Offroad')).toBe('moto-offroad')
+    expect(heroOptionIcon(23, 'f133', 'Туринг')).toBe('moto-touring')
+    expect(heroOptionIcon(23, 'f133', 'Спортски')).toBe('moto-sport')
+    expect(heroOptionIcon(23, 'f133', 'Крос / Ендуро')).toBe('moto-enduro')
+    expect(heroOptionIcon(23, 'f133', 'Останато')).toBe('moto-other')
+  })
+
+  test('maps home and apartment types, conditions, land types and bike types', () => {
+    expect(heroOptionIcon(158, 'f10017', 'Една семејна куќа - Самостојна')).toBe('home-single')
+    expect(heroOptionIcon(158, 'f10017', 'Двo-семејна куќа')).toBe('home-duplex')
+    expect(heroOptionIcon(158, 'f10017', 'Мулти семејна куќа')).toBe('home-multifamily')
+    expect(heroOptionIcon(158, 'f10017', 'Дуплекс - Лепена куќа')).toBe('home-townhouse')
+    expect(heroOptionIcon(158, 'f10017', 'Половина куќа')).toBe('home-half')
+    expect(heroOptionIcon(158, 'f10017', 'Вила')).toBe('home-villa')
+    expect(heroOptionIcon(158, 'f10017', 'Останато')).toBe('home-other')
+
+    expect(heroOptionIcon(158, 'f10018', 'Нова')).toBe('condition')
+    expect(heroOptionIcon(158, 'f10018', 'Стара')).toBe('condition-old')
+    expect(heroOptionIcon(158, 'f10018', 'Реновирана')).toBe('condition-renovated')
+    expect(heroOptionIcon(158, 'f10018', 'Во градба')).toBe('condition-building')
+    expect(heroOptionIcon(159, 'f10030', 'Нов')).toBe('condition')
+    expect(heroOptionIcon(159, 'f10030', 'Стар')).toBe('condition-old')
+
+    expect(heroOptionIcon(159, 'f10029', 'Во Зграда')).toBe('building')
+    expect(heroOptionIcon(159, 'f10029', 'Во куќа')).toBe('house-type')
+
+    expect(heroOptionIcon(173, 'f88', 'Градежно')).toBe('land-construction')
+    expect(heroOptionIcon(173, 'f88', 'Земјоделско')).toBe('land-agricultural')
+    expect(heroOptionIcon(173, 'f88', 'Останато')).toBe('land-other')
+
+    expect(heroOptionIcon(1033, 'f10043', 'Механички')).toBe('bike-mechanical')
+    expect(heroOptionIcon(1033, 'f10043', 'Електричен')).toBe('bike-electric')
+
+    expect(heroOptionIcon(559, 'f10007', '128 GB')).toBeUndefined()
+    expect(heroOptionIcon(397, 'f139', 'Фустани')).toBeUndefined()
+  })
+
+  test('attaches custom icons to mapped hero options', () => {
+    const fuel = heroFiltersFor(
+      24,
+      schema(24, [
+        select('f35', 'Гориво', [
+          option('257', 'Бензин'),
+          option('258', 'Дизел'),
+          option('259', 'Електричен автомобил'),
+        ]),
+      ]),
+    )[0]
+    expect(fuel?.options.map((item) => item.icon)).toEqual(['fuel', 'fuel-diesel', 'fuel-electric'])
+
+    const conditions = heroFiltersFor(
+      158,
+      schema(158, [select('f10018', 'Состојба', [option('1', 'Нова'), option('2', 'Стара')])]),
+    )[0]
+    expect(conditions?.options.map((item) => item.icon)).toEqual(['condition', 'condition-old'])
   })
 })

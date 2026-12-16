@@ -114,19 +114,26 @@ describe('AllCategoriesGrid', () => {
 })
 
 describe('CategoryVisual', () => {
-  test('renders the custom illustration for known ids and an svg glyph fallback otherwise', () => {
+  test('renders the custom illustration for known ids and stays in the family for unknown ids', () => {
     const { container, unmount } = render(
       <CategoryVisual categoryId={1} title="Моторни возила" size="lg" />,
     )
     const image = container.querySelector('img')
     expect(image?.getAttribute('src')).toBe('/illustrations/categories/vehicles.svg')
     expect(image?.getAttribute('alt')).toBe('')
+    expect(image?.getAttribute('aria-hidden')).toBe('true')
     unmount()
 
     const fallback = render(<CategoryVisual categoryId={999999} title="Непозната" />)
-    expect(fallback.container.querySelector('img')).toBeNull()
-    const svg = fallback.container.querySelector('svg')
-    expect(svg).not.toBeNull()
-    expect(svg?.getAttribute('aria-hidden')).toBe('true')
+    const fallbackImage = fallback.container.querySelector('img')
+    expect(fallbackImage?.getAttribute('src')).toBe('/illustrations/categories/other.svg')
+    expect(fallbackImage?.getAttribute('alt')).toBe('')
+    expect(fallback.container.querySelector('svg')).toBeNull()
+    unmount()
+
+    const keyword = render(<CategoryVisual categoryId={999999} title="Cars" />)
+    expect(keyword.container.querySelector('img')?.getAttribute('src')).toBe(
+      '/illustrations/categories/cars.svg',
+    )
   })
 })

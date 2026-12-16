@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<g transform="scale(0.25)">
+<path d="M23,85l209,0l3,3l0,146l-3,3L23,237l-4-4L19,89Z" fill="#101417"/>
+<path d="M131,93l96,0l1,1l0,135l-1,1l-96,0Z" fill="#101417"/>
+<path d="M143,17l6,1l3,2l1,31l4,0l0-28l3-5l45,0l3,3l1,30l13,1l4,4l0,12l-3,4l-3,1L35,73l-5-3l-2-3l0-10l5-5l12-1l0-27l2-5l2-1l44,0l3,2l1,31l4,0l1-31l3-2Z" fill="#101417"/>
+<path d="M23,85l209,0l3,3l0,146l-3,3L23,237l-4-4L19,89Zm4,8l0,137l96,0l0-137Zm104,0l0,137l96,0l1-1l0-135l-1-1Z" fill="#101417"/>
+<path d="M40,148l41,0l0,69l-41,0Z" fill="#FF5A2A"/>
+<path d="M144,106l24,0l0,110l-1,1l-23,0Z" fill="#FFC9AE"/>
+<path d="M131,93l96,0l1,1l0,135l-1,1l-96,0Zm6,5l-1,1l0,125l87,0l0-125l-1-1Z" fill="#FFFFFF"/>
+<path d="M27,93l96,0l0,137l-96,0Zm6,5l-1,1l0,125l86,0l0-125l-1-1Z" fill="#FFFFFF"/>
+<path d="M40,106l70,0l0,32l-1,1l-33,0l-1-23l-3-3l-24,0l-3,3l-1,23l-4,0Z" fill="#FFC9AE"/>
+<path d="M38,59l178,0l3,3l-2,3L38,65l-2-2l0-3Z" fill="#FFC9AE"/>
+<path d="M176,194l39,0l0,22l-1,1l-37,0l-1-1Z" fill="#FFC9AE"/>
+<path d="M90,183l20,0l0,33l-1,1l-19,0l-1-1l0-14l17-1l1-7l-17-1l-1-9Z" fill="#FFC9AE"/>
+<path d="M53,36l35,1l0,13l-2,2L56,52l-3-4Z" fill="#FFFFFF"/>
+<path d="M109,37l35,0l1,7l-2,7l-2,1l-29,0l-2-2l-1-4Z" fill="#FFFFFF"/>
+<path d="M166,37l34,0l0,12l-3,3l-25,0l-5-2l-2-4l0-8Z" fill="#FFD43B"/>
+<path d="M177,106l37,0l1,1l0,31l-4,1l-2-25l-32-1l-1-1l0-5Z" fill="#FFC9AE"/>
+<path d="M177,121l25,0l0,18l-7,0l-1-1l-1-15l-5,1l-1,14l-1,1l-9,0Z" fill="#B9D8FF"/>
+<path d="M53,120l14,0l1,1l0,18l-16,0l0-18Z" fill="#B9D8FF"/>
+<path d="M177,147l37,0l1,1l0,5l-35,1l-2,3l-1,28l-1,0l0-37Z" fill="#FFC9AE"/>
+<path d="M202,161l9,0l1,1l0,20l-1,3l-8,1l-1-1Z" fill="#B9D8FF"/>
+<path d="M90,148l20,0l0,26l-6,0l-1-1l-1-19l-2-1l-10-1Z" fill="#FFC9AE"/>
+<path d="M90,183l20,0l0,19l-2,1l-1-2l0-7l-17-1l-1-9Z" fill="#FFC9AE"/>
+<path d="M186,161l8,0l0,24l-1,1l-7,0l-1-1l0-23Z" fill="#B9D8FF"/>
+<path d="M80,114l26,0l1,1l0,6l-1,1l-26,0l-1-1l0-6Z" fill="#101417"/>
+<path d="M68,179l8,0l3,4l0,6l-3,3l-8,0l-3-4l0-6Z" fill="#101417"/>
+</g>
+</svg>

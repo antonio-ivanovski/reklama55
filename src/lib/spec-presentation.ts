@@ -1,4 +1,5 @@
 import type { AdSpec, AdSummary, Locale, RowEnrichment } from './domain'
+import type { SubjectIconSlug } from './subject-icons'
 import { localizeUpstreamLabel, lookupEnglishLabel, type LocalizedLabel } from './taxonomy-i18n.en'
 
 export type SpecIconName =
@@ -20,11 +21,59 @@ export type SpecIconName =
   | 'tag'
   | 'map-pin'
   | 'building'
+  | 'brand'
+  | 'model'
+  | 'engine'
+  | 'drive'
+  | 'doors'
+  | 'wheel'
+  | 'weight'
+  | 'lift'
+  | 'balcony'
+  | 'document'
+  | 'dimensions'
+  | 'volume'
+  | 'energy'
+  | 'gpu'
+  | 'battery'
+  | 'panel'
+  | 'network'
+  | 'size'
+  | 'material'
+  | 'movement'
+  | 'age'
+  | 'employment'
+  | 'experience'
+  | 'remote'
+  | 'schedule'
+  | 'hours'
+  | 'pet'
+  | 'lens'
+  | 'plot'
+  | 'house-type'
+  | 'bathroom'
+  | 'parking'
+  | 'furnishing'
+  | 'orientation'
+  | 'seats'
+  | 'warranty'
+  | 'resolution'
+  | 'emissions'
+  | 'registration'
+  | 'body'
+  | 'education'
+  | 'license'
+  | 'languages'
+  | 'person'
+  | 'salary'
+  | 'type'
 
 export type SpecTone = 'neutral' | 'cobalt' | 'butter' | 'mint' | 'peach' | 'lilac' | 'sky'
 
 export interface SpecPill {
   key: string
+  /** Semantic descriptor key resolved from the upstream field label. */
+  descriptor: string
   /** Localized spec label (e.g. "Година" / "Year"). */
   label: string
   /** Localized value text; for labeled/generic specs this is only the value. */
@@ -39,6 +88,78 @@ export interface SpecPill {
   fallback: boolean
 }
 
+export const SPEC_SUBJECT: Record<SpecIconName, SubjectIconSlug> = {
+  calendar: 'year',
+  gauge: 'mileage',
+  zap: 'power',
+  fuel: 'fuel',
+  cog: 'transmission',
+  ruler: 'area',
+  door: 'rooms',
+  layers: 'floor',
+  flame: 'heating',
+  sparkles: 'condition',
+  palette: 'color',
+  memory: 'memory',
+  'hard-drive': 'hard-drive',
+  cpu: 'cpu',
+  smartphone: 'screen',
+  tag: 'tag',
+  'map-pin': 'map-pin',
+  building: 'building',
+  brand: 'brand',
+  model: 'model',
+  engine: 'engine',
+  drive: 'drivetrain',
+  doors: 'doors',
+  wheel: 'wheel',
+  weight: 'weight',
+  lift: 'lift',
+  balcony: 'balcony',
+  document: 'document',
+  dimensions: 'dimensions',
+  volume: 'volume',
+  energy: 'energy-class',
+  gpu: 'gpu',
+  battery: 'battery',
+  panel: 'panel-type',
+  network: 'network',
+  size: 'size',
+  material: 'material',
+  movement: 'movement',
+  age: 'age',
+  employment: 'employment',
+  experience: 'experience',
+  remote: 'remote',
+  schedule: 'schedule',
+  hours: 'hours',
+  pet: 'paw',
+  lens: 'lens',
+  plot: 'plot',
+  'house-type': 'house-type',
+  bathroom: 'bathroom',
+  parking: 'parking',
+  furnishing: 'furnishing',
+  orientation: 'orientation',
+  seats: 'seats',
+  warranty: 'warranty',
+  resolution: 'resolution',
+  emissions: 'emissions',
+  registration: 'registration',
+  body: 'body',
+  education: 'education',
+  license: 'license',
+  languages: 'languages',
+  person: 'person',
+  salary: 'price',
+  type: 'tag',
+}
+
+/** Maps a semantic spec icon name to its custom subject glyph. */
+export function specSubjectIcon(icon: SpecIconName): SubjectIconSlug {
+  return SPEC_SUBJECT[icon]
+}
+
 interface SpecDescriptor {
   key: string
   pattern: RegExp
@@ -50,67 +171,221 @@ const DESCRIPTORS: SpecDescriptor[] = [
   { key: 'year', pattern: /година|\byear\b/, icon: 'calendar', tone: 'cobalt' },
   { key: 'mileage', pattern: /километр|mileage|\bkm\b|\bкм\b/, icon: 'gauge', tone: 'cobalt' },
   {
+    key: 'hours',
+    pattern: /работни часови|моточасови|hour meter|engine hours|\bhours\b/,
+    icon: 'hours',
+    tone: 'butter',
+  },
+  {
     key: 'power',
     pattern: /сила на мотор|моќност|снага|power|\bkw\b|\bкс\b|\bhp\b/,
     icon: 'zap',
     tone: 'butter',
   },
+  {
+    key: 'engine',
+    pattern: /мотор\b|моторот|engine|работна зафатнина|кубика|\bcc\b|\bcm3\b/,
+    icon: 'engine',
+    tone: 'butter',
+  },
   { key: 'fuel', pattern: /гориво|fuel/, icon: 'fuel', tone: 'peach' },
-  { key: 'transmission', pattern: /менувач|transmission|gearbox/, icon: 'cog', tone: 'cobalt' },
+  {
+    key: 'transmission',
+    pattern: /менувач|трансмисија|transmission|gearbox/,
+    icon: 'cog',
+    tone: 'cobalt',
+  },
+  {
+    key: 'drivetrain',
+    pattern: /погон|drivetrain|\b4x4\b|\bawd\b|\bfwd\b|\brwd\b|4wd/,
+    icon: 'drive',
+    tone: 'cobalt',
+  },
+  { key: 'doors', pattern: /врати|doors?/, icon: 'doors', tone: 'neutral' },
   {
     key: 'registration',
-    pattern: /регистрација|registration|регистрирана|registered/,
-    icon: 'tag',
+    pattern: /регистрација|регистриран|registration|registered/,
+    icon: 'registration',
     tone: 'neutral',
   },
-  { key: 'emission', pattern: /емисија|emission|еуро|euro\s*\d/, icon: 'sparkles', tone: 'mint' },
-  { key: 'body', pattern: /каросерија|body type|body/, icon: 'tag', tone: 'neutral' },
+  { key: 'emission', pattern: /емисија|emission|еуро|euro\s*\d/, icon: 'emissions', tone: 'mint' },
+  { key: 'body', pattern: /каросерија|body type|body/, icon: 'body', tone: 'neutral' },
   {
     key: 'houseType',
-    pattern: /тип на (?:дом|стан)|house type|apartment type/,
-    icon: 'building',
+    pattern: /тип на (?:дом|стан)|вид на (?:дом|стан)|house type|apartment type|home type/,
+    icon: 'house-type',
     tone: 'sky',
   },
+  {
+    key: 'landType',
+    pattern: /тип на земјиште|вид на земјиште|land type|земјиште/,
+    icon: 'plot',
+    tone: 'mint',
+  },
+  { key: 'lift', pattern: /лифт|lift|elevator/, icon: 'lift', tone: 'lilac' },
+  { key: 'balcony', pattern: /балкон|тераса|balcony|terrace/, icon: 'balcony', tone: 'mint' },
+  {
+    key: 'document',
+    pattern: /документ|имотен лист|deed|title deed|documentation/,
+    icon: 'document',
+    tone: 'butter',
+  },
+  { key: 'bathrooms', pattern: /бањи|бања|bathrooms?/, icon: 'bathroom', tone: 'sky' },
   { key: 'plot', pattern: /парцела|plot/, icon: 'ruler', tone: 'mint' },
   {
     key: 'area',
-    pattern: /површина|area|m²|m2|квадрат|изградена/,
+    pattern:
+      /површина|area|m²|m2|квадрат|изградена|квадратура|големина на (?:стан|куќа|дом|земјиште|парцела)/,
     icon: 'ruler',
     tone: 'mint',
   },
   { key: 'rooms', pattern: /соби|rooms?|соба/, icon: 'door', tone: 'mint' },
-  { key: 'floor', pattern: /спрат|floor|\bкат\b/, icon: 'layers', tone: 'lilac' },
+  { key: 'floor', pattern: /спрат|floor|(?:^|\s)кат(?:\s|$)/, icon: 'layers', tone: 'lilac' },
   { key: 'heating', pattern: /греење|heating/, icon: 'flame', tone: 'peach' },
-  {
-    key: 'condition',
-    pattern: /состојба|condition/,
-    icon: 'sparkles',
-    tone: 'butter',
-  },
+  { key: 'condition', pattern: /состојба|condition/, icon: 'sparkles', tone: 'butter' },
   {
     key: 'furnishing',
     pattern: /опрема|furnishing|equipment|намест/,
-    icon: 'tag',
+    icon: 'furnishing',
     tone: 'lilac',
   },
   { key: 'color', pattern: /боја|color|colour/, icon: 'palette', tone: 'sky' },
   {
+    key: 'material',
+    pattern: /материјал|material|состав|fabric|ткаенина/,
+    icon: 'material',
+    tone: 'peach',
+  },
+  {
+    key: 'dimensions',
+    pattern: /димензии|dimensions?|мерења/,
+    icon: 'dimensions',
+    tone: 'mint',
+  },
+  {
+    key: 'battery',
+    pattern: /батерија|battery|автономија|kwh|mah/,
+    icon: 'battery',
+    tone: 'mint',
+  },
+  {
+    key: 'volume',
+    pattern: /волумен|зафатнина|volume|капацитет|capacity|литри|litres?/,
+    icon: 'volume',
+    tone: 'sky',
+  },
+  {
+    key: 'energyClass',
+    pattern: /енергетска класа|енергетски разред|energy class|energy rating|енергетска/,
+    icon: 'energy',
+    tone: 'mint',
+  },
+  { key: 'gpu', pattern: /графичка|gpu|graphics/, icon: 'gpu', tone: 'cobalt' },
+  { key: 'cpu', pattern: /процесор|processor|\bcpu\b/, icon: 'cpu', tone: 'cobalt' },
+  {
+    key: 'memory',
+    pattern: /(?:^|\s)рам(?:\s|$)|рам меморија|\bram\b|memory/,
+    icon: 'memory',
+    tone: 'lilac',
+  },
+  {
     key: 'hardDrive',
-    pattern: /хард диск|hard drive|drive type|storage/,
+    pattern: /хард диск|hard drive|drive type|storage|меморија|ssd|hdd/,
     icon: 'hard-drive',
     tone: 'neutral',
   },
-  { key: 'cpu', pattern: /процесор|processor|\bcpu\b/, icon: 'cpu', tone: 'cobalt' },
-  { key: 'memory', pattern: /меморија|\bram\b|memory/, icon: 'memory', tone: 'lilac' },
   {
     key: 'screen',
     pattern: /екран|screen|display|дисплеј/,
     icon: 'smartphone',
     tone: 'sky',
   },
-  { key: 'bathrooms', pattern: /бањи|bathrooms?/, icon: 'tag', tone: 'sky' },
-  { key: 'parking', pattern: /паркинг|parking|гаража|garage/, icon: 'tag', tone: 'neutral' },
-  { key: 'orientation', pattern: /ориентација|orientation/, icon: 'map-pin', tone: 'neutral' },
+  {
+    key: 'resolution',
+    pattern: /резолуција|resolution|мегапиксел|megapixels?/,
+    icon: 'resolution',
+    tone: 'sky',
+  },
+  {
+    key: 'panel',
+    pattern: /тип на панел|panel type|панел|технологија на екран/,
+    icon: 'panel',
+    tone: 'sky',
+  },
+  {
+    key: 'network',
+    pattern: /мрежа|network|5g|4g|\bsim\b|конекција/,
+    icon: 'network',
+    tone: 'cobalt',
+  },
+  { key: 'lens', pattern: /објектив|lens|бајонет|mount/, icon: 'lens', tone: 'cobalt' },
+  {
+    key: 'weight',
+    pattern: /тежина|weight|маса|носивост|payload|tonnage|тонова/,
+    icon: 'weight',
+    tone: 'neutral',
+  },
+  {
+    key: 'wheel',
+    pattern: /тркало|wheels?|rim|rim size|димензија на гума|guma/,
+    icon: 'wheel',
+    tone: 'cobalt',
+  },
+  { key: 'size', pattern: /големина|\bsize\b|confect/, icon: 'size', tone: 'lilac' },
+  {
+    key: 'movement',
+    pattern: /механизам|movement|кварц|quartz/,
+    icon: 'movement',
+    tone: 'butter',
+  },
+  {
+    key: 'age',
+    pattern: /возраст|\bage\b|години за деца|age range/,
+    icon: 'age',
+    tone: 'peach',
+  },
+  { key: 'pet', pattern: /раса|breed|вид на миленик|pet type/, icon: 'pet', tone: 'peach' },
+  { key: 'parking', pattern: /паркинг|parking|гаража|garage/, icon: 'parking', tone: 'neutral' },
+  { key: 'orientation', pattern: /ориентација|orientation/, icon: 'orientation', tone: 'neutral' },
+  { key: 'seats', pattern: /седишта|седиште|seats?/, icon: 'seats', tone: 'peach' },
+  { key: 'warranty', pattern: /гаранција|warranty/, icon: 'warranty', tone: 'butter' },
+  {
+    key: 'employment',
+    pattern: /вработување|employment|тип на вработување/,
+    icon: 'employment',
+    tone: 'cobalt',
+  },
+  { key: 'experience', pattern: /искуство|experience/, icon: 'experience', tone: 'lilac' },
+  {
+    key: 'remote',
+    pattern: /работа од далечина|remote|work from home/,
+    icon: 'remote',
+    tone: 'mint',
+  },
+  {
+    key: 'schedule',
+    pattern: /работно време|working hours|schedule|смени|shift work/,
+    icon: 'schedule',
+    tone: 'cobalt',
+  },
+  { key: 'salary', pattern: /плата|salary|\bpay\b/, icon: 'salary', tone: 'butter' },
+  { key: 'education', pattern: /образование|education/, icon: 'education', tone: 'mint' },
+  { key: 'license', pattern: /возачка|license|licence/, icon: 'license', tone: 'sky' },
+  { key: 'languages', pattern: /јазиц|languages?/, icon: 'languages', tone: 'sky' },
+  { key: 'person', pattern: /^пол(?:\s|$)|gender/, icon: 'person', tone: 'peach' },
+  {
+    key: 'brand',
+    pattern: /^марка(?:\s|$)|^бренд(?:\s|$)|^производител(?:\s|$)|^brand\b|^manufacturer\b/,
+    icon: 'brand',
+    tone: 'neutral',
+  },
+  { key: 'model', pattern: /^модел(?:\s|$)|^model\b/, icon: 'model', tone: 'neutral' },
+  {
+    key: 'type',
+    pattern: /^тип(?:\s|$)|^вид(?:\s|$)|^type\b|^kind\b/,
+    icon: 'type',
+    tone: 'neutral',
+  },
 ]
 
 const GENERIC_DESCRIPTOR: SpecDescriptor = {
@@ -231,6 +506,7 @@ export function presentSpecs(specs: AdSpec[], locale: Locale): SpecPill[] {
       booleanValue !== null ? booleanText(booleanValue, locale) : (valueLoc?.text ?? rawValue)
     pills.push({
       key: `${descriptor.key}-${spec.propertyId ?? 'spec'}-${index}`,
+      descriptor: descriptor.key,
       label: labelLoc.text,
       text,
       labeled: !semantic,
@@ -265,6 +541,7 @@ export function presentImmediateSpecs(specs: string[], locale: Locale): SpecPill
       const display = locale === 'mk' ? `${count} соби` : `${count} rooms`
       pills.push({
         key: `rooms-immediate-${index}`,
+        descriptor: 'rooms',
         label: locale === 'mk' ? 'Соби' : 'Rooms',
         text: display,
         labeled: false,
@@ -287,6 +564,7 @@ export function presentImmediateSpecs(specs: string[], locale: Locale): SpecPill
     ) => {
       pills.push({
         key: `${key}-immediate-${index}`,
+        descriptor: key,
         label,
         text,
         labeled,

@@ -1,28 +1,18 @@
 import { Link } from '@tanstack/react-router'
-import {
-  ArrowRight,
-  Banknote,
-  Building2,
-  Clock,
-  HandCoins,
-  MapPin,
-  Ruler,
-  Sparkles,
-  TrendingDown,
-  Zap,
-} from 'lucide-react'
+import { ArrowRight, Clock, MapPin, Ruler } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { CategoryIcon } from '#/components/CategoryIcon'
+import { AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
+import { CategoryVisual } from '#/components/CategoryVisual'
 import { RowGallery } from '#/components/RowGallery'
-import { SpecPills } from '#/components/SpecPills'
-import { categoryIconFor, getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
+import { SpecIdentityLine, SpecTiles } from '#/components/SpecPills'
+import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 import { formatAdAge } from '#/lib/format'
-import { t } from '#/lib/i18n'
 import { formatPricePerSqm, isPostedToday, listingPricePerSqm } from '#/lib/listing-facts'
 import { presentAdSpecs } from '#/lib/spec-presentation'
+import { buildSpecView } from '#/lib/spec-visuals'
 
 interface ListingRowProps {
   ad: AdSummary
@@ -47,13 +37,16 @@ export function ListingRow({
   const displayCurrency = useDisplayCurrency()
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
-  const categoryIcon = categoryIconFor(ad.categoryId, ad.categoryName ?? categoryLabel ?? '').icon
   const age = formatAdAge(ad, locale)
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
   const pills = presentAdSpecs(ad, enrichment, locale)
+  const specView = buildSpecView(pills, {
+    categoryId: ad.categoryId,
+    categoryName: ad.categoryName,
+    locale,
+  })
   const excerpt = enrichment?.descriptionExcerpt ?? null
   const pricePerSqm = listingPricePerSqm(ad, enrichment?.specs)
-  const PriceIcon = ad.price.kind === 'negotiable' ? HandCoins : Banknote
   const postedToday = !ad.badges.isNew && isPostedToday(ad.publishedAt)
 
   return (
@@ -63,10 +56,7 @@ export function ListingRow({
           <div className="relative">
             <RowGallery images={ad.images} title={ad.title} locale={locale} priority={priority} />
             {ad.badges.promoted && (
-              <span className="border-ink bg-butter text-ink shadow-tag pointer-events-none absolute top-2 left-2 z-20 inline-flex -rotate-2 items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
-                <Sparkles aria-hidden="true" className="size-3 shrink-0" />
-                {t(locale, 'ad.promoted')}
-              </span>
+              <AdPromoStamp locale={locale} className="absolute top-2 left-2 z-20" />
             )}
           </div>
         </div>
@@ -75,7 +65,12 @@ export function ListingRow({
           <div className="text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] font-semibold">
             {showCategory && categoryLabel && (
               <span className="inline-flex min-w-0 items-center gap-1">
-                <CategoryIcon name={categoryIcon} className="size-3.5 shrink-0" />
+                <CategoryVisual
+                  categoryId={ad.categoryId}
+                  title={ad.categoryName ?? categoryLabel ?? ''}
+                  size="2xs"
+                  className="shrink-0"
+                />
                 <span className="truncate">{categoryLabel}</span>
               </span>
             )}
@@ -96,14 +91,12 @@ export function ListingRow({
               <span className="line-clamp-2">{ad.title}</span>
             </Link>
           </h3>
+          <SpecIdentityLine identity={specView.identity} className="mt-2" />
         </div>
 
         <div className="border-line/70 md:border-line/70 order-3 flex flex-wrap items-center justify-between gap-3 border-y px-4 py-3 md:col-start-3 md:row-span-3 md:row-start-1 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:border-y-0 md:border-l md:px-4 md:py-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:flex-col md:items-start md:gap-1.5">
-            <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex w-fit origin-left -rotate-2 items-center gap-1.5 border-2 px-3 py-1.5 text-[18px] leading-none font-extrabold tabular-nums">
-              <PriceIcon aria-hidden="true" className="size-4 shrink-0" />
-              {formatPriceInCurrency(ad.price, locale, displayCurrency)}
-            </span>
+            <AdPriceTag price={ad.price} locale={locale} displayCurrency={displayCurrency} />
             {pricePerSqm && (
               <span className="text-muted inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums">
                 <Ruler aria-hidden="true" className="size-3 shrink-0" />
@@ -112,7 +105,6 @@ export function ListingRow({
             )}
             {hasDiscount && ad.price.previousAmount !== null && (
               <span className="text-muted inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums line-through">
-                <TrendingDown aria-hidden="true" className="size-3 shrink-0" />
                 {formatPriceInCurrency(
                   { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
                   locale,
@@ -135,7 +127,7 @@ export function ListingRow({
         </div>
 
         <div className="order-4 flex min-w-0 flex-col gap-2 px-4 pt-3 md:col-start-2 md:row-start-2 md:px-5 md:pt-2">
-          <SpecPills pills={pills} locale={locale} max={4} />
+          <SpecTiles tokens={specView.tokens} locale={locale} max={4} variant="row" />
           {excerpt ? (
             <p className="text-muted line-clamp-2 min-h-[36px] text-[13px] leading-relaxed">
               {excerpt}
@@ -155,36 +147,13 @@ export function ListingRow({
               <span className="truncate">{ad.cityName}</span>
             </span>
           )}
-          {ad.badges.company && (
-            <span className="inline-flex items-center gap-1">
-              <Building2 aria-hidden="true" className="size-3.5" />
-              {t(locale, 'ad.company')}
-            </span>
-          )}
-          {ad.badges.isNew && (
-            <span className="text-ink bg-mintblock/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold">
-              <Sparkles aria-hidden="true" className="size-3 shrink-0" />
-              {t(locale, 'ad.new')}
-            </span>
-          )}
-          {postedToday && (
-            <span className="text-ink bg-mintblock/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold">
-              <Clock aria-hidden="true" className="size-3 shrink-0" />
-              {locale === 'mk' ? 'Ново денес' : 'New today'}
-            </span>
-          )}
-          {ad.badges.urgent && (
-            <span className="bg-signal text-ink inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold">
-              <Zap aria-hidden="true" className="size-3 shrink-0" />
-              {t(locale, 'ad.urgent')}
-            </span>
-          )}
-          {hasDiscount && (
-            <span className="text-success inline-flex items-center gap-1 font-semibold">
-              <TrendingDown aria-hidden="true" className="size-3.5 shrink-0" />
-              {locale === 'mk' ? 'Намалена цена' : 'Price drop'}
-            </span>
-          )}
+          <AdStatusStamps
+            badges={ad.badges}
+            price={ad.price}
+            locale={locale}
+            postedToday={postedToday}
+            hasDiscount={hasDiscount}
+          />
         </div>
       </div>
     </article>

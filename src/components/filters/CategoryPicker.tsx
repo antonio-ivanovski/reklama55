@@ -2,7 +2,8 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
-import { CategoryIconTile } from '#/components/CategoryIcon'
+import { CategoryVisualTile } from '#/components/CategoryVisual'
+import { SubjectVisual } from '#/components/SubjectVisual'
 import { categoryIconFor } from '#/lib/catalog'
 import {
   buildCategoryIndex,
@@ -50,9 +51,9 @@ export function CategoryPicker({
     : locale === 'mk'
       ? 'Сите категории'
       : 'All categories'
-  const triggerIcon = activeCategory
-    ? categoryIconFor(activeCategory.id, activeCategory.title)
-    : { icon: 'shapes' as const, tone: 'butter' as const }
+  const triggerTone = activeCategory
+    ? categoryIconFor(activeCategory.id, activeCategory.title).tone
+    : 'butter'
 
   const results = useMemo(() => searchCategoryIndex(index, query, 60), [index, query])
   const options: Array<CategoryIndexEntry | null> = useMemo(() => [null, ...results], [results])
@@ -126,11 +127,21 @@ export function CategoryPicker({
         }}
         className="border-line bg-surface text-ink hover:border-ink focus:border-cobalt flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-left text-sm font-semibold transition-colors"
       >
-        <CategoryIconTile
-          icon={triggerIcon.icon}
-          tone={triggerIcon.tone}
-          className="size-8 rounded-lg"
-        />
+        {activeCategory ? (
+          <CategoryVisualTile
+            categoryId={activeCategory.id}
+            title={activeCategory.title}
+            tone={triggerTone}
+            className="size-8 rounded-lg"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="border-ink/10 bg-butter/35 grid size-8 shrink-0 place-items-center rounded-lg border"
+          >
+            <SubjectVisual slug="all-categories" size="xs" />
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate">
           {activeCategory ? (
             <span className="flex min-w-0 flex-col">
@@ -208,7 +219,7 @@ export function CategoryPicker({
                 : `${idPrefix}-category-all`
               const meta = entry
                 ? categoryIconFor(entry.id, `${entry.title} ${entry.path}`)
-                : { icon: 'shapes' as const, tone: 'butter' as const }
+                : { tone: 'butter' as const }
               return (
                 <li
                   key={entry?.id ?? 'all'}
@@ -224,11 +235,21 @@ export function CategoryPicker({
                   )}
                 >
                   <span className="flex min-w-0 items-start gap-2.5">
-                    <CategoryIconTile
-                      icon={meta.icon}
-                      tone={meta.tone}
-                      className="size-7 rounded-lg"
-                    />
+                    {entry ? (
+                      <CategoryVisualTile
+                        categoryId={entry.id}
+                        title={`${entry.title} ${entry.path}`}
+                        tone={meta.tone}
+                        className="size-7 rounded-lg"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="border-ink/10 bg-butter/35 grid size-7 shrink-0 place-items-center rounded-lg border"
+                      >
+                        <SubjectVisual slug="all-categories" size="2xs" />
+                      </span>
+                    )}
                     <span className="min-w-0">
                       <span className="text-ink block truncate font-semibold">
                         {entry

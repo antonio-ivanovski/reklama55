@@ -1,10 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect x="10" y="8" width="44" height="32" rx="4" fill="#B9D8FF" stroke="#101417" stroke-width="2.5"/>
-  <rect x="14.5" y="12.5" width="35" height="23" rx="2" fill="#FFFFFF"/>
-  <rect x="19" y="17" width="13" height="3" rx="1.5" fill="#1F49FF"/>
-  <rect x="19" y="23" width="20" height="3" rx="1.5" fill="#1F49FF"/>
-  <rect x="19" y="29" width="9" height="3" rx="1.5" fill="#FF5A2A"/>
-  <path d="M 9.5 40 H 54.5 L 57.5 50 Q 58.3 54.5 54.3 54.5 H 9.7 Q 5.7 54.5 6.5 50 Z" fill="#FFD43B" stroke="#101417" stroke-width="2.5" stroke-linejoin="round"/>
-  <rect x="27" y="44.5" width="10" height="3" rx="1.5" fill="#101417"/>
-  <path d="M 41 34 L 41 52 L 45 48.4 L 47.8 54.2 L 51.6 52.5 L 48.8 46.8 L 54.5 46.2 Z" fill="#FFFFFF" stroke="#101417" stroke-width="2.5" stroke-linejoin="round"/>
+<g transform="scale(0.25)">
+<path d="M22,37l142,0l5,4l0,89l-4,4l-2,1l-53,0l0,8l9,0l5,3l2,4l0,8l-5,5l-3,1l-48,0l-7-3l-2-3l0-9l4-5l2-1l10,0l0-8l-53,0l-6-4l-1-3l0-83l2-5Z" fill="#B9D8FF"/>
+<path d="M186,105l45,0l7,6l1,5l0,94l-2,5l-6,5l-46,0l-6-4l-2-5l0-97l3-6Z" fill="#FFFFFF"/>
+<path d="M45,171l101,0l6,3l3,4l0,35l-5,6l-2,1L39,220l-6-5l-1-3l0-33l3-5l2-2Z" fill="#FFFFFF"/>
+<path d="M22,37l142,0l5,4l0,89l-4,4l-2,1l-53,0l0,8l9,0l5,3l2,4l0,8l-5,5l-3,1l-48,0l-7-3l-2-3l0-9l4-5l2-1l10,0l0-8l-53,0l-6-4l-1-3l0-83l2-5Zm5,8l-1,1l0,79l1,1l133,0l1-1l0-79l-1-1Z" fill="#101417"/>
+<path d="M186,105l45,0l7,6l1,5l0,94l-2,5l-6,5l-46,0l-6-4l-2-5l0-97l3-6Zm2,9l-2,2l0,93l2,2l40,0l2-2l0-92l-2-3Z" fill="#101417"/>
+<path d="M45,171l101,0l6,3l3,4l0,35l-5,6l-2,1L39,220l-6-5l-1-3l0-33l3-5l2-2Zm-2,9l-2,1l-1,7l1,22l1,1l102,0l2-1l1-3l0-23l-3-4Z" fill="#101417"/>
+<path d="M49,196l7,1l7-1l4,1l34,0l5-1l5,1l7-1l3,2l0,8l-3,2l-9-1l-63,0l-2-2l0-6Z" fill="#101417"/>
+<path d="M47,183l6,0l3,1l2-1l6,0l3,1l1-1l40,0l3,1l2-1l6,0l3,3l-1,7l-1,1l-74,0l-2-2l0-6Z" fill="#101417"/>
+<path d="M192,177l32,0l3,3l-1,5l-1,1l-35,0l-1-7Z" fill="#101417"/>
+<path d="M191,159l34,0l2,3l-1,5l-2,1l-33,0l-2-2l0-5Z" fill="#101417"/>
+<path d="M190,120l35,0l1,1l0,7l-1,1l-34,0l-2-2Z" fill="#101417"/>
+<path d="M191,138l34,0l1,1l0,7l-1,1l-34,0l-2-2l0-5Z" fill="#101417"/>
+<path d="M124,184l18,0l1,2l0,6l-2,2l-16,0l-2-2l0-7Z" fill="#101417"/>
+<path d="M72,151l43,0l2,3l-1,1l-45,0l-1-3Z" fill="#FFD43B"/>
+<path d="M125,197l13,0l2,3l0,5l-2,2l-13,0l-2-3l0-5Z" fill="#101417"/>
+</g>
 </svg>

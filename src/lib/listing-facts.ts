@@ -143,3 +143,14 @@ export function isPostedToday(publishedAt: string | null, now: Date = new Date()
   const diff = reference - published
   return diff >= 0 && diff < DAY_MS
 }
+
+/** Computes a truthful whole-percent discount from the previous price. */
+export function discountPercent(
+  price: Pick<AdSummary['price'], 'amount' | 'previousAmount'>,
+): number | null {
+  const { amount, previousAmount } = price
+  if (amount === null || previousAmount === null) return null
+  if (!Number.isFinite(amount) || !Number.isFinite(previousAmount)) return null
+  if (amount <= 0 || previousAmount <= amount) return null
+  return Math.round((1 - amount / previousAmount) * 100)
+}

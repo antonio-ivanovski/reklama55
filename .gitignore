@@ -10,6 +10,7 @@ dist-ssr
 .nitro
 .tanstack
 .wrangler
+wrangler.deploy.jsonc
 .output
 .vinxi
 __unconfig*

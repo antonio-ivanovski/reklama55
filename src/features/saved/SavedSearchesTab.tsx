@@ -9,13 +9,12 @@ import {
   MapPin,
   Search,
   SlidersHorizontal,
-  Tag,
   Trash2,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { CategoryIcon } from '#/components/CategoryIcon'
-import { categoryIconFor } from '#/lib/catalog'
+import { CategoryVisual } from '#/components/CategoryVisual'
+import { SubjectVisual } from '#/components/SubjectVisual'
 import { categoryOptionLabel } from '#/lib/categories'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { formatDate, formatNumber } from '#/lib/format'
@@ -45,12 +44,14 @@ function summaryChips(saved: SavedSearch, locale: Locale, taxonomy: Taxonomy): S
     chips.push({
       key: 'cat',
       icon: category ? (
-        <CategoryIcon
-          name={categoryIconFor(category.id, category.title).icon}
-          className="text-ink/70 size-3.5 shrink-0"
+        <CategoryVisual
+          categoryId={category.id}
+          title={category.title}
+          size="2xs"
+          className="shrink-0"
         />
       ) : (
-        <Tag aria-hidden="true" className="text-ink/70 size-3.5 shrink-0" />
+        <SubjectVisual slug="tag" size="2xs" className="shrink-0" />
       ),
       label: category
         ? categoryOptionLabel(locale, category)

@@ -12,7 +12,7 @@ import {
 } from 'react'
 
 import { BrandLogo } from '#/components/BrandLogo'
-import { CategoryIconTile } from '#/components/CategoryIcon'
+import { CategoryVisualTile } from '#/components/CategoryVisual'
 import { categoryOptionLabel, rootCities, topLevelCategories } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
@@ -316,8 +316,9 @@ export function SearchStrip({
                     >
                       {suggestion.type === 'category' && (
                         <>
-                          <CategoryIconTile
-                            icon={suggestion.icon}
+                          <CategoryVisualTile
+                            categoryId={suggestion.id}
+                            title={suggestion.label}
                             tone={suggestion.tone}
                             className="size-7 rounded-full"
                           />

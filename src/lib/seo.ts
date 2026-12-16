@@ -8,7 +8,7 @@ import {
 } from './search-params'
 import { stripHtml, toExcerpt } from './text'
 
-const FALLBACK_SITE_URL = 'https://reklama55.antonioivanovski.workers.dev'
+const FALLBACK_SITE_URL = 'https://reklama55.example'
 
 function configuredSiteUrl(): string {
   try {
@@ -24,8 +24,8 @@ function configuredSiteUrl(): string {
 }
 
 /**
- * Public site origin. Overridable at build time with `VITE_SITE_URL`
- * (trailing slashes are stripped); falls back to the production Worker URL.
+ * Public site origin. Set `VITE_SITE_URL` at build time for a real deployment
+ * (trailing slashes are stripped); otherwise a reserved `.example` placeholder is used.
  */
 export const SITE_URL = configuredSiteUrl()
 

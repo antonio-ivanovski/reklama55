@@ -1,40 +1,7 @@
-import {
-  ArrowDownUp,
-  Armchair,
-  Badge,
-  Banknote,
-  Bath,
-  CalendarDays,
-  Car,
-  CarFront,
-  Cog,
-  Compass,
-  Cpu,
-  DoorOpen,
-  FileBadge,
-  Flame,
-  Fuel,
-  Gauge,
-  HardDrive,
-  House,
-  LandPlot,
-  Layers,
-  Leaf,
-  MemoryStick,
-  Palette,
-  Ruler,
-  ShieldCheck,
-  SlidersHorizontal,
-  Smartphone,
-  Sofa,
-  Sparkles,
-  SquareParking,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react'
-
+import { SubjectVisual } from '#/components/SubjectVisual'
 import { cn } from '#/lib/cn'
 import type { FilterControl } from '#/lib/filters'
+import type { SubjectIconSlug } from '#/lib/subject-icons'
 
 export type FilterIconTone = 'neutral' | 'cobalt' | 'butter' | 'mint' | 'peach' | 'lilac' | 'sky'
 
@@ -57,79 +24,117 @@ const TONE_CLASS: Record<FilterIconTone, string> = {
 
 interface FilterIconRule {
   pattern: RegExp
-  icon: LucideIcon
+  slug: SubjectIconSlug
   tone: FilterIconTone
+}
+
+/** Specific control keys whose generic labels need a clearer glyph. */
+const KEY_RULES: Record<string, { slug: SubjectIconSlug; tone: FilterIconTone }> = {
+  f185: { slug: 'screen', tone: 'sky' },
 }
 
 const RULES: FilterIconRule[] = [
-  { pattern: /бренд|марка|\bbrand\b|\bmake\b/, icon: Badge, tone: 'cobalt' },
-  { pattern: /модел|\bmodel\b/, icon: Car, tone: 'cobalt' },
-  { pattern: /годин|\byear\b/, icon: CalendarDays, tone: 'cobalt' },
-  { pattern: /километр|поминат|mileage|\bkm\b|км/, icon: Gauge, tone: 'cobalt' },
   {
-    pattern: /моќност|снага|сила на мотор|power|\bkw\b|\bкв\b|horse|коњск/,
-    icon: Zap,
+    pattern: /бренд|марка|производител|manufacturer|\bbrand\b|\bmake\b/,
+    slug: 'brand',
+    tone: 'cobalt',
+  },
+  { pattern: /хард диск|hard ?drive|\bssd\b|\bhdd\b/, slug: 'hard-drive', tone: 'neutral' },
+  { pattern: /мемориј|\bram\b|memory|storage|складиш/, slug: 'memory', tone: 'lilac' },
+  { pattern: /процесор|processor|\bcpu\b/, slug: 'cpu', tone: 'cobalt' },
+  { pattern: /резолуциј|resolution|мегапиксел|megapixel/, slug: 'resolution', tone: 'sky' },
+  {
+    pattern: /големина на екран|екран|\bscreen\b|display|дисплеј/,
+    slug: 'screen',
+    tone: 'sky',
+  },
+  { pattern: /модел|\bmodel\b/, slug: 'model', tone: 'cobalt' },
+  { pattern: /годин|\byear\b/, slug: 'year', tone: 'cobalt' },
+  { pattern: /километр|поминат|mileage|\bkm\b|км/, slug: 'mileage', tone: 'cobalt' },
+  {
+    pattern: /моќност|снага|сила на мотор|power|\bkw\b|(?:^|\s)кв(?:\s|$)|horse|коњск/,
+    slug: 'power',
     tone: 'butter',
   },
-  { pattern: /гориво|fuel/, icon: Fuel, tone: 'peach' },
-  { pattern: /менувач|transmission|gearbox/, icon: Cog, tone: 'cobalt' },
-  { pattern: /боја|color|colour/, icon: Palette, tone: 'sky' },
-  { pattern: /емисиј|emission|еколошк|euro|еуро/, icon: Leaf, tone: 'mint' },
-  { pattern: /регистрац|registration/, icon: FileBadge, tone: 'neutral' },
-  { pattern: /каросериј|\bbody\b/, icon: CarFront, tone: 'cobalt' },
-  { pattern: /површин|\barea\b|m²|m2|квадрат|изградена/, icon: Ruler, tone: 'mint' },
-  { pattern: /соби|rooms?|соба/, icon: DoorOpen, tone: 'mint' },
-  { pattern: /спрат|\bfloor\b|\bкат\b/, icon: Layers, tone: 'lilac' },
-  { pattern: /греењ|heating|парно/, icon: Flame, tone: 'peach' },
-  { pattern: /состојб|condition/, icon: Sparkles, tone: 'butter' },
+  { pattern: /гориво|fuel/, slug: 'fuel', tone: 'peach' },
+  { pattern: /менувач|transmission|gearbox/, slug: 'transmission', tone: 'cobalt' },
+  { pattern: /боја|color|colour/, slug: 'color', tone: 'sky' },
+  { pattern: /емисиј|emission|еколошк|euro|еуро/, slug: 'emissions', tone: 'mint' },
+  { pattern: /регистрац|registration/, slug: 'registration', tone: 'neutral' },
+  { pattern: /каросериј|\bbody\b/, slug: 'body', tone: 'cobalt' },
+  {
+    pattern: /површин|\barea\b|m²|m2|квадрат|изградена/,
+    slug: 'area',
+    tone: 'mint',
+  },
+  { pattern: /соби|rooms?|соба/, slug: 'rooms', tone: 'mint' },
+  { pattern: /спрат|\bfloor\b|кат(?:\s|$)/, slug: 'floor', tone: 'lilac' },
+  { pattern: /греењ|heating|парно/, slug: 'heating', tone: 'peach' },
+  { pattern: /состојб|condition/, slug: 'condition', tone: 'butter' },
   {
     pattern: /опрема|furnishing|equipment|намест|мебел/,
-    icon: Sofa,
+    slug: 'furnishing',
     tone: 'lilac',
   },
-  { pattern: /тип на (?:дом|стан|објект)|house type|apartment type/, icon: House, tone: 'sky' },
-  { pattern: /хард диск|hard ?drive|\bssd\b/, icon: HardDrive, tone: 'neutral' },
   {
-    pattern: /меморија|\bram\b|memory|storage|складиш/,
-    icon: MemoryStick,
-    tone: 'lilac',
+    pattern: /тип на (?:дом|стан|објект)|house type|apartment type/,
+    slug: 'house-type',
+    tone: 'sky',
   },
-  { pattern: /процесор|processor|\bcpu\b/, icon: Cpu, tone: 'cobalt' },
-  { pattern: /екран|\bscreen\b|display|дисплеј/, icon: Smartphone, tone: 'sky' },
-  { pattern: /бањ|bathroom|\bwc\b/, icon: Bath, tone: 'sky' },
-  { pattern: /паркинг|parking|гараж/, icon: SquareParking, tone: 'neutral' },
-  { pattern: /ориентаци|orientation/, icon: Compass, tone: 'neutral' },
-  { pattern: /парцел|\bplot\b|земјиште/, icon: LandPlot, tone: 'mint' },
-  { pattern: /седишт|\bseats?\b/, icon: Armchair, tone: 'lilac' },
-  { pattern: /гаранци|warranty/, icon: ShieldCheck, tone: 'mint' },
+  { pattern: /бањ|bathroom|\bwc\b/, slug: 'bathroom', tone: 'sky' },
+  { pattern: /паркинг|parking|гараж/, slug: 'parking', tone: 'neutral' },
+  { pattern: /ориентаци|orientation/, slug: 'orientation', tone: 'neutral' },
+  { pattern: /парцел|\bplot\b|земјиште/, slug: 'plot', tone: 'mint' },
+  { pattern: /седишт|\bseats?\b/, slug: 'seats', tone: 'lilac' },
+  { pattern: /гаранци|warranty/, slug: 'warranty', tone: 'mint' },
   {
     pattern: /мотор|engine|цилиндр|cylinder|волумен/,
-    icon: Cog,
+    slug: 'engine',
     tone: 'neutral',
   },
-  { pattern: /цена|\bprice\b/, icon: Banknote, tone: 'butter' },
+  { pattern: /цена|\bprice\b/, slug: 'price', tone: 'butter' },
+  { pattern: /возачка дозвола|driving licen[cs]e/, slug: 'license', tone: 'butter' },
+  { pattern: /познавање на јазици|languages?/, slug: 'languages', tone: 'sky' },
+  { pattern: /компјутерски вештини|computer skills/, slug: 'laptop', tone: 'cobalt' },
+  { pattern: /образование|education/, slug: 'education', tone: 'butter' },
+  {
+    pattern: /(?:^|\s)пол(?:\s|$)|gender/,
+    slug: 'person',
+    tone: 'lilac',
+  },
+  { pattern: /производ|\bproduct\b/, slug: 'screen', tone: 'sky' },
+  {
+    pattern: /(?:^|\s)вид(?:\s|$)|вид на|(?:^|\s)тип(?:\s|$)|тип на|\btype\b|категориј|category/,
+    slug: 'tag',
+    tone: 'neutral',
+  },
+  { pattern: /големина|\bsize\b|тркало/, slug: 'area', tone: 'mint' },
+  { pattern: /клуч[а-я]* збор|keyword|search|пребарај|query/, slug: 'search', tone: 'cobalt' },
+  { pattern: /локација|location|град|\bcity\b/, slug: 'map-pin', tone: 'mint' },
 ]
 
-/** Maps a filter control (or a core field label) to a fitting Lucide icon + tone. */
+/** Maps a filter control (or a core field label) to a custom subject glyph + tone. */
 export function filterIconFor(subject: FilterIconSubject): {
-  icon: LucideIcon
+  slug: SubjectIconSlug
   tone: FilterIconTone
 } {
-  if (subject.kind === 'unknown') return { icon: SlidersHorizontal, tone: 'neutral' }
+  if (subject.kind === 'unknown') return { slug: 'unknown', tone: 'neutral' }
+  const keyRule = subject.key ? KEY_RULES[subject.key] : undefined
+  if (keyRule) return keyRule
   const haystack = `${subject.label} ${subject.labelEn ?? ''} ${subject.key ?? ''}`.toLowerCase()
   const matched = RULES.find((rule) => rule.pattern.test(haystack))
-  if (matched) return { icon: matched.icon, tone: matched.tone }
-  if (subject.kind === 'range') return { icon: ArrowDownUp, tone: 'neutral' }
-  return { icon: SlidersHorizontal, tone: 'neutral' }
+  if (matched) return { slug: matched.slug, tone: matched.tone }
+  if (subject.kind === 'range') return { slug: 'range', tone: 'neutral' }
+  return { slug: 'unknown', tone: 'neutral' }
 }
 
 export function FilterIconChip({
-  icon: Icon,
+  slug,
   tone = 'cobalt',
   size = 'md',
   className,
 }: {
-  icon: LucideIcon
+  slug: SubjectIconSlug
   tone?: FilterIconTone
   size?: 'sm' | 'md'
   className?: string
@@ -144,7 +149,7 @@ export function FilterIconChip({
         className,
       )}
     >
-      <Icon strokeWidth={1.75} className={size === 'sm' ? 'size-3.5' : 'size-4'} />
+      <SubjectVisual slug={slug} size={size === 'sm' ? '2xs' : 'xs'} />
     </span>
   )
 }
@@ -156,8 +161,8 @@ export function FilterIcon({
   control: FilterIconSubject
   className?: string
 }) {
-  const { icon: Icon } = filterIconFor(control)
-  return <Icon aria-hidden="true" strokeWidth={1.75} className={className} />
+  const { slug } = filterIconFor(control)
+  return <SubjectVisual slug={slug} size="2xs" className={cn('shrink-0', className)} />
 }
 
 export function FilterIconTile({
@@ -169,6 +174,6 @@ export function FilterIconTile({
   size?: 'sm' | 'md'
   className?: string
 }) {
-  const { icon, tone } = filterIconFor(control)
-  return <FilterIconChip icon={icon} tone={tone} size={size} className={className} />
+  const { slug, tone } = filterIconFor(control)
+  return <FilterIconChip slug={slug} tone={tone} size={size} className={className} />
 }

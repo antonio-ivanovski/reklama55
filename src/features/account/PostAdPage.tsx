@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { accountErrorMessage } from '#/lib/account'
 import { accountErrorCode, accountErrorFields } from '#/lib/account-client'
 import {
@@ -46,6 +47,7 @@ import {
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
+import { imageSetFromUrl } from '#/lib/images'
 import { removeDraft, setDraft } from '#/lib/local-store'
 import { useLocalStore } from '#/lib/use-local-store'
 
@@ -1024,12 +1026,9 @@ function AdWizard({
                           isMain ? 'border-ink' : 'border-line',
                         )}
                       >
-                        <img
-                          src={image.previewUrl}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                          className="size-full object-cover"
+                        <AdThumbnail
+                          image={imageSetFromUrl(image.previewUrl)}
+                          className="size-full"
                         />
                         {isMain && (
                           <span className="border-ink bg-butter text-ink absolute top-1.5 left-1.5 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
@@ -1701,12 +1700,9 @@ function AdWizard({
                           )}
                         >
                           <div className="relative aspect-[4/3]">
-                            <img
-                              src={image.previewUrl}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              className="size-full object-cover"
+                            <AdThumbnail
+                              image={imageSetFromUrl(image.previewUrl)}
+                              className="size-full"
                             />
                             {isMain && (
                               <span className="border-ink bg-butter text-ink absolute top-2 left-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">

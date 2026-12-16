@@ -16,9 +16,11 @@ import {
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
+import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
 import { formatDate } from '#/lib/format'
+import { adPrimaryImageSet } from '#/lib/images'
 import type { Collection, SavedAd } from '#/lib/local-store'
 import {
   createCollection,
@@ -227,17 +229,7 @@ function CollectionCard({
                   params={{ locale, adId: String(ad.id) }}
                   className="border-ink/10 bg-line block size-14 shrink-0 overflow-hidden rounded-lg border"
                 >
-                  {ad.imageUrl ? (
-                    <img
-                      src={ad.imageUrl}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <span className="pattern-grid bg-mintblock/50 block size-full" />
-                  )}
+                  <AdThumbnail image={adPrimaryImageSet(ad, 'medium')} className="size-full" />
                 </Link>
                 <div className="min-w-0 flex-1">
                   <Link

@@ -80,7 +80,6 @@ describe('getSearchSuggestions', () => {
         search: { cat: 24 },
       })
       if (category?.type === 'category') {
-        expect(category.icon).toBe('car')
         expect(category.tone).toBe('lilac')
         expect(category.path).toContain('Автомобили')
       }

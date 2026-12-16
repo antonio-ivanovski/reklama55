@@ -1,20 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import {
-  Droplet,
-  Flame,
-  Fuel,
-  Layers,
-  Leaf,
-  PlugZap,
-  Search,
-  X,
-  type LucideIcon,
-} from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { BrandLogo } from '#/components/BrandLogo'
 import { bodyTypeIllustrationUrl, CategoryVisual } from '#/components/CategoryVisual'
 import { FilterIconTile } from '#/components/FilterIcon'
+import { SubjectVisual } from '#/components/SubjectVisual'
 import {
   categoryBreadcrumb,
   categoryChildren,
@@ -59,15 +50,6 @@ const CHIP_SELECTED_BUTTER_CLASS = 'border-ink bg-butter text-ink shadow-tag'
 
 const BODY_TILE_BASE_CLASS =
   'border-line bg-surface text-ink hover:border-ink inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-2xl border px-2.5 pr-3.5 text-[13px] font-bold whitespace-nowrap transition-colors'
-
-const FUEL_ICONS: Record<string, LucideIcon> = {
-  electric: PlugZap,
-  hybrid: Leaf,
-  petrol: Fuel,
-  diesel: Droplet,
-  lpg: Flame,
-  other: Fuel,
-}
 
 function categoryLinkState(base: SearchUrlState, categoryId: number): SearchUrlState {
   const next = withoutPropertyFilters(base)
@@ -159,7 +141,7 @@ function ParentTile({
       aria-label={parentLabel ? `${label} — ${parentLabel}` : label}
       className="border-line bg-canvas text-ink hover:border-ink inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-bold whitespace-nowrap transition-colors"
     >
-      <Layers aria-hidden="true" className="text-ink/65 size-4 shrink-0" />
+      <SubjectVisual slug="all-categories" size="xs" />
       {label}
     </Link>
   )
@@ -259,7 +241,7 @@ function BodyHero({ hero, locale, state, schema }: HeroSectionProps) {
                 alt=""
                 aria-hidden="true"
                 loading="lazy"
-                className="h-6 w-10 shrink-0 object-contain"
+                className="h-7 w-12 shrink-0 object-contain"
               />
               <span lang={fallbackLang(optionLabel.fallback, locale)}>{optionLabel.text}</span>
             </Link>
@@ -295,8 +277,12 @@ function ChipsHero({ hero, locale, state, schema }: HeroSectionProps) {
               params={{ locale }}
               search={toggleSelectFilterState(state, schema, hero.key, option.value)}
               aria-current={isSelected ? 'true' : undefined}
-              className={cn(CHIP_BASE_CLASS, isSelected && CHIP_SELECTED_INK_CLASS)}
+              className={cn(
+                CHIP_BASE_CLASS,
+                isSelected && (option.icon ? CHIP_SELECTED_BUTTER_CLASS : CHIP_SELECTED_INK_CLASS),
+              )}
             >
+              {option.icon && <SubjectVisual slug={option.icon} size="xs" />}
               <span lang={fallbackLang(optionLabel.fallback, locale)}>{optionLabel.text}</span>
             </Link>
           )
@@ -324,7 +310,6 @@ function FuelHero({ hero, locale, state, schema }: HeroSectionProps) {
         {hero.options.map((option) => {
           const optionLabel = filterOptionLabel(option, locale)
           const isSelected = selected === option.value
-          const Icon = FUEL_ICONS[option.visualKey ?? 'other'] ?? Fuel
           return (
             <Link
               key={option.value}
@@ -332,9 +317,9 @@ function FuelHero({ hero, locale, state, schema }: HeroSectionProps) {
               params={{ locale }}
               search={toggleSelectFilterState(state, schema, hero.key, option.value)}
               aria-current={isSelected ? 'true' : undefined}
-              className={cn(CHIP_BASE_CLASS, isSelected && CHIP_SELECTED_INK_CLASS)}
+              className={cn(CHIP_BASE_CLASS, isSelected && CHIP_SELECTED_BUTTER_CLASS)}
             >
-              <Icon aria-hidden="true" strokeWidth={1.75} className="size-3.5 shrink-0" />
+              <SubjectVisual slug={option.icon ?? 'fuel'} size="xs" />
               <span lang={fallbackLang(optionLabel.fallback, locale)}>{optionLabel.text}</span>
             </Link>
           )

@@ -17,7 +17,7 @@ import {
   type RateLimitEnv,
 } from '#/server/security.server'
 
-const PROD_URL = 'https://reklama55.antonioivanovski.workers.dev/mk'
+const PROD_URL = 'https://reklama55.example/mk'
 const DEV_URL = 'http://localhost:3030/mk'
 
 function fakeEnv(limit: (key: string) => Promise<{ success: boolean }>): Env {
@@ -280,7 +280,7 @@ describe('security response headers', () => {
     const headers = buildSecurityHeaders({
       isProduction: true,
       isHtml: false,
-      requestUrl: 'https://reklama55.antonioivanovski.workers.dev/api/v1/meta',
+      requestUrl: 'https://reklama55.example/api/v1/meta',
     })
     expect(headers['Content-Security-Policy']).toBe(
       "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
@@ -294,7 +294,7 @@ describe('security response headers', () => {
     expect(isLocalHostname('127.0.0.1')).toBe(true)
     expect(isLocalHostname('[::1]')).toBe(true)
     expect(isLocalHostname('app.localhost')).toBe(true)
-    expect(isLocalHostname('reklama55.antonioivanovski.workers.dev')).toBe(false)
+    expect(isLocalHostname('reklama55.example')).toBe(false)
     expect(isProductionRequestUrl(PROD_URL)).toBe(true)
     expect(isProductionRequestUrl(DEV_URL)).toBe(false)
     expect(isProductionRequestUrl(undefined)).toBe(true)
@@ -373,7 +373,7 @@ describe('security response headers', () => {
         headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'old' },
       }),
       {
-        requestUrl: 'https://reklama55.antonioivanovski.workers.dev/api/v1/meta',
+        requestUrl: 'https://reklama55.example/api/v1/meta',
         requestId: 'req-123',
       },
     )

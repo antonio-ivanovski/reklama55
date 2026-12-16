@@ -41,18 +41,18 @@ function normalizeTitle(value: string): string {
 
 /**
  * Detail responses expose only `fullCategoryName` (e.g. "Недвижности / Куќи / Вили"),
- * not a category ID. Resolve the deepest matching category through the taxonomy tree.
+ * not a category ID. Resolve the matching category chain through the taxonomy tree.
  */
-export function resolveCategoryIdFromBreadcrumb(
+export function resolveCategoryPathFromBreadcrumb(
   categories: Category[],
   breadcrumb: string | null | undefined,
-): number | null {
-  if (!breadcrumb) return null
+): Category[] {
+  if (!breadcrumb) return []
   const parts = toPlainLine(breadcrumb)
     .split('/')
     .map((part) => normalizeTitle(part))
     .filter(Boolean)
-  if (parts.length === 0) return null
+  if (parts.length === 0) return []
 
   const childrenByParent = new Map<number | null, Category[]>()
   for (const category of categories) {
@@ -64,18 +64,25 @@ export function resolveCategoryIdFromBreadcrumb(
     siblings.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'))
   }
 
+  const path: Category[] = []
   let currentParent: number | null = null
-  let matched: Category | null = null
   for (const part of parts) {
     const siblings: Category[] = childrenByParent.get(currentParent) ?? []
     const next: Category | undefined = siblings.find(
       (category: Category) => normalizeTitle(category.title) === part,
     )
-    if (!next) return matched?.id ?? null
-    matched = next
+    if (!next) break
+    path.push(next)
     currentParent = next.id
   }
-  return matched?.id ?? null
+  return path
+}
+
+export function resolveCategoryIdFromBreadcrumb(
+  categories: Category[],
+  breadcrumb: string | null | undefined,
+): number | null {
+  return resolveCategoryPathFromBreadcrumb(categories, breadcrumb).at(-1)?.id ?? null
 }
 
 export function findCategoryById(taxonomy: Taxonomy, id: number): Category | null {
