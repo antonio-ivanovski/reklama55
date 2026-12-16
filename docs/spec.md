@@ -113,8 +113,10 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
 - Ad detail: gallery with thumbnails/lightbox, price + discount + price-per-m², title, location,
   date, consolidated calm hairline spec grid (`<dl>`, flat value-aware cells with inline visuals,
   same descriptors as cards via `SpecLine`), sanitized description, seller card with reveal
-  contact, share, save, compare, source link, similar ads, price context (comparable
-  median/range/sample size/caveat), video badge, source-report link and a safety note.
+  contact, share, save, compare, source
+  link, similar ads, price context (structured criteria chips, typical low/median/typical high,
+  sample size, position when reliable, basis-aware caveat and exact-filter similar-search link;
+  hidden when null/suspicious), video badge, source-report link and a safety note.
 - Compare, Saved (Ads / Searches / Collections), Account (messages, my ads, profile,
   login/register/reset), Post ad wizard.
 - Header & preferences: compact white sticky header with primary navigation, account action on the
@@ -206,9 +208,14 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   `GetAdById`: first rows enriched during SSR, remaining visible cards lazily via
   `RowEnrichmentProvider` batches with bounded concurrency, cached detail and partial-failure
   tolerance. Decorative emoji/dingbats are stripped from excerpts.
-- Price context uses comparable searches (tiered: brand+model → brand → category for fixed EUR
-  listings) sampled through price-sorted pages, cached; discloses comparable fields, sample size,
-  and an estimate caveat.
+- Price context uses a structured comparable engine (no brand/category fallback): mapped car,
+  property, electronics or conservative generic cohorts from detail specs + category filter
+  schema, sampled through price-sorted pages and cached; robust log-price outlier trimming, typical
+  low/high quartiles, conservative reliability assessment (`ok`/`suspicious-low`/`suspicious-high`)
+  and a gated robust log-linear model-regression fallback for sparse car/property cohorts. Results
+  disclose structured criteria/filters, basis, sample size and caveat; the UI hides suspicious/null
+  context and surfaces warn agents/API/MCP instead of claiming fair/below-median prices. Fixed EUR
+  and pegged MKD target/sample prices are supported in EUR output.
 - **Price plausibility:** deterministic normalization treats implausibly low fixed prices for the
   listing's category family (after pegged EUR/MKD conversion; parts/accessory categories excluded)
   and unmistakable absurd high sentinels as negotiable at server service boundaries and local-store

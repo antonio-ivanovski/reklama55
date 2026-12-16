@@ -647,12 +647,21 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   treated as empty schemas and cached (including empty); unknown control types fall back safely.
 - **Production container cold start after idle:** open — first-request latency once the container
   sleeps is unmeasured; tune the 2-minute timeout / client proxy timeout if needed for a deployment.
-- **Price context on ad pages:** implemented — `src/lib/price-context.ts`,
-  `src/server/services/price-context.server.ts`, `src/server/price-context.functions.ts`,
-  `src/components/PriceContextCard.tsx`; tiered comparables (brand+model → brand → category) from
-  price-sorted EUR searches sampled across first/middle/last pages (bounded 3 pages per tier,
-  evenly capped at 60 prices so median/max are not biased by the cheapest page), cached 1h, minimum
-  sample 4, ±10% position band, disclosed caveat; honors the €/MKD display toggle.
+- **Price context on ad pages:** implemented with a structured comparable engine —
+  `src/lib/price-context.ts`, `src/lib/price-cohorts.ts`, `src/lib/price-analysis.ts`,
+  `src/lib/price-model.ts`, `src/server/services/price-context.server.ts`,
+  `src/server/price-context.functions.ts`, `src/components/PriceContextCard.tsx`; category-family
+  profiles (cars brand+model-required tiers; property area-band/city/rooms; electronics
+  brand+model+storage/condition; conservative generic multi-attribute) mapped from detail specs
+  (`AdSpec.valueId` preserved) + category filter schema and sanitized against it; price-sorted
+  searches sampled across first/middle/last pages (max 3 pages/tier, 60 prices cap), robust
+  log-price outlier trimming, quartile typical range, conservative reliability fences
+  (`suspicious-low`/`suspicious-high` returned for agents/API/MCP, UI hides unreliable context),
+  gated robust log-linear model-regression fallback for sparse car/property cohorts (year/mileage
+  or log-area, quality gates + widened prediction bounds), 1h service cache (`price-context:v2`),
+  minimum sample 4, ±10% position band, structured criteria/filters for display and search links,
+  disclosed caveat; honors €/MKD display toggle. Standalone price-guide pages are deferred to the
+  next phase, reusing exported cohort/stat/regression helpers.
 - **Category hub pages (`/{locale}/c/{categorySlug}`):** implemented — curated categories with
   children, listings, related hubs, canonical/hreflang, BreadcrumbList + CollectionPage/ItemList
   JSON-LD and sitemap entries.
