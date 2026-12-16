@@ -15,6 +15,7 @@ import type { UIMessage } from 'ai'
 import { AgentChatPage } from '#/features/agent/AgentChatPage'
 import { AgentMarkdown } from '#/features/agent/AgentMarkdown'
 import {
+  AGENT_MAX_AUTO_CONTINUATIONS,
   isAgentPriceWithinBounds,
   redactAgentContactDetails,
   type AgentRequestContext,
@@ -26,6 +27,7 @@ import {
   type AgentConversationsDocument,
 } from '#/lib/agent/conversations'
 import {
+  addSavedAd,
   ensureLocalStoreHydrated,
   flushLocalStoreWrites,
   getLocalSnapshot,
@@ -224,6 +226,13 @@ describe('redactAgentContactDetails', () => {
     expect(redactAgentContactDetails('Price €1,299, year 2012, 150 kW')).toBe(
       'Price €1,299, year 2012, 150 kW',
     )
+    expect(
+      redactAgentContactDetails(
+        'See example.mk or instagram.com/foo. Contact @skopje_cars and instagram: seller_mk. 7.600 €, 145.000 km, 2.0 TDI.',
+      ),
+    ).toBe(
+      'See [link removed] or [link removed]. Contact [contact removed] and [contact removed]. 7.600 €, 145.000 km, 2.0 TDI.',
+    )
   })
 })
 
@@ -298,6 +307,64 @@ function errorResponse(body: unknown, status: number): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
+}
+
+function sseResponse(chunks: unknown[]): Response {
+  const body =
+    chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n'
+  return new Response(body, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  })
+}
+
+function clientToolResponse(toolCallId: string, toolName: string, input: unknown): Response {
+  return sseResponse([
+    { type: 'start-step' },
+    { type: 'tool-input-available', toolCallId, toolName, input },
+    { type: 'finish-step' },
+    { type: 'finish', finishReason: 'stop' },
+  ])
+}
+
+function assistantTextResponse(text: string): Response {
+  return sseResponse([
+    { type: 'start-step' },
+    { type: 'text-start', id: 't' },
+    { type: 'text-delta', id: 't', delta: text },
+    { type: 'text-end', id: 't' },
+    { type: 'finish-step' },
+    { type: 'finish', finishReason: 'stop' },
+  ])
+}
+
+function readRequestBody(init: RequestInit | undefined): string | null {
+  return typeof init?.body === 'string' ? init.body : null
+}
+
+function makeTestAd(id: number) {
+  return {
+    id,
+    title: `Ad ${id}`,
+    price: { kind: 'fixed' as const, amount: 1000, currency: 'EUR' as const, previousAmount: null },
+    imageUrl: null,
+    imageCount: 0,
+    images: [],
+    cityId: 1,
+    cityName: 'Skopje',
+    categoryId: 24,
+    categoryName: 'Cars',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+    dateLabel: 'today',
+    specs: ['2020'],
+    badges: {
+      promoted: false,
+      highlighted: false,
+      company: false,
+      isNew: false,
+      urgent: false,
+    },
+  }
 }
 
 function readRequestConversationId(init: RequestInit | undefined): string | undefined {
@@ -616,5 +683,194 @@ describe('AgentChatPage', () => {
     expect(screen.getByRole('heading', { name: 'Разговори' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Нов разговор' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Избриши разговор: Прашање А' })).toBeTruthy()
+  })
+
+  test('maps oversized request errors to a specific English recovery message', async () => {
+    await renderAgentChatPage()
+    globalThis.fetch = (async () =>
+      errorResponse(
+        { error: { code: 'REQUEST_TOO_LARGE', message: 'Request body is too large.' } },
+        413,
+      )) as unknown as typeof fetch
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'Too much history')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('This conversation is too large to send')
+    expect(alert.textContent).toContain('Start a new chat')
+  })
+
+  test('maps oversized request errors to a specific Macedonian recovery message', async () => {
+    await renderAgentChatPage({ locale: 'mk' })
+    globalThis.fetch = (async () =>
+      errorResponse(
+        { error: { code: 'CONVERSATION_TOO_LONG', message: 'Conversation is too long.' } },
+        413,
+      )) as unknown as typeof fetch
+    const mkInput = screen.getByLabelText('Порака до асистентот') as HTMLTextAreaElement
+    await waitFor(() => expect(mkInput.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(mkInput, 'Предолг разговор')
+    const mkAlert = await screen.findByRole('alert')
+    expect(mkAlert.textContent).toContain('Разговорот е предолг за испраќање')
+    expect(mkAlert.textContent).toContain('Започни нов разговор')
+  })
+
+  test('caps consecutive automatic continuations and resets on a new user message', async () => {
+    addSavedAd(makeTestAd(1))
+    await flushLocalStoreWrites()
+    await renderAgentChatPage()
+    let chatRequests = 0
+    globalThis.fetch = (async (request: RequestInfo | URL) => {
+      const url =
+        typeof request === 'string' ? request : request instanceof URL ? request.href : request.url
+      if (!url.includes('/api/agent/chat')) throw new Error(`Unexpected fetch: ${url}`)
+      chatRequests += 1
+      if (chatRequests <= AGENT_MAX_AUTO_CONTINUATIONS + 1) {
+        return clientToolResponse(`call-${chatRequests}`, 'compare_ads', { adIds: [1] })
+      }
+      return assistantTextResponse('Fresh answer after reset')
+    }) as typeof fetch
+
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'Compare this listing repeatedly')
+
+    await waitFor(() => expect(chatRequests).toBe(AGENT_MAX_AUTO_CONTINUATIONS + 1))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('repeated automatic actions')
+    expect(alert.textContent).toContain('Send a new message')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60))
+    })
+    expect(chatRequests).toBe(AGENT_MAX_AUTO_CONTINUATIONS + 1)
+
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'New user question')
+    await waitFor(() => expect(chatRequests).toBe(AGENT_MAX_AUTO_CONTINUATIONS + 2))
+    expect(await screen.findByText('Fresh answer after reset')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('dedupes repeated client tool actions within a turn while still continuing once', async () => {
+    await renderAgentChatPage()
+    let chatRequests = 0
+    let adFetches = 0
+    globalThis.fetch = (async (request: RequestInfo | URL) => {
+      const url =
+        typeof request === 'string' ? request : request instanceof URL ? request.href : request.url
+      if (url.includes('/api/agent/chat')) {
+        chatRequests += 1
+        if (chatRequests <= 2) {
+          return clientToolResponse(`call-${chatRequests}`, 'toggle_saved_ad', { adId: 501 })
+        }
+        return assistantTextResponse('Saved once')
+      }
+      if (url === '/api/v1/ads/501') {
+        adFetches += 1
+        return errorResponse(
+          { ad: { ...makeTestAd(501), specs: [], images: [], description: '' } },
+          200,
+        )
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    }) as typeof fetch
+
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'Save listing 501')
+
+    await waitFor(() => expect(chatRequests).toBe(3))
+    expect(await screen.findByText('Saved once')).toBeTruthy()
+    expect(adFetches).toBe(1)
+    expect(getLocalSnapshot().savedAds['501']?.ad.id).toBe(501)
+  })
+
+  test('suppresses automatic continuation after apply_search', async () => {
+    await renderAgentChatPage()
+    let chatRequests = 0
+    globalThis.fetch = (async () => {
+      chatRequests += 1
+      return clientToolResponse('call-apply', 'apply_search', { query: 'Passat', categoryId: 24 })
+    }) as unknown as typeof fetch
+
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'Show Passat results')
+    await waitFor(() => expect(chatRequests).toBe(1))
+    expect(await screen.findByRole('link', { name: 'Open in the app' })).toBeTruthy()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80))
+    })
+    expect(chatRequests).toBe(1)
+  })
+
+  test('trims oldest whole turns before sending oversized Cyrillic history', async () => {
+    const targetBytes = 95_900
+    const buildHistory = (pad: number): UIMessage[] => {
+      const messages: UIMessage[] = []
+      for (let index = 0; index < 15; index += 1) {
+        messages.push({
+          id: `history-user-${index}`,
+          role: 'user',
+          parts: [{ type: 'text', text: `Прашање ${index} ${'ж'.repeat(pad)}` }],
+        })
+        messages.push({
+          id: `history-assistant-${index}`,
+          role: 'assistant',
+          parts: [
+            { type: 'step-start' },
+            { type: 'text', text: `Одговор ${index} ${'ж'.repeat(pad)}`, state: 'done' },
+          ],
+        })
+      }
+      return messages
+    }
+    const utf8 = (value: string) => new TextEncoder().encode(value).byteLength
+    let pad = 1000
+    while (pad < 1990 && utf8(JSON.stringify(buildHistory(pad + 1))) <= targetBytes) pad += 1
+    const history = buildHistory(pad)
+    expect(utf8(JSON.stringify(history))).toBeLessThanOrEqual(96_000)
+    expect(utf8(JSON.stringify(history))).toBeGreaterThan(targetBytes - 60)
+
+    seedConversations('conversation-a', [
+      {
+        id: 'conversation-a',
+        title: 'Историја',
+        messages: history,
+        createdAt: '2026-12-16T10:00:00.000Z',
+        updatedAt: '2026-12-16T10:00:00.000Z',
+      },
+    ])
+    await renderAgentChatPage({
+      locale: 'mk',
+      context: { search: { q: 'ж'.repeat(80) } },
+    })
+    let sentBody = ''
+    globalThis.fetch = (async (_request: RequestInfo | URL, init?: RequestInit) => {
+      sentBody = readRequestBody(init) ?? ''
+      return errorResponse(
+        { error: { code: 'AGENT_DISABLED', message: 'The assistant is disabled right now.' } },
+        503,
+      )
+    }) as typeof fetch
+
+    const input = screen.getByLabelText('Порака до асистентот') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'Нова порака')
+    await waitFor(() => expect(sentBody.length).toBeGreaterThan(0))
+    expect(utf8(sentBody)).toBeLessThanOrEqual(96_000)
+    const body = JSON.parse(sentBody) as {
+      conversationId: string
+      locale: string
+      messages: Array<{ id: string; role: string }>
+    }
+    expect(body.conversationId).toBe('conversation-a')
+    expect(body.locale).toBe('mk')
+    expect(body.messages.length).toBeLessThan(31)
+    expect(body.messages.length % 2).toBe(1)
+    expect(body.messages[0]?.role).toBe('user')
+    expect(body.messages.at(-1)?.role).toBe('user')
+    expect(body.messages.some((message) => message.id === 'history-user-0')).toBe(false)
+    expect(JSON.stringify(body.messages)).toContain('Нова порака')
   })
 })

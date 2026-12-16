@@ -9,6 +9,10 @@ export const AGENT_MAX_SEARCH_ITEMS = 8
 export const AGENT_MAX_SIMILAR_ITEMS = 6
 export const AGENT_MAX_COMPARE_IDS = 4
 export const AGENT_CHAT_STORAGE_KEY = 'agent-chat:v1'
+/** Maximum UTF-8 request body size accepted by `/api/agent/chat`. */
+export const AGENT_CHAT_REQUEST_MAX_BYTES = 96_000
+/** Maximum consecutive automatic HTTP continuations after one user message. */
+export const AGENT_MAX_AUTO_CONTINUATIONS = 6
 
 const MAX_ID = 1_000_000_000
 
@@ -52,23 +56,39 @@ export const agentFiltersSchema = z.record(z.string(), z.union([z.string(), z.nu
 
 const optionalPrice = z.number().min(0).max(MAX_ID)
 
+function redactLinkMatch(match: string): string {
+  const trimmed = match.replace(/[.,;:!?)\]}]+$/u, '')
+  return `[link removed]${match.slice(trimmed.length)}`
+}
+
+const EMAIL_PATTERN = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g
+const SCHEME_OR_WWW_URL_PATTERN = /https?:\/\/[^\s]+|www\.[^\s]+/gi
+// Bare domains without a protocol (example.mk, instagram.com/foo). Require a
+// letter-only TLD and reject numeric decimals, prices and common file names.
+const BARE_DOMAIN_PATTERN =
+  /(?<![\p{L}\p{N}_@-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?!(?:jpe?g|png|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|rar|7z|mp[34]|mov|avi|mkv|wav|flac|webm)(?![a-z0-9]))(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})(?::\d{2,5})?(?:\/[^\s]*)?(?![a-z0-9-])/giu
+const SOCIAL_HANDLE_PATTERN =
+  /(?<![\p{L}\p{N}._%+-])@[a-zA-Z0-9_](?:[a-zA-Z0-9_.]{0,29}[a-zA-Z0-9_])?/gu
+const LABELED_SOCIAL_HANDLE_PATTERN =
+  /(?<![\p{L}\p{N}_])(?:instagram|insta|facebook|tiktok|telegram|viber|whatsapp|twitter)\s*[:=]\s*@?[a-z0-9_](?:[a-z0-9_.-]{0,30}[a-z0-9_])?/giu
+const PHONE_PATTERN =
+  /(?<!\d)(?:\+?389[\s\-/.]?\d{2,3}[\s\-/.]?\d{3}[\s\-/.]?\d{3}|0(?:7\d|[2-4]\d?)[\s\-/.]?\d{3}[\s\-/.]?\d{3,4})(?!\d)/g
+
 /**
- * Removes emails, URLs and phone-like numbers from listing text before it is
- * passed to the model. Seller contact details stay on the listing page.
+ * Removes emails, URLs, bare domains, social handles and phone-like numbers
+ * from listing text before it is passed to the model. Seller contact details
+ * stay on the listing page.
  */
 export function redactAgentContactDetails(input: string): string {
   return input
     .normalize('NFC')
     .replace(/\p{Cf}/gu, '')
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[contact removed]')
-    .replace(/https?:\/\/[^\s]+|www\.[^\s]+/gi, (match) => {
-      const trimmed = match.replace(/[.,;:!?)]+$/u, '')
-      return `[link removed]${match.slice(trimmed.length)}`
-    })
-    .replace(
-      /(?<!\d)(?:\+?389[\s\-/.]?\d{2,3}[\s\-/.]?\d{3}[\s\-/.]?\d{3}|0(?:7\d|[2-4]\d?)[\s\-/.]?\d{3}[\s\-/.]?\d{3,4})(?!\d)/g,
-      '[contact removed]',
-    )
+    .replace(EMAIL_PATTERN, '[contact removed]')
+    .replace(SCHEME_OR_WWW_URL_PATTERN, redactLinkMatch)
+    .replace(BARE_DOMAIN_PATTERN, redactLinkMatch)
+    .replace(LABELED_SOCIAL_HANDLE_PATTERN, '[contact removed]')
+    .replace(SOCIAL_HANDLE_PATTERN, '[contact removed]')
+    .replace(PHONE_PATTERN, '[contact removed]')
     .replace(/\[contact removed\](?:\s*\[contact removed\])+/g, '[contact removed]')
 }
 

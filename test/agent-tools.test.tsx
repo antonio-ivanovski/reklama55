@@ -1133,11 +1133,42 @@ describe('get_filter_options', () => {
       '15',
       '16',
     ])
-    const page4 = await paged.tool.execute({ control: 'f200', page: 4 }, context())
-    expectValidOutput('get_filter_options', page4)
-    if (!('control' in page4)) throw new Error('Expected control branch')
-    expect(page4.control.options).toEqual([])
-    expect(page4.total_pages).toBe(3)
+    await expectToolError(
+      () => paged.tool.execute({ control: 'f200', page: 4 }, context()),
+      'FILTER_PAGE_OUT_OF_RANGE',
+      'Page 4 is beyond the 3 available option page(s).',
+    )
+  })
+
+  test('handles zero option pages without reporting an out-of-range page 1', async () => {
+    const emptyControls: FilterControl[] = [
+      {
+        kind: 'select',
+        key: 'f201',
+        propertyId: 201,
+        label: 'Empty',
+        labelEn: 'Empty',
+        multiple: false,
+        options: [],
+        display: 'combobox',
+        group: 'primary',
+      },
+    ]
+    const empty = createFilterHarness({
+      activeCategoryId: 24,
+      activeFilterSchema: { categoryId: 24, controls: emptyControls },
+    })
+    const page1 = await empty.tool.execute({ control: 'f201', page: 1 }, context())
+    expectValidOutput('get_filter_options', page1)
+    if (!('control' in page1)) throw new Error('Expected control branch')
+    expect(page1.control.options).toEqual([])
+    expect(page1.total_count).toBe(0)
+    expect(page1.total_pages).toBe(0)
+    await expectToolError(
+      () => empty.tool.execute({ control: 'f201', page: 2 }, context()),
+      'FILTER_PAGE_OUT_OF_RANGE',
+      'Page 2 is beyond the 0 available option page(s).',
+    )
   })
 
   test('returns range control details without options and shrinks long option labels', async () => {

@@ -27,6 +27,7 @@ import {
   type AgentSimilarResult,
   type AgentToggleSavedResult,
 } from '#/lib/agent/chat'
+import { measureOutput } from '#/lib/agent/format'
 import { resolveFilterValues } from '#/lib/agent/resolve-filters'
 import {
   buildNextSearchCursor,
@@ -77,6 +78,9 @@ const MAX_AGENT_CITIES = 30
 const MAX_AGENT_SPECS = 3
 const MAX_DETAIL_SPECS = 8
 const MAX_AGENT_TAXONOMY_CANDIDATES = 8
+/** Compact per-result budget for chat model tool outputs. */
+export const AGENT_CHAT_TOOL_OUTPUT_BUDGET = 4_000
+const MAX_OPTION_VALUE_CHARS = 80
 
 export class AgentToolInputError extends Error {
   constructor(message: string) {
@@ -89,6 +93,16 @@ function clampText(value: string | null | undefined, maxLength: number): string 
   const text = redactAgentContactDetails(toPlainLine(value ?? ''))
   if (text.length <= maxLength) return text
   return `${text.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`
+}
+
+function clampImageUrl(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed.slice(0, 300) : null
+}
+
+function safeCategoryOptionLabel(locale: Locale, category: Category): string {
+  return clampText(categoryOptionLabel(locale, category), 60)
 }
 
 function localizedCategory(ad: AdSummary | AdDetail, locale: Locale): string {
@@ -120,7 +134,7 @@ function toAgentListing(ad: AdSummary | AdDetail, locale: Locale): AgentListing 
     location: clampText(ad.cityName ?? '', 40),
     category: localizedCategory(ad, locale),
     specs,
-    imageUrl: ad.imageUrl ?? ad.images[0]?.small ?? null,
+    imageUrl: clampImageUrl(ad.imageUrl ?? ad.images[0]?.small),
     url: `/${locale}/ad/${ad.id}`,
   }
 }
@@ -146,17 +160,19 @@ function findCity(taxonomy: Taxonomy, id: number) {
 }
 
 function controlSummary(control: FilterControl, locale: Locale): AgentFilterControlInfo {
-  const label = filterControlLabel(control, locale).text
+  const label = clampText(filterControlLabel(control, locale).text, 60)
   if (control.kind === 'range') {
     return {
       fromKey: control.fromKey,
       toKey: control.toKey,
       label,
       kind: 'range',
-      ...(control.unit ? { unit: control.unit } : {}),
+      ...(control.unit ? { unit: clampText(control.unit, 12) } : {}),
       presets: control.presets
         .slice(0, 6)
-        .map((preset) => (locale === 'en' && preset.labelEn ? preset.labelEn : preset.label)),
+        .map((preset) =>
+          clampText(locale === 'en' && preset.labelEn ? preset.labelEn : preset.label, 24),
+        ),
     }
   }
   if (control.kind === 'unknown') {
@@ -198,20 +214,29 @@ function resolveControl(
 }
 
 function categoryPath(taxonomy: Taxonomy, id: number, locale: Locale): string {
-  return categoryBreadcrumb(taxonomy.categories, id)
-    .map((category) => categoryOptionLabel(locale, category))
-    .join(' › ')
+  return clampText(
+    categoryBreadcrumb(taxonomy.categories, id)
+      .map((category) => categoryOptionLabel(locale, category))
+      .join(' › '),
+    160,
+  )
 }
 
 function formatCategoryCandidates(categories: readonly Category[], locale: Locale): string {
-  return categories
-    .slice(0, MAX_AGENT_TAXONOMY_CANDIDATES)
-    .map((category) => `${category.id} (${categoryOptionLabel(locale, category)})`)
-    .join(', ')
+  return clampText(
+    categories
+      .slice(0, MAX_AGENT_TAXONOMY_CANDIDATES)
+      .map((category) => `${category.id} (${clampText(categoryOptionLabel(locale, category), 40)})`)
+      .join(', '),
+    500,
+  )
 }
 
 function formatCityCandidates(candidates: ReturnType<typeof findCityCandidates>): string {
-  return candidates.map(({ value }) => `${value.id} (${value.name})`).join(', ')
+  return clampText(
+    candidates.map(({ value }) => `${value.id} (${clampText(value.name, 40)})`).join(', '),
+    500,
+  )
 }
 
 function resolveSearchCategory(
@@ -383,11 +408,56 @@ function safeUpstreamError(message: string): Error {
 
 async function withSafeToolErrors<T>(run: () => Promise<T>, fallbackMessage: string): Promise<T> {
   try {
-    return await run()
+    const result = await run()
+    if (measureOutput(result) > AGENT_CHAT_TOOL_OUTPUT_BUDGET) {
+      throw new AgentToolInputError(
+        'The tool result is too large to return. Narrow the request and try again.',
+      )
+    }
+    return result
   } catch (error) {
     if (error instanceof AgentToolInputError) throw error
     throw safeUpstreamError(fallbackMessage)
   }
+}
+
+function fitCategoryItems(
+  all: AgentCategoriesResult['items'],
+  total: number,
+): AgentCategoriesResult {
+  let count = Math.min(all.length, MAX_AGENT_CATEGORIES)
+  const build = (items: AgentCategoriesResult['items']): AgentCategoriesResult => ({
+    items,
+    total,
+    truncated: items.length < total,
+  })
+  let payload = build(all.slice(0, count))
+  while (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET && count > 0) {
+    count -= 1
+    payload = build(all.slice(0, count))
+  }
+  if (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET) {
+    return { items: [], total, truncated: total > 0 }
+  }
+  return payload
+}
+
+function fitCityItems(all: AgentCitiesResult['items'], total: number): AgentCitiesResult {
+  let count = Math.min(all.length, MAX_AGENT_CITIES)
+  const build = (items: AgentCitiesResult['items']): AgentCitiesResult => ({
+    items,
+    total,
+    truncated: items.length < total,
+  })
+  let payload = build(all.slice(0, count))
+  while (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET && count > 0) {
+    count -= 1
+    payload = build(all.slice(0, count))
+  }
+  if (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET) {
+    return { items: [], total, truncated: total > 0 }
+  }
+  return payload
 }
 
 export interface AgentToolDependencies {
@@ -433,20 +503,20 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
           const category = findCategory(taxonomy, state.cat)
           if (category) {
             applied.categoryId = category.id
-            applied.category = categoryOptionLabel(locale, category)
+            applied.category = safeCategoryOptionLabel(locale, category)
           }
         }
         if (state.city !== undefined) {
           const city = findCity(taxonomy, state.city)
           if (city) {
             applied.cityId = city.id
-            applied.city = city.name
+            applied.city = clampText(city.name, 60)
           }
         }
         if (state.priceFrom !== undefined) applied.priceFrom = state.priceFrom
         if (state.priceTo !== undefined) applied.priceTo = state.priceTo
-        const filterLabels = describeActiveFilters(state, filterSchema, locale).map(
-          (chip) => chip.label,
+        const filterLabels = describeActiveFilters(state, filterSchema, locale).map((chip) =>
+          clampText(chip.label, 60),
         )
         if (filterLabels.length > 0) applied.filters = filterLabels.slice(0, 6)
 
@@ -458,24 +528,41 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
           bounds: { priceFrom: state.priceFrom, priceTo: state.priceTo },
           offset,
         })
-        const items = selection.items.map((ad) => toAgentListing(ad, locale))
-        const nextCursor = buildNextSearchCursor({
-          criteria: state,
-          selection,
-          returnedCount: items.length,
-        })
-        const payload: AgentSearchResult = {
-          total: selection.sourceTotal,
-          page: selection.sourcePage,
-          totalPages: selection.sourceTotalPages,
-          items,
-          returnedCount: items.length,
-          ...(nextCursor !== null ? { nextCursor } : {}),
-          applied,
-          url: `/${locale}/search${buildSearchQueryString(state)}`,
+        const allItems = selection.items.map((ad) => toAgentListing(ad, locale))
+        const buildPayload = (items: AgentListing[]): AgentSearchResult => {
+          const nextCursor = buildNextSearchCursor({
+            criteria: state,
+            selection,
+            returnedCount: items.length,
+          })
+          const payload: AgentSearchResult = {
+            total: selection.sourceTotal,
+            page: selection.sourcePage,
+            totalPages: selection.sourceTotalPages,
+            items,
+            returnedCount: items.length,
+            ...(nextCursor !== null ? { nextCursor } : {}),
+            applied,
+            url: `/${locale}/search${buildSearchQueryString(state)}`,
+          }
+          if (payload.total === 0 || payload.items.length === 0) {
+            payload.suggestions = buildSuggestions(applied)
+          }
+          return payload
         }
-        if (payload.total === 0 || payload.items.length === 0) {
-          payload.suggestions = buildSuggestions(applied)
+        let itemCount = allItems.length
+        let payload = buildPayload(allItems.slice(0, itemCount))
+        while (itemCount > 1 && measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET) {
+          itemCount -= 1
+          payload = buildPayload(allItems.slice(0, itemCount))
+        }
+        if (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET) {
+          delete payload.suggestions
+        }
+        if (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET) {
+          throw new AgentToolInputError(
+            'Search results are too large to return. Narrow the search criteria and try again.',
+          )
         }
         return payload
       }, 'Listings are temporarily unavailable. Try again shortly or broaden the request.'),
@@ -521,32 +608,51 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
             `Category id ${input.categoryId} was not found. Call list_categories to find a valid category id.`,
           )
         }
-        const categoryLabel = categoryOptionLabel(locale, category)
+        const categoryLabel = safeCategoryOptionLabel(locale, category)
         const schema = await loadFilterSchema(category.id)
 
         if (!input.controlKey) {
-          const controls = schema.controls
+          const summaries = schema.controls
             .slice(0, MAX_AGENT_CONTROLS)
             .map((control) => controlSummary(control, locale))
-          return {
+          let controls = summaries
+          const buildList = (items: AgentFilterControlInfo[]): AgentFilterOptionsResult => ({
             categoryId: category.id,
             categoryLabel,
-            controls,
+            controls: items,
             totalControls: schema.controls.length,
-            truncated: schema.controls.length > MAX_AGENT_CONTROLS,
+            truncated: items.length < schema.controls.length,
+          })
+          let payload = buildList(controls)
+          while (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET && controls.length > 0) {
+            controls = controls.slice(0, -1)
+            payload = buildList(controls)
           }
+          if (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET) {
+            payload = {
+              categoryId: category.id,
+              categoryLabel,
+              controls: [],
+              totalControls: schema.controls.length,
+              truncated: schema.controls.length > 0,
+            }
+          }
+          return payload
         }
 
         const control = resolveControl(schema, input.controlKey, locale)
         if (!control) {
-          const available = schema.controls
-            .flatMap((item) => {
-              if (item.kind === 'range') return [item.fromKey, item.toKey]
-              if (item.kind === 'unknown') return [item.key]
-              return [item.key]
-            })
-            .slice(0, 8)
-            .join(', ')
+          const available = clampText(
+            schema.controls
+              .flatMap((item) => {
+                if (item.kind === 'range') return [item.fromKey, item.toKey]
+                if (item.kind === 'unknown') return [item.key]
+                return [item.key]
+              })
+              .slice(0, 8)
+              .join(', '),
+            160,
+          )
           const hint = available ? ` Available keys: ${available}.` : ''
           throw new AgentToolInputError(
             `Filter '${clampText(input.controlKey, 40)}' is not available for ${categoryLabel}. Call get_filter_options without controlKey to list filters.${hint}`,
@@ -569,8 +675,8 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
           )
           const parentLabel =
             parent && parent.kind !== 'unknown'
-              ? filterControlLabel(parent, locale).text
-              : selectControl.dependsOn
+              ? clampText(filterControlLabel(parent, locale).text, 60)
+              : clampText(selectControl.dependsOn, 40)
           const parentValue = (input.parentValue ?? '').trim()
           if (!parentValue) {
             throw new AgentToolInputError(
@@ -613,20 +719,42 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
           )
         }
         const start = (page - 1) * MAX_FILTER_OPTIONS_PAGE_SIZE
-        return {
+        const pageOptions = options.slice(start, start + MAX_FILTER_OPTIONS_PAGE_SIZE)
+        const buildOptionsPayload = (
+          labelCap: number,
+          optionLabelCap: number,
+          valueCap: number,
+        ): AgentFilterOptionsResult => ({
           categoryId: category.id,
           categoryLabel,
           control: {
             ...summary,
-            options: options.slice(start, start + MAX_FILTER_OPTIONS_PAGE_SIZE).map((option) => ({
-              value: option.value,
-              label: filterOptionLabel(option, locale).text,
+            label: clampText(summary.label, labelCap),
+            options: pageOptions.map((option) => ({
+              value: clampText(option.value, valueCap),
+              label: clampText(filterOptionLabel(option, locale).text, optionLabelCap),
             })),
             page,
             totalPages,
             totalOptions,
           },
+        })
+        let payload = buildOptionsPayload(60, 70, MAX_OPTION_VALUE_CHARS)
+        const fallbackCaps = [
+          [50, 50, 70],
+          [40, 36, 60],
+          [30, 24, 40],
+        ] as const
+        for (const [labelCap, optionLabelCap, valueCap] of fallbackCaps) {
+          if (measureOutput(payload) <= AGENT_CHAT_TOOL_OUTPUT_BUDGET) break
+          payload = buildOptionsPayload(labelCap, optionLabelCap, valueCap)
         }
+        if (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET) {
+          throw new AgentToolInputError(
+            'Filter choices are too large to return. Use optionQuery to narrow the choices.',
+          )
+        }
+        return payload
       }, 'Category filters are temporarily unavailable. Try again shortly.'),
   })
 
@@ -645,17 +773,16 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
             )
           }
           const children = categoryChildren(taxonomy.categories, input.parentId)
-          return {
-            items: children.slice(0, MAX_AGENT_CATEGORIES).map((category) => ({
+          return fitCategoryItems(
+            children.map((category) => ({
               id: category.id,
-              title: categoryOptionLabel(locale, category),
+              title: safeCategoryOptionLabel(locale, category),
               path: categoryPath(taxonomy, category.id, locale),
               level: category.level,
               hasChildren: category.hasChildren,
             })),
-            total: children.length,
-            truncated: children.length > MAX_AGENT_CATEGORIES,
-          }
+            children.length,
+          )
         }
         const query = (input.query ?? '').trim()
         if (query) {
@@ -668,31 +795,26 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
               seen.add(hit.id)
               items.push({
                 id: hit.id,
-                title: hit.title,
-                path: hit.path,
+                title: clampText(hit.title, 80),
+                path: clampText(hit.path, 160),
                 level: hit.level,
                 hasChildren: hit.hasChildren,
               })
             }
           }
-          return {
-            items: items.slice(0, MAX_AGENT_CATEGORIES),
-            total: items.length,
-            truncated: items.length > MAX_AGENT_CATEGORIES,
-          }
+          return fitCategoryItems(items, items.length)
         }
         const roots = topLevelCategories(taxonomy)
-        return {
-          items: roots.slice(0, MAX_AGENT_CATEGORIES).map((category) => ({
+        return fitCategoryItems(
+          roots.map((category) => ({
             id: category.id,
-            title: categoryOptionLabel(locale, category),
+            title: safeCategoryOptionLabel(locale, category),
             path: categoryPath(taxonomy, category.id, locale),
             level: category.level,
             hasChildren: category.hasChildren,
           })),
-          total: roots.length,
-          truncated: roots.length > MAX_AGENT_CATEGORIES,
-        }
+          roots.length,
+        )
       }, 'Categories are temporarily unavailable. Try again shortly.'),
   })
 
@@ -718,13 +840,10 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
               return true
             })
         }
-        return {
-          items: cities
-            .slice(0, MAX_AGENT_CITIES)
-            .map((city) => ({ id: city.id, name: city.name })),
-          total: cities.length,
-          truncated: cities.length > MAX_AGENT_CITIES,
-        }
+        return fitCityItems(
+          cities.map((city) => ({ id: city.id, name: clampText(city.name, 80) })),
+          cities.length,
+        )
       }, 'Cities are temporarily unavailable. Try again shortly.'),
   })
 
@@ -753,11 +872,15 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
             adPrice: context.adPrice,
             position: context.position,
             comparable: {
-              category: context.comparable.category,
-              ...(context.comparable.brand ? { brand: context.comparable.brand } : {}),
-              ...(context.comparable.model ? { model: context.comparable.model } : {}),
+              category: clampText(context.comparable.category, 60),
+              ...(context.comparable.brand
+                ? { brand: clampText(context.comparable.brand, 60) }
+                : {}),
+              ...(context.comparable.model
+                ? { model: clampText(context.comparable.model, 60) }
+                : {}),
               ...(context.comparable.year !== undefined ? { year: context.comparable.year } : {}),
-              level: context.comparable.level,
+              level: clampText(context.comparable.level, 40),
             },
           },
         }
@@ -778,15 +901,19 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
         }
         const items = await getSimilarAds(ad, Math.min(limit ?? 4, AGENT_MAX_SIMILAR_ITEMS))
         const seenIds = new Set<number>()
-        return {
-          items: items
-            .filter((item) => {
-              if (seenIds.has(item.id)) return false
-              seenIds.add(item.id)
-              return true
-            })
-            .map((item) => toAgentListing(item, locale)),
+        let mapped = items
+          .filter((item) => {
+            if (seenIds.has(item.id)) return false
+            seenIds.add(item.id)
+            return true
+          })
+          .map((item) => toAgentListing(item, locale))
+        let payload: AgentSimilarResult = { items: mapped }
+        while (measureOutput(payload) > AGENT_CHAT_TOOL_OUTPUT_BUDGET && mapped.length > 0) {
+          mapped = mapped.slice(0, -1)
+          payload = { items: mapped }
         }
+        return payload
       }, 'Similar listings are temporarily unavailable. Try again shortly.'),
   })
 

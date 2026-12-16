@@ -374,6 +374,14 @@ export function createGetFilterOptionsTool(deps: GetFilterOptionsToolDeps) {
 
       const totalCount = options.length
       const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / FILTER_OPTION_PAGE_SIZE)
+      const maxPage = Math.max(1, totalPages)
+      if (page > maxPage) {
+        throw toolError(
+          `Page ${page} is beyond the ${totalPages} available option page(s).`,
+          'FILTER_PAGE_OUT_OF_RANGE',
+          false,
+        )
+      }
       const start = (page - 1) * FILTER_OPTION_PAGE_SIZE
       const pageOptionsSource = options.slice(start, start + FILTER_OPTION_PAGE_SIZE)
 

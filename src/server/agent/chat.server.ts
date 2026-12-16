@@ -7,7 +7,11 @@ import {
   type UIMessage,
 } from 'ai'
 
-import { agentChatBodySchema, type AgentRequestContext } from '#/lib/agent/chat'
+import {
+  AGENT_CHAT_REQUEST_MAX_BYTES,
+  agentChatBodySchema,
+  type AgentRequestContext,
+} from '#/lib/agent/chat'
 import type { Locale } from '#/lib/domain'
 import { readBoundedText } from '#/server/request-body.server'
 import {
@@ -34,8 +38,9 @@ import { createAgentTools } from './tools.server'
 
 export { AGENT_MAX_TOOL_STEPS, AGENT_MODEL, AGENT_REASONING }
 
-const MAX_BODY_CHARS = 96_000
-const MAX_BODY_BYTES = 96_000
+const MAX_BODY_CHARS = AGENT_CHAT_REQUEST_MAX_BYTES
+const MAX_BODY_BYTES = AGENT_CHAT_REQUEST_MAX_BYTES
+const utf8Encoder = new TextEncoder()
 
 function jsonResponse(body: unknown, status: number, headers?: HeadersInit): Response {
   const merged = new Headers(headers)
@@ -78,7 +83,7 @@ export async function parseAgentChatRequest(
   | { ok: true; value: ParsedAgentChatRequest }
   | { ok: false; status: number; code: string; message: string }
 > {
-  if (raw.length > MAX_BODY_CHARS) {
+  if (raw.length > MAX_BODY_CHARS || utf8Encoder.encode(raw).byteLength > MAX_BODY_BYTES) {
     return {
       ok: false,
       status: 413,

@@ -37,7 +37,12 @@ import {
 } from 'react'
 
 import { useAccountSession } from '#/features/account/use-account'
-import { AGENT_CHAT_API, isAgentClientToolName, type AgentRequestContext } from '#/lib/agent/chat'
+import {
+  AGENT_CHAT_API,
+  AGENT_MAX_AUTO_CONTINUATIONS,
+  isAgentClientToolName,
+  type AgentRequestContext,
+} from '#/lib/agent/chat'
 import {
   AGENT_CONVERSATIONS_STORAGE_KEY,
   AGENT_LEGACY_CHAT_STORAGE_KEY,
@@ -46,6 +51,7 @@ import {
   isValidAgentConversationId,
   loadAgentConversations,
   sortAgentConversations,
+  trimAgentMessagesForRequest,
   upsertAgentConversation,
   type AgentConversation,
 } from '#/lib/agent/conversations'
@@ -56,7 +62,7 @@ import { useLocalStore } from '#/lib/use-local-store'
 
 import { AgentMarkdown } from './AgentMarkdown'
 import { AgentToolError, AgentToolResult, AgentToolStatus } from './AgentToolViews'
-import { executeAgentChatAction } from './chat-actions'
+import { executeAgentChatAction, type AgentChatActionResult } from './chat-actions'
 
 const NAVIGATION_DELAY_MS = 350
 
@@ -124,8 +130,19 @@ function initialPromptFor(locale: Locale, context: AgentRequestContext | undefin
   return ''
 }
 
+function isRequestTooLargeError(error: Error): boolean {
+  const status = (error as { statusCode?: unknown }).statusCode
+  if (status === 413) return true
+  return /REQUEST_TOO_LARGE|CONVERSATION_TOO_LONG|\b413\b/.test(error.message)
+}
+
 function mapChatError(error: Error, locale: Locale): string {
   const message = error.message
+  if (isRequestTooLargeError(error)) {
+    return locale === 'mk'
+      ? 'Разговорот е предолг за испраќање. Започни нов разговор за да продолжиш.'
+      : 'This conversation is too large to send. Start a new chat to continue.'
+  }
   if (/RATE_LIMITED|Too many requests|429/i.test(message)) {
     return locale === 'mk'
       ? 'Премногу барања. Почекај една минута и обиди се повторно.'
@@ -144,6 +161,36 @@ function mapChatError(error: Error, locale: Locale): string {
   return locale === 'mk'
     ? 'Асистентот е привремено недостапен. Обиди се повторно.'
     : 'The assistant is temporarily unavailable. Try again.'
+}
+
+function autoContinuationLimitMessage(locale: Locale): string {
+  return locale === 'mk'
+    ? 'Асистентот запре по повеќе автоматски чекори. Напиши нова порака за да продолжиш.'
+    : 'The assistant stopped after repeated automatic actions. Send a new message to continue.'
+}
+
+function canonicalToolInput(value: unknown): string {
+  const seen = new WeakSet<object>()
+  try {
+    return (
+      JSON.stringify(value, (_key, entry: unknown) => {
+        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return entry
+        if (seen.has(entry)) return null
+        seen.add(entry)
+        const sorted: Record<string, unknown> = {}
+        for (const key of Object.keys(entry).toSorted()) {
+          sorted[key] = (entry as Record<string, unknown>)[key]
+        }
+        return sorted
+      }) ?? ''
+    )
+  } catch {
+    return ''
+  }
+}
+
+function clientToolCacheKey(toolName: string, rawInput: unknown): string {
+  return `${toolName}:${canonicalToolInput(rawInput)}`
 }
 
 function assistantHasVisibleContent(message: UIMessage | undefined): boolean {
@@ -228,6 +275,15 @@ function createAgentTransport(requestBody: () => AgentChatRequestBody) {
     api: AGENT_CHAT_API,
     credentials: 'same-origin',
     body: requestBody,
+    prepareSendMessagesRequest: ({ messages, body }) => {
+      const envelope = (body ?? {}) as Partial<AgentChatRequestBody>
+      return {
+        body: {
+          ...envelope,
+          messages: trimAgentMessagesForRequest(messages, envelope),
+        },
+      }
+    },
   })
 }
 
@@ -261,6 +317,8 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const stickToBottomRef = useRef(true)
   const suppressAutoSendRef = useRef(false)
+  const autoContinuationCountRef = useRef(0)
+  const clientToolResultCacheRef = useRef(new Map<string, AgentChatActionResult>())
   const messagesRef = useRef<UIMessage[]>([])
   const navigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -280,9 +338,16 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
 
   const { messages, sendMessage, status, stop, setMessages, addToolOutput, clearError } = useChat({
     transport,
-    sendAutomaticallyWhen: ({ messages: nextMessages }) =>
-      !suppressAutoSendRef.current &&
-      lastAssistantMessageIsCompleteWithToolCalls({ messages: nextMessages }),
+    sendAutomaticallyWhen: ({ messages: nextMessages }) => {
+      if (suppressAutoSendRef.current) return false
+      if (!lastAssistantMessageIsCompleteWithToolCalls({ messages: nextMessages })) return false
+      if (autoContinuationCountRef.current >= AGENT_MAX_AUTO_CONTINUATIONS) {
+        setChatError(autoContinuationLimitMessage(locale))
+        return false
+      }
+      autoContinuationCountRef.current += 1
+      return true
+    },
     onError: (error) => {
       setChatError(mapChatError(error, locale))
     },
@@ -329,6 +394,16 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
       conversationGenerationRef.current !== callGeneration ||
       conversationIdRef.current !== callConversationId
     void (async () => {
+      const cacheKey = clientToolCacheKey(toolName, rawInput)
+      const cached = clientToolResultCacheRef.current.get(cacheKey)
+      if (cached !== undefined) {
+        if (isStale()) return
+        if (toolName === 'apply_search' || toolName === 'open_ad') {
+          suppressAutoSendRef.current = true
+        }
+        addToolOutput({ tool: toolName, toolCallId, output: cached })
+        return
+      }
       try {
         const output = await executeAgentChatAction(toolName, rawInput, {
           locale,
@@ -356,6 +431,12 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
         if (toolName === 'apply_search' || toolName === 'open_ad') {
           suppressAutoSendRef.current = true
         }
+        const cache = clientToolResultCacheRef.current
+        if (cache.size >= 64) {
+          const oldest = cache.keys().next().value
+          if (oldest !== undefined) cache.delete(oldest)
+        }
+        cache.set(cacheKey, output)
         addToolOutput({ tool: toolName, toolCallId, output })
       } catch (error) {
         if (isStale()) return
@@ -663,6 +744,8 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
     if (!text || !ready) return
     if (text.length > 2000) return
     suppressAutoSendRef.current = false
+    autoContinuationCountRef.current = 0
+    clientToolResultCacheRef.current.clear()
     stickToBottomRef.current = true
     setChatError(null)
     clearError()

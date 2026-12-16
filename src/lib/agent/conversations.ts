@@ -1,6 +1,7 @@
 import type { UIMessage } from 'ai'
 
 import {
+  AGENT_CHAT_REQUEST_MAX_BYTES,
   AGENT_CHAT_STORAGE_KEY,
   AGENT_CLIENT_TOOL_NAMES,
   AGENT_MAX_MESSAGES,
@@ -13,7 +14,9 @@ export const AGENT_CONVERSATIONS_VERSION = 2 as const
 export const AGENT_CONVERSATION_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/
 export const AGENT_MAX_CONVERSATIONS = 12
 export const AGENT_MAX_CONVERSATION_MESSAGES = AGENT_MAX_MESSAGES
-export const AGENT_MAX_CONVERSATION_CHARS = 100_000
+export const AGENT_MAX_CONVERSATION_CHARS = AGENT_CHAT_REQUEST_MAX_BYTES
+/** UTF-8 byte cap aligned with the `/api/agent/chat` request body limit. */
+export const AGENT_MAX_CONVERSATION_BYTES = AGENT_CHAT_REQUEST_MAX_BYTES
 export const AGENT_MAX_TOTAL_CHARS = 500_000
 export const AGENT_MAX_CONVERSATION_TITLE_CHARS = 60
 export const AGENT_MAX_MESSAGE_PARTS = 64
@@ -57,10 +60,20 @@ function safeStringify(value: unknown): string | null {
   }
 }
 
+const utf8Encoder = new TextEncoder()
+
+function utf8ByteLength(value: string): number {
+  return utf8Encoder.encode(value).byteLength
+}
+
 function cloneJson(value: unknown): { ok: true; value: unknown } | { ok: false } {
   try {
     const serialized = JSON.stringify(value)
-    if (serialized === undefined || serialized.length > AGENT_MAX_CONVERSATION_CHARS) {
+    if (
+      serialized === undefined ||
+      serialized.length > AGENT_MAX_CONVERSATION_CHARS ||
+      utf8ByteLength(serialized) > AGENT_MAX_CONVERSATION_BYTES
+    ) {
       return { ok: false }
     }
     return { ok: true, value: JSON.parse(serialized) as unknown }
@@ -250,6 +263,25 @@ function sanitizeMessage(raw: unknown): UIMessage | null {
   return { id, role, parts }
 }
 
+function messagesFitConversationBudget(messages: UIMessage[]): boolean {
+  const serialized = safeStringify(messages)
+  return (
+    serialized !== null &&
+    serialized.length <= AGENT_MAX_CONVERSATION_CHARS &&
+    utf8ByteLength(serialized) <= AGENT_MAX_CONVERSATION_BYTES
+  )
+}
+
+function dropOldestWholeTurn(messages: UIMessage[]): UIMessage[] {
+  const userStarts = messages.flatMap((message, index) => (message.role === 'user' ? [index] : []))
+  if (userStarts.length === 0) return messages.slice(1)
+  if (userStarts.length === 1) {
+    const firstUser = userStarts[0] ?? 0
+    return firstUser > 0 ? messages.slice(firstUser) : []
+  }
+  return messages.slice(userStarts[1] ?? 1)
+}
+
 export function sanitizeAgentMessages(input: unknown): UIMessage[] {
   if (!Array.isArray(input)) return []
   const rawMessages = input.slice(-AGENT_MAX_CONVERSATION_MESSAGES)
@@ -261,16 +293,38 @@ export function sanitizeAgentMessages(input: unknown): UIMessage[] {
     seenIds.add(message.id)
     messages.push(message)
   }
-  let serialized = safeStringify(messages)
-  while (
-    messages.length > 1 &&
-    (serialized === null || serialized.length > AGENT_MAX_CONVERSATION_CHARS)
-  ) {
-    messages = messages.slice(1)
-    serialized = safeStringify(messages)
+  while (messages.length > 0 && !messagesFitConversationBudget(messages)) {
+    const next = dropOldestWholeTurn(messages)
+    if (next.length >= messages.length) return []
+    messages = next
   }
-  if (serialized === null || serialized.length > AGENT_MAX_CONVERSATION_CHARS) return []
-  return messages
+  return messagesFitConversationBudget(messages) ? messages : []
+}
+
+/**
+ * Fits outgoing chat history under the server request byte budget by dropping
+ * the oldest complete user turns. If the latest turn alone is too large it is
+ * still sent so the server can return its explicit too-large error.
+ */
+export function trimAgentMessagesForRequest(
+  messages: readonly UIMessage[],
+  envelope: object,
+  maxBytes = AGENT_CHAT_REQUEST_MAX_BYTES,
+): UIMessage[] {
+  const all = [...messages]
+  if (all.length === 0) return []
+  const fits = (items: readonly UIMessage[]): boolean => {
+    const body = safeStringify({ ...envelope, messages: items })
+    return body !== null && utf8ByteLength(body) <= maxBytes
+  }
+  if (fits(all)) return all
+  const userStarts = all.flatMap((message, index) => (message.role === 'user' ? [index] : []))
+  if (userStarts.length === 0) return all.slice(-1)
+  for (const start of userStarts) {
+    const candidate = all.slice(start)
+    if (fits(candidate)) return candidate
+  }
+  return all.slice(userStarts[userStarts.length - 1] ?? 0)
 }
 
 function sanitizeConversation(raw: unknown): AgentConversation | null {
