@@ -1,10 +1,13 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
-import type { LocalSnapshot } from './local-store'
+import type { LocalPersistenceSnapshot, LocalSnapshot } from './local-store'
 import {
   ensureLocalStoreHydrated,
+  getLocalPersistenceSnapshot,
   getLocalSnapshot,
+  getServerLocalPersistenceSnapshot,
   getServerLocalSnapshot,
+  subscribeLocalPersistence,
   subscribeLocalStore,
 } from './local-store'
 
@@ -24,4 +27,16 @@ export function useLocalStore(): LocalSnapshot {
   }, [])
 
   return snapshot
+}
+
+/**
+ * Subscribes to local persistence status/error state for save indicators and
+ * retry banners. SSR uses the idle server snapshot.
+ */
+export function useLocalPersistenceStatus(): LocalPersistenceSnapshot {
+  return useSyncExternalStore(
+    subscribeLocalPersistence,
+    getLocalPersistenceSnapshot,
+    getServerLocalPersistenceSnapshot,
+  )
 }

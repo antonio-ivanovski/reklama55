@@ -48,8 +48,8 @@ import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { imageSetFromUrl } from '#/lib/images'
-import { removeDraft, setDraft } from '#/lib/local-store'
-import { useLocalStore } from '#/lib/use-local-store'
+import { removeDraft, setDraft, waitForLocalStorePersistence } from '#/lib/local-store'
+import { useLocalPersistenceStatus, useLocalStore } from '#/lib/use-local-store'
 
 import {
   AccountSkeleton,
@@ -124,6 +124,8 @@ interface FieldCopy {
   draftRestored: string
   clearDraft: string
   draftSaved: string
+  draftSaving: string
+  draftNotSaved: string
   reviewHeading: string
   reviewHint: string
   signInHeading: string
@@ -189,6 +191,8 @@ function copyFor(locale: Locale): FieldCopy {
       draftRestored: 'Draft restored from this device.',
       clearDraft: 'Clear draft',
       draftSaved: 'Draft saved on this device.',
+      draftSaving: 'Saving draft…',
+      draftNotSaved: 'Draft not saved on this device. Try again.',
       reviewHeading: 'Check before publishing',
       reviewHint: 'This is exactly what will be sent to Reklama5 when you confirm.',
       signInHeading: 'Sign in to post an ad',
@@ -253,6 +257,8 @@ function copyFor(locale: Locale): FieldCopy {
     draftRestored: 'Нацртот е вратен од уредов.',
     clearDraft: 'Исчисти нацрт',
     draftSaved: 'Нацртот е зачуван локално.',
+    draftSaving: 'Се зачувува нацртот…',
+    draftNotSaved: 'Нацртот не е зачуван на уредов. Обиди се повторно.',
     reviewHeading: 'Провери пред објавување',
     reviewHint: 'Ова е точно она што ќе се испрати до Reklama5 кога ќе потврдиш.',
     signInHeading: 'Најави се за да објавиш оглас',
@@ -553,6 +559,7 @@ function AdWizard({
   const isEdit = adId != null
   const navigate = useNavigate()
 
+  const draftPersistence = useLocalPersistenceStatus()
   const deleteMutation = useDeleteAdMutation()
   const saveMutation = useSaveAdMutation()
   const uploadMutation = useUploadAdImageMutation()
@@ -571,7 +578,7 @@ function AdWizard({
   const [step, setStep] = useState<'edit' | 'preview'>('edit')
   const [publishing, setPublishing] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState(initial.restoredDraft)
-  const [draftNotice, setDraftNotice] = useState(false)
+  const [draftStatus, setDraftStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const submittingRef = useRef(false)
@@ -598,15 +605,31 @@ function AdWizard({
       : []
   const selectedCity = cities.find((city) => city.id === values.adCity) ?? null
 
-  // Autosave the create-mode draft locally (debounced).
+  // Autosave the create-mode draft locally (debounced); report saved only
+  // after the queued persistence write succeeds.
   useEffect(() => {
     if (isEdit || step !== 'edit' || categoryId == null) return undefined
+    let cancelled = false
     const timer = setTimeout(() => {
+      setDraftStatus('saving')
       setDraft(draftKey, { categoryId, values, images, headfile })
-      setDraftNotice(true)
+      void waitForLocalStorePersistence().then((snapshot) => {
+        if (!cancelled) {
+          setDraftStatus(snapshot.status === 'error' ? 'error' : 'saved')
+        }
+        return undefined
+      })
     }, 600)
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [categoryId, draftKey, headfile, images, isEdit, step, values])
+
+  const effectiveDraftStatus =
+    draftStatus === 'error' && draftPersistence.status === 'saved' && !draftPersistence.pending
+      ? 'saved'
+      : draftStatus
 
   function updateValues(patch: Partial<AdFormValues>) {
     setValues((previous) => ({ ...previous, ...patch }))
@@ -692,7 +715,7 @@ function AdWizard({
   function clearDraftAndForm() {
     removeDraft(draftKey)
     setRestoredDraft(false)
-    setDraftNotice(false)
+    setDraftStatus('idle')
     setCategoryId(null)
     setValues(createEmptyAdFormValues(0))
     setImages([])
@@ -1766,15 +1789,24 @@ function AdWizard({
             </SectionCard>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-muted inline-flex items-center gap-1.5 text-xs font-semibold">
+              <p
+                className={cn(
+                  'inline-flex items-center gap-1.5 text-xs font-semibold',
+                  !isEdit && effectiveDraftStatus === 'error' ? 'text-danger' : 'text-muted',
+                )}
+              >
                 <Info aria-hidden="true" className="size-3.5" />
-                {!isEdit && draftNotice
-                  ? copy.draftSaved
-                  : isEdit
-                    ? copy.editSubtitle
-                    : mk
-                      ? 'Нацртот се зачувува локално додека пишуваш.'
-                      : 'Your draft is saved locally while you type.'}
+                {!isEdit && effectiveDraftStatus === 'saving'
+                  ? copy.draftSaving
+                  : !isEdit && effectiveDraftStatus === 'saved'
+                    ? copy.draftSaved
+                    : !isEdit && effectiveDraftStatus === 'error'
+                      ? copy.draftNotSaved
+                      : isEdit
+                        ? copy.editSubtitle
+                        : mk
+                          ? 'Нацртот се зачувува локално додека пишуваш.'
+                          : 'Saving your draft locally while you type.'}
               </p>
               <button
                 type="submit"

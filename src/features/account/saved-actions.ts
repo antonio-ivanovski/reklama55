@@ -10,18 +10,35 @@ import { canonicalSavedSearchQuery, findRemoteSavedSearchId } from '#/lib/accoun
 import type { AdSummary, Locale } from '#/lib/domain'
 import {
   addSavedAd,
+  getLocalSavedRevision,
   getLocalSnapshot,
+  getSavedOwnershipToken,
+  isSavedOwnershipCurrent,
   removeSavedAd,
   removeSavedSearch,
   restoreSavedAd,
   restoreSavedSearch,
   saveSearch,
+  type SavedOwnershipToken,
   type SavedSearch,
 } from '#/lib/local-store'
 import type { SearchUrlState } from '#/lib/search-params'
 
 import { runSavedMutation } from './sync'
 import { useAlertRemoval, type AlertTargetKind } from './use-alert-removal'
+
+interface SavedActionGuard {
+  ownership: SavedOwnershipToken
+  revision: number
+}
+
+function captureSavedActionGuard(): SavedActionGuard {
+  return { ownership: getSavedOwnershipToken(), revision: getLocalSavedRevision() }
+}
+
+function isSavedActionGuardCurrent(guard: SavedActionGuard): boolean {
+  return isSavedOwnershipCurrent(guard.ownership) && getLocalSavedRevision() === guard.revision
+}
 
 export type SavedActionResult =
   | { ok: true; alertRemoved: boolean; alertCleanupFailed?: boolean }
@@ -70,6 +87,7 @@ export function useSavedItemActions(_locale: Locale): SavedItemActions {
       } else if (previous) {
         removeSavedAd(ad.id)
       }
+      const guard = captureSavedActionGuard()
       if (authenticated) {
         try {
           if (saved) {
@@ -78,15 +96,18 @@ export function useSavedItemActions(_locale: Locale): SavedItemActions {
             await removeFavoriteRequest(ad.id)
           }
         } catch (error) {
-          if (saved) {
-            if (!previous) removeSavedAd(ad.id)
-          } else if (previous) {
-            restoreSavedAd(previous)
+          if (isSavedActionGuardCurrent(guard)) {
+            if (saved) {
+              if (!previous) removeSavedAd(ad.id)
+            } else if (previous) {
+              restoreSavedAd(previous)
+            }
           }
           return { ok: false, errorCode: accountErrorCode(error) }
         }
       }
       if (saved || !authenticated) return { ok: true, alertRemoved: false }
+      if (!isSavedActionGuardCurrent(guard)) return { ok: true, alertRemoved: false }
       const cleanup = await cleanupAlert('ad', String(ad.id))
       return { ok: true, ...cleanup }
     })
@@ -97,13 +118,15 @@ export function useSavedItemActions(_locale: Locale): SavedItemActions {
       const previous = getLocalSnapshot().savedAds[String(adId)]
       if (!previous) return { ok: true, alertRemoved: false }
       removeSavedAd(adId)
+      const guard = captureSavedActionGuard()
       if (!authenticated) return { ok: true, alertRemoved: false }
       try {
         await removeFavoriteRequest(adId)
       } catch (error) {
-        restoreSavedAd(previous)
+        if (isSavedActionGuardCurrent(guard)) restoreSavedAd(previous)
         return { ok: false, errorCode: accountErrorCode(error) }
       }
+      if (!isSavedActionGuardCurrent(guard)) return { ok: true, alertRemoved: false }
       const cleanup = await cleanupAlert('ad', String(adId))
       return { ok: true, ...cleanup }
     })
@@ -119,16 +142,19 @@ export function useSavedItemActions(_locale: Locale): SavedItemActions {
         (entry) => canonicalSavedSearchQuery(entry.search) === canonicalQuery,
       )
       const saved = saveSearch(label, search)
+      const guard = captureSavedActionGuard()
       if (!authenticated) return { ok: true, saved }
       try {
         await addSavedSearchRequest(canonicalSavedSearchQuery(saved.search))
         return { ok: true, saved }
       } catch (error) {
-        if (existing) {
-          removeSavedSearch(saved.id)
-          restoreSavedSearch(existing)
-        } else {
-          removeSavedSearch(saved.id)
+        if (isSavedActionGuardCurrent(guard)) {
+          if (existing) {
+            removeSavedSearch(saved.id)
+            restoreSavedSearch(existing)
+          } else {
+            removeSavedSearch(saved.id)
+          }
         }
         return { ok: false, errorCode: accountErrorCode(error) }
       }
@@ -140,6 +166,7 @@ export function useSavedItemActions(_locale: Locale): SavedItemActions {
       const snapshotEntry = getLocalSnapshot().savedSearches[saved.id]
       const previous = snapshotEntry ?? saved
       removeSavedSearch(previous.id)
+      const guard = captureSavedActionGuard()
       if (!authenticated) return { ok: true, alertRemoved: false }
 
       try {
@@ -147,9 +174,10 @@ export function useSavedItemActions(_locale: Locale): SavedItemActions {
         const remoteId = findRemoteSavedSearchId(previous, remote.items)
         if (remoteId != null) await removeSavedSearchRequest(remoteId)
       } catch (error) {
-        restoreSavedSearch(previous)
+        if (isSavedActionGuardCurrent(guard)) restoreSavedSearch(previous)
         return { ok: false, errorCode: accountErrorCode(error) }
       }
+      if (!isSavedActionGuardCurrent(guard)) return { ok: true, alertRemoved: false }
       const cleanup = await cleanupAlert('search', canonicalSavedSearchQuery(previous.search))
       return { ok: true, ...cleanup }
     })

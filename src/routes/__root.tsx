@@ -10,6 +10,7 @@ import {
 import { House } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { LocalStoreNotice } from '#/components/LocalStoreNotice'
 import { PwaControls } from '#/components/PwaControls'
 import type { Locale } from '#/lib/domain'
 import { buildFallbackPageHead } from '#/lib/page-head'
@@ -80,6 +81,7 @@ function RootApp() {
   return (
     <QueryClientProvider client={queryClient}>
       <Outlet />
+      <LocalStoreNotice locale={locale} />
       <PwaControls locale={locale} />
     </QueryClientProvider>
   )

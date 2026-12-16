@@ -60,6 +60,21 @@ export interface LocalSnapshot extends LocalData {
   hydrated: boolean
 }
 
+export type LocalPersistenceStatus = 'idle' | 'saving' | 'saved' | 'error'
+
+export type LocalPersistenceErrorCode = 'quota' | 'unavailable' | 'write-failed'
+
+export type LocalPersistenceBackend = 'indexeddb' | 'localStorage' | null
+
+export interface LocalPersistenceSnapshot {
+  status: LocalPersistenceStatus
+  pending: boolean
+  error: string | null
+  errorCode: LocalPersistenceErrorCode | null
+  backend: LocalPersistenceBackend
+  revision: number
+}
+
 export const MAX_COMPARE = 4
 export const MAX_RECENT_SEARCHES = 10
 export const MAX_RECENTLY_VIEWED = 12
@@ -71,6 +86,12 @@ const STORE_NAME = 'kv'
 const STORE_KEY = 'data'
 const STORAGE_KEY = 'reklama55:data:v1'
 const CHANNEL_NAME = 'reklama55:store'
+const PERSIST_META_KEY = '__localStore'
+const MAX_META_KEYS_PER_MAP = 1000
+const MAX_META_KEY_LENGTH = 200
+const MAX_META_STAMP_LENGTH = 80
+const MAX_TOMBSTONES_PER_MAP = 500
+const MAX_TOMBSTONE_AGE_MS = 30 * 24 * 60 * 60 * 1000
 
 const MAX_SAVED_ADS = 500
 const MAX_COLLECTIONS = 100
@@ -484,7 +505,505 @@ export function getServerLocalSnapshot(): LocalSnapshot {
   return SERVER_SNAPSHOT
 }
 
+type MetaMapName =
+  | 'savedAds'
+  | 'collections'
+  | 'savedSearches'
+  | 'drafts'
+  | 'pendingSavedAds'
+  | 'pendingSavedSearches'
+  | 'compare'
+  | 'recentSearches'
+  | 'recentlyViewed'
+
+const META_MAP_NAMES: readonly MetaMapName[] = [
+  'savedAds',
+  'collections',
+  'savedSearches',
+  'drafts',
+  'pendingSavedAds',
+  'pendingSavedSearches',
+  'compare',
+  'recentSearches',
+  'recentlyViewed',
+]
+
+const INITIAL_STAMP = ''
+
+interface StoreMeta {
+  fields: Record<string, string>
+  maps: Record<MetaMapName, Record<string, string>>
+}
+
+const WRITER_ID =
+  createId()
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 8) || 'tab'
+let stampClock = 0
+let lastPersistTimestamp = 0
+
+function emptyStoreMeta(): StoreMeta {
+  return {
+    fields: {},
+    maps: {
+      savedAds: {},
+      collections: {},
+      savedSearches: {},
+      drafts: {},
+      pendingSavedAds: {},
+      pendingSavedSearches: {},
+      compare: {},
+      recentSearches: {},
+      recentlyViewed: {},
+    },
+  }
+}
+
+function cloneStoreMeta(meta: StoreMeta): StoreMeta {
+  const maps = {} as Record<MetaMapName, Record<string, string>>
+  for (const name of META_MAP_NAMES) {
+    maps[name] = { ...meta.maps[name] }
+  }
+  return { fields: { ...meta.fields }, maps }
+}
+
+function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (a === null || b === null) return false
+  if (typeof a !== typeof b) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((value, index) => jsonEqual(value, b[index]))
+  }
+  if (typeof a === 'object' && typeof b === 'object') {
+    const aRecord = a as Record<string, unknown>
+    const bRecord = b as Record<string, unknown>
+    const aKeys = Object.keys(aRecord)
+    const bKeys = Object.keys(bRecord)
+    if (aKeys.length !== bKeys.length) return false
+    return aKeys.every(
+      (key) => Object.hasOwn(bRecord, key) && jsonEqual(aRecord[key], bRecord[key]),
+    )
+  }
+  return false
+}
+
+function parseStampTime(stamp: string): number {
+  if (!stamp) return 0
+  const index = stamp.indexOf(':')
+  if (index <= 0) return 0
+  const value = Number(stamp.slice(0, index))
+  return Number.isFinite(value) ? value : 0
+}
+
+function compareStamps(a: string, b: string): number {
+  if (a === b) return 0
+  const timeA = parseStampTime(a)
+  const timeB = parseStampTime(b)
+  if (timeA !== timeB) return timeA > timeB ? 1 : -1
+  return a > b ? 1 : -1
+}
+
+function nextStamp(): string {
+  stampClock = Math.max(Date.now(), stampClock + 1)
+  return `${stampClock}:${WRITER_ID}`
+}
+
+function absorbMetaClock(metaToAbsorb: StoreMeta): void {
+  let max = stampClock
+  for (const name of META_MAP_NAMES) {
+    for (const value of Object.values(metaToAbsorb.maps[name])) {
+      const time = parseStampTime(value)
+      if (time > max) max = time
+    }
+  }
+  for (const value of Object.values(metaToAbsorb.fields)) {
+    const time = parseStampTime(value)
+    if (time > max) max = time
+  }
+  stampClock = max
+}
+
+function sanitizeStampRecord(input: unknown, limit: number): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!isRecord(input)) return out
+  let count = 0
+  for (const [rawKey, rawStamp] of Object.entries(input)) {
+    if (count >= limit) break
+    if (typeof rawStamp !== 'string' || !rawStamp) continue
+    const key = rawKey.slice(0, MAX_META_KEY_LENGTH)
+    if (!key) continue
+    out[key] = rawStamp.slice(0, MAX_META_STAMP_LENGTH)
+    count += 1
+  }
+  return out
+}
+
+function sanitizeStoreMeta(input: unknown): StoreMeta {
+  const out = emptyStoreMeta()
+  if (!isRecord(input)) return out
+  if (isRecord(input.fields)) out.fields = sanitizeStampRecord(input.fields, 8)
+  if (isRecord(input.maps)) {
+    for (const name of META_MAP_NAMES) {
+      out.maps[name] = sanitizeStampRecord(input.maps[name], MAX_META_KEYS_PER_MAP)
+    }
+  }
+  return out
+}
+
+function arrayToKeyedMap<T>(entries: readonly T[], keyOf: (entry: T) => string): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const entry of entries) {
+    const key = keyOf(entry)
+    if (!Object.hasOwn(out, key)) out[key] = entry
+  }
+  return out
+}
+
+function dataMapFor(name: MetaMapName, data: LocalData): Record<string, unknown> {
+  switch (name) {
+    case 'savedAds':
+      return data.savedAds
+    case 'collections':
+      return data.collections
+    case 'savedSearches':
+      return data.savedSearches
+    case 'drafts':
+      return data.drafts
+    case 'pendingSavedAds':
+      return data.pendingSavedAds
+    case 'pendingSavedSearches':
+      return data.pendingSavedSearches
+    case 'compare':
+      return arrayToKeyedMap(data.compare, (entry) => String(entry.id))
+    case 'recentSearches':
+      return arrayToKeyedMap(data.recentSearches, (entry) => searchKeyOf(entry.search))
+    case 'recentlyViewed':
+      return arrayToKeyedMap(data.recentlyViewed, (entry) => String(entry.ad.id))
+    default:
+      return {}
+  }
+}
+
+const META_FIELD_NAMES = ['displayCurrency', 'linkedAccountId'] as const
+
+function bumpMetaForDiff(baseMeta: StoreMeta, prev: LocalData, next: LocalData): StoreMeta {
+  let fields: Record<string, string> | null = null
+  const changedMaps: Partial<Record<MetaMapName, Record<string, string>>> = {}
+  for (const field of META_FIELD_NAMES) {
+    if (jsonEqual(prev[field], next[field])) continue
+    fields ??= { ...baseMeta.fields }
+    fields[field] = nextStamp()
+  }
+  for (const name of META_MAP_NAMES) {
+    const prevMap = dataMapFor(name, prev)
+    const nextMap = dataMapFor(name, next)
+    const keys = new Set([...Object.keys(prevMap), ...Object.keys(nextMap)])
+    let editable: Record<string, string> | null = null
+    for (const key of keys) {
+      const hasPrev = Object.hasOwn(prevMap, key)
+      const hasNext = Object.hasOwn(nextMap, key)
+      if (hasPrev && hasNext && jsonEqual(prevMap[key], nextMap[key])) continue
+      editable ??= { ...baseMeta.maps[name] }
+      editable[key] = nextStamp()
+    }
+    if (editable) changedMaps[name] = editable
+  }
+  if (fields === null && Object.keys(changedMaps).length === 0) return baseMeta
+  const maps = { ...baseMeta.maps }
+  for (const name of META_MAP_NAMES) {
+    const changed = changedMaps[name]
+    if (changed) maps[name] = changed
+  }
+  return { fields: fields ?? baseMeta.fields, maps }
+}
+
+function createForceMeta(
+  localMeta: StoreMeta,
+  remoteData: LocalData,
+  localData: LocalData,
+): StoreMeta {
+  const out = cloneStoreMeta(localMeta)
+  for (const field of META_FIELD_NAMES) {
+    out.fields[field] = nextStamp()
+  }
+  for (const name of META_MAP_NAMES) {
+    const localMap = dataMapFor(name, localData)
+    const remoteMap = dataMapFor(name, remoteData)
+    const target = out.maps[name]
+    for (const key of Object.keys(localMap)) {
+      target[key] = nextStamp()
+    }
+    for (const key of Object.keys(remoteMap)) {
+      if (!Object.hasOwn(localMap, key)) target[key] = nextStamp()
+    }
+  }
+  return out
+}
+
+function pruneMeta(metaToPrune: StoreMeta, data: LocalData, now: number): StoreMeta {
+  const out = emptyStoreMeta()
+  out.fields = { ...metaToPrune.fields }
+  let changed = false
+  for (const name of META_MAP_NAMES) {
+    const dataMap = dataMapFor(name, data)
+    const source = metaToPrune.maps[name]
+    const live: [string, string][] = []
+    const tombstones: [string, string][] = []
+    for (const [key, stamp] of Object.entries(source)) {
+      if (Object.hasOwn(dataMap, key)) {
+        live.push([key, stamp])
+        continue
+      }
+      const time = parseStampTime(stamp)
+      if (time > 0 && now - time > MAX_TOMBSTONE_AGE_MS) {
+        changed = true
+        continue
+      }
+      tombstones.push([key, stamp])
+    }
+    tombstones.sort((a, b) => compareStamps(b[1], a[1]))
+    const keptTombstones = tombstones.slice(0, MAX_TOMBSTONES_PER_MAP)
+    if (keptTombstones.length !== tombstones.length) changed = true
+    const nextMap: Record<string, string> = {}
+    for (const [key, stamp] of [...live, ...keptTombstones]) {
+      nextMap[key] = stamp
+    }
+    const sourceKeys = Object.keys(source)
+    const nextKeys = Object.keys(nextMap)
+    if (
+      sourceKeys.length !== nextKeys.length ||
+      nextKeys.some((key) => !Object.hasOwn(source, key) || source[key] !== nextMap[key])
+    ) {
+      changed = true
+    }
+    out.maps[name] = nextMap
+  }
+  return changed ? out : metaToPrune
+}
+
+function metaRecordToString(record: Record<string, string>): string {
+  const keys = Object.keys(record).toSorted()
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${JSON.stringify(record[key])}`).join(',')}}`
+}
+
+function canonicalMetaSignature(metaToSign: StoreMeta): string {
+  const fields = metaRecordToString(metaToSign.fields)
+  const maps = META_MAP_NAMES.map(
+    (name) => `${name}:${metaRecordToString(metaToSign.maps[name])}`,
+  ).join(',')
+  return `${fields}|${maps}`
+}
+
+interface MergedKeyChoice {
+  present: boolean
+  value: unknown
+  stamp: string | null
+}
+
+function chooseMergedKey(
+  localMap: Record<string, unknown>,
+  remoteMap: Record<string, unknown>,
+  localMetaMap: Record<string, string>,
+  remoteMetaMap: Record<string, string>,
+  key: string,
+): MergedKeyChoice | null {
+  const localPresent = Object.hasOwn(localMap, key)
+  const remotePresent = Object.hasOwn(remoteMap, key)
+  const localMetaRaw = localMetaMap[key]
+  const remoteMetaRaw = remoteMetaMap[key]
+  const localStamp = localMetaRaw ?? (localPresent ? INITIAL_STAMP : null)
+  const remoteStamp = remoteMetaRaw ?? (remotePresent ? INITIAL_STAMP : null)
+  if (localStamp === null && remoteStamp === null) return null
+  let useLocal: boolean
+  if (localStamp === null) {
+    useLocal = false
+  } else if (remoteStamp === null) {
+    useLocal = true
+  } else {
+    const cmp = compareStamps(localStamp, remoteStamp)
+    if (cmp > 0) {
+      useLocal = true
+    } else if (cmp < 0) {
+      useLocal = false
+    } else if (localPresent !== remotePresent) {
+      useLocal = localPresent
+    } else {
+      useLocal = true
+    }
+  }
+  const present = useLocal ? localPresent : remotePresent
+  const value = useLocal ? localMap[key] : remoteMap[key]
+  const rawStamp = useLocal ? localMetaRaw : remoteMetaRaw
+  return {
+    present,
+    value,
+    stamp: rawStamp === undefined || rawStamp === INITIAL_STAMP ? null : rawStamp,
+  }
+}
+
+function mergeMetaMap(
+  name: MetaMapName,
+  localData: LocalData,
+  remoteData: LocalData,
+  localMeta: StoreMeta,
+  remoteMeta: StoreMeta,
+  outValues: Record<string, unknown>,
+  outStamps: Record<string, string>,
+): void {
+  const localMap = dataMapFor(name, localData)
+  const remoteMap = dataMapFor(name, remoteData)
+  const localMetaMap = localMeta.maps[name]
+  const remoteMetaMap = remoteMeta.maps[name]
+  const keys = new Set([
+    ...Object.keys(localMap),
+    ...Object.keys(remoteMap),
+    ...Object.keys(localMetaMap),
+    ...Object.keys(remoteMetaMap),
+  ])
+  for (const key of keys) {
+    const chosen = chooseMergedKey(localMap, remoteMap, localMetaMap, remoteMetaMap, key)
+    if (!chosen) continue
+    if (chosen.present) outValues[key] = chosen.value
+    if (chosen.stamp !== null) outStamps[key] = chosen.stamp
+  }
+}
+
+function mergeScalarField<T>(
+  localValue: T,
+  remoteValue: T,
+  localStamp: string,
+  remoteStamp: string,
+  outMeta: StoreMeta,
+  field: string,
+): T {
+  const cmp = compareStamps(localStamp, remoteStamp)
+  const useLocal = cmp >= 0
+  const winnerStamp = useLocal ? localStamp : remoteStamp
+  if (winnerStamp) outMeta.fields[field] = winnerStamp
+  return useLocal ? localValue : remoteValue
+}
+
+function orderMergedEntries(
+  localEntries: readonly unknown[],
+  remoteEntries: readonly unknown[],
+  entriesMap: Record<string, unknown>,
+  keyOf: (entry: unknown) => string,
+): unknown[] {
+  const ordered: unknown[] = []
+  const seen = new Set<string>()
+  for (const entry of [...localEntries, ...remoteEntries]) {
+    const key = keyOf(entry)
+    if (seen.has(key) || !Object.hasOwn(entriesMap, key)) continue
+    seen.add(key)
+    ordered.push(entriesMap[key])
+  }
+  for (const [key, value] of Object.entries(entriesMap)) {
+    if (seen.has(key)) continue
+    seen.add(key)
+    ordered.push(value)
+  }
+  return ordered
+}
+
+function mergeWithMeta(
+  localData: LocalData,
+  localMeta: StoreMeta,
+  remoteData: LocalData,
+  remoteMeta: StoreMeta,
+): { data: LocalData; meta: StoreMeta } {
+  absorbMetaClock(localMeta)
+  absorbMetaClock(remoteMeta)
+  const outMeta = emptyStoreMeta()
+  const displayCurrency = mergeScalarField(
+    localData.displayCurrency,
+    remoteData.displayCurrency,
+    localMeta.fields.displayCurrency ?? INITIAL_STAMP,
+    remoteMeta.fields.displayCurrency ?? INITIAL_STAMP,
+    outMeta,
+    'displayCurrency',
+  )
+  const linkedAccountId = mergeScalarField(
+    localData.linkedAccountId,
+    remoteData.linkedAccountId,
+    localMeta.fields.linkedAccountId ?? INITIAL_STAMP,
+    remoteMeta.fields.linkedAccountId ?? INITIAL_STAMP,
+    outMeta,
+    'linkedAccountId',
+  )
+  const mapValues = {} as Record<MetaMapName, Record<string, unknown>>
+  for (const name of META_MAP_NAMES) {
+    mapValues[name] = {}
+    mergeMetaMap(
+      name,
+      localData,
+      remoteData,
+      localMeta,
+      remoteMeta,
+      mapValues[name],
+      outMeta.maps[name],
+    )
+  }
+  const compare = orderMergedEntries(
+    localData.compare,
+    remoteData.compare,
+    mapValues.compare,
+    (entry) => String((entry as CompareEntry).id),
+  ) as CompareEntry[]
+  const recentSearches = (
+    orderMergedEntries(
+      localData.recentSearches,
+      remoteData.recentSearches,
+      mapValues.recentSearches,
+      (entry) => searchKeyOf((entry as RecentSearch).search),
+    ) as RecentSearch[]
+  ).toSorted((a, b) => {
+    if (a.searchedAt === b.searchedAt) return 0
+    return a.searchedAt < b.searchedAt ? 1 : -1
+  })
+  const recentlyViewed = (
+    orderMergedEntries(
+      localData.recentlyViewed,
+      remoteData.recentlyViewed,
+      mapValues.recentlyViewed,
+      (entry) => String((entry as RecentlyViewedAd).ad.id),
+    ) as RecentlyViewedAd[]
+  ).toSorted((a, b) => b.viewedAt - a.viewedAt)
+  const data = sanitizeLocalData({
+    version: STORAGE_VERSION,
+    savedAds: mapValues.savedAds,
+    collections: mapValues.collections,
+    savedSearches: mapValues.savedSearches,
+    compare,
+    recentSearches,
+    recentlyViewed,
+    displayCurrency,
+    drafts: mapValues.drafts,
+    linkedAccountId,
+    pendingSavedAds: mapValues.pendingSavedAds,
+    pendingSavedSearches: mapValues.pendingSavedSearches,
+  })
+  return { data, meta: pruneMeta(outMeta, data, Date.now()) }
+}
+
+function pruneEphemeralLocalData(data: LocalData): LocalData | null {
+  if (
+    data.recentlyViewed.length === 0 &&
+    data.recentSearches.length === 0 &&
+    data.compare.length === 0
+  ) {
+    return null
+  }
+  return sanitizeLocalData({
+    ...data,
+    recentlyViewed: [],
+    recentSearches: [],
+    compare: [],
+  })
+}
+
 let state: LocalData = emptyLocalData()
+let meta: StoreMeta = emptyStoreMeta()
 let hydrated = false
 let dirtyBeforeHydration = false
 let clearedBeforeHydration = false
@@ -492,9 +1011,24 @@ let currencyChangedBeforeHydration = false
 let linkedAccountChangedBeforeHydration = false
 let savedRevision = 0
 let savedOwnershipEpoch = 0
+let changeRevision = 0
+let persistedRevision = 0
+let forceWriteEpoch = 0
+let persistedForceWriteEpoch = 0
 let snapshot: LocalSnapshot = SERVER_SNAPSHOT
 const listeners = new Set<() => void>()
 const resetListeners = new Set<() => void>()
+const persistenceListeners = new Set<() => void>()
+
+const IDLE_PERSISTENCE_SNAPSHOT: LocalPersistenceSnapshot = Object.freeze({
+  status: 'idle',
+  pending: false,
+  error: null,
+  errorCode: null,
+  backend: null,
+  revision: 0,
+})
+let persistenceSnapshot: LocalPersistenceSnapshot = IDLE_PERSISTENCE_SNAPSHOT
 
 /**
  * Ownership tokens invalidate in-flight background syncs after logout,
@@ -537,6 +1071,43 @@ export function subscribeLocalStore(listener: () => void): () => void {
   }
 }
 
+export function getServerLocalPersistenceSnapshot(): LocalPersistenceSnapshot {
+  return IDLE_PERSISTENCE_SNAPSHOT
+}
+
+export function getLocalPersistenceSnapshot(): LocalPersistenceSnapshot {
+  return persistenceSnapshot
+}
+
+export function subscribeLocalPersistence(listener: () => void): () => void {
+  persistenceListeners.add(listener)
+  return () => {
+    persistenceListeners.delete(listener)
+  }
+}
+
+function setPersistenceSnapshot(next: LocalPersistenceSnapshot, force = false): void {
+  if (
+    !force &&
+    persistenceSnapshot.status === next.status &&
+    persistenceSnapshot.pending === next.pending &&
+    persistenceSnapshot.error === next.error &&
+    persistenceSnapshot.errorCode === next.errorCode &&
+    persistenceSnapshot.backend === next.backend &&
+    persistenceSnapshot.revision === next.revision
+  ) {
+    return
+  }
+  persistenceSnapshot = Object.freeze({ ...next })
+  for (const listener of Array.from(persistenceListeners)) {
+    try {
+      listener()
+    } catch {
+      // A failing listener must not prevent the remaining listeners from running.
+    }
+  }
+}
+
 function notifyListeners(): void {
   for (const listener of Array.from(listeners)) {
     try {
@@ -548,6 +1119,7 @@ function notifyListeners(): void {
 }
 
 function commit(next: LocalData): void {
+  const nextMeta = bumpMetaForDiff(meta, state, next)
   if (next.savedAds !== state.savedAds || next.savedSearches !== state.savedSearches) {
     savedRevision += 1
   }
@@ -555,8 +1127,10 @@ function commit(next: LocalData): void {
     savedOwnershipEpoch += 1
   }
   state = next
+  meta = nextMeta
   snapshot = freezeSnapshot(next, hydrated)
   if (!hydrated) dirtyBeforeHydration = true
+  changeRevision += 1
   notifyListeners()
   schedulePersist()
 }
@@ -565,22 +1139,21 @@ function commit(next: LocalData): void {
 // Storage backends
 // ---------------------------------------------------------------------------
 
-type BackendKind = 'indexeddb' | 'localStorage' | 'memory'
+type DurableBackendKind = 'indexeddb' | 'localStorage'
 
 interface StoreBackend {
-  kind: BackendKind
+  kind: DurableBackendKind
   read: () => Promise<string | null>
   write: (raw: string) => Promise<void>
 }
 
-let memoryRaw: string | null = null
-const memoryBackend: StoreBackend = {
-  kind: 'memory',
-  read: () => Promise.resolve(memoryRaw),
-  write: (raw: string) => {
-    memoryRaw = raw
-    return Promise.resolve()
-  },
+function getLocalStorageObject(): Storage | null {
+  if (typeof window === 'undefined') return null
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
 }
 
 function createLocalStorageBackend(storage: Storage): StoreBackend {
@@ -593,27 +1166,30 @@ function createLocalStorageBackend(storage: Storage): StoreBackend {
         return Promise.resolve(null)
       }
     },
-    write: (raw: string) => {
-      try {
-        storage.setItem(STORAGE_KEY, raw)
-        return Promise.resolve()
-      } catch {
-        return Promise.reject(new Error('localStorage write failed'))
-      }
-    },
-  }
-}
-
-function getUsableLocalStorage(): Storage | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const storage = window.localStorage
-    const probeKey = 'reklama55:store-probe'
-    storage.setItem(probeKey, '1')
-    storage.removeItem(probeKey)
-    return storage
-  } catch {
-    return null
+    write: (raw: string) =>
+      new Promise<void>((resolve, reject) => {
+        try {
+          storage.setItem(STORAGE_KEY, raw)
+          resolve()
+        } catch (error) {
+          reject(
+            error instanceof Error
+              ? error
+              : (() => {
+                  const wrapped = new Error('localStorage write failed') as Error & {
+                    name: string
+                    code?: number
+                  }
+                  if (isRecord(error)) {
+                    if (typeof error.name === 'string') wrapped.name = error.name
+                    const code = toFiniteNumber(error.code)
+                    if (code !== null) wrapped.code = code
+                  }
+                  return wrapped
+                })(),
+          )
+        }
+      }),
   }
 }
 
@@ -694,32 +1270,193 @@ function createIdbBackend(db: IDBDatabase): StoreBackend {
   }
 }
 
-let backendPromise: Promise<StoreBackend> | null = null
+let cachedIdbBackend: StoreBackend | null = null
+let idbOpenPromise: Promise<StoreBackend | null> | null = null
 
-async function resolveBackend(): Promise<StoreBackend> {
-  if (typeof window === 'undefined') return memoryBackend
-  if (typeof indexedDB !== 'undefined') {
-    const db = await openIdb()
-    if (db) return createIdbBackend(db)
+async function getIdbBackend(): Promise<StoreBackend | null> {
+  if (typeof window === 'undefined' || typeof indexedDB === 'undefined') return null
+  if (cachedIdbBackend) return cachedIdbBackend
+  if (!idbOpenPromise) {
+    idbOpenPromise = openIdb()
+      .then((db) => {
+        if (!db) return null
+        const backend = createIdbBackend(db)
+        cachedIdbBackend = backend
+        return backend
+      })
+      .catch(() => null)
+      .finally(() => {
+        idbOpenPromise = null
+      })
   }
-  const storage = getUsableLocalStorage()
-  if (storage) return createLocalStorageBackend(storage)
-  return memoryBackend
+  return idbOpenPromise
 }
 
-function getBackend(): Promise<StoreBackend> {
-  backendPromise ??= resolveBackend()
-  return backendPromise
+function isQuotaError(error: unknown): boolean {
+  if (typeof error === 'string') return /quota|storage.*full/i.test(error)
+  if (typeof error !== 'object' || error === null) return false
+  const record = error as { name?: unknown; code?: unknown; message?: unknown }
+  if (
+    record.name === 'QuotaExceededError' ||
+    record.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    record.code === 22 ||
+    record.code === 1014
+  ) {
+    return true
+  }
+  return typeof record.message === 'string' && /quota|storage.*full/i.test(record.message)
 }
 
-function parseStoredRaw(raw: string): LocalData | null {
+interface StoredCandidate {
+  kind: DurableBackendKind
+  data: LocalData
+  meta: StoreMeta
+  updatedAt: number | null
+}
+
+interface ParsedStoredPayload {
+  data: LocalData
+  meta: StoreMeta
+  updatedAt: number | null
+}
+
+function parseStoredPayload(raw: string): ParsedStoredPayload | null {
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!isRecord(parsed)) return null
-    return sanitizeLocalData(parsed)
+    const metaRaw = parsed[PERSIST_META_KEY]
+    let updatedAt: number | null = null
+    let storeMeta = emptyStoreMeta()
+    if (isRecord(metaRaw)) {
+      const rawAt = toFiniteNumber(metaRaw.at)
+      if (rawAt !== null && rawAt >= 0) updatedAt = rawAt
+      storeMeta = sanitizeStoreMeta(metaRaw.meta)
+    }
+    return { data: sanitizeLocalData(parsed), meta: storeMeta, updatedAt }
   } catch {
     return null
   }
+}
+
+function serializeStoredPayload(data: LocalData, storeMeta: StoreMeta, at: number): string | null {
+  try {
+    return JSON.stringify({
+      ...data,
+      [PERSIST_META_KEY]: { at, writer: WRITER_ID, meta: storeMeta },
+    })
+  } catch {
+    return null
+  }
+}
+
+function compareCandidatesForLatest(a: StoredCandidate, b: StoredCandidate): number {
+  const aAt = a.updatedAt ?? Number.NEGATIVE_INFINITY
+  const bAt = b.updatedAt ?? Number.NEGATIVE_INFINITY
+  if (aAt !== bAt) return aAt > bAt ? 1 : -1
+  if (a.kind === b.kind) return 0
+  return a.kind === 'indexeddb' ? 1 : -1
+}
+
+interface LatestDurableSource {
+  chosen: StoredCandidate | null
+  maxUpdatedAt: number
+  idbBackend: StoreBackend | null
+}
+
+async function readLatestDurableSource(): Promise<LatestDurableSource> {
+  const candidates: StoredCandidate[] = []
+  let idbBackend: StoreBackend | null = null
+  try {
+    idbBackend = await getIdbBackend()
+  } catch {
+    idbBackend = null
+  }
+  if (idbBackend) {
+    let raw: string | null = null
+    try {
+      raw = await idbBackend.read()
+    } catch {
+      raw = null
+    }
+    if (raw !== null) {
+      const parsed = parseStoredPayload(raw)
+      if (parsed) {
+        candidates.push({
+          kind: 'indexeddb',
+          data: parsed.data,
+          meta: parsed.meta,
+          updatedAt: parsed.updatedAt,
+        })
+      }
+    }
+  }
+  const storage = getLocalStorageObject()
+  if (storage) {
+    let raw: string | null = null
+    try {
+      raw = storage.getItem(STORAGE_KEY)
+    } catch {
+      raw = null
+    }
+    if (raw !== null) {
+      const parsed = parseStoredPayload(raw)
+      if (parsed) {
+        candidates.push({
+          kind: 'localStorage',
+          data: parsed.data,
+          meta: parsed.meta,
+          updatedAt: parsed.updatedAt,
+        })
+      }
+    }
+  }
+  let maxUpdatedAt = 0
+  for (const candidate of candidates) {
+    absorbMetaClock(candidate.meta)
+    if (candidate.updatedAt !== null) maxUpdatedAt = Math.max(maxUpdatedAt, candidate.updatedAt)
+  }
+  if (maxUpdatedAt > 0) lastPersistTimestamp = Math.max(lastPersistTimestamp, maxUpdatedAt)
+  let chosen: StoredCandidate | null = null
+  for (const candidate of candidates) {
+    if (!chosen || compareCandidatesForLatest(candidate, chosen) > 0) chosen = candidate
+  }
+  return { chosen, maxUpdatedAt, idbBackend }
+}
+
+function nextPersistTimestamp(maxObserved: number): number {
+  const next = Math.max(Date.now(), lastPersistTimestamp + 1, maxObserved + 1)
+  lastPersistTimestamp = next
+  return next
+}
+
+type DurableWriteResult =
+  | { ok: true; kind: DurableBackendKind }
+  | { ok: false; errors: unknown[]; attempted: number }
+
+async function writeDurable(raw: string): Promise<DurableWriteResult> {
+  const errors: unknown[] = []
+  let attempted = 0
+  const idbBackend = await getIdbBackend()
+  if (idbBackend) {
+    attempted += 1
+    try {
+      await idbBackend.write(raw)
+      return { ok: true, kind: 'indexeddb' }
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+  const storage = getLocalStorageObject()
+  if (storage) {
+    attempted += 1
+    try {
+      await createLocalStorageBackend(storage).write(raw)
+      return { ok: true, kind: 'localStorage' }
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+  return { ok: false, errors, attempted }
 }
 
 // ---------------------------------------------------------------------------
@@ -728,6 +1465,8 @@ function parseStoredRaw(raw: string): LocalData | null {
 
 let channel: BroadcastChannel | null = null
 let listenersAttached = false
+let writeQueue: Promise<void> = Promise.resolve()
+let queuedPersistTasks = 0
 
 function broadcastChange(): void {
   if (!channel) return
@@ -740,40 +1479,218 @@ function broadcastChange(): void {
   }
 }
 
-async function persistCurrentState(): Promise<void> {
-  if (typeof window === 'undefined') return
-  const raw = stringifyData(state)
-  if (raw === null) return
-  const backend = await getBackend()
-  try {
-    await backend.write(raw)
-  } catch {
-    if (backend.kind === 'localStorage') return
-    const storage = getUsableLocalStorage()
-    if (!storage) return
-    const fallback = createLocalStorageBackend(storage)
-    backendPromise = Promise.resolve(fallback)
-    try {
-      await fallback.write(raw)
-    } catch {
-      return
-    }
-  }
-  broadcastChange()
+interface PersistOutcome {
+  ok: boolean
+  backend: DurableBackendKind | null
+  error: string | null
+  errorCode: LocalPersistenceErrorCode | null
+  revision: number
 }
 
-let writeQueue: Promise<void> = Promise.resolve()
+function failureOutcome(
+  result: { errors: unknown[]; attempted: number },
+  revision: number,
+): PersistOutcome {
+  if (result.attempted === 0) {
+    return {
+      ok: false,
+      backend: null,
+      error: 'Local storage is unavailable',
+      errorCode: 'unavailable',
+      revision,
+    }
+  }
+  if (result.errors.some(isQuotaError)) {
+    return {
+      ok: false,
+      backend: null,
+      error: 'Local storage quota exceeded',
+      errorCode: 'quota',
+      revision,
+    }
+  }
+  return {
+    ok: false,
+    backend: null,
+    error: 'Could not save local changes',
+    errorCode: 'write-failed',
+    revision,
+  }
+}
 
-async function runPersistTask(): Promise<void> {
+function replaceLocalState(nextData: LocalData, nextMeta: StoreMeta): void {
+  meta = nextMeta
+  if (jsonEqual(nextData, state)) return
+  const previous = state
+  const savedChanged =
+    !jsonEqual(nextData.savedAds, previous.savedAds) ||
+    !jsonEqual(nextData.savedSearches, previous.savedSearches) ||
+    !jsonEqual(nextData.pendingSavedAds, previous.pendingSavedAds) ||
+    !jsonEqual(nextData.pendingSavedSearches, previous.pendingSavedSearches)
+  if (savedChanged) savedRevision += 1
+  if (nextData.linkedAccountId !== previous.linkedAccountId) {
+    savedOwnershipEpoch += 1
+  }
+  state = nextData
+  snapshot = freezeSnapshot(state, hydrated)
+  notifyListeners()
+}
+
+async function persistCurrentState(): Promise<PersistOutcome> {
+  if (typeof window === 'undefined') {
+    return {
+      ok: true,
+      backend: null,
+      error: null,
+      errorCode: null,
+      revision: changeRevision,
+    }
+  }
   await ensureLocalStoreHydrated()
-  await persistCurrentState()
+  let source: LatestDurableSource
+  try {
+    source = await readLatestDurableSource()
+  } catch {
+    source = { chosen: null, maxUpdatedAt: 0, idbBackend: null }
+  }
+  // Re-evaluate forced resets after the async read so a clear/import made
+  // while reading is never merged with stale remote entries.
+  const forceEpochForTask = forceWriteEpoch
+  const isForce = forceEpochForTask > persistedForceWriteEpoch
+  const localData = state
+  const localMeta = meta
+  const revisionTarget = changeRevision
+  const remoteData = source.chosen?.data ?? emptyLocalData()
+  const remoteMeta = source.chosen?.meta ?? emptyStoreMeta()
+  let resultData: LocalData
+  let resultMeta: StoreMeta
+  if (isForce) {
+    resultData = localData
+    resultMeta = pruneMeta(
+      createForceMeta(localMeta, remoteData, localData),
+      resultData,
+      Date.now(),
+    )
+  } else {
+    const merged = mergeWithMeta(localData, localMeta, remoteData, remoteMeta)
+    resultData = merged.data
+    resultMeta = merged.meta
+  }
+  const usedData = localData
+  const usedMeta = localMeta
+  let raw = serializeStoredPayload(
+    resultData,
+    resultMeta,
+    nextPersistTimestamp(source.maxUpdatedAt),
+  )
+  let result =
+    raw === null
+      ? ({ ok: false, errors: [], attempted: 1 } satisfies DurableWriteResult)
+      : await writeDurable(raw)
+  if (!result.ok && result.errors.some(isQuotaError)) {
+    const pruned = pruneEphemeralLocalData(resultData)
+    if (pruned) {
+      const prunedMeta = pruneMeta(
+        bumpMetaForDiff(resultMeta, resultData, pruned),
+        pruned,
+        Date.now(),
+      )
+      const prunedRaw = serializeStoredPayload(
+        pruned,
+        prunedMeta,
+        nextPersistTimestamp(source.maxUpdatedAt),
+      )
+      const retry =
+        prunedRaw === null
+          ? ({ ok: false, errors: [], attempted: 1 } satisfies DurableWriteResult)
+          : await writeDurable(prunedRaw)
+      if (retry.ok) {
+        resultData = pruned
+        resultMeta = prunedMeta
+        result = retry
+      } else {
+        result = retry.attempted > 0 ? retry : result
+      }
+    }
+  }
+  if (!result.ok) {
+    return failureOutcome(result, revisionTarget)
+  }
+  if (isForce) {
+    persistedForceWriteEpoch = Math.max(persistedForceWriteEpoch, forceEpochForTask)
+  }
+  const forceStillPending = forceWriteEpoch > persistedForceWriteEpoch
+  if (state === usedData && meta === usedMeta) {
+    replaceLocalState(resultData, resultMeta)
+  } else if (!forceStillPending) {
+    const postMerge = mergeWithMeta(state, meta, resultData, resultMeta)
+    replaceLocalState(postMerge.data, postMerge.meta)
+  }
+  // When a clear/import happened during the write, keep the new local reset
+  // and let its queued forced task overwrite storage instead of merging in
+  // remote entries that the reset intentionally removed.
+  broadcastChange()
+  return {
+    ok: true,
+    backend: result.kind,
+    error: null,
+    errorCode: null,
+    revision: revisionTarget,
+  }
+}
+
+function runPersistTask(): void {
+  queuedPersistTasks += 1
+  setPersistenceSnapshot({
+    status: 'saving',
+    pending: true,
+    error: null,
+    errorCode: null,
+    backend: persistenceSnapshot.backend,
+    revision: persistedRevision,
+  })
+  const task = writeQueue.then(async () => {
+    let outcome: PersistOutcome
+    try {
+      outcome = await persistCurrentState()
+    } catch {
+      outcome = failureOutcome({ errors: [], attempted: 1 }, changeRevision)
+    }
+    queuedPersistTasks = Math.max(0, queuedPersistTasks - 1)
+    if (outcome.ok) {
+      persistedRevision = Math.max(persistedRevision, outcome.revision)
+    }
+    if (queuedPersistTasks === 0) {
+      if (outcome.ok) {
+        setPersistenceSnapshot({
+          status: 'saved',
+          pending: false,
+          error: null,
+          errorCode: null,
+          backend: outcome.backend,
+          revision: persistedRevision,
+        })
+      } else {
+        setPersistenceSnapshot({
+          status: 'error',
+          pending: false,
+          error: outcome.error ?? 'Could not save local changes',
+          errorCode: outcome.errorCode ?? 'write-failed',
+          backend: persistenceSnapshot.backend,
+          revision: persistedRevision,
+        })
+      }
+    }
+    return undefined
+  })
+  writeQueue = task.catch(() => {
+    // Persistence failures leave the in-memory state intact and are reported in status.
+  })
 }
 
 function schedulePersist(): void {
   if (typeof window === 'undefined') return
-  writeQueue = writeQueue.then(runPersistTask).catch(() => {
-    // Persistence failures leave the in-memory state intact.
-  })
+  runPersistTask()
 }
 
 /** Resolves once all queued persistence writes have completed. */
@@ -782,6 +1699,21 @@ export async function flushLocalStoreWrites(): Promise<void> {
   const pending = writeQueue
   await pending
   if (pending !== writeQueue) await flushLocalStoreWrites()
+}
+
+/** Waits for queued writes and returns the resulting persistence status snapshot. */
+export async function waitForLocalStorePersistence(): Promise<LocalPersistenceSnapshot> {
+  if (typeof window === 'undefined') return persistenceSnapshot
+  await flushLocalStoreWrites()
+  return persistenceSnapshot
+}
+
+/** Retries persisting the current local state and reports whether it succeeded. */
+export async function retryLocalStorePersistence(): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  schedulePersist()
+  await flushLocalStoreWrites()
+  return persistenceSnapshot.status === 'saved' && !persistenceSnapshot.pending
 }
 
 let remoteReloadInFlight = false
@@ -794,41 +1726,37 @@ function requestRemoteReload(): void {
     return
   }
   remoteReloadInFlight = true
-  void reloadFromBackend().finally(() => {
-    remoteReloadInFlight = false
-    if (remoteReloadQueued) {
-      remoteReloadQueued = false
-      requestRemoteReload()
-    }
-  })
+  writeQueue = writeQueue
+    .then(() => reloadFromBackend())
+    .catch(() => {
+      // Remote reload failures keep the in-memory local state.
+    })
+    .finally(() => {
+      remoteReloadInFlight = false
+      if (remoteReloadQueued) {
+        remoteReloadQueued = false
+        requestRemoteReload()
+      }
+    })
 }
 
 async function reloadFromBackend(): Promise<void> {
-  const before = stringifyData(state)
-  let raw: string | null = null
+  if (forceWriteEpoch > persistedForceWriteEpoch) return
+  let source: LatestDurableSource
   try {
-    const backend = await getBackend()
-    raw = await backend.read()
+    source = await readLatestDurableSource()
   } catch {
     return
   }
   if (!hydrated) return
-  // A local mutation happened while reading; it will persist and broadcast itself.
-  if (stringifyData(state) !== before) return
-  const next = raw === null ? emptyLocalData() : parseStoredRaw(raw)
-  if (!next) return
-  const nextRaw = stringifyData(next)
-  if (nextRaw !== null && nextRaw === before) return
-  const previous = state
-  state = next
-  if (next.savedAds !== previous.savedAds || next.savedSearches !== previous.savedSearches) {
-    savedRevision += 1
-  }
-  if (next.linkedAccountId !== previous.linkedAccountId) {
-    savedOwnershipEpoch += 1
-  }
-  snapshot = freezeSnapshot(state, true)
-  notifyListeners()
+  const remoteData = source.chosen?.data ?? emptyLocalData()
+  const remoteMeta = source.chosen?.meta ?? emptyStoreMeta()
+  const merged = mergeWithMeta(state, meta, remoteData, remoteMeta)
+  const needsWrite =
+    !jsonEqual(merged.data, remoteData) ||
+    canonicalMetaSignature(merged.meta) !== canonicalMetaSignature(remoteMeta)
+  replaceLocalState(merged.data, merged.meta)
+  if (needsWrite) schedulePersist()
 }
 
 function attachClientListeners(): void {
@@ -943,32 +1871,62 @@ function mergeLocalData(stored: LocalData, local: LocalData, currencyTouched: bo
 
 async function hydrate(): Promise<void> {
   attachClientListeners()
-  let stored: LocalData | null = null
+  let stored: StoredCandidate | null = null
+  let latestSource: LatestDurableSource = { chosen: null, maxUpdatedAt: 0, idbBackend: null }
   try {
-    const backend = await getBackend()
-    const raw = await backend.read()
-    if (raw !== null) stored = parseStoredRaw(raw)
+    const source = await readLatestDurableSource()
+    latestSource = source
+    stored = source.chosen
   } catch {
     stored = null
   }
   if (hydrated) return
 
-  if (dirtyBeforeHydration) {
-    // Mutations made before hydration win; stored data is merged in underneath
-    // (or discarded entirely after clearAllData/import).
-    if (!clearedBeforeHydration && stored) {
-      state = mergeLocalData(stored, state, currencyChangedBeforeHydration)
+  const wasDirty = dirtyBeforeHydration
+  const wasCleared = clearedBeforeHydration
+  if (wasDirty) {
+    if (stored) {
+      if (!wasCleared) {
+        const merged = mergeLocalData(stored.data, state, currencyChangedBeforeHydration)
+        const baseMeta = stored.meta
+        absorbMetaClock(baseMeta)
+        meta = bumpMetaForDiff(baseMeta, stored.data, merged)
+        state = merged
+      } else {
+        const baseMeta = stored.meta
+        absorbMetaClock(baseMeta)
+        meta = bumpMetaForDiff(baseMeta, stored.data, state)
+      }
     }
     dirtyBeforeHydration = false
     clearedBeforeHydration = false
   } else {
-    state = stored ?? emptyLocalData()
+    state = stored?.data ?? emptyLocalData()
+    meta = stored?.meta ?? emptyStoreMeta()
+    absorbMetaClock(meta)
   }
   currencyChangedBeforeHydration = false
   linkedAccountChangedBeforeHydration = false
   hydrated = true
   snapshot = freezeSnapshot(state, true)
   notifyListeners()
+
+  // If a newer localStorage fallback was chosen while IndexedDB is stale,
+  // repair IndexedDB best-effort so the next load does not serve stale data.
+  if (!wasDirty && stored && stored.kind === 'localStorage' && latestSource.idbBackend) {
+    const repairRaw = serializeStoredPayload(
+      state,
+      meta,
+      nextPersistTimestamp(latestSource.maxUpdatedAt),
+    )
+    if (repairRaw !== null) {
+      try {
+        await latestSource.idbBackend.write(repairRaw)
+      } catch {
+        // The fallback remains authoritative until a later write succeeds.
+      }
+    }
+  }
 }
 
 let hydrationPromise: Promise<void> | null = null
@@ -983,6 +1941,7 @@ export function ensureLocalStoreHydrated(): Promise<void> {
 export async function resetLocalStoreForTests(): Promise<void> {
   await flushLocalStoreWrites()
   state = emptyLocalData()
+  meta = emptyStoreMeta()
   hydrated = false
   dirtyBeforeHydration = false
   clearedBeforeHydration = false
@@ -990,10 +1949,18 @@ export async function resetLocalStoreForTests(): Promise<void> {
   linkedAccountChangedBeforeHydration = false
   savedRevision = 0
   savedOwnershipEpoch = 0
+  changeRevision = 0
+  persistedRevision = 0
+  forceWriteEpoch = 0
+  persistedForceWriteEpoch = 0
   hydrationPromise = null
   writeQueue = Promise.resolve()
+  queuedPersistTasks = 0
   remoteReloadQueued = false
+  cachedIdbBackend = null
+  idbOpenPromise = null
   snapshot = SERVER_SNAPSHOT
+  setPersistenceSnapshot(IDLE_PERSISTENCE_SNAPSHOT, true)
   for (const listener of Array.from(resetListeners)) {
     try {
       listener()
@@ -1249,6 +2216,7 @@ export function setDisplayCurrency(currency: DisplayCurrency): void {
     // An explicit pre-hydration pick must still override a stored preference.
     if (!hydrated) {
       dirtyBeforeHydration = true
+      changeRevision += 1
       schedulePersist()
     }
     return
@@ -1433,6 +2401,7 @@ export function applySavedSyncResult(input: {
 
 export function clearAllData(): void {
   savedOwnershipEpoch += 1
+  forceWriteEpoch += 1
   const next = emptyLocalData()
   if (!hydrated) {
     dirtyBeforeHydration = true
@@ -1440,6 +2409,7 @@ export function clearAllData(): void {
   }
   if (stringifyData(state) === stringifyData(next)) {
     state = next
+    changeRevision += 1
     schedulePersist()
     return
   }
@@ -1484,12 +2454,14 @@ export function importLocalData(raw: string): { ok: true } | { ok: false; error:
     return { ok: false, error: 'Invalid data' }
   }
   savedOwnershipEpoch += 1
+  forceWriteEpoch += 1
   if (!hydrated) {
     dirtyBeforeHydration = true
     clearedBeforeHydration = true
   }
   if (stringifyData(state) === stringifyData(sanitized)) {
     state = sanitized
+    changeRevision += 1
     schedulePersist()
     return { ok: true }
   }

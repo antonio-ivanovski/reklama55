@@ -13,8 +13,9 @@ import {
   NotebookPen,
   Search,
   Trash2,
+  TriangleAlert,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { AdActions } from '#/components/AdActions'
 import { CategoryVisual } from '#/components/CategoryVisual'
@@ -28,7 +29,14 @@ import type { Locale } from '#/lib/domain'
 import { formatAdAge, formatDate } from '#/lib/format'
 import { adPrimaryImageSet } from '#/lib/images'
 import type { Collection, SavedAd } from '#/lib/local-store'
-import { setSavedAdCollections, setSavedAdNote } from '#/lib/local-store'
+import {
+  setSavedAdCollections,
+  setSavedAdNote,
+  waitForLocalStorePersistence,
+} from '#/lib/local-store'
+import { useLocalPersistenceStatus } from '#/lib/use-local-store'
+
+type NoteWriteState = 'idle' | 'saving' | 'saved' | 'error'
 
 function SavedAdCard({
   savedAd,
@@ -51,27 +59,62 @@ function SavedAdCard({
   const age = formatAdAge(ad, locale)
   const image = adPrimaryImageSet(ad)
   const [draft, setDraft] = useState<string | null>(null)
+  const [noteWrite, setNoteWrite] = useState<NoteWriteState>('idle')
+  const persistence = useLocalPersistenceStatus()
+  const persistTokenRef = useRef(0)
   const note = draft ?? savedAd.note
   const trimmedDraft = draft === null ? savedAd.note : draft.trim().slice(0, 1000)
-  const noteSaved = trimmedDraft === savedAd.note
+  const saving = (draft !== null && trimmedDraft !== savedAd.note) || noteWrite === 'saving'
+  const recoveredError =
+    noteWrite === 'error' && persistence.status === 'saved' && !persistence.pending
+  const failed = !saving && noteWrite === 'error' && !recoveredError
+  const showSaved =
+    !saving &&
+    !failed &&
+    (noteWrite === 'saved' || recoveredError
+      ? true
+      : draft === null && trimmedDraft === savedAd.note && savedAd.note.length > 0)
+
+  useEffect(() => {
+    return () => {
+      persistTokenRef.current += 1
+    }
+  }, [])
+
+  const persistNote = useCallback(
+    (value: string) => {
+      const trimmed = value.trim().slice(0, 1000)
+      if (trimmed === savedAd.note) return
+      const token = persistTokenRef.current + 1
+      persistTokenRef.current = token
+      setNoteWrite('saving')
+      setSavedAdNote(savedAd.ad.id, value)
+      void waitForLocalStorePersistence().then((snapshot) => {
+        if (persistTokenRef.current === token) {
+          setNoteWrite(snapshot.status === 'error' ? 'error' : 'saved')
+        }
+        return undefined
+      })
+    },
+    [savedAd.ad.id, savedAd.note],
+  )
 
   useEffect(() => {
     if (draft === null) return undefined
     const timer = setTimeout(() => {
-      setSavedAdNote(savedAd.ad.id, draft)
+      persistNote(draft)
       setDraft(null)
     }, 400)
     return () => {
       clearTimeout(timer)
     }
-  }, [draft, savedAd.ad.id])
+  }, [draft, persistNote])
 
   const noteId = `saved-note-${ad.id}`
 
   function flushNote() {
     if (draft === null) return
-    const trimmed = draft.trim().slice(0, 1000)
-    if (trimmed !== savedAd.note) setSavedAdNote(savedAd.ad.id, draft)
+    persistNote(draft)
     setDraft(null)
   }
 
@@ -185,15 +228,20 @@ function SavedAdCard({
               aria-live="polite"
               className={cn(
                 'inline-flex items-center gap-1 text-[11px] font-bold',
-                noteSaved ? 'text-success' : 'text-muted',
+                failed ? 'text-danger' : showSaved ? 'text-success' : 'text-muted',
               )}
             >
-              {!noteSaved ? (
+              {saving ? (
                 <>
                   <Clock aria-hidden="true" className="size-3" />
                   {mk ? 'Се зачувува…' : 'Saving…'}
                 </>
-              ) : savedAd.note.length > 0 ? (
+              ) : failed ? (
+                <>
+                  <TriangleAlert aria-hidden="true" className="size-3" />
+                  {mk ? 'Не е зачувано на уредов' : 'Not saved on this device'}
+                </>
+              ) : showSaved ? (
                 <>
                   <Check aria-hidden="true" className="size-3" />
                   {mk ? 'Зачувано' : 'Saved'}

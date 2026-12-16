@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { useSavedItemActions } from '#/features/account/saved-actions'
@@ -10,11 +10,13 @@ import { accountKeys } from '#/lib/account-client'
 import type { AdSummary } from '#/lib/domain'
 import {
   addSavedAd,
+  detachAccountSavedState,
   ensureLocalStoreHydrated,
   flushLocalStoreWrites,
   getLocalSnapshot,
   resetLocalStoreForTests,
   saveSearch,
+  setLinkedAccountId,
 } from '#/lib/local-store'
 import type { AlertState, AlertSubscription } from '#/lib/notifications'
 
@@ -117,6 +119,19 @@ function searchAlert(target = 'q=bmw'): AlertSubscription {
     currency: null,
     emailEnabled: false,
   }
+}
+
+interface Deferred<T> {
+  promise: Promise<T>
+  resolve: (value: T) => void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise
+  })
+  return { promise, resolve }
 }
 
 function renderActions() {
@@ -334,5 +349,134 @@ describe('saved item and alert cleanup integrity', () => {
     expect(
       calls.some((call) => call.method === 'POST' && call.url.endsWith('/notifications')),
     ).toBe(true)
+  })
+
+  test('session expiry mid-remove does not restore account saved state on failure', async () => {
+    setLinkedAccountId(7)
+    addSavedAd(makeAd(604))
+    const pendingDelete = deferred<Response>()
+    let started = false
+    installFetch((call) => {
+      if (call.url === '/api/v1/account/favorites/604' && call.method === 'DELETE') {
+        started = true
+        return pendingDelete.promise
+      }
+      if (call.url === '/api/v1/account/notifications') {
+        return jsonResponse(alertState([adAlert('604')]))
+      }
+      return errorResponse('INTERNAL_ERROR', 500)
+    })
+    const { result } = renderActions()
+
+    let operation!: Promise<{ ok: boolean; errorCode?: string; alertRemoved?: boolean }>
+    await act(async () => {
+      operation = result.current.removeFavorite(604)
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(started).toBe(true))
+
+    detachAccountSavedState()
+    expect(getLocalSnapshot().linkedAccountId).toBeNull()
+    expect(getLocalSnapshot().savedAds).toEqual({})
+
+    pendingDelete.resolve(errorResponse('FAVORITE_FAILED', 502))
+    const outcome = await act(() => operation)
+    expect(outcome).toEqual({ ok: false, errorCode: 'FAVORITE_FAILED' })
+    expect(getLocalSnapshot().savedAds['604']).toBeUndefined()
+    expect(getLocalSnapshot().linkedAccountId).toBeNull()
+  })
+
+  test('logout mid-add-favorite failure preserves guest local state', async () => {
+    const pendingAdd = deferred<Response>()
+    let started = false
+    installFetch((call) => {
+      if (call.url === '/api/v1/account/favorites' && call.method === 'POST') {
+        started = true
+        return pendingAdd.promise
+      }
+      return errorResponse('INTERNAL_ERROR', 500)
+    })
+    const { result } = renderActions()
+
+    let operation!: Promise<{ ok: boolean; errorCode?: string; alertRemoved?: boolean }>
+    await act(async () => {
+      operation = result.current.setFavorite(makeAd(605), true)
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(started).toBe(true))
+    expect(getLocalSnapshot().savedAds['605']).toBeTruthy()
+
+    detachAccountSavedState()
+    pendingAdd.resolve(errorResponse('FAVORITE_FAILED', 502))
+    const outcome = await act(() => operation)
+    expect(outcome).toEqual({ ok: false, errorCode: 'FAVORITE_FAILED' })
+    expect(getLocalSnapshot().savedAds['605']).toBeTruthy()
+    expect(getLocalSnapshot().pendingSavedAds['605']).toBe(true)
+    expect(getLocalSnapshot().linkedAccountId).toBeNull()
+  })
+
+  test('account switch mid-delete-search failure does not restore prior account search', async () => {
+    setLinkedAccountId(7)
+    saveSearch('BMW', { q: 'bmw' })
+    const saved = Object.values(getLocalSnapshot().savedSearches)[0]!
+    const pendingFetch = deferred<Response>()
+    let started = false
+    installFetch((call) => {
+      if (call.url === '/api/v1/account/saved-searches' && call.method === 'GET') {
+        started = true
+        return pendingFetch.promise
+      }
+      return errorResponse('INTERNAL_ERROR', 500)
+    })
+    const { result } = renderActions()
+
+    let operation!: Promise<{ ok: boolean; errorCode?: string; alertRemoved?: boolean }>
+    await act(async () => {
+      operation = result.current.removeSearch(saved)
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(started).toBe(true))
+
+    setLinkedAccountId(8)
+    expect(getLocalSnapshot().linkedAccountId).toBe(8)
+    expect(getLocalSnapshot().savedSearches).toEqual({})
+
+    pendingFetch.resolve(errorResponse('SAVED_SEARCH_FAILED', 502))
+    const outcome = await act(() => operation)
+    expect(outcome).toEqual({ ok: false, errorCode: 'SAVED_SEARCH_FAILED' })
+    expect(getLocalSnapshot().savedSearches).toEqual({})
+    expect(getLocalSnapshot().linkedAccountId).toBe(8)
+  })
+
+  test('successful removal after session expiry skips stale alert cleanup', async () => {
+    setLinkedAccountId(7)
+    addSavedAd(makeAd(606))
+    const pendingDelete = deferred<Response>()
+    let started = false
+    const calls = installFetch((call) => {
+      if (call.url === '/api/v1/account/favorites/606' && call.method === 'DELETE') {
+        started = true
+        return pendingDelete.promise
+      }
+      if (call.url === '/api/v1/account/notifications') {
+        return jsonResponse(alertState([adAlert('606')]))
+      }
+      return errorResponse('INTERNAL_ERROR', 500)
+    })
+    const { result } = renderActions()
+
+    let operation!: Promise<{ ok: boolean; errorCode?: string; alertRemoved?: boolean }>
+    await act(async () => {
+      operation = result.current.removeFavorite(606)
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(started).toBe(true))
+
+    detachAccountSavedState()
+    pendingDelete.resolve(jsonResponse({ ok: true, adId: 606 }))
+    const outcome = await act(() => operation)
+    expect(outcome).toEqual({ ok: true, alertRemoved: false })
+    expect(calls.some((call) => call.url === '/api/v1/account/notifications')).toBe(false)
+    expect(getLocalSnapshot().savedAds).toEqual({})
   })
 })
