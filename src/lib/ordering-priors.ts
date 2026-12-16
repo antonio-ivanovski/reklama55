@@ -102,7 +102,7 @@ export const FILTER_PRIORITY: Readonly<Record<number, FilterPriority>> = {
       'f10042',
       'f10001',
     ],
-    primary: ['f31', 'f32', 'f38', 'f35', 'f33_from', 'f36_from'],
+    primary: ['f31', 'f32', 'f33_from', 'f36_from'],
   },
   23: {
     order: ['f131', 'f133', 'f134_from', 'f135_from'],

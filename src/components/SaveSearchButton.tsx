@@ -109,10 +109,10 @@ export function SaveSearchButton({
           void handleClick()
         }}
         className={cn(
-          'inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+          'inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           saved
-            ? 'border-ink bg-butter text-ink shadow-tag'
-            : 'border-line bg-surface text-ink hover:border-ink hover:bg-butter/40',
+            ? 'border-ink bg-butter text-ink'
+            : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
         )}
       >
         {saved ? (

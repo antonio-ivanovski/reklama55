@@ -39,11 +39,11 @@ export function FilterSheet({ open, onClose, locale, taxonomy, state, schema }: 
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="bg-surface shadow-lift relative flex h-[94dvh] max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[28px] focus:outline-none sm:rounded-t-3xl"
+        className="bg-surface shadow-lift relative flex h-[94dvh] max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl focus:outline-none"
       >
         <div className="border-line/80 flex items-center justify-between gap-3 border-b px-5 py-4">
           <h2 className="font-display flex items-center gap-2 text-lg font-extrabold tracking-[-0.03em]">
-            <span className="border-ink/10 bg-skyblock/55 grid size-7 shrink-0 place-items-center rounded-lg border">
+            <span className="border-line bg-canvas grid size-8 shrink-0 place-items-center rounded-lg border">
               <SlidersHorizontal aria-hidden="true" className="size-4" />
             </span>
             {title}

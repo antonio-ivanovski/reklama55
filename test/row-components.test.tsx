@@ -11,14 +11,14 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
-import { AdStatusStamps } from '#/components/AdStamps'
+import { AdDiscountBadge, AdStatusStamps } from '#/components/AdStamps'
 import { ListingRow } from '#/components/ListingRow'
 import { RowGallery } from '#/components/RowGallery'
-import { SpecGrid, SpecTiles } from '#/components/SpecPills'
+import { SpecGrid, SpecLine, SpecTiles } from '#/components/SpecPills'
 import type { AdImageSet, AdSpec, AdSummary, RowEnrichment } from '#/lib/domain'
 import { createRowEnrichmentBatcher } from '#/lib/row-enrichment-batcher'
 import { presentSpecs } from '#/lib/spec-presentation'
-import { buildSpecTokens } from '#/lib/spec-visuals'
+import { buildSpecTokens, buildSpecView } from '#/lib/spec-visuals'
 import { toExcerpt } from '#/lib/text'
 
 const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
@@ -95,7 +95,7 @@ describe('RowGallery', () => {
     })
   })
 
-  test('renders every photo in the thumbnail strip without a +N overflow button', async () => {
+  test('keeps listing rows to one main photo without a thumbnail strip', async () => {
     const user = userEvent.setup()
     const manyImages: AdImageSet[] = Array.from({ length: 7 }, (_, index) => ({
       small: `https://reklama5.mk/photos/small/p-${index + 1}.jpg`,
@@ -103,14 +103,29 @@ describe('RowGallery', () => {
     }))
     render(<RowGallery images={manyImages} title="Тест оглас" locale="mk" />)
 
-    for (let position = 1; position <= 7; position += 1) {
-      expect(screen.getByRole('button', { name: `Слика ${position}` })).toBeTruthy()
-    }
+    expect(screen.getByText('1 / 7')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Слика \d/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Види сите/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: '+2' })).toBeNull()
+    expect(screen.queryByText('+2')).toBeNull()
 
-    await user.click(screen.getByRole('button', { name: 'Слика 7' }))
-    expect(screen.getByText('7 / 7')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Следна слика' }))
+    expect(screen.getByText('2 / 7')).toBeTruthy()
+  })
+
+  test('shows a category fallback instead of an empty pattern when there are no photos', () => {
+    render(
+      <RowGallery
+        images={[]}
+        title="Оглас без слика"
+        locale="mk"
+        categoryId={24}
+        categoryName="Автомобили"
+      />,
+    )
+
+    expect(screen.getByText('Нема слика')).toBeTruthy()
+    expect(document.querySelector('.pattern-grid')).toBeNull()
+    expect(document.querySelector('img[src^="/illustrations/categories/"]')).not.toBeNull()
   })
 
   test('opens the lightbox, navigates, closes with Escape and restores focus', async () => {
@@ -325,28 +340,103 @@ describe('SpecGrid', () => {
 })
 
 describe('AdStatusStamps', () => {
-  test('renders distinct stamps and a computed discount percent', () => {
+  test('keeps only company, new and urgent status cues', () => {
     render(
       <AdStatusStamps
         badges={{ promoted: false, highlighted: false, company: true, isNew: true, urgent: true }}
-        price={{ kind: 'fixed', amount: 8800, currency: 'EUR', previousAmount: 10000 }}
         locale="mk"
-        hasDiscount
       />,
     )
 
     expect(screen.getByText('Компанија')).toBeTruthy()
     expect(screen.getByText('Ново')).toBeTruthy()
     expect(screen.getByText('Итно')).toBeTruthy()
+    expect(screen.queryByText('Ново денес')).toBeNull()
+    expect(screen.queryByText(/Намалена/)).toBeNull()
+  })
+
+  test('renders a computed discount percent next to the price', () => {
+    render(
+      <AdDiscountBadge
+        price={{ kind: 'fixed', amount: 8800, currency: 'EUR', previousAmount: 10000 }}
+        locale="mk"
+      />,
+    )
+
     expect(screen.getByText('Намалена −12%')).toBeTruthy()
   })
 })
 
+describe('SpecLine', () => {
+  test('renders one inline value-aware metadata line and hides a repeated identity', async () => {
+    const user = userEvent.setup()
+    const tokens = buildSpecTokens(presentSpecs(specRows, 'mk'), 24, 'Автомобили')
+    render(
+      <SpecLine
+        identity={{ kind: 'brand', logoName: 'VW Volkswagen', text: 'VW Volkswagen Golf 7' }}
+        tokens={tokens}
+        locale="mk"
+        title="VW Golf 7 2.0 TDI"
+        max={4}
+      />,
+    )
+
+    expect(document.querySelector('[data-spec-line]')).not.toBeNull()
+    expect(document.querySelector('[data-spec-tile]')).toBeNull()
+    // The brand is already in the title, so only the logo leads the line.
+    expect(screen.queryByText('VW Volkswagen Golf 7')).toBeNull()
+    expect(document.querySelector('[style*="/logos/brands/volkswagen.svg"]')).not.toBeNull()
+    expect(document.querySelector('img[src="/illustrations/subjects/fuel.svg"]')).not.toBeNull()
+    expect(
+      document.querySelector('img[src="/illustrations/subjects/gearbox-auto.svg"]'),
+    ).not.toBeNull()
+    expect(screen.getByText('2020')).toBeTruthy()
+
+    const overflow = screen.getByRole('button', { name: '+2' })
+    await user.click(overflow)
+    const dialog = screen.getByRole('dialog', { name: 'Карактеристики' })
+    expect(within(dialog).getByText('Долг непознат опис што треба да се прикаже')).toBeTruthy()
+    expect(dialog.querySelector('[data-spec-tile="passport"]')).not.toBeNull()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+  })
+
+  test('keeps a non-repeated identity text inline when it adds information', () => {
+    const view = buildSpecView(
+      presentSpecs(
+        [
+          { propertyId: 1, label: 'Тип на стан', value: 'Стан' },
+          { propertyId: 2, label: 'Соби', value: '2' },
+          { propertyId: 3, label: 'Површина', value: '58 m²' },
+          { propertyId: 4, label: 'Спрат', value: '3' },
+        ],
+        'mk',
+      ),
+      { categoryId: 159, categoryName: 'Станови', locale: 'mk' },
+    )
+    render(
+      <SpecLine
+        identity={view.identity}
+        tokens={view.tokens}
+        locale="mk"
+        title="Светол стан во Центар"
+        max={4}
+      />,
+    )
+
+    expect(screen.getByText('Стан · 2 соби · 58 m²')).toBeTruthy()
+    expect(document.querySelector('[data-spec-tile]')).toBeNull()
+  })
+})
+
 describe('toExcerpt', () => {
-  test('normalizes whitespace, truncates on a word boundary and handles empty text', () => {
+  test('normalizes whitespace, strips decorative symbols, truncates on a word boundary', () => {
     expect(toExcerpt(null)).toBeNull()
     expect(toExcerpt('   ')).toBeNull()
     expect(toExcerpt('  short   text\n')).toBe('short text')
+    expect(toExcerpt('🚗 Продава ✅ одлична состојба ❗')).toBe('Продава одлична состојба')
     expect(toExcerpt('alpha beta gamma delta', 12)).toBe('alpha beta…')
     expect(toExcerpt('word one, two', 9)).toBe('word one…')
   })

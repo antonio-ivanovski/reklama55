@@ -1,16 +1,20 @@
 import { GalleryCarousel } from '#/components/gallery/GalleryCarousel'
+import { ListingFallback } from '#/components/ListingFallback'
 import type { AdImageSet, Locale } from '#/lib/domain'
 
 interface AdGalleryProps {
   images: AdImageSet[]
   title: string
   locale: Locale
+  categoryId?: number | null
+  categoryName?: string | null
 }
 
-export function AdGallery({ images, title, locale }: AdGalleryProps) {
+export function AdGallery({ images, title, locale, categoryId, categoryName }: AdGalleryProps) {
   if (images.length === 0) {
     return (
-      <div className="pattern-grid rounded-card border-ink/10 bg-mintblock/50 aspect-[4/3] w-full border sm:aspect-[16/10]">
+      <div className="border-line rounded-card aspect-[4/3] w-full overflow-hidden border sm:aspect-[16/10]">
+        <ListingFallback categoryId={categoryId} categoryName={categoryName} locale={locale} />
         <span className="sr-only">{title}</span>
       </div>
     )
@@ -23,7 +27,7 @@ export function AdGallery({ images, title, locale }: AdGalleryProps) {
       locale={locale}
       priority
       className="gap-3"
-      frameClassName="rounded-card border-ink/10 bg-ink aspect-[4/3] border sm:aspect-[16/10]"
+      frameClassName="rounded-card border-line bg-ink aspect-[4/3] overflow-hidden border sm:aspect-[16/10]"
       fit="contain"
       backdrop
       zoomHint

@@ -1,4 +1,4 @@
-import { Banknote, Building2, Clock, HandCoins, Sparkles, TrendingDown, Zap } from 'lucide-react'
+import { Building2, HandCoins, Sparkles, TrendingDown, Zap, Banknote } from 'lucide-react'
 
 import { cn } from '#/lib/cn'
 import { formatPriceInCurrency, type DisplayCurrency } from '#/lib/currency'
@@ -6,16 +6,21 @@ import type { AdBadges, Locale, Price } from '#/lib/domain'
 import { t } from '#/lib/i18n'
 import { discountPercent } from '#/lib/listing-facts'
 
-/** The signature rotated market price tag, with a distinct negotiable edge. */
+/**
+ * Signature rotated market price tag. `photo` is the tilted sticker pinned to
+ * grid photos; `rail` is the straight, consistent price block in row rails.
+ */
 export function AdPriceTag({
   price,
   locale,
   displayCurrency,
+  variant = 'photo',
   className,
 }: {
   price: Price
   locale: Locale
   displayCurrency: DisplayCurrency
+  variant?: 'photo' | 'rail'
   className?: string
 }) {
   const negotiable = price.kind === 'negotiable'
@@ -23,7 +28,10 @@ export function AdPriceTag({
   return (
     <span
       className={cn(
-        'rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex w-fit origin-left -rotate-2 items-center gap-1.5 border-2 px-3 py-1.5 text-[18px] leading-none font-extrabold tabular-nums',
+        'rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex w-fit max-w-full items-center gap-1.5 border-2 leading-none font-extrabold tabular-nums whitespace-nowrap',
+        variant === 'photo'
+          ? 'origin-left -rotate-2 px-3 py-1.5 text-[17px]'
+          : 'rotate-0 px-3 py-2 text-[19px]',
         negotiable && 'border-dashed',
         className,
       )}
@@ -34,82 +42,80 @@ export function AdPriceTag({
   )
 }
 
-/** Rotated butter stamp shown on top of listing photos. */
+/** Rotated stamp shown on top of listing photos for promoted placements. */
 export function AdPromoStamp({ locale, className }: { locale: Locale; className?: string }) {
   return (
     <span
       className={cn(
-        'border-ink bg-butter text-ink shadow-tag pointer-events-none inline-flex -rotate-2 items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] font-extrabold tracking-wide uppercase',
+        'border-ink bg-surface/95 text-ink shadow-card pointer-events-none inline-flex -rotate-2 items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[10.5px] font-extrabold tracking-wide uppercase',
         className,
       )}
     >
-      <Sparkles aria-hidden="true" className="size-3 shrink-0" />
+      <Sparkles aria-hidden="true" className="text-signal size-3 shrink-0" />
       {t(locale, 'ad.promoted')}
     </span>
   )
 }
 
+/** Computed whole-percent discount cue shown next to the price/previous price. */
+export function AdDiscountBadge({
+  price,
+  locale,
+  className,
+}: {
+  price: Price
+  locale: Locale
+  className?: string
+}) {
+  const percent = discountPercent(price)
+  if (percent === null || percent <= 0) return null
+  return (
+    <span
+      title={locale === 'mk' ? 'Намалена цена' : 'Price drop'}
+      className={cn(
+        'text-success border-line bg-surface inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-extrabold tabular-nums',
+        className,
+      )}
+    >
+      <TrendingDown aria-hidden="true" className="size-3 shrink-0" />
+      {locale === 'mk' ? `Намалена −${percent}%` : `Drop −${percent}%`}
+    </span>
+  )
+}
+
 /**
- * Lifecycle/market stamps as distinct sticker silhouettes rather than four
- * identical pills: outlined company stamp, mint fresh stamp, signal urgent
- * burst and a computed discount stamp.
+ * Quiet status cues for high-value listing states. Recency is already carried
+ * by the age label, and discount lives with the price, so only fresh, urgent
+ * and company listings surface here.
  */
 export function AdStatusStamps({
   badges,
-  price,
   locale,
-  postedToday,
-  hasDiscount: hasDiscountOverride,
   className,
 }: {
   badges: AdBadges
-  price: Price
   locale: Locale
-  postedToday?: boolean
-  hasDiscount?: boolean
   className?: string
 }) {
-  const mk = locale === 'mk'
-  const percent = discountPercent(price)
-  const hasDiscount =
-    (hasDiscountOverride ?? (price.previousAmount !== null && price.amount !== null)) &&
-    percent !== null &&
-    percent > 0
-  const today = postedToday ?? false
-  if (!badges.company && !badges.isNew && !today && !badges.urgent && !hasDiscount) return null
+  if (!badges.company && !badges.isNew && !badges.urgent) return null
   return (
     <span className={cn('inline-flex flex-wrap items-center gap-1.5', className)}>
       {badges.company && (
-        <span className="border-ink/25 bg-surface text-ink inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] leading-tight font-extrabold">
+        <span className="text-muted inline-flex items-center gap-1 text-[11.5px] font-semibold">
           <Building2 aria-hidden="true" className="size-3 shrink-0" />
           {t(locale, 'ad.company')}
         </span>
       )}
       {badges.isNew && (
-        <span className="border-ink bg-mintblock text-ink shadow-tag inline-flex rotate-1 items-center gap-1 rounded-full border-2 px-2 py-0.5 text-[11px] leading-tight font-extrabold">
+        <span className="border-ink/30 bg-mintblock/80 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-extrabold">
           <Sparkles aria-hidden="true" className="size-3 shrink-0" />
           {t(locale, 'ad.new')}
         </span>
       )}
-      {today && (
-        <span className="border-ink/15 bg-mintblock/70 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-bold">
-          <Clock aria-hidden="true" className="size-3 shrink-0" />
-          {mk ? 'Ново денес' : 'New today'}
-        </span>
-      )}
       {badges.urgent && (
-        <span className="border-ink bg-signal text-ink shadow-tag inline-flex -rotate-1 items-center gap-1 rounded-md border-2 px-2 py-0.5 text-[11px] leading-tight font-extrabold tracking-wide uppercase">
-          <Zap aria-hidden="true" className="size-3 shrink-0" />
+        <span className="border-signal/40 bg-signal/10 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-extrabold">
+          <Zap aria-hidden="true" className="text-signal size-3 shrink-0" />
           {t(locale, 'ad.urgent')}
-        </span>
-      )}
-      {hasDiscount && percent !== null && percent > 0 && (
-        <span
-          title={mk ? 'Намалена цена' : 'Price drop'}
-          className="bg-surface text-success border-ink/15 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-extrabold tabular-nums"
-        >
-          <TrendingDown aria-hidden="true" className="size-3 shrink-0" />
-          {mk ? 'Намалена' : 'Drop'} −{percent}%
         </span>
       )}
     </span>

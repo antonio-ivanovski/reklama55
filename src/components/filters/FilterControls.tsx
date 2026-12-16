@@ -1,10 +1,14 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/click-events-have-key-events -- custom searchable combobox listbox uses li options with keyboard handling on the combobox input */
 import { Check, ChevronDown, Search, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
+import { BrandLogo } from '#/components/BrandLogo'
+import { bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
 import { FilterIconTile, type FilterIconSubject } from '#/components/FilterIcon'
+import { SubjectVisual } from '#/components/SubjectVisual'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
+import { carBodyVariant, fuelSubjectIcon } from '#/lib/filter-heroes'
 import {
   filterControlLabel,
   filterOptionLabel,
@@ -16,6 +20,38 @@ import {
   type SelectFilterControl,
 } from '#/lib/filters'
 import { foldText, matchesFoldedQuery } from '#/lib/search-text'
+
+function isBrandFilter(control: { label: string; labelEn?: string }): boolean {
+  return /марка|бренд|brand|make|производител/i.test(`${control.label} ${control.labelEn ?? ''}`)
+}
+
+/** Small value-aware glyph for chip options (fuel glyphs, body silhouettes). */
+function chipOptionVisual(control: SelectFilterControl, option: FilterOption): ReactNode {
+  const hint = `${control.label} ${control.labelEn ?? ''}`
+  if (/гориво|fuel/i.test(hint)) {
+    return (
+      <SubjectVisual
+        slug={fuelSubjectIcon(option.labelEn ?? option.label)}
+        size="2xs"
+        className="shrink-0"
+      />
+    )
+  }
+  if (/каросерија|body/i.test(hint)) {
+    return (
+      <img
+        src={bodyTypeIllustrationUrl(carBodyVariant(option.labelEn ?? option.label))}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="h-4 w-6 shrink-0 object-contain select-none"
+      />
+    )
+  }
+  return null
+}
 
 function FieldLabel({
   label,
@@ -60,6 +96,7 @@ interface ComboboxProps {
   disabled?: boolean
   disabledHint?: string
   maxVisible?: number
+  optionVisual?: (option: FilterOption) => ReactNode
 }
 
 function SearchableCombobox({
@@ -72,6 +109,7 @@ function SearchableCombobox({
   disabled = false,
   disabledHint,
   maxVisible = 80,
+  optionVisual,
 }: ComboboxProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -125,7 +163,7 @@ function SearchableCombobox({
         <button
           type="button"
           disabled
-          className="border-line bg-canvas text-muted/70 flex h-11 w-full cursor-not-allowed items-center justify-between gap-2 rounded-xl border px-3.5 text-sm font-semibold"
+          className="border-line bg-canvas text-muted/70 flex h-10 w-full cursor-not-allowed items-center justify-between gap-2 rounded-xl border px-3 text-sm font-semibold"
         >
           <span className="truncate">{placeholder}</span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
@@ -138,25 +176,35 @@ function SearchableCombobox({
   function choose(nextValue: string) {
     onChange(nextValue)
     setOpen(false)
+    setQuery('')
     triggerRef.current?.focus()
   }
 
   function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setActiveIndex((index) => Math.min(Math.max(0, renderedOptions.length - 1), index + 1))
+      setActiveIndex((index) => Math.min(renderedOptions.length, index + 1))
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
       setActiveIndex((index) => Math.max(0, index - 1))
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const option = renderedOptions[activeIndex]
+      if (activeIndex === 0) {
+        choose('')
+        return
+      }
+      const option = renderedOptions[activeIndex - 1]
       if (option) choose(option.value)
     }
   }
 
-  const anyLabel = locale === 'mk' ? 'Сите' : 'Any'
-  const clearLabel = locale === 'mk' ? 'Исчисти избор' : 'Clear selection'
+  const anyLabel = locale === 'mk' ? 'Сите' : 'All'
+  const activeOptionId =
+    activeIndex === 0
+      ? `${id}-opt-all`
+      : renderedOptions[activeIndex - 1]
+        ? `${id}-opt-${activeIndex - 1}`
+        : undefined
 
   return (
     <div ref={rootRef} className="relative">
@@ -169,12 +217,13 @@ function SearchableCombobox({
         onClick={() => {
           if (!open) {
             setQuery('')
-            setActiveIndex(0)
+            const selectedIndex = options.findIndex((option) => option.value === value)
+            setActiveIndex(selectedIndex >= 0 ? selectedIndex + 1 : 0)
           }
           setOpen(!open)
         }}
         className={cn(
-          'border-line bg-surface text-ink hover:border-ink flex h-11 w-full items-center justify-between gap-2 rounded-xl border px-3.5 text-left text-sm font-semibold transition-colors',
+          'border-line bg-surface text-ink hover:border-ink flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[13px] font-semibold transition-colors',
           open && 'border-cobalt',
           value && 'pr-14',
         )}
@@ -193,7 +242,7 @@ function SearchableCombobox({
       {value && (
         <button
           type="button"
-          aria-label={clearLabel}
+          aria-label={locale === 'mk' ? 'Исчисти избор' : 'Clear selection'}
           onClick={() => onChange('')}
           className="text-muted hover:text-ink absolute top-1/2 right-8 grid size-6 -translate-y-1/2 place-items-center"
         >
@@ -202,9 +251,9 @@ function SearchableCombobox({
       )}
 
       {open && (
-        <div className="border-ink/15 bg-surface shadow-lift absolute inset-x-0 top-full z-30 mt-2 rounded-2xl border p-2">
-          <div className="border-line focus-within:border-cobalt flex items-center gap-2 rounded-xl border px-3">
-            <Search aria-hidden="true" className="text-muted size-4 shrink-0" />
+        <div className="border-ink/15 bg-surface shadow-lift absolute inset-x-0 top-full z-30 mt-2 rounded-xl border p-2">
+          <div className="border-line bg-canvas/60 focus-within:border-cobalt flex items-center gap-2 rounded-lg border px-2.5">
+            <Search aria-hidden="true" className="text-muted size-3.5 shrink-0" />
             <input
               ref={inputRef}
               type="search"
@@ -213,19 +262,31 @@ function SearchableCombobox({
               aria-controls={listId}
               aria-autocomplete="list"
               aria-label={locale === 'mk' ? 'Пребарај опции' : 'Search options'}
-              aria-activedescendant={
-                renderedOptions[activeIndex] ? `${id}-opt-${activeIndex}` : undefined
-              }
+              aria-activedescendant={activeOptionId}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value)
                 setActiveIndex(0)
               }}
               onKeyDown={handleInputKeyDown}
-              placeholder={locale === 'mk' ? 'Пиши за пребарување…' : 'Type to search…'}
+              placeholder={locale === 'mk' ? 'Пребарај…' : 'Search…'}
               autoComplete="off"
-              className="text-ink placeholder:text-muted/70 h-11 w-full min-w-0 bg-transparent text-sm font-medium"
+              className="text-ink placeholder:text-muted/70 h-9 w-full min-w-0 appearance-none bg-transparent text-[13px] font-medium outline-none [&::-webkit-search-cancel-button]:hidden"
             />
+            {query && (
+              <button
+                type="button"
+                aria-label={locale === 'mk' ? 'Исчисти пребарување' : 'Clear search'}
+                onClick={() => {
+                  setQuery('')
+                  setActiveIndex(0)
+                  inputRef.current?.focus()
+                }}
+                className="text-muted hover:text-ink shrink-0"
+              >
+                <X aria-hidden="true" className="size-3.5" />
+              </button>
+            )}
           </div>
           <ul
             id={listId}
@@ -233,45 +294,49 @@ function SearchableCombobox({
             aria-label={locale === 'mk' ? 'Опции' : 'Options'}
             className="mt-1.5 max-h-64 overflow-y-auto"
           >
-            {query.trim() === '' && value === '' && (
-              <li className="text-muted px-3 py-2 text-xs font-medium">{anyLabel}</li>
-            )}
-            {value !== '' && (
-              <li
-                role="option"
-                aria-selected={false}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose('')}
-                className="text-muted hover:bg-canvas hover:text-ink flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold"
-              >
-                <X aria-hidden="true" className="size-3.5" />
-                {clearLabel}
-              </li>
-            )}
+            <li
+              id={`${id}-opt-all`}
+              role="option"
+              aria-selected={value === ''}
+              onMouseEnter={() => setActiveIndex(0)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => choose('')}
+              className={cn(
+                'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] transition-colors',
+                activeIndex === 0 && 'bg-canvas',
+                value === '' && 'font-extrabold',
+              )}
+            >
+              <span className="truncate">{anyLabel}</span>
+              {value === '' && <Check aria-hidden="true" className="text-cobalt size-4 shrink-0" />}
+            </li>
             {renderedOptions.map((option, optionIndex) => {
               const label = filterOptionLabel(option, locale)
               const isSelected = option.value === value
-              const isActive = optionIndex === activeIndex
+              const isActive = optionIndex + 1 === activeIndex
               return (
                 <li
                   key={option.value}
                   id={`${id}-opt-${optionIndex}`}
                   role="option"
                   aria-selected={isSelected}
-                  onMouseEnter={() => setActiveIndex(optionIndex)}
+                  onMouseEnter={() => setActiveIndex(optionIndex + 1)}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(option.value)}
                   className={cn(
-                    'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors',
+                    'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] transition-colors',
                     isActive && 'bg-canvas',
                     isSelected && 'font-extrabold',
                   )}
                 >
-                  <span
-                    lang={label.fallback && locale === 'en' ? 'mk' : undefined}
-                    className="truncate"
-                  >
-                    {label.text}
+                  <span className="flex min-w-0 items-center gap-2">
+                    {optionVisual?.(option)}
+                    <span
+                      lang={label.fallback && locale === 'en' ? 'mk' : undefined}
+                      className="truncate"
+                    >
+                      {label.text}
+                    </span>
                   </span>
                   {isSelected && (
                     <Check aria-hidden="true" className="text-cobalt size-4 shrink-0" />
@@ -280,13 +345,13 @@ function SearchableCombobox({
               )
             })}
             {renderedOptions.length === 0 && (
-              <li className="text-muted px-3 py-6 text-center text-sm">
+              <li className="text-muted px-2.5 py-5 text-center text-[13px]">
                 {locale === 'mk' ? 'Нема резултати за тој поим.' : 'No matches for that search.'}
               </li>
             )}
           </ul>
           {options.length > maxVisible && (
-            <p className="text-muted border-line/70 border-t px-3 pt-2 text-[11px] font-medium">
+            <p className="text-muted border-line/70 border-t px-2.5 pt-2 text-[11px] font-medium">
               {locale === 'mk'
                 ? `Прикажани првите ${maxVisible} од ${options.length}. Напиши за да прецизираш.`
                 : `Showing the first ${maxVisible} of ${options.length}. Type to narrow down.`}
@@ -311,13 +376,13 @@ function ChipsSelect({
   idPrefix: string
   onChange: (value: string) => void
 }) {
-  const anyLabel = locale === 'mk' ? 'Сите' : 'Any'
+  const anyLabel = locale === 'mk' ? 'Сите' : 'All'
   const groupName = `${idPrefix}-${control.key}`
   const chipClass = (selected: boolean) =>
     cn(
-      'focus-within:ring-cobalt/40 inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors focus-within:ring-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
+      'focus-within:ring-cobalt/40 inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] font-semibold transition-colors focus-within:ring-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
       selected
-        ? 'border-ink bg-ink text-surface shadow-tag'
+        ? 'border-ink bg-ink text-surface'
         : 'border-line bg-surface text-ink hover:border-ink',
     )
 
@@ -337,6 +402,7 @@ function ChipsSelect({
       {control.options.map((option) => {
         const selected = value === option.value
         const label = filterOptionLabel(option, locale)
+        const visual = chipOptionVisual(control, option)
         return (
           <label key={option.value} className={chipClass(selected)}>
             <input
@@ -347,7 +413,7 @@ function ChipsSelect({
               onChange={() => onChange(option.value)}
               className="sr-only"
             />
-            {selected && <Check aria-hidden="true" className="size-3.5" />}
+            {visual}
             <span lang={label.fallback && locale === 'en' ? 'mk' : undefined}>{label.text}</span>
           </label>
         )
@@ -380,20 +446,18 @@ function RangeControlField({
 
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className="text-ink mb-2 text-sm font-bold">
-        <span className="inline-flex items-center gap-2">
-          <LabelWithIcon control={control} label={label} locale={locale} />
-          {unitSuffix && <span className="text-muted text-xs font-semibold">({unitSuffix})</span>}
-        </span>
+      <legend className="text-ink mb-1.5 inline-flex items-center gap-2 text-[13px] font-bold">
+        <LabelWithIcon control={control} label={label} locale={locale} />
+        {unitSuffix && <span className="text-muted text-[11px] font-semibold">({unitSuffix})</span>}
       </legend>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="relative">
+      <div className="border-line bg-surface focus-within:border-cobalt grid grid-cols-[1fr_auto_1fr] items-center rounded-xl border transition-colors">
+        <label className="relative block min-w-0">
           <span className="sr-only">
             {label.text} — {fromLabel}
           </span>
           <span
             aria-hidden="true"
-            className="text-muted pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[11px] font-bold tracking-wide uppercase"
+            className="text-muted pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[10px] font-bold tracking-wide uppercase"
           >
             {fromLabel}
           </span>
@@ -406,16 +470,17 @@ function RangeControlField({
             value={fromValue.replace(',', '.')}
             onChange={(event) => onChange(control.fromKey, event.target.value)}
             placeholder="—"
-            className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border pr-2.5 pl-11 text-sm font-semibold tabular-nums transition-colors"
+            className="text-ink placeholder:text-muted/60 h-10 w-full rounded-l-xl bg-transparent pr-1.5 pl-9 text-[13px] font-semibold tabular-nums outline-none"
           />
         </label>
-        <label className="relative">
+        <span aria-hidden="true" className="bg-line h-5 w-px" />
+        <label className="relative block min-w-0">
           <span className="sr-only">
             {label.text} — {toLabel}
           </span>
           <span
             aria-hidden="true"
-            className="text-muted pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[11px] font-bold tracking-wide uppercase"
+            className="text-muted pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[10px] font-bold tracking-wide uppercase"
           >
             {toLabel}
           </span>
@@ -428,7 +493,7 @@ function RangeControlField({
             value={toValue.replace(',', '.')}
             onChange={(event) => onChange(control.toKey, event.target.value)}
             placeholder="—"
-            className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border pr-2.5 pl-11 text-sm font-semibold tabular-nums transition-colors"
+            className="text-ink placeholder:text-muted/60 h-10 w-full rounded-r-xl bg-transparent pr-2.5 pl-8 text-[13px] font-semibold tabular-nums outline-none"
           />
         </label>
       </div>
@@ -445,7 +510,7 @@ function RangeControlField({
                 aria-pressed={isActive}
                 onClick={() => onChange(key, isActive ? '' : String(preset.value))}
                 className={cn(
-                  'rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors',
+                  'rounded-full border px-2 py-0.5 text-[11.5px] font-semibold transition-colors',
                   isActive
                     ? 'border-ink bg-ink text-surface'
                     : 'border-line bg-surface text-ink/80 hover:border-ink hover:text-ink',
@@ -493,7 +558,7 @@ export function FilterControlField({
   if (control.kind === 'select' && control.display === 'chips') {
     return (
       <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className="text-ink mb-2 text-sm font-bold">
+        <legend className="text-ink mb-1.5 text-[13px] font-bold">
           <span className="inline-flex items-center gap-2">
             <LabelWithIcon control={control} label={label} locale={locale} />
           </span>
@@ -528,10 +593,10 @@ export function FilterControlField({
           )
         : control.options
     return (
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <label
           htmlFor={`${idPrefix}-${control.key}`}
-          className="text-ink inline-flex items-center gap-2 text-sm font-bold"
+          className="text-ink inline-flex items-center gap-2 text-[13px] font-bold"
         >
           <LabelWithIcon control={control} label={label} locale={locale} />
         </label>
@@ -542,6 +607,11 @@ export function FilterControlField({
           value={values[control.key] ?? ''}
           onChange={(value) => onChange(control.key, value)}
           placeholder={locale === 'mk' ? 'Избери…' : 'Choose…'}
+          optionVisual={
+            isBrandFilter(control)
+              ? (option) => <BrandLogo name={option.label} size="sm" className="text-ink" />
+              : undefined
+          }
           disabled={disabled}
           disabledHint={
             disabled
@@ -556,10 +626,10 @@ export function FilterControlField({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <label
         htmlFor={`${idPrefix}-${control.key}`}
-        className="text-ink inline-flex items-center gap-2 text-sm font-bold"
+        className="text-ink inline-flex items-center gap-2 text-[13px] font-bold"
       >
         <LabelWithIcon control={control} label={label} locale={locale} />
       </label>
@@ -570,7 +640,7 @@ export function FilterControlField({
         value={values[control.key] ?? ''}
         onChange={(event) => onChange(control.key, event.target.value)}
         placeholder={locale === 'mk' ? 'Внеси вредност…' : 'Enter a value…'}
-        className="border-line bg-surface text-ink focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors"
+        className="border-line bg-surface text-ink focus:border-cobalt h-10 w-full rounded-xl border px-3 text-[13px] font-semibold tabular-nums transition-colors"
       />
     </div>
   )

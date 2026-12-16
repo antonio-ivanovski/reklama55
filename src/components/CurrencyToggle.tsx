@@ -26,7 +26,7 @@ export function CurrencyToggle({ locale, className }: { locale: Locale; classNam
       aria-label={title}
       title={title}
       className={cn(
-        'border-line bg-surface m-0 inline-flex h-10 shrink-0 items-center rounded-full border p-1',
+        'border-line bg-surface m-0 inline-flex h-9 shrink-0 items-center rounded-full border p-0.5',
         className,
       )}
     >

@@ -2,15 +2,15 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight, Clock, MapPin, Ruler } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
+import { AdDiscountBadge, AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { RowGallery } from '#/components/RowGallery'
-import { SpecIdentityLine, SpecTiles } from '#/components/SpecPills'
+import { SpecLine } from '#/components/SpecPills'
 import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 import { formatAdAge } from '#/lib/format'
-import { formatPricePerSqm, isPostedToday, listingPricePerSqm } from '#/lib/listing-facts'
+import { formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
 import { presentAdSpecs } from '#/lib/spec-presentation'
 import { buildSpecView } from '#/lib/spec-visuals'
 
@@ -47,14 +47,21 @@ export function ListingRow({
   })
   const excerpt = enrichment?.descriptionExcerpt ?? null
   const pricePerSqm = listingPricePerSqm(ad, enrichment?.specs)
-  const postedToday = !ad.badges.isNew && isPostedToday(ad.publishedAt)
+  const hasStatusCues = ad.badges.company || ad.badges.isNew || ad.badges.urgent
 
   return (
-    <article className="listing-row rounded-card border-ink/10 bg-surface shadow-card hover:shadow-lift relative border transition-shadow">
-      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)_168px] lg:grid-cols-[300px_minmax(0,1fr)_176px]">
-        <div className="order-1 p-3 pb-0 md:col-start-1 md:row-span-3 md:row-start-1 md:p-4 md:pr-0">
+    <article className="listing-row rounded-card border-line bg-surface shadow-card hover:shadow-lift relative border transition-shadow">
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,232px)_minmax(0,1fr)_180px] lg:grid-cols-[292px_minmax(0,1fr)_184px]">
+        <div className="order-1 p-3 pb-0 md:col-start-1 md:row-span-3 md:row-start-1 md:p-3.5 md:pr-0">
           <div className="relative">
-            <RowGallery images={ad.images} title={ad.title} locale={locale} priority={priority} />
+            <RowGallery
+              images={ad.images}
+              title={ad.title}
+              locale={locale}
+              categoryId={ad.categoryId}
+              categoryName={ad.categoryName}
+              priority={priority}
+            />
             {ad.badges.promoted && (
               <AdPromoStamp locale={locale} className="absolute top-2 left-2 z-20" />
             )}
@@ -62,7 +69,7 @@ export function ListingRow({
         </div>
 
         <div className="order-2 min-w-0 px-4 pt-3.5 md:col-start-2 md:row-start-1 md:px-5 md:pt-4">
-          <div className="text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] font-semibold">
+          <div className="text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] font-semibold">
             {showCategory && categoryLabel && (
               <span className="inline-flex min-w-0 items-center gap-1">
                 <CategoryVisual
@@ -77,12 +84,12 @@ export function ListingRow({
             {showCategory && categoryLabel && age && <span aria-hidden="true">·</span>}
             {age && (
               <span className="inline-flex shrink-0 items-center gap-1">
-                <Clock aria-hidden="true" className="size-3.5 shrink-0" />
+                <Clock aria-hidden="true" className="size-3 shrink-0" />
                 {age}
               </span>
             )}
           </div>
-          <h3 className="mt-1.5 text-[17px] leading-snug font-bold tracking-[-0.01em] text-balance">
+          <h3 className="mt-1.5 text-[16.5px] leading-snug font-bold tracking-[-0.01em] text-balance">
             <Link
               to="/$locale/ad/$adId"
               params={{ locale, adId: String(ad.id) }}
@@ -91,69 +98,76 @@ export function ListingRow({
               <span className="line-clamp-2">{ad.title}</span>
             </Link>
           </h3>
-          <SpecIdentityLine identity={specView.identity} className="mt-2" />
+          <SpecLine
+            identity={specView.identity}
+            tokens={specView.tokens}
+            locale={locale}
+            title={ad.title}
+            max={4}
+            className="mt-2"
+          />
         </div>
 
         <div className="border-line/70 md:border-line/70 order-3 flex flex-wrap items-center justify-between gap-3 border-y px-4 py-3 md:col-start-3 md:row-span-3 md:row-start-1 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:border-y-0 md:border-l md:px-4 md:py-4">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:flex-col md:items-start md:gap-1.5">
-            <AdPriceTag price={ad.price} locale={locale} displayCurrency={displayCurrency} />
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 md:flex-col md:items-start md:gap-1.5">
+            <AdPriceTag
+              price={ad.price}
+              locale={locale}
+              displayCurrency={displayCurrency}
+              variant="rail"
+            />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {hasDiscount && ad.price.previousAmount !== null && (
+                <span className="text-muted text-[11px] font-semibold tabular-nums line-through">
+                  {formatPriceInCurrency(
+                    { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
+                    locale,
+                    displayCurrency,
+                  )}
+                </span>
+              )}
+              <AdDiscountBadge price={ad.price} locale={locale} />
+            </div>
             {pricePerSqm && (
               <span className="text-muted inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums">
                 <Ruler aria-hidden="true" className="size-3 shrink-0" />
                 {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
               </span>
             )}
-            {hasDiscount && ad.price.previousAmount !== null && (
-              <span className="text-muted inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums line-through">
-                {formatPriceInCurrency(
-                  { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
-                  locale,
-                  displayCurrency,
-                )}
-              </span>
-            )}
           </div>
 
-          {actions && <div className="flex items-center gap-1.5">{actions}</div>}
+          {actions && <div className="flex items-center gap-1.5 md:mt-1">{actions}</div>}
 
           <Link
             to="/$locale/ad/$adId"
             params={{ locale, adId: String(ad.id) }}
-            className="text-ink hover:bg-canvas border-line mt-auto hidden h-10 items-center justify-center gap-1.5 rounded-full border px-3 text-[13px] font-bold transition-colors md:inline-flex"
+            className="border-line text-ink hover:border-ink hover:bg-canvas mt-auto hidden h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-bold transition-colors md:inline-flex"
           >
             {locale === 'mk' ? 'Види детали' : 'View details'}
-            <ArrowRight aria-hidden="true" className="size-4" />
+            <ArrowRight aria-hidden="true" className="size-3.5" />
           </Link>
         </div>
 
-        <div className="order-4 flex min-w-0 flex-col gap-2 px-4 pt-3 md:col-start-2 md:row-start-2 md:px-5 md:pt-2">
-          <SpecTiles tokens={specView.tokens} locale={locale} max={4} variant="row" />
+        <div className="order-4 flex min-w-0 flex-col px-4 pt-2.5 md:col-start-2 md:row-start-2 md:px-5 md:pt-2">
           {excerpt ? (
-            <p className="text-muted line-clamp-2 min-h-[36px] text-[13px] leading-relaxed">
-              {excerpt}
-            </p>
+            <p className="text-muted line-clamp-2 text-[13px] leading-relaxed">{excerpt}</p>
           ) : enrichmentLoading ? (
-            <div className="flex min-h-[36px] flex-col gap-1.5" aria-hidden="true">
+            <div className="flex flex-col gap-1.5" aria-hidden="true">
               <span className="bg-line/80 block h-3 w-full animate-pulse rounded-full" />
               <span className="bg-line/80 block h-3 w-2/3 animate-pulse rounded-full" />
             </div>
           ) : null}
         </div>
 
-        <div className="text-muted order-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 pt-2 pb-4 text-[13px] md:col-start-2 md:row-start-3 md:px-5 md:pb-4">
+        <div className="text-muted order-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 pt-2 pb-4 text-[12px] md:col-start-2 md:row-start-3 md:px-5 md:pb-4">
           {ad.cityName && (
             <span className="inline-flex min-w-0 items-center gap-1">
-              <MapPin aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+              <MapPin aria-hidden="true" className="text-cobalt size-3 shrink-0" />
               <span className="truncate">{ad.cityName}</span>
             </span>
           )}
-          <AdStatusStamps
-            badges={ad.badges}
-            price={ad.price}
-            locale={locale}
-            postedToday={postedToday}
-            hasDiscount={hasDiscount}
-          />
+          {ad.cityName && hasStatusCues && <span aria-hidden="true">·</span>}
+          <AdStatusStamps badges={ad.badges} locale={locale} />
         </div>
       </div>
     </article>

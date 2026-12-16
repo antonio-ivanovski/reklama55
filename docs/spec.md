@@ -70,31 +70,47 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   promoted/featured strip (labeled), recently added listings, and live ad count.
 - Search: URL-driven state (`q`, `cat`, `city`, `priceFrom`, `priceTo`, dynamic `f*` property
   filters, `sort`, `view`, `page`); 45 results/page; **rows view is the default** with optional grid
-  toggle; filter rail on desktop, full-height filter sheet on mobile; **BrowseRail** top row
-  replaces sidebar/mobile subcategory chips with sibling/child category tiles (custom visuals) and
-  schema-driven hero quick filters (cars: body silhouettes, brand logo chip row with inline row
-  search, fuel chips; real estate: type/condition; phones/computers/TV/cameras: brand logo rows +
-  key spec chips; fashion: type + colour swatches; bicycles; jobs); category cascade (up to 4
-  levels) + dependent property filters remain in the picker/rail; promoted ads separated into a
-  labeled strip; organic results paginated; price ascending option; zero-result recovery links
-  (clear price/city/category/query).
-- Listing rows: progressive gallery (low-res first, lazy full-res upgrade, inline carousel/lightbox)
-  with visual spec tiles, identity lines and a description excerpt; price-per-m² for property
-  listings, negotiable cues and a “New today” cue where data supports it; status stamps use distinct
-  silhouettes; first 6 rows enriched during SSR, remaining visible cards enriched lazily via a
-  shared visibility-driven provider.
+  toggle; single filter rail card on desktop, full-height filter sheet on mobile; **BrowseRail** is
+  a category-only rail (top-level tiles, or sibling/child tiles with a leading “Сите/All” parent
+  tile) and never duplicates property facets. All property facets live in `FilterForm`: compact
+  category picker, keyword, location, unified price range, primary controls (cars: brand, model,
+  year, mileage), then a collapsible „Повеќе филтри“ group with an active-count badge (fuel, body,
+  gearbox, advanced controls). Desktop applies filters live (chips/selects immediately, keyword/
+  price/ranges debounced ~350ms, `replace` navigation, no remount/focus loss); the mobile sheet
+  batches edits behind a sticky `Прикажи резултати` + Clear footer. Searchable filters put the
+  search input first in the options popover, directly before the selectable „Сите/All“ option
+  (brand/model comboboxes, category picker). One results toolbar holds count/page info, sort,
+  list/grid toggle, save search and compact removable active-filter chips + clear all; promoted and
+  organic sections use calm text labels + hairline separation; organic results paginated; price
+  ascending option; zero-result recovery links (clear price/city/category/query).
+- Listing rows and grid cards: progressive gallery (low-res first, lazy full-res upgrade, inline
+  carousel/lightbox; row cards show one main photo + counter + arrows without a thumbnail strip);
+  **`SpecLine`** compact inline metadata row with tiny value visuals (logo, body silhouette,
+  fuel/gearbox glyph, swatch, floor/tally) + values separated by `·` and a quiet `+N` passport
+  popover — identity text already repeated in the title is omitted; full visual tiles remain on ad
+  detail, passport and compare. Price block uses the straight `rail` tag variant on rows (dashed
+  negotiable/„По договор“ edge, previous price + computed `−N%` badge grouped with price) and the
+  rotated photo tag on grid cards; quiet status cues keep company/new/urgent; price-per-m² for
+  property listings when area is known (including enriched card specs); description excerpt is a
+  clean 2-line clamp with decorative emoji/symbols stripped; missing photos use `ListingFallback`
+  (category illustration on a soft tone + „Нема слика“/“No photo”). First 6 rows/cards enriched
+  during SSR on search, remaining visible cards enriched lazily via a shared visibility-driven
+  provider.
 - Category and brand hubs: landing pages built from the taxonomy (`/{locale}/c/{categorySlug}` for
   the curated categories) and curated brand seeds (`/{locale}/b/{brandSlug}`) with brand logo, model
   chips for cars, listing grid, JSON-LD and sitemap entries.
-- Ad detail: gallery, price + discount + price-per-m², title, location, date, visual spec grid,
-  sanitized description, seller card with reveal contact, share, save, compare, source link,
-  similar ads, price context (comparable median/range/sample size/caveat), video badge, source-report
-  link and a safety note.
+- Ad detail: gallery with thumbnails/lightbox, price + discount + price-per-m², title, location,
+  date, consolidated visual spec grid (full value-aware tiles, same descriptors as cards via
+  `SpecLine`), sanitized description, seller card with reveal contact, share, save, compare, source
+  link, similar ads, price context (comparable median/range/sample size/caveat), video badge,
+  source-report link and a safety note.
 - Compare, Saved (Ads / Searches / Collections), Account (messages, my ads, profile,
   login/register/reset), Post ad wizard.
-- Display & local preferences: €/MKD display toggle in header/mobile menu (local-first preference;
-  display-only conversion at pegged 61.5 MKD/EUR, converted prices prefixed `≈`); recently viewed
-  ads (last 12) and recent searches (last 10) stored locally with clear actions.
+- Header & preferences: compact white sticky header with primary navigation, account action on the
+  right, one prominent `Објави оглас` CTA, and a single language + €/MKD display preferences
+  popover (also inside the mobile menu; locally persisted at pegged 61.5 MKD/EUR, converted values
+  prefixed `≈`); recently viewed ads (last 12) and recent searches (last 10) stored locally with
+  clear actions.
 - AI assistant at `/{locale}/agent`: streaming chat with structured server read tools (search, listing detail, filters, categories/cities, price context, similar ads) and client UI actions (apply search, open listing, save locally, compare). Contextual "Ask assistant" entry points on search and listing pages; conversation history persists locally. The WebMCP playground lives at `/{locale}/agent/playground`.
 
 Design direction lives in `docs/design.md`. Public positioning copy appears in the footer, API
@@ -152,26 +168,29 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   requests are handled by the AI assistant, which resolves taxonomy ids and schema-validated filter
   values with tools before calling structured search.
 - **Dynamic filters** for every category: schema loaded from `GetSearchProperties?catId=` (cached,
-  including empty schemas), range pairs combined, placeholder options removed, chips for short option
-  sets and searchable comboboxes for longer lists, and option parent values turned into dependent
-  filters (brand → model). Controls grouped primary / more; draft + Apply on desktop, bottom sheet
-  with draft + Apply on mobile; no invented facet counts. Categories without filters show core
-  filters + child drill-down hint.
+  including empty schemas; bump the `filters:vN` cache key when normalization changes), range pairs
+  combined, placeholder options removed, chips for short option sets and searchable comboboxes for
+  longer lists, and option parent values turned into dependent filters (brand → model). Controls
+  grouped primary / more with selected-value/count feedback; desktop applies live (immediate for
+  selects/chips, ~350ms debounce for text/ranges, replace navigation, focus preserved), mobile
+  bottom sheet uses draft + sticky Apply; no invented facet counts. Categories without filters show
+  core filters + child drill-down hint.
 - **Category cascade:** 4-level taxonomy (observed 26/356/863/195 = 1,440 live nodes in the
-  2026-12-16 snapshot). Searchable category picker + breadcrumb + `BrowseRail` top row of
-  sibling/child category tiles with custom illustrations; hero quick filters surface schema controls
-  as silhouette/logo/swatch/chip rows with a leading “Сите/All” chip, with brand rows adding an
-  inline heading search that filters chips in place. Selecting/changing category applies immediately,
-  clears all property filters and loads the new schema. Parent categories with empty schemas rely on
-  child drill-down; do not merge unrelated child schemas.
-- Promoted ads flagged by the API are shown in a labeled promoted strip; organic results keep source
-  order; price ascending (`SortByPrice=1`) is supported.
-- **Rows default:** listing rows/cards with gallery, visual spec tiles, identity line, description
-  excerpt, price/actions; optional grid toggle persisted in URL/localStorage. Rows render low-res
-  images immediately and lazily upgrade visible primaries to full-res; other slides/lightbox load big
-  images on demand. Descriptions/full specs come from `GetAdById`: first rows enriched during SSR,
-  remaining visible cards lazily via `RowEnrichmentProvider` batches with bounded concurrency,
-  cached detail and partial-failure tolerance.
+  2026-12-16 snapshot). Searchable category picker + breadcrumb + `BrowseRail` category-only row of
+  sibling/child category tiles with custom illustrations; property facets live in the sidebar
+  filter card. Searchable comboboxes/pickers place the search input first before the leading
+  “Сите/All” option. Selecting/changing category applies immediately, clears all property filters
+  and loads the new schema. Parent categories with empty schemas rely on child drill-down; do not
+  merge unrelated child schemas.
+- Promoted ads flagged by the API are shown under a quiet labeled promoted header; organic results
+  keep source order; price ascending (`SortByPrice=1`) is supported.
+- **Rows default:** listing rows/cards with gallery, `SpecLine` inline value-aware metadata,
+  identity visual, 2-line description excerpt, price/actions rail; optional grid toggle persisted
+  in URL/localStorage. Rows render low-res images immediately and lazily upgrade visible primaries
+  to full-res; other slides/lightbox load big images on demand. Descriptions/full specs come from
+  `GetAdById`: first rows enriched during SSR, remaining visible cards lazily via
+  `RowEnrichmentProvider` batches with bounded concurrency, cached detail and partial-failure
+  tolerance. Decorative emoji/dingbats are stripped from excerpts.
 - Price context uses comparable searches (tiered: brand+model → brand → category for fixed EUR
   listings) sampled through price-sorted pages, cached; discloses comparable fields, sample size,
   and an estimate caveat.
@@ -184,13 +203,13 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   `getCategoryIllustrationSlug` (`public/illustrations/categories/`, `src/lib/category-visuals.ts`,
   generated `src/lib/category-icon-map.ts`): 382 unique level-1/2 glyphs and a same-family mapping
   for all observed taxonomy nodes (unknown IDs use family keyword rules or `other.svg`). Filter,
-  spec and hero-option subjects use `SubjectVisual` (`public/illustrations/subjects/`, 99 glyphs,
-  `src/lib/subject-icons.ts`); `FilterIcon`/`FilterIconTile`, `SpecTiles`/`SpecGrid`/compare and
-  `BrowseRail` option rows render them. Brand marks use `BrandLogo` with self-hosted monochrome
-  Simple Icons SVGs (`public/logos/brands/`, `src/lib/brand-logos.ts`, CC0 +
+  spec and filter-option subjects use `SubjectVisual` (`public/illustrations/subjects/`, 99 glyphs,
+  `src/lib/subject-icons.ts`); `FilterIcon`/`FilterIconTile`, `SpecLine`/`SpecTiles`/`SpecGrid`/
+  compare and filter option chips render them. Brand marks use `BrandLogo` with self-hosted
+  monochrome Simple Icons SVGs (`public/logos/brands/`, `src/lib/brand-logos.ts`, CC0 +
   `THIRD_PARTY_NOTICES.md`) and monogram fallback. Car body chips use the 9 redesigned ink
-  silhouettes in `public/illustrations/body-types/`. All custom SVGs are validated by
-  `test/visual-assets.test.ts`.
+  silhouettes in `public/illustrations/body-types/`. Missing listing photos use `ListingFallback`
+  with the category illustration. All custom SVGs are validated by `test/visual-assets.test.ts`.
 - See `docs/design.md` for art direction and asset constraints.
 
 ## Accounts, writes, security
@@ -292,8 +311,10 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   rate limits/request IDs/structured error logs.
 - **Visual exploration:** custom category illustrations covering the observed taxonomy, 99 subject
   glyphs, 9 car body silhouettes, 83 monochrome Simple Icons brand marks, compact home tiles + all-
-  categories grid, BrowseRail, hero quick filters, listing facts/cues, price context, category and
-  brand hubs, search suggestions + zero-result recovery, recently viewed/searches, €/MKD toggle.
+  categories grid, category-only BrowseRail + live sidebar filter card, `SpecLine` inline value
+  visuals, `ListingFallback` no-photo state, listing facts/cues, price context, category and brand
+  hubs, search suggestions + zero-result recovery, recently viewed/searches, grouped language +
+  €/MKD preferences.
 - **Accounts and writes:** same-origin account BFF on D1 sessions with AES-GCM token encryption,
   `__Host-r5_session` cookie, CSRF origin/header checks and `AUTH_RATE_LIMITER`; real
   `/{locale}/account` auth panel + dashboard tabs (My ads, Saved sync, Messages with unread badge,

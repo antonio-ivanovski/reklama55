@@ -1,21 +1,15 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
-  ArrowDownWideNarrow,
   ArrowLeft,
   ArrowRight,
-  ArrowUpNarrowWide,
   ChevronRight,
   Flame,
-  Grid3x3,
   House,
   Info,
   Leaf,
-  List,
-  RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
-  X,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
@@ -26,7 +20,7 @@ import { CompareTray } from '#/components/CompareTray'
 import { FilterForm } from '#/components/FilterForm'
 import { FilterIcon } from '#/components/FilterIcon'
 import { FilterSheet } from '#/components/FilterSheet'
-import { SaveSearchButton } from '#/components/SaveSearchButton'
+import { ResultsToolbar } from '#/components/ResultsToolbar'
 import { SearchEmpty } from '#/components/StatePanels'
 import { SubjectVisual } from '#/components/SubjectVisual'
 import { SearchAgentTools } from '#/features/agent/SearchAgentTools'
@@ -81,96 +75,6 @@ function pageItems(current: number, total: number): PageItem[] {
     previous = page
   }
   return items
-}
-
-function SortTabs({ locale, state }: { locale: Locale; state: SearchUrlState }) {
-  const active = state.sort ?? 'newest'
-  const options = [
-    {
-      value: 'newest',
-      label: locale === 'mk' ? 'Најнови' : 'Newest',
-      icon: ArrowDownWideNarrow,
-    },
-    {
-      value: 'price_asc',
-      label: locale === 'mk' ? 'Цена ↑' : 'Price ↑',
-      icon: ArrowUpNarrowWide,
-    },
-  ] as const
-
-  return (
-    <fieldset className="border-line bg-surface m-0 inline-flex rounded-full border p-1">
-      <legend className="sr-only">{t(locale, 'search.sort')}</legend>
-      {options.map((option) => {
-        const isActive = active === option.value
-        const Icon = option.icon
-        return (
-          <Link
-            key={option.value}
-            to="/$locale/search"
-            params={{ locale }}
-            search={{
-              ...state,
-              sort: option.value === 'newest' ? undefined : option.value,
-              page: undefined,
-            }}
-            aria-current={isActive ? 'true' : undefined}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold transition-colors',
-              isActive ? 'bg-ink text-surface' : 'text-muted hover:text-ink',
-            )}
-          >
-            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-            {option.label}
-          </Link>
-        )
-      })}
-    </fieldset>
-  )
-}
-
-function ViewToggle({
-  locale,
-  view,
-  onChange,
-}: {
-  locale: Locale
-  view: 'rows' | 'grid'
-  onChange: (view: 'rows' | 'grid') => void
-}) {
-  const listLabel = locale === 'mk' ? 'Прикажи како листа' : 'Show as list'
-  const gridLabel = locale === 'mk' ? 'Прикажи како мрежа' : 'Show as grid'
-  return (
-    <fieldset className="border-line bg-surface m-0 inline-flex rounded-full border p-1">
-      <legend className="sr-only">{locale === 'mk' ? 'Начин на приказ' : 'View mode'}</legend>
-      <button
-        type="button"
-        aria-label={listLabel}
-        aria-pressed={view === 'rows'}
-        onClick={() => onChange('rows')}
-        className={cn(
-          'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-colors',
-          view === 'rows' ? 'bg-ink text-surface' : 'text-muted hover:text-ink',
-        )}
-      >
-        <List aria-hidden="true" className="size-4" />
-        <span className="hidden sm:inline">{locale === 'mk' ? 'Листа' : 'List'}</span>
-      </button>
-      <button
-        type="button"
-        aria-label={gridLabel}
-        aria-pressed={view === 'grid'}
-        onClick={() => onChange('grid')}
-        className={cn(
-          'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-colors',
-          view === 'grid' ? 'bg-ink text-surface' : 'text-muted hover:text-ink',
-        )}
-      >
-        <Grid3x3 aria-hidden="true" className="size-4" />
-        <span className="hidden sm:inline">{locale === 'mk' ? 'Мрежа' : 'Grid'}</span>
-      </button>
-    </fieldset>
-  )
 }
 
 export function SearchPage({
@@ -328,8 +232,8 @@ export function SearchPage({
 
   const listClass =
     view === 'grid'
-      ? 'grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3'
-      : 'flex w-full max-w-[980px] flex-col gap-4'
+      ? 'grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 xl:grid-cols-3'
+      : 'flex w-full max-w-[980px] flex-col gap-3.5'
 
   function renderResults(items: SearchResult['items'], basePriority: number) {
     if (view === 'grid') {
@@ -355,14 +259,28 @@ export function SearchPage({
     ))
   }
 
+  const assistantLink = (
+    <a
+      href={`/${locale}/agent${buildSearchQueryString({
+        ...(state.q ? { q: state.q } : {}),
+        ...(state.cat ? { cat: state.cat } : {}),
+        ...(state.city ? { city: state.city } : {}),
+      })}`}
+      className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-bold transition-colors"
+    >
+      <Sparkles aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+      {locale === 'mk' ? 'Прашај асистент' : 'Ask assistant'}
+    </a>
+  )
+
   return (
     <RowEnrichmentProvider initial={enrichments}>
       <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <RecentSearchRecorder locale={locale} state={state} taxonomy={taxonomy} />
-        <div className="mb-5 flex flex-col gap-3">
+        <div className="mb-4 flex flex-col gap-2.5">
           <nav
             aria-label="Патека"
-            className="text-muted flex flex-wrap items-center gap-1.5 text-sm font-semibold"
+            className="text-muted flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold"
           >
             <Link
               to="/$locale"
@@ -420,58 +338,22 @@ export function SearchPage({
             })}
           </nav>
 
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="font-display text-[clamp(1.75rem,3.2vw,2.55rem)] leading-tight font-extrabold tracking-[-0.045em]">
-                {heading}
-              </h1>
-              <p className="text-muted mt-1.5 text-sm font-semibold tabular-nums">
-                {formatNumber(result.total, locale)}{' '}
-                {result.total === 1 ? t(locale, 'search.result') : t(locale, 'search.results')}
-                {page > 1 && (
-                  <>
-                    {' '}
-                    · {t(locale, 'search.page')} {page} {t(locale, 'search.of')} {result.totalPages}
-                  </>
-                )}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <SortTabs locale={locale} state={linkState} />
-              <ViewToggle locale={locale} view={view} onChange={changeView} />
-              <a
-                href={`/${locale}/agent${buildSearchQueryString({
-                  ...(state.q ? { q: state.q } : {}),
-                  ...(state.cat ? { cat: state.cat } : {}),
-                  ...(state.city ? { city: state.city } : {}),
-                })}`}
-                className="border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/60 inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition-colors"
-              >
-                <Sparkles aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
-                {locale === 'mk' ? 'Прашај асистент' : 'Ask assistant'}
-              </a>
-              <SaveSearchButton locale={locale} search={linkState} label={savedSearchLabel} />
-            </div>
-          </div>
+          <h1 className="font-display text-[clamp(1.6rem,2.9vw,2.2rem)] leading-tight font-extrabold tracking-[-0.04em]">
+            {heading}
+          </h1>
         </div>
 
-        <div className="mb-6">
-          <BrowseRail
-            key={buildSearchQueryString(state)}
-            locale={locale}
-            taxonomy={taxonomy}
-            state={linkState}
-            schema={filterSchema}
-          />
+        <div className="mb-5">
+          <BrowseRail locale={locale} taxonomy={taxonomy} state={linkState} />
         </div>
 
-        <div className="border-line/80 bg-canvas/95 sticky top-[68px] z-30 -mx-4 mb-5 flex items-center gap-2 border-y px-4 py-2.5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">
+        <div className="border-line bg-surface/95 sticky top-16 z-30 -mx-4 mb-4 flex items-center gap-2 border-y px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">
           <button
             type="button"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
             onClick={() => setSheetOpen(true)}
-            className="bg-ink text-surface shadow-tag inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-extrabold"
+            className="bg-ink text-surface inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[13px] font-extrabold"
           >
             <SlidersHorizontal aria-hidden="true" className="size-4" />
             {t(locale, 'search.filters')}
@@ -483,20 +365,19 @@ export function SearchPage({
           </button>
         </div>
 
-        <div className="grid items-start gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <aside className="rounded-card border-ink/10 bg-surface shadow-card hidden border p-5 lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
-            <h2 className="flex items-center gap-2 text-base font-extrabold tracking-[-0.01em]">
+        <div className="grid items-start gap-8 lg:grid-cols-[272px_minmax(0,1fr)]">
+          <aside className="rounded-card border-line bg-surface shadow-card hidden border p-4 lg:sticky lg:top-20 lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
+            <h2 className="flex items-center gap-2 text-[15px] font-extrabold tracking-[-0.01em]">
               <SlidersHorizontal aria-hidden="true" className="text-cobalt size-4" />
               {t(locale, 'search.filters')}
               {filterCount > 0 && (
-                <span className="bg-cobalt text-surface grid size-5 place-items-center rounded-full text-[11px] font-extrabold">
+                <span className="bg-ink text-surface ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold tabular-nums">
                   {filterCount}
                 </span>
               )}
             </h2>
-            <div className="mt-5">
+            <div className="mt-4">
               <FilterForm
-                key={buildSearchQueryString(state)}
                 locale={locale}
                 taxonomy={taxonomy}
                 state={linkState}
@@ -508,61 +389,34 @@ export function SearchPage({
           </aside>
 
           <div className="min-w-0">
-            {chips.length > 0 && (
-              <div className="mb-6 flex flex-wrap items-center gap-2">
-                {chips.map((chip) => (
-                  <Link
-                    key={chip.id}
-                    to="/$locale/search"
-                    params={{ locale }}
-                    search={chip.search}
-                    aria-label={`${locale === 'mk' ? 'Отстрани' : 'Remove'} ${chip.label}`}
-                    className="border-ink bg-surface text-ink shadow-tag inline-flex max-w-full items-center gap-1.5 rounded-full border-2 py-1.5 pr-2 pl-3.5 text-[13px] font-bold transition-transform hover:-translate-y-0.5"
-                  >
-                    <span className="text-ink/65 inline-flex shrink-0 items-center">
-                      {chip.icon}
-                    </span>
-                    <span
-                      lang={chip.fallback && locale === 'en' ? 'mk' : undefined}
-                      className="min-w-0 truncate"
-                    >
-                      {chip.label}
-                    </span>
-                    <span className="bg-ink text-surface grid size-5 place-items-center rounded-full">
-                      <X aria-hidden="true" className="size-3" />
-                    </span>
-                  </Link>
-                ))}
-                {chips.length > 0 && (
-                  <Link
-                    to="/$locale/search"
-                    params={{ locale }}
-                    search={clearAllSearch}
-                    className="text-muted decoration-line hover:text-ink ml-1 inline-flex items-center gap-1.5 text-[13px] font-semibold underline underline-offset-4"
-                  >
-                    <RotateCcw aria-hidden="true" className="size-3.5 shrink-0" />
-                    {t(locale, 'search.clearFilters')}
-                  </Link>
-                )}
-              </div>
-            )}
+            <ResultsToolbar
+              locale={locale}
+              state={linkState}
+              view={view}
+              onChangeView={changeView}
+              total={result.total}
+              page={page}
+              totalPages={result.totalPages}
+              chips={chips}
+              clearAllSearch={clearAllSearch}
+              savedSearchLabel={savedSearchLabel}
+              extraActions={assistantLink}
+            />
 
             {!hasAnyResults ? (
               <SearchEmpty locale={locale} state={linkState} />
             ) : (
-              <div className="flex flex-col gap-10">
+              <div className="flex flex-col gap-8">
                 {promotedItems.length > 0 && (
                   <section aria-label={t(locale, 'search.promoted')}>
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="flex items-center gap-2.5 text-sm font-extrabold tracking-[0.1em] uppercase">
-                        <span className="border-ink bg-butter shadow-tag inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] tracking-[0.12em]">
-                          <Flame aria-hidden="true" className="size-3 shrink-0" />
-                          {t(locale, 'search.promoted')}
-                        </span>
-                        <span className="text-muted text-xs font-semibold tracking-normal normal-case">
-                          {t(locale, 'search.promotedNote')}
-                        </span>
+                    <div className="mb-3.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                      <h2 className="text-ink inline-flex items-center gap-1.5 text-[13px] font-extrabold tracking-[-0.01em]">
+                        <Flame aria-hidden="true" className="text-signal size-3.5 shrink-0" />
+                        {t(locale, 'search.promoted')}
                       </h2>
+                      <p className="text-muted text-xs font-medium">
+                        {t(locale, 'search.promotedNote')}
+                      </p>
                     </div>
                     <div className={listClass}>{renderResults(promotedItems, 2)}</div>
                   </section>
@@ -571,10 +425,13 @@ export function SearchPage({
                 {organicItems.length > 0 && (
                   <section aria-label={t(locale, 'search.organic')}>
                     {promotedItems.length > 0 && (
-                      <h2 className="text-muted mb-4 flex items-center gap-2 text-sm font-extrabold tracking-[0.1em] uppercase">
-                        <Leaf aria-hidden="true" className="size-4 shrink-0" />
-                        {t(locale, 'search.organic')}
-                      </h2>
+                      <div className="mb-3.5 flex items-center gap-3">
+                        <h2 className="text-muted inline-flex shrink-0 items-center gap-1.5 text-xs font-bold">
+                          <Leaf aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
+                          {t(locale, 'search.organic')}
+                        </h2>
+                        <span aria-hidden="true" className="bg-line h-px min-w-4 flex-1" />
+                      </div>
                     )}
                     <div className={listClass}>
                       {renderResults(organicItems, promotedItems.length === 0 ? 2 : 0)}
@@ -604,19 +461,19 @@ export function SearchPage({
                         params={{ locale }}
                         search={{ ...linkState, page: page - 1 === 1 ? undefined : page - 1 }}
                         rel="prev"
-                        className="border-line bg-surface text-ink hover:border-ink inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-bold transition-colors"
+                        className="border-line bg-surface text-ink hover:border-ink inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-bold transition-colors"
                       >
                         <ArrowLeft aria-hidden="true" className="size-4" />
                         {t(locale, 'search.prev')}
                       </Link>
                     ) : (
-                      <span className="border-line/60 text-muted/50 inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-bold">
+                      <span className="border-line/60 text-muted/50 inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-bold">
                         <ArrowLeft aria-hidden="true" className="size-4" />
                         {t(locale, 'search.prev')}
                       </span>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-center gap-1">
                       {pages.map((item) =>
                         item.kind === 'gap' ? (
                           <span
@@ -635,7 +492,7 @@ export function SearchPage({
                             aria-label={`${t(locale, 'search.page')} ${item.page}`}
                             aria-current={item.page === page ? 'page' : undefined}
                             className={cn(
-                              'grid size-10 place-items-center rounded-full text-sm font-bold transition-colors',
+                              'grid size-9 place-items-center rounded-lg text-[13px] font-bold transition-colors',
                               item.page === page
                                 ? 'bg-ink text-surface'
                                 : 'border-line bg-surface text-ink hover:border-ink border',
@@ -653,13 +510,13 @@ export function SearchPage({
                         params={{ locale }}
                         search={{ ...linkState, page: page + 1 }}
                         rel="next"
-                        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-extrabold transition-colors"
+                        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-extrabold transition-colors"
                       >
                         {t(locale, 'search.next')}
                         <ArrowRight aria-hidden="true" className="size-4" />
                       </Link>
                     ) : (
-                      <span className="border-line/60 text-muted/50 inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-bold">
+                      <span className="border-line/60 text-muted/50 inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-bold">
                         {t(locale, 'search.next')}
                         <ArrowRight aria-hidden="true" className="size-4" />
                       </span>

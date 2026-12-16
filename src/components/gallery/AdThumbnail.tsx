@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 
 import { ProgressiveImage } from '#/components/gallery/ProgressiveImage'
+import { ListingFallback } from '#/components/ListingFallback'
 import { cn } from '#/lib/cn'
-import type { AdImageSet } from '#/lib/domain'
+import type { AdImageSet, Locale } from '#/lib/domain'
 import { isSaveDataEnabled, useNearViewport } from '#/lib/use-image-upgrade'
 
 /**
@@ -18,6 +19,9 @@ export function AdThumbnail({
   priority = false,
   fit = 'cover',
   fallback,
+  categoryId,
+  categoryName,
+  locale = 'mk',
 }: {
   image: AdImageSet | null
   alt?: string
@@ -26,6 +30,9 @@ export function AdThumbnail({
   priority?: boolean
   fit?: 'cover' | 'contain'
   fallback?: ReactNode
+  categoryId?: number | null
+  categoryName?: string | null
+  locale?: Locale
 }) {
   const { ref, near } = useNearViewport<HTMLSpanElement>(priority)
   const enabled = priority || (near && !isSaveDataEnabled())
@@ -43,7 +50,14 @@ export function AdThumbnail({
           imgClassName={imgClassName}
         />
       ) : (
-        (fallback ?? <span className="pattern-grid bg-mintblock/50 block size-full" />)
+        (fallback ?? (
+          <ListingFallback
+            variant="compact"
+            categoryId={categoryId}
+            categoryName={categoryName}
+            locale={locale}
+          />
+        ))
       )}
     </span>
   )

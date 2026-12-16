@@ -64,11 +64,24 @@ export function splitSpecs(input: string | null | undefined): string[] {
 }
 
 /**
+ * Removes decorative pictographs/emoji and dingbats from upstream listing copy
+ * so excerpts stay clean text (no ✅/🚗/❗ clutter).
+ */
+export function stripDecorativeSymbols(input: string): string {
+  return input
+    .normalize('NFC')
+    .replace(/[\p{So}\p{Cf}]/gu, ' ')
+    .replace(/\uFE0F|\u20E3/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
  * Collapses whitespace and trims text to a word boundary near `maxLength`,
  * appending an ellipsis when shortened.
  */
 export function toExcerpt(input: string | null | undefined, maxLength = 220): string | null {
-  const normalized = (input ?? '').replace(/\s+/g, ' ').trim()
+  const normalized = stripDecorativeSymbols((input ?? '').replace(/\s+/g, ' ').trim())
   if (!normalized) return null
   if (normalized.length <= maxLength) return normalized
   const slice = normalized.slice(0, maxLength)

@@ -171,8 +171,14 @@ const DESCRIPTORS: SpecDescriptor[] = [
   { key: 'year', pattern: /година|\byear\b/, icon: 'calendar', tone: 'cobalt' },
   { key: 'mileage', pattern: /километр|mileage|\bkm\b|\bкм\b/, icon: 'gauge', tone: 'cobalt' },
   {
+    key: 'schedule',
+    pattern: /работно време|работни часови|working hours|schedule|смени|shift work/,
+    icon: 'schedule',
+    tone: 'cobalt',
+  },
+  {
     key: 'hours',
-    pattern: /работни часови|моточасови|hour meter|engine hours|\bhours\b/,
+    pattern: /моточасови|hour meter|engine hours|(?:^|\s)hours(?:\s|$)/,
     icon: 'hours',
     tone: 'butter',
   },
@@ -184,7 +190,8 @@ const DESCRIPTORS: SpecDescriptor[] = [
   },
   {
     key: 'engine',
-    pattern: /мотор\b|моторот|engine|работна зафатнина|кубика|\bcc\b|\bcm3\b/,
+    pattern:
+      /(?:^|\s)мотор(?:\s|$)|моторот|модел на мотор|волумен на мотор|engine|работна зафатнина|кубика|\bcc\b|\bcm3\b/,
     icon: 'engine',
     tone: 'butter',
   },
@@ -218,7 +225,7 @@ const DESCRIPTORS: SpecDescriptor[] = [
   },
   {
     key: 'landType',
-    pattern: /тип на земјиште|вид на земјиште|land type|земјиште/,
+    pattern: /тип на земјиште|вид на земјиште|land type/,
     icon: 'plot',
     tone: 'mint',
   },
@@ -363,12 +370,11 @@ const DESCRIPTORS: SpecDescriptor[] = [
     tone: 'mint',
   },
   {
-    key: 'schedule',
-    pattern: /работно време|working hours|schedule|смени|shift work/,
-    icon: 'schedule',
-    tone: 'cobalt',
+    key: 'salary',
+    pattern: /плата|salary|\bpay\b/,
+    icon: 'salary',
+    tone: 'butter',
   },
-  { key: 'salary', pattern: /плата|salary|\bpay\b/, icon: 'salary', tone: 'butter' },
   { key: 'education', pattern: /образование|education/, icon: 'education', tone: 'mint' },
   { key: 'license', pattern: /возачка|license|licence/, icon: 'license', tone: 'sky' },
   { key: 'languages', pattern: /јазиц|languages?/, icon: 'languages', tone: 'sky' },

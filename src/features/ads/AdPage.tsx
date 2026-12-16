@@ -267,7 +267,13 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
 
         <div className="mt-7 grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_370px] xl:gap-10">
           <div className="flex min-w-0 flex-col gap-7">
-            <AdGallery images={ad.images} title={ad.title} locale={locale} />
+            <AdGallery
+              images={ad.images}
+              title={ad.title}
+              locale={locale}
+              categoryId={ad.categoryId}
+              categoryName={ad.categoryName}
+            />
 
             {ad.description && (
               <section className="rounded-card border-ink/10 bg-surface shadow-card border p-5 sm:p-7">

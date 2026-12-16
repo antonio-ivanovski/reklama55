@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- spec popover is positioned relative to the tile row */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { BrandLogo } from '#/components/BrandLogo'
 import { bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
@@ -9,6 +9,7 @@ import type { AdSpec, Locale } from '#/lib/domain'
 import { presentSpecs, type SpecTone } from '#/lib/spec-presentation'
 import {
   buildSpecTokens,
+  identityRepeatsTitle,
   type SpecFrame,
   type SpecIdentity,
   type SpecToken,
@@ -40,14 +41,21 @@ const FRAME_CLASS: Record<SpecFrame, string> = {
 
 export type SpecTileVariant = 'row' | 'compact' | 'passport' | 'large'
 
-function FloorStackVisual({ level }: { level: number }) {
+function FloorStackVisual({ level, compact = false }: { level: number; compact?: boolean }) {
   return (
-    <span aria-hidden="true" className="flex h-6 w-4 flex-col-reverse justify-between gap-[2px]">
+    <span
+      aria-hidden="true"
+      className={cn(
+        'flex flex-col-reverse justify-between',
+        compact ? 'h-3.5 w-3 gap-px' : 'h-6 w-4 gap-[2px]',
+      )}
+    >
       {[0, 1, 2, 3, 4].map((index) => (
         <span
           key={index}
           className={cn(
-            'block h-[3px] w-full rounded-full border',
+            'block w-full rounded-full border',
+            compact ? 'h-[2px]' : 'h-[3px]',
             index === level ? 'border-ink bg-ink' : 'border-ink/25 bg-surface/85',
           )}
         />
@@ -60,10 +68,12 @@ function TallyVisual({
   count,
   max,
   shape,
+  compact = false,
 }: {
   count: number
   max: number
   shape: 'block' | 'dot'
+  compact?: boolean
 }) {
   const filled = Math.max(1, Math.min(count, max))
   return (
@@ -71,7 +81,13 @@ function TallyVisual({
       aria-hidden="true"
       className={cn(
         'flex content-center items-center justify-center',
-        shape === 'dot' ? 'w-5 flex-wrap gap-[3px]' : 'w-4 flex-wrap gap-[2px]',
+        shape === 'dot'
+          ? compact
+            ? 'w-3.5 flex-wrap gap-[2px]'
+            : 'w-5 flex-wrap gap-[3px]'
+          : compact
+            ? 'w-3.5 flex-wrap gap-[2px]'
+            : 'w-4 flex-wrap gap-[2px]',
       )}
     >
       {Array.from({ length: filled }, (_, index) => (
@@ -79,7 +95,13 @@ function TallyVisual({
           key={index}
           className={cn(
             'border-ink bg-ink block border',
-            shape === 'dot' ? 'size-[6px] rounded-full' : 'size-[7px] rounded-[2px]',
+            compact
+              ? shape === 'dot'
+                ? 'size-[4px] rounded-full'
+                : 'size-[5px] rounded-[1px]'
+              : shape === 'dot'
+                ? 'size-[6px] rounded-full'
+                : 'size-[7px] rounded-[2px]',
           )}
         />
       ))}
@@ -93,7 +115,7 @@ export function SpecVisualSlot({
   size = 'sm',
 }: {
   visual: SpecVisual
-  size?: 'sm' | 'md'
+  size?: 'inline' | 'sm' | 'md'
 }) {
   switch (visual.kind) {
     case 'brand':
@@ -101,12 +123,16 @@ export function SpecVisualSlot({
         <BrandLogo
           name={visual.logoName}
           size="sm"
-          className={cn('text-ink', size === 'md' && 'size-6')}
+          className={cn('text-ink', size === 'inline' && 'size-3.5', size === 'md' && 'size-6')}
         />
       )
     case 'glyph':
       return (
-        <SubjectVisual slug={visual.slug} size="sm" className={cn(size === 'md' && 'size-7')} />
+        <SubjectVisual
+          slug={visual.slug}
+          size="sm"
+          className={cn(size === 'inline' && 'size-3.5', size === 'md' && 'size-7')}
+        />
       )
     case 'body':
       return (
@@ -117,7 +143,12 @@ export function SpecVisualSlot({
           loading="lazy"
           decoding="async"
           draggable={false}
-          className={cn('h-auto w-8 object-contain select-none', size === 'md' && 'w-9')}
+          className={cn(
+            'h-auto object-contain select-none',
+            size === 'inline' && 'w-5',
+            size === 'sm' && 'w-6',
+            size === 'md' && 'w-8',
+          )}
         />
       )
     case 'swatch':
@@ -127,15 +158,24 @@ export function SpecVisualSlot({
           data-spec-swatch={visual.hex}
           className={cn(
             'border-ink/35 block rounded-full border',
-            size === 'md' ? 'size-6' : 'size-5',
+            size === 'inline' && 'size-3',
+            size === 'sm' && 'size-4',
+            size === 'md' && 'size-6',
           )}
           style={{ backgroundColor: visual.hex }}
         />
       )
     case 'floor':
-      return <FloorStackVisual level={visual.level} />
+      return <FloorStackVisual level={visual.level} compact={size === 'inline'} />
     case 'tally':
-      return <TallyVisual count={visual.count} max={visual.max} shape={visual.shape} />
+      return (
+        <TallyVisual
+          count={visual.count}
+          max={visual.max}
+          shape={visual.shape}
+          compact={size === 'inline'}
+        />
+      )
   }
 }
 
@@ -260,6 +300,154 @@ export function SpecIdentityLine({
       >
         {identity.text}
       </span>
+    </div>
+  )
+}
+
+/**
+ * Compact single-line metadata row for listing rows and grid cards: identity
+ * visual (brand logo or subject glyph) plus tiny inline value visuals. No
+ * boxes, slots, borders or uppercase micro-labels; the full visual tiles stay
+ * on the ad detail grid and inside the +N passport.
+ */
+export function SpecLine({
+  identity,
+  tokens,
+  locale,
+  title,
+  max,
+  className,
+}: {
+  identity: SpecIdentity | null
+  tokens: SpecToken[]
+  locale: Locale
+  /** Listing title, used to skip repeating an identity already stated there. */
+  title?: string | null
+  max?: number
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    function handlePointer(event: MouseEvent) {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', handlePointer)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handlePointer)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [open])
+
+  const hideIdentityText = identityRepeatsTitle(identity, title ?? '')
+  const showIdentityText = Boolean(identity && !hideIdentityText)
+  const showLeadingVisual = Boolean(identity)
+  const hasAnything = showLeadingVisual || tokens.length > 0
+  if (!hasAnything) return null
+  const visible = max ? tokens.slice(0, max) : tokens
+  const hidden = max ? tokens.slice(max) : []
+  const mk = locale === 'mk'
+
+  const pieces: Array<{ key: string; node: ReactNode }> = []
+  if (identity && showIdentityText) {
+    pieces.push({
+      key: 'identity',
+      node: (
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {identity.kind === 'brand' ? (
+            <BrandLogo name={identity.logoName} size="sm" className="text-ink size-3.5" />
+          ) : (
+            <SubjectVisual slug={identity.slug} size="sm" className="size-3.5" />
+          )}
+          <span className="text-ink/85 min-w-0 leading-snug font-bold break-words">
+            {identity.text}
+          </span>
+        </span>
+      ),
+    })
+  } else if (identity) {
+    pieces.push({
+      key: 'identity-visual',
+      node: (
+        <span
+          className="text-ink inline-flex shrink-0 items-center"
+          title={identity.text}
+          aria-label={identity.text}
+          role="img"
+        >
+          {identity.kind === 'brand' ? (
+            <BrandLogo name={identity.logoName} size="sm" className="size-4" />
+          ) : (
+            <SubjectVisual slug={identity.slug} size="sm" className="size-4" />
+          )}
+        </span>
+      ),
+    })
+  }
+  for (const token of visible) {
+    pieces.push({
+      key: token.key,
+      node: (
+        <span
+          title={`${token.label}: ${token.text}`}
+          lang={token.fallback && locale === 'en' ? 'mk' : undefined}
+          className="inline-flex min-w-0 items-center gap-1.5"
+        >
+          <SpecVisualSlot visual={token.visual} size="inline" />
+          <span className="min-w-0 leading-snug break-words">
+            <span className="sr-only">{token.label}: </span>
+            {token.text}
+          </span>
+        </span>
+      ),
+    })
+  }
+
+  return (
+    <div ref={rootRef} className={cn('relative min-w-0', className)}>
+      <div
+        data-spec-line
+        className="text-ink/85 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] leading-snug font-semibold"
+      >
+        {pieces.map((piece, index) => (
+          <span key={piece.key} className="inline-flex min-w-0 items-center gap-x-2">
+            {index > 0 && (
+              <span aria-hidden="true" className="text-ink/25 select-none">
+                ·
+              </span>
+            )}
+            {piece.node}
+          </span>
+        ))}
+        {hidden.length > 0 && (
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-expanded={open}
+            aria-haspopup="dialog"
+            title={
+              mk
+                ? `Прикажи уште ${hidden.length} карактеристики`
+                : `Show ${hidden.length} more details`
+            }
+            onClick={() => setOpen((value) => !value)}
+            className="text-muted hover:text-ink inline-flex h-6 shrink-0 items-center rounded px-1 text-[12px] font-bold underline decoration-dotted underline-offset-2 transition-colors focus-visible:outline-offset-2"
+          >
+            +{hidden.length}
+          </button>
+        )}
+      </div>
+      {open && <SpecPassport tokens={tokens} locale={locale} onClose={() => setOpen(false)} />}
     </div>
   )
 }

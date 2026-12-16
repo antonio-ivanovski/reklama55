@@ -1,6 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronDown, Info, RotateCcw, SlidersHorizontal } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { FilterIconChip } from '#/components/FilterIcon'
 import { CategoryPicker } from '#/components/filters/CategoryPicker'
@@ -16,7 +16,7 @@ import {
   type FilterDraftValues,
   type FilterSchema,
 } from '#/lib/filters'
-import { cleanSearchState, type SearchUrlState } from '#/lib/search-params'
+import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
 
 interface FilterFormProps {
   locale: Locale
@@ -28,9 +28,21 @@ interface FilterFormProps {
   onApplied?: () => void
 }
 
+const LIVE_DEBOUNCE_MS = 350
+
 function hasFilterValue(control: FilterControl, filters: Record<string, string>): boolean {
   if (control.kind === 'range') return Boolean(filters[control.fromKey] || filters[control.toKey])
   return Boolean(filters[control.key])
+}
+
+function controlForChange(controls: FilterControl[], key: string): FilterControl | null {
+  return (
+    controls.find((control) =>
+      control.kind === 'range'
+        ? control.fromKey === key || control.toKey === key
+        : control.key === key,
+    ) ?? null
+  )
 }
 
 export function FilterForm({
@@ -43,6 +55,7 @@ export function FilterForm({
   onApplied,
 }: FilterFormProps) {
   const navigate = useNavigate()
+  const isDesktop = variant === 'desktop'
   const [draft, setDraft] = useState<FilterDraftValues>(() => draftFromState(state))
   const [showMore, setShowMore] = useState(() => {
     const applied = draftFromState(state).filters
@@ -51,6 +64,27 @@ export function FilterForm({
     )
   })
   const [categoryLoading, setCategoryLoading] = useState(false)
+
+  const draftRef = useRef(draft)
+  const stateRef = useRef(state)
+  const schemaRef = useRef(schema)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const optimisticKeyRef = useRef<string | null>(null)
+  const pendingKeysRef = useRef<Set<string>>(new Set())
+  const stateKey = buildSearchQueryString(state)
+  const lastStateKeyRef = useRef(stateKey)
+
+  // Keep the latest draft/state/schema available to debounced timers and
+  // write handlers without reading refs during render.
+  useEffect(() => {
+    draftRef.current = draft
+  }, [draft])
+  useEffect(() => {
+    stateRef.current = state
+  }, [state])
+  useEffect(() => {
+    schemaRef.current = schema
+  }, [schema])
 
   const activeCategory = state.cat
     ? (taxonomy.categories.find((category) => category.id === state.cat) ?? null)
@@ -65,23 +99,114 @@ export function FilterForm({
   ).length
   const cities = rootCities(taxonomy)
 
+  // Sync the local draft when the URL changes externally (chip removal, back/forward,
+  // category change, reset). Local live navigations are recognised by their key so
+  // typing and focus stay untouched.
+  useEffect(() => {
+    if (!isDesktop) return
+    if (stateKey === lastStateKeyRef.current) return
+    lastStateKeyRef.current = stateKey
+    if (optimisticKeyRef.current === stateKey) {
+      optimisticKeyRef.current = null
+      pendingKeysRef.current.delete(stateKey)
+      return
+    }
+    if (pendingKeysRef.current.has(stateKey)) {
+      pendingKeysRef.current.delete(stateKey)
+      return
+    }
+    pendingKeysRef.current.clear()
+    optimisticKeyRef.current = null
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    const synced = draftFromState(state)
+    draftRef.current = synced
+    setDraft(synced)
+  }, [isDesktop, state, stateKey])
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current)
+    },
+    [],
+  )
+
+  const previousMoreCountRef = useRef(activeMoreCount)
+  useEffect(() => {
+    const previous = previousMoreCountRef.current
+    previousMoreCountRef.current = activeMoreCount
+    if (isDesktop && activeMoreCount > 0 && previous === 0) setShowMore(true)
+  }, [activeMoreCount, isDesktop])
+
+  function clearTimer() {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  function pushLiveDraft(nextDraft: FilterDraftValues) {
+    const effective = cleanSearchState(
+      composeFilterState(stateRef.current, nextDraft, schemaRef.current),
+    )
+    const nextKey = buildSearchQueryString(effective)
+    const currentKey = buildSearchQueryString(stateRef.current)
+    if (nextKey === currentKey && pendingKeysRef.current.size === 0) return
+    optimisticKeyRef.current = nextKey
+    pendingKeysRef.current.add(nextKey)
+    void navigate({
+      to: '/$locale/search',
+      params: { locale },
+      search: effective,
+      replace: true,
+      resetScroll: false,
+    })
+  }
+
+  function applyLiveNow(nextDraft: FilterDraftValues) {
+    if (!isDesktop) return
+    clearTimer()
+    pushLiveDraft(nextDraft)
+  }
+
+  function scheduleLive() {
+    if (!isDesktop) return
+    clearTimer()
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null
+      pushLiveDraft(draftRef.current)
+    }, LIVE_DEBOUNCE_MS)
+  }
+
   function updateCore(field: 'q' | 'city' | 'priceFrom' | 'priceTo', value: string) {
-    setDraft((current) => ({ ...current, [field]: value }))
+    const nextDraft = { ...draftRef.current, [field]: value }
+    draftRef.current = nextDraft
+    setDraft(nextDraft)
+    if (field === 'city') applyLiveNow(nextDraft)
+    else scheduleLive()
   }
 
   function updateFilter(key: string, value: string) {
-    setDraft((current) => ({
-      ...current,
-      filters: setDraftFilterValue(current.filters, schema, key, value),
-    }))
+    const nextFilters = setDraftFilterValue(draftRef.current.filters, schemaRef.current, key, value)
+    const nextDraft = { ...draftRef.current, filters: nextFilters }
+    draftRef.current = nextDraft
+    setDraft(nextDraft)
+    const control = controlForChange(schemaRef.current.controls, key)
+    if (control?.kind === 'select') applyLiveNow(nextDraft)
+    else scheduleLive()
   }
 
   async function applyCategory(categoryId: number | null) {
+    clearTimer()
     setCategoryLoading(true)
+    pendingKeysRef.current.clear()
+    optimisticKeyRef.current = null
     try {
       const raw = composeFilterState(
-        { ...state, cat: undefined },
-        { ...draft, filters: {} },
+        { ...stateRef.current, cat: undefined },
+        { ...draftRef.current, filters: {} },
         null,
         { includeCategory: false, clearFilters: true },
       )
@@ -94,8 +219,28 @@ export function FilterForm({
   }
 
   async function submitSearch() {
-    const raw = composeFilterState(state, draft, schema)
+    clearTimer()
+    const raw = composeFilterState(stateRef.current, draftRef.current, schemaRef.current)
     const effective = cleanSearchState(raw)
+    if (isDesktop) {
+      const nextKey = buildSearchQueryString(effective)
+      if (
+        nextKey === buildSearchQueryString(stateRef.current) &&
+        pendingKeysRef.current.size === 0
+      ) {
+        return
+      }
+      optimisticKeyRef.current = nextKey
+      pendingKeysRef.current.add(nextKey)
+      await navigate({
+        to: '/$locale/search',
+        params: { locale },
+        search: effective,
+        replace: true,
+        resetScroll: false,
+      })
+      return
+    }
     await navigate({ to: '/$locale/search', params: { locale }, search: effective })
     onApplied?.()
   }
@@ -105,20 +250,36 @@ export function FilterForm({
     void submitSearch()
   }
 
+  function handleReset() {
+    clearTimer()
+    pendingKeysRef.current.clear()
+    optimisticKeyRef.current = null
+    onApplied?.()
+  }
+
+  function handleEnterKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (!isDesktop || event.key !== 'Enter') return
+    event.preventDefault()
+    void submitSearch()
+  }
+
   const resetSearch: SearchUrlState = {}
   if (state.sort === 'price_asc') resetSearch.sort = 'price_asc'
   if (state.view === 'grid') resetSearch.view = 'grid'
 
   const applyLabel = locale === 'mk' ? 'Прикажи резултати' : 'Show results'
-  const resetLabel = locale === 'mk' ? 'Исчисти' : 'Clear'
-  const moreLabel = locale === 'mk' ? 'Уште филтри' : 'More filters'
+  const resetLabel =
+    locale === 'mk' ? (isDesktop ? 'Исчисти сè' : 'Исчисти') : isDesktop ? 'Clear all' : 'Clear'
+  const moreLabel = locale === 'mk' ? 'Повеќе филтри' : 'More filters'
+  const liveLabel =
+    locale === 'mk' ? 'Резултатите се ажурираат автоматски' : 'Results update automatically'
 
   return (
     <form
       action={`/${locale}/search`}
       method="get"
       onSubmit={handleSubmit}
-      className="flex min-w-0 flex-col gap-5"
+      className="flex min-w-0 flex-col gap-4"
       noValidate
     >
       {state.sort === 'price_asc' && <input type="hidden" name="sort" value="price_asc" />}
@@ -128,7 +289,7 @@ export function FilterForm({
         <input key={key} type="hidden" name={key} value={value} />
       ))}
 
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2">
         <CategoryPicker
           locale={locale}
           taxonomy={taxonomy}
@@ -152,7 +313,7 @@ export function FilterForm({
         )}
 
         {state.cat && schema.controls.length === 0 && hasChildren && (
-          <p className="border-ink/10 bg-canvas/70 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed font-medium">
+          <p className="border-line bg-canvas/70 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed font-medium">
             <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <span>
               {locale === 'mk'
@@ -162,7 +323,7 @@ export function FilterForm({
           </p>
         )}
         {state.cat && schema.controls.length === 0 && !hasChildren && (
-          <p className="border-ink/10 bg-canvas/70 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed font-medium">
+          <p className="border-line bg-canvas/70 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed font-medium">
             <SlidersHorizontal aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <span>
               {locale === 'mk'
@@ -173,10 +334,10 @@ export function FilterForm({
         )}
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <label
           htmlFor={`${idPrefix}-q`}
-          className="text-ink inline-flex items-center gap-2 text-sm font-bold"
+          className="text-ink inline-flex items-center gap-2 text-[13px] font-bold"
         >
           <FilterIconChip slug="search" tone="cobalt" size="sm" />
           {locale === 'mk' ? 'Клучен збор' : 'Keyword'}
@@ -187,16 +348,17 @@ export function FilterForm({
           type="search"
           value={draft.q}
           onChange={(event) => updateCore('q', event.target.value)}
+          onKeyDown={handleEnterKey}
           placeholder={locale === 'mk' ? 'Пр. Volkswagen Golf' : 'E.g. Volkswagen Golf'}
           autoComplete="off"
-          className="border-line bg-surface text-ink placeholder:text-muted/70 focus:border-cobalt h-12 w-full rounded-xl border px-3.5 text-base font-medium transition-colors"
+          className="border-line bg-surface text-ink placeholder:text-muted/70 focus:border-cobalt h-10 w-full rounded-xl border px-3 text-[13px] font-medium transition-colors"
         />
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <label
           htmlFor={`${idPrefix}-city`}
-          className="text-ink inline-flex items-center gap-2 text-sm font-bold"
+          className="text-ink inline-flex items-center gap-2 text-[13px] font-bold"
         >
           <FilterIconChip slug="map-pin" tone="mint" size="sm" />
           {locale === 'mk' ? 'Локација' : 'Location'}
@@ -207,7 +369,7 @@ export function FilterForm({
             name="city"
             value={draft.city}
             onChange={(event) => updateCore('city', event.target.value)}
-            className="border-line bg-surface text-ink focus:border-cobalt h-12 w-full appearance-none rounded-xl border pr-9 pl-3.5 text-sm font-semibold transition-colors"
+            className="border-line bg-surface text-ink focus:border-cobalt h-10 w-full appearance-none rounded-xl border pr-8 pl-3 text-[13px] font-semibold transition-colors"
           >
             <option value="">
               {locale === 'mk' ? 'Цела Македонија' : 'All of North Macedonia'}
@@ -220,21 +382,23 @@ export function FilterForm({
           </select>
           <ChevronDown
             aria-hidden="true"
-            className="text-muted pointer-events-none absolute right-3 size-4"
+            className="text-muted pointer-events-none absolute right-2.5 size-4"
           />
         </span>
       </div>
 
       <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className="text-ink mb-2 text-sm font-bold">
-          <span className="inline-flex items-center gap-2">
-            <FilterIconChip slug="price" tone="butter" size="sm" />
-            {locale === 'mk' ? 'Цена (€)' : 'Price (€)'}
-          </span>
+        <legend className="text-ink mb-1.5 inline-flex items-center gap-2 text-[13px] font-bold">
+          <FilterIconChip slug="price" tone="butter" size="sm" />
+          {locale === 'mk' ? 'Цена (€)' : 'Price (€)'}
         </legend>
-        <div className="grid grid-cols-2 gap-2.5">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-muted text-xs font-semibold">
+        <div className="border-line bg-surface focus-within:border-cobalt grid grid-cols-[1fr_auto_1fr] items-center rounded-xl border transition-colors">
+          <label className="relative block min-w-0">
+            <span className="sr-only">{locale === 'mk' ? 'Цена од' : 'Price from'}</span>
+            <span
+              aria-hidden="true"
+              className="text-muted pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[10px] font-bold tracking-wide uppercase"
+            >
               {locale === 'mk' ? 'Од' : 'From'}
             </span>
             <input
@@ -245,12 +409,18 @@ export function FilterForm({
               step={50}
               value={draft.priceFrom}
               onChange={(event) => updateCore('priceFrom', event.target.value)}
+              onKeyDown={handleEnterKey}
               placeholder="0"
-              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors"
+              className="text-ink placeholder:text-muted/60 h-10 w-full rounded-l-xl bg-transparent pr-1.5 pl-9 text-[13px] font-semibold tabular-nums outline-none"
             />
           </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-muted text-xs font-semibold">
+          <span aria-hidden="true" className="bg-line h-5 w-px" />
+          <label className="relative block min-w-0">
+            <span className="sr-only">{locale === 'mk' ? 'Цена до' : 'Price to'}</span>
+            <span
+              aria-hidden="true"
+              className="text-muted pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[10px] font-bold tracking-wide uppercase"
+            >
               {locale === 'mk' ? 'До' : 'To'}
             </span>
             <input
@@ -261,18 +431,19 @@ export function FilterForm({
               step={50}
               value={draft.priceTo}
               onChange={(event) => updateCore('priceTo', event.target.value)}
+              onKeyDown={handleEnterKey}
               placeholder="∞"
-              className="border-line bg-surface text-ink placeholder:text-muted/60 focus:border-cobalt h-11 w-full rounded-xl border px-3.5 text-sm font-semibold tabular-nums transition-colors"
+              className="text-ink placeholder:text-muted/60 h-10 w-full rounded-r-xl bg-transparent pr-2.5 pl-8 text-[13px] font-semibold tabular-nums outline-none"
             />
           </label>
         </div>
       </fieldset>
 
       {categoryLoading ? (
-        <output className="flex flex-col gap-4" aria-live="polite">
+        <output className="flex flex-col gap-3.5" aria-live="polite">
           <span className="sr-only">{locale === 'mk' ? 'Се вчитува…' : 'Loading…'}</span>
           {[0, 1, 2].map((item) => (
-            <div key={item} className="flex flex-col gap-2" aria-hidden="true">
+            <div key={item} className="flex flex-col gap-1.5" aria-hidden="true">
               <span className="bg-line/80 block h-3.5 w-24 animate-pulse rounded-full" />
               <span className="bg-line/60 block h-10 w-full animate-pulse rounded-xl" />
             </div>
@@ -281,7 +452,7 @@ export function FilterForm({
       ) : (
         <>
           {primaryControls.length > 0 && (
-            <div className="border-line/70 flex flex-col gap-5 border-t pt-5">
+            <div className="flex flex-col gap-3.5">
               {primaryControls.map((control) => {
                 const controlId = control.kind === 'range' ? control.fromKey : control.key
                 return (
@@ -301,18 +472,18 @@ export function FilterForm({
           )}
 
           {moreControls.length > 0 && (
-            <div className="border-line/70 flex flex-col gap-4 border-t pt-4">
+            <div className="border-line/80 flex flex-col gap-3 border-t pt-3">
               <button
                 type="button"
                 aria-expanded={showMore}
                 onClick={() => setShowMore((value) => !value)}
-                className="text-ink hover:text-cobalt flex items-center justify-between gap-2 text-left text-sm font-extrabold transition-colors"
+                className="text-ink hover:text-cobalt flex items-center justify-between gap-2 text-left text-[13px] font-extrabold transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
                   <SlidersHorizontal aria-hidden="true" className="text-muted size-4 shrink-0" />
                   {moreLabel}
                   {activeMoreCount > 0 && (
-                    <span className="bg-ink text-surface ml-1 inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold">
+                    <span className="border-ink/15 bg-canvas text-ink inline-grid h-5 min-w-5 place-items-center rounded-full border px-1.5 text-[11px] font-extrabold tabular-nums">
                       {activeMoreCount}
                     </span>
                   )}
@@ -326,7 +497,7 @@ export function FilterForm({
                 />
               </button>
               {showMore && (
-                <div className="flex flex-col gap-5">
+                <div className="flex flex-col gap-3.5">
                   {moreControls.map((control) => {
                     const controlId = control.kind === 'range' ? control.fromKey : control.key
                     return (
@@ -349,33 +520,45 @@ export function FilterForm({
         </>
       )}
 
-      <div
-        className={cn(
-          'flex flex-col gap-2.5',
-          variant === 'sheet'
-            ? 'border-line bg-surface sticky bottom-0 z-20 -mx-5 mt-1 border-t px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]'
-            : 'border-line/70 border-t pt-4',
-        )}
-      >
-        <button
-          type="submit"
-          disabled={categoryLoading}
-          className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors disabled:opacity-60"
-        >
-          <SlidersHorizontal aria-hidden="true" className="size-4" />
-          {applyLabel}
-        </button>
-        <Link
-          to="/$locale/search"
-          params={{ locale }}
-          search={resetSearch}
-          onClick={() => onApplied?.()}
-          className="text-muted hover:bg-canvas hover:text-ink inline-flex h-10 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors"
-        >
-          <RotateCcw aria-hidden="true" className="size-4" />
-          {resetLabel}
-        </Link>
-      </div>
+      {isDesktop ? (
+        <div className="border-line/80 flex items-center justify-between gap-2 border-t pt-3">
+          <p className="text-muted inline-flex items-center gap-1.5 text-[11px] leading-tight font-semibold">
+            <span aria-hidden="true" className="bg-success size-1.5 shrink-0 rounded-full" />
+            {liveLabel}
+          </p>
+          <Link
+            to="/$locale/search"
+            params={{ locale }}
+            search={resetSearch}
+            onClick={handleReset}
+            className="text-muted hover:bg-canvas hover:text-ink inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[12px] font-bold transition-colors"
+          >
+            <RotateCcw aria-hidden="true" className="size-3.5" />
+            {resetLabel}
+          </Link>
+        </div>
+      ) : (
+        <div className="border-line bg-surface sticky bottom-0 z-20 -mx-5 mt-1 flex flex-col gap-2 border-t px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button
+            type="submit"
+            disabled={categoryLoading}
+            className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors disabled:opacity-60"
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-4" />
+            {applyLabel}
+          </button>
+          <Link
+            to="/$locale/search"
+            params={{ locale }}
+            search={resetSearch}
+            onClick={handleReset}
+            className="text-muted hover:bg-canvas hover:text-ink inline-flex h-10 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors"
+          >
+            <RotateCcw aria-hidden="true" className="size-4" />
+            {resetLabel}
+          </Link>
+        </div>
+      )}
     </form>
   )
 }

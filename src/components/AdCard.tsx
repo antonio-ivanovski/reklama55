@@ -2,16 +2,17 @@ import { Link } from '@tanstack/react-router'
 import { Clock, MapPin, Ruler } from 'lucide-react'
 
 import { AdActions } from '#/components/AdActions'
-import { AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
+import { AdDiscountBadge, AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { GalleryCarousel } from '#/components/gallery/GalleryCarousel'
-import { SpecIdentityLine, SpecTiles } from '#/components/SpecPills'
+import { ListingFallback } from '#/components/ListingFallback'
+import { SpecLine } from '#/components/SpecPills'
 import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
 import { useDisplayCurrency } from '#/lib/currency'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 import { formatAdAge } from '#/lib/format'
-import { formatPricePerSqm, isPostedToday, listingPricePerSqm } from '#/lib/listing-facts'
+import { formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
 import { presentAdSpecs } from '#/lib/spec-presentation'
 import { buildSpecView } from '#/lib/spec-visuals'
 
@@ -38,19 +39,18 @@ export function AdCard({
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
   const age = formatAdAge(ad, locale)
-  const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
-  const pricePerSqm = listingPricePerSqm(ad)
-  const postedToday = !ad.badges.isNew && isPostedToday(ad.publishedAt)
+  const pricePerSqm = listingPricePerSqm(ad, enrichment?.specs)
   const pills = presentAdSpecs({ specs: ad.specs }, enrichment, locale)
   const specView = buildSpecView(pills, {
     categoryId: ad.categoryId,
     categoryName: ad.categoryName,
     locale,
   })
+  const hasSpecs = Boolean(specView.identity) || specView.tokens.length > 0
 
   return (
     <article className={cn('group relative flex min-w-0 flex-col', className)}>
-      <div className="rounded-card border-ink/10 bg-line relative aspect-[4/3] overflow-hidden border">
+      <div className="rounded-card border-line bg-line relative aspect-[4/3] overflow-hidden border">
         {ad.images.length > 0 ? (
           <GalleryCarousel
             images={ad.images}
@@ -80,7 +80,12 @@ export function AdCard({
                 className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
               />
             ) : (
-              <span className="pattern-grid bg-mintblock/50 block size-full transition-transform duration-700 group-hover:scale-[1.02]" />
+              <ListingFallback
+                categoryId={ad.categoryId}
+                categoryName={ad.categoryName}
+                locale={locale}
+                className="transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+              />
             )}
           </Link>
         )}
@@ -99,8 +104,8 @@ export function AdCard({
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2.5 px-1 pt-3.5 pb-1">
-        <div className="text-muted flex items-center justify-between gap-3 text-[12px] font-semibold">
+      <div className="flex flex-1 flex-col gap-2 px-0.5 pt-3 pb-1">
+        <div className="text-muted flex items-center justify-between gap-3 text-[11.5px] font-semibold">
           <span className="inline-flex min-w-0 items-center gap-1">
             {showCategory && categoryLabel ? (
               <>
@@ -117,12 +122,12 @@ export function AdCard({
             )}
           </span>
           <span className="inline-flex shrink-0 items-center gap-1">
-            <Clock aria-hidden="true" className="size-3.5 shrink-0" />
+            <Clock aria-hidden="true" className="size-3 shrink-0" />
             {age}
           </span>
         </div>
 
-        <h3 className="text-ink group-hover:text-cobalt text-[16px] leading-snug font-bold tracking-[-0.01em] transition-colors">
+        <h3 className="text-ink group-hover:text-cobalt text-[15.5px] leading-snug font-bold tracking-[-0.01em] transition-colors">
           <Link
             to="/$locale/ad/$adId"
             params={{ locale, adId: String(ad.id) }}
@@ -132,37 +137,37 @@ export function AdCard({
           </Link>
         </h3>
 
-        <SpecIdentityLine identity={specView.identity} compact className="-mt-0.5" />
+        <SpecLine
+          identity={specView.identity}
+          tokens={specView.tokens}
+          locale={locale}
+          title={ad.title}
+          max={3}
+          className="-mt-0.5"
+        />
 
-        {specView.tokens.length > 0 ? (
-          <SpecTiles tokens={specView.tokens} locale={locale} max={2} variant="compact" />
-        ) : enrichmentLoading && !specView.identity ? (
+        {!hasSpecs && enrichmentLoading ? (
           <div className="flex flex-col gap-1.5" aria-hidden="true">
-            <span className="bg-line/80 block h-8 w-full animate-pulse rounded-lg" />
+            <span className="bg-line/80 block h-3 w-3/4 animate-pulse rounded-full" />
           </div>
         ) : null}
 
         {pricePerSqm && (
-          <p className="text-muted inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums">
-            <Ruler aria-hidden="true" className="size-3.5 shrink-0" />
+          <p className="text-muted inline-flex items-center gap-1 text-[11.5px] font-semibold tabular-nums">
+            <Ruler aria-hidden="true" className="size-3 shrink-0" />
             {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
           </p>
         )}
 
-        <div className="text-muted mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[13px]">
+        <div className="text-muted mt-auto flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-1 text-[12px]">
           {ad.cityName && (
             <span className="inline-flex min-w-0 items-center gap-1">
-              <MapPin aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+              <MapPin aria-hidden="true" className="text-cobalt size-3 shrink-0" />
               <span className="truncate">{ad.cityName}</span>
             </span>
           )}
-          <AdStatusStamps
-            badges={ad.badges}
-            price={ad.price}
-            locale={locale}
-            postedToday={postedToday}
-            hasDiscount={hasDiscount}
-          />
+          <AdDiscountBadge price={ad.price} locale={locale} />
+          <AdStatusStamps badges={ad.badges} locale={locale} />
         </div>
       </div>
     </article>

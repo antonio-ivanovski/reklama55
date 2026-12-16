@@ -692,3 +692,50 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   local smoke across home tiles, cars search (category row, body silhouettes, brand row, fuel
   chips, hero labels, spec tiles), houses, motorcycles and category hub pages; no asset 404s or
   console errors.
+
+---
+
+## 8. UI/UX cleanup slice (2026-12-16, implemented)
+
+- [x] **U1 Header & preferences:** compact white sticky header (`h-16`), concise desktop primary nav
+  (account moved to the right utility cluster), one prominent `Објави оглас` CTA, and
+  `PreferencesMenu` grouping language (`МК`/`EN` real links preserving path/query) and `€`/`MKD`
+  display toggles in one accessible popover (also inside the mobile menu). `switchLocaleHref`
+  keeps the current locale pathname intact; shell tests cover popover, focus restore and mobile
+  menu.
+- [x] **U2 Single filter source of truth:** `BrowseRail` is category-only (top-level/sibling/child/
+  parent tiles, no hero quick-filter rows, no inline brand search); `filter-heroes.ts` keeps only
+  shared value mappings (`carBodyVariant`, `colorSwatchHex`, `fuelVisualKey`, `fuelSubjectIcon`).
+  All facets (brand, model, year, mileage primary; fuel/body/gearbox/advanced under collapsible
+  `Повеќе филтри` with active-count badge and auto-open) live in the sidebar `FilterForm` card.
+  Car `FILTER_PRIORITY` primary = brand/model/year/mileage; `getFilterSchema` cache key bumped to
+  `filters:v2`.
+- [x] **U3 Live filters & searchable controls:** desktop `FilterForm` applies selects/chips
+  immediately (`replace`, `resetScroll: false`) and keyword/price/ranges after a ~350ms debounce
+  without remounting/losing focus; external URL changes sync the draft; pending timers reset on
+  reset/category changes. Mobile sheet keeps draft + sticky `Прикажи резултати`/Clear. Searchable
+  comboboxes/pickers place the search input first in the popover, directly before the selectable
+  `Сите/All` option; brand options show `BrandLogo`, fuel/body chips show custom fuel glyphs/body
+  silhouettes. Tests cover live/debounced apply, no focus/remount loss, external sync, sheet
+  batching and search-before-All ordering.
+- [x] **U4 Results toolbar & section hierarchy:** extracted `ResultsToolbar` with result count/page
+  info, uniform-height sort/view toggles, optional page action (assistant link), save search, and a
+  single compact row of removable active-filter chips + clear all. Promoted/organic sections use
+  calm text labels + hairline instead of tinted banners; pagination and controls share the updated
+  radius/border tokens.
+- [x] **U5 Cards, inline visuals & fallback:** `SpecLine` renders one compact inline value-aware
+  metadata row (tiny logo/glyph/silhouette/swatch/floor/tally + values, `·` separators, quiet `+N`
+  passport trigger; no boxed tiles/micro-labels on cards; repeated brand/model identity text
+  omitted, logo kept). Full visual tiles stay on ad detail `SpecGrid`, passport and compare.
+  `SpecPills.tsx` sizing fixes both inline and compact body silhouettes. `ListingRow`/`AdCard` use
+  straight `AdPriceTag` rail vs rotated photo variants, group previous price + `AdDiscountBadge`
+  with price, show quiet status cues only (company/new/urgent; no duplicate “today” pill), clean
+  2-line excerpts with decorative emoji/dingbats stripped via `stripDecorativeSymbols`, and
+  `ListingFallback` (category illustration + `Нема слика`/`No photo`) replaces pattern-grid
+  placeholders in rows/cards/ad gallery/thumbnails. Row galleries drop the default thumbnail strip;
+  ad detail and lightbox keep thumbnails. Card price/m² now uses enriched specs too.
+- [x] **U6 Tokens, docs & verification:** `--radius-card` tightened to 14px, lighter
+  `shadow-card`/`shadow-lift`, consistent `border-line` hairlines; updated `docs/design.md`,
+  `docs/spec.md` and this section; `bun run check`, `bun test` (414 pass) and `bun run build`
+  pass; desktop/mobile browser smoke confirmed header, category rail, toolbar, sidebar live
+  filters, brand combobox (search before All), cards and grid view with no layout overflow.

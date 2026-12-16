@@ -202,7 +202,11 @@ describe('filter control ordering priors', () => {
       schema.controls
         .filter((entry) => entry.group === 'primary')
         .map((entry) => (entry.kind === 'range' ? entry.fromKey : entry.key)),
-    ).toEqual(['f31', 'f32', 'f38', 'f35', 'f33_from'])
+    ).toEqual(['f31', 'f32', 'f33_from'])
+    // Secondary car facets live in the collapsible "more filters" group.
+    expect(findSelect(schema, 'f38').group).toBe('more')
+    expect(findSelect(schema, 'f35').group).toBe('more')
+    expect(findSelect(schema, 'f37').group).toBe('more')
     expect(findSelect(schema, 'f32').dependsOn).toBe('f31')
 
     expect(findSelect(schema, 'f31').options.map((option) => option.label)).toEqual([

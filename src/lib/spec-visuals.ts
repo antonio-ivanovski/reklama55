@@ -155,9 +155,9 @@ const FOOD_SLUG_PATTERN =
 const SERVICE_SLUG_PATTERN =
   /service|agency|repair|salon|studio|hotel|motel|kindergarten|tutoring|transport|delivery|translation|photography|rental|rent-a|wedding|party|event|funeral|security|cleaning|construction|installation|maintenance|towing|storage-rental/
 const BUSINESS_TOOLS_SLUG_PATTERN =
-  /business|tool|industrial|machine|workshop|workroom|safety-and-security|electrical-and-electronic-equipment|power-and-generators|solar|metallurgy|manufacturing|raw-materials|wholesale|packaging|consumables|professional-tools/
+  /business|tool|industrial|machine|workshop|workroom|safety-and-security|electrical-and-electronic-equipment|power-and-generators|solar|metallurgy|manufacturing|raw-materials|wholesale|packaging|consumables|professional-tools|construction-equipment/
 const FASHION_ROOT_ID = 396
-const KIDS_ROOT_ID = 1287
+const KIDS_ROOT_ID = 856
 const SPORTS_ROOT_ID = 1063
 const JOBS_ROOT_ID = 1256
 const SERVICES_ROOT_ID = 1255
@@ -213,10 +213,10 @@ export function specFamilyFor(
   if (SPORTS_SLUG_PATTERN.test(slug) || categoryId === SPORTS_ROOT_ID) return 'sports'
   if (PET_SLUG_PATTERN.test(slug) || categoryId === PETS_ROOT_ID) return 'pets'
   if (FOOD_SLUG_PATTERN.test(slug) || categoryId === FOOD_ROOT_ID) return 'food'
-  if (SERVICE_SLUG_PATTERN.test(slug) || categoryId === SERVICES_ROOT_ID) return 'services'
   if (BUSINESS_TOOLS_SLUG_PATTERN.test(slug) || categoryId === BUSINESS_ROOT_ID) {
     return 'business-tools'
   }
+  if (SERVICE_SLUG_PATTERN.test(slug) || categoryId === SERVICES_ROOT_ID) return 'services'
 
   // Category title fallback for unknown / unmapped ids.
   if (/avtomobil|\bcars?\b/.test(foldedName)) return 'cars'
@@ -530,6 +530,7 @@ export function conditionGlyphFor(localeText: string): SubjectIconSlug {
 
 export function homeTypeGlyphFor(value: string): SubjectIconSlug {
   const folded = foldText(value)
+  if (/ostanato|\bother\b|\bdrugo\b/.test(folded)) return 'home-other'
   if (/multi|povekje|kolektiv/.test(folded)) return 'home-multifamily'
   if (/dupleks|duplex|lepena|townhouse/.test(folded)) return 'home-townhouse'
   if (/polovina|\bhalf\b/.test(folded)) return 'home-half'
@@ -538,7 +539,7 @@ export function homeTypeGlyphFor(value: string): SubjectIconSlug {
   if (/edna semejna|edna-semejna|samostojna|single|detached/.test(folded)) return 'home-single'
   if (/zgrada|building|block|zgrad/.test(folded)) return 'building'
   if (/kukja|house/.test(folded)) return 'house-type'
-  if (/stan|apartment|flat|garson|garsona/.test(folded)) return 'building'
+  if (/(?:^|\s)stan(?:\s|$)|apartment|flat|garson|garsona/.test(folded)) return 'building'
   return 'home-other'
 }
 
@@ -851,6 +852,18 @@ export function buildSpecView(
   const tokens = pills.map((pill) => makeToken(pill, family))
   const { identity, remaining } = buildIdentity(tokens, profile, locale)
   return { identity, tokens: sortTokensByProfile(remaining, profile) }
+}
+
+export function identityRepeatsTitle(identity: SpecIdentity | null, title: string): boolean {
+  if (!identity || identity.kind !== 'brand') return false
+  const words = foldText(identity.text)
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= 2)
+  if (words.length === 0) return false
+  const titleText = ` ${foldText(title)} `
+  return words.some(
+    (word) => titleText.includes(` ${word} `) || (word.length >= 5 && titleText.includes(word)),
+  )
 }
 
 /** Builds all specs as visual tokens (used by detail spec grids and compare). */

@@ -129,8 +129,8 @@ export function SaveButton({
           'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
           saved
-            ? 'border-ink bg-butter text-ink shadow-tag -translate-y-0.5'
-            : 'border-ink/15 bg-surface/95 text-ink hover:border-ink hover:bg-butter/50',
+            ? 'border-ink bg-butter text-ink'
+            : 'border-line bg-surface/95 text-ink hover:border-ink hover:bg-canvas',
           className,
         )}
       >
@@ -206,8 +206,8 @@ export function CompareButton({
           'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
           inCompare
-            ? 'border-ink bg-cobalt text-surface shadow-tag -translate-y-0.5'
-            : 'border-ink/15 bg-surface/95 text-ink hover:border-ink hover:bg-skyblock/50',
+            ? 'border-ink bg-ink text-surface'
+            : 'border-line bg-surface/95 text-ink hover:border-ink hover:bg-canvas',
           className,
         )}
       >

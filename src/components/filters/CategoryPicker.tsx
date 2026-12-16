@@ -125,7 +125,7 @@ export function CategoryPicker({
           }
           setOpen(!open)
         }}
-        className="border-line bg-surface text-ink hover:border-ink focus:border-cobalt flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-left text-sm font-semibold transition-colors"
+        className="border-line bg-surface text-ink hover:border-ink focus:border-cobalt flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left text-[13px] font-semibold transition-colors"
       >
         {activeCategory ? (
           <CategoryVisualTile
@@ -163,7 +163,7 @@ export function CategoryPicker({
       {open && (
         <div
           className={cn(
-            'border-ink/15 bg-surface shadow-lift z-30 rounded-2xl border p-3',
+            'border-ink/15 bg-surface shadow-lift z-30 rounded-xl border p-2.5',
             variant === 'popover' ? 'absolute inset-x-0 top-full mt-2' : 'mt-2',
           )}
         >
@@ -188,7 +188,7 @@ export function CategoryPicker({
                 locale === 'mk' ? 'Пр. автомобили, гуми, станови…' : 'E.g. cars, tyres, apartments…'
               }
               autoComplete="off"
-              className="text-ink placeholder:text-muted/70 h-11 w-full min-w-0 bg-transparent text-sm font-medium"
+              className="text-ink placeholder:text-muted/70 h-10 w-full min-w-0 appearance-none bg-transparent text-[13px] font-medium outline-none [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button

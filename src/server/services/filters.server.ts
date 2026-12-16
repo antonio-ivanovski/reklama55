@@ -16,7 +16,7 @@ export async function getFilterSchema(
   if (categoryId == null || !Number.isInteger(categoryId) || categoryId <= 0) {
     return { categoryId: 0, controls: [] }
   }
-  return await cachedJson(`filters:v1:cat:${categoryId}`, FILTER_SCHEMA_TTL_SECONDS, async () => {
+  return await cachedJson(`filters:v2:cat:${categoryId}`, FILTER_SCHEMA_TTL_SECONDS, async () => {
     const response = await upstreamRequest('GetSearchProperties', searchPropertiesResponseSchema, {
       query: { catId: categoryId },
     })

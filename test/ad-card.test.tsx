@@ -153,4 +153,20 @@ describe('AdCard', () => {
       document.querySelector('img[src="https://reklama5.mk/photos/small/a.jpg"]'),
     ).not.toBeNull()
   })
+
+  test('shows a category illustration fallback when a card has no photo', async () => {
+    await renderAdCard(
+      makeAd({
+        images: [],
+        imageUrl: null,
+        categoryId: 24,
+        categoryName: 'Автомобили',
+        imageCount: 0,
+      }),
+    )
+
+    expect(screen.getByText('Нема слика')).toBeTruthy()
+    expect(document.querySelector('.pattern-grid')).toBeNull()
+    expect(document.querySelector('img[src^="/illustrations/categories/"]')).not.toBeNull()
+  })
 })

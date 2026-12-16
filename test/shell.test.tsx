@@ -78,7 +78,7 @@ function getMenuPanel(): HTMLElement {
 }
 
 describe('SiteHeader', () => {
-  test('renders icon navigation to every v1 surface with active state and post CTA', async () => {
+  test('renders primary navigation, account action, preferences and post CTA', async () => {
     await renderShell('/mk')
 
     const mainNav = await screen.findByRole('navigation', { name: 'Главна навигација' })
@@ -88,13 +88,12 @@ describe('SiteHeader', () => {
       ['Зачувани', '/mk/saved'],
       ['Спореди', '/mk/compare'],
       ['Асистент', '/mk/agent'],
-      ['Профил', '/mk/account'],
     ]
     for (const [name, href] of expectedLinks) {
       const link = within(mainNav).getByRole('link', { name })
       expect(link.getAttribute('href')).toBe(href)
-      expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
     }
+    expect(within(mainNav).queryByRole('link', { name: 'Профил' })).toBeNull()
     expect(within(mainNav).getByRole('link', { name: 'Дома' }).getAttribute('aria-current')).toBe(
       'page',
     )
@@ -102,12 +101,19 @@ describe('SiteHeader', () => {
       within(mainNav).getByRole('link', { name: 'Огласи' }).getAttribute('aria-current'),
     ).toBeNull()
 
-    const postLink = screen.getByRole('link', { name: 'Објави оглас' })
+    const header = screen.getByRole('banner')
+    const accountLink = within(header).getByRole('link', { name: 'Профил' })
+    expect(accountLink.getAttribute('href')).toBe('/mk/account')
+
+    const postLink = within(header).getByRole('link', { name: 'Објави оглас' })
     expect(postLink.getAttribute('href')).toBe('/mk/post')
     expect(postLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+
+    const preferences = within(header).getByRole('button', { name: 'Јазик и цени' })
+    expect(preferences.getAttribute('aria-expanded')).toBe('false')
   })
 
-  test('opens the mobile menu with all links, closes on Escape and restores focus', async () => {
+  test('opens the mobile menu with all links and preferences, closes on Escape and restores focus', async () => {
     const user = userEvent.setup()
     await renderShell('/mk/saved')
 
@@ -132,9 +138,15 @@ describe('SiteHeader', () => {
     expect(within(mobileNav).getByRole('link', { name: 'Асистент' }).getAttribute('href')).toBe(
       '/mk/agent',
     )
+    expect(within(mobileNav).getByRole('link', { name: 'Профил' }).getAttribute('href')).toBe(
+      '/mk/account',
+    )
     expect(
       within(getMenuPanel()).getByRole('link', { name: 'Објави оглас' }).getAttribute('href'),
     ).toBe('/mk/post')
+    expect(
+      within(getMenuPanel()).getByRole('link', { name: 'English (EN)' }).getAttribute('href'),
+    ).toBe('/en/saved')
 
     await user.keyboard('{Escape}')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -142,15 +154,33 @@ describe('SiteHeader', () => {
     expect(document.activeElement).toBe(toggle)
   })
 
-  test('locale switch preserves the current path and search string', async () => {
+  test('preferences popover switches locale preserving path/search and closes on Escape', async () => {
+    const user = userEvent.setup()
     await renderShell('/mk/search?q=bmw')
 
-    const localeLink = screen.getByRole('link', { name: 'English (EN)' })
+    const header = screen.getByRole('banner')
+    const trigger = within(header).getByRole('button', { name: 'Јазик и цени' })
+    await user.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+
+    const dialog = screen.getByRole('dialog', { name: 'Јазик и приказ на цени' })
+    const localeLink = within(dialog).getByRole('link', { name: 'English (EN)' })
     expect(localeLink.getAttribute('href')).toBe('/en/search?q=bmw')
     expect(localeLink.getAttribute('hrefLang')).toBe('en')
+    expect(within(dialog).getByRole('link', { name: 'Македонски (МК)' }).getAttribute('href')).toBe(
+      '/mk/search?q=bmw',
+    )
+    expect(within(dialog).getByLabelText('Прикажи цени во евра')).toBeTruthy()
+    expect(within(dialog).getByLabelText('Прикажи цени во денари')).toBeTruthy()
+
+    await user.keyboard('{Escape}')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
   })
 
   test('renders English labels for the English locale', async () => {
+    const user = userEvent.setup()
     await renderShell('/en')
 
     const mainNav = await screen.findByRole('navigation', { name: 'Main navigation' })
@@ -160,8 +190,20 @@ describe('SiteHeader', () => {
     expect(within(mainNav).getByRole('link', { name: 'Assistant' }).getAttribute('href')).toBe(
       '/en/agent',
     )
-    expect(screen.getByRole('link', { name: 'Post an ad' }).getAttribute('href')).toBe('/en/post')
-    expect(screen.getByRole('link', { name: 'Македонски (МК)' }).getAttribute('href')).toBe('/mk')
+    expect(within(mainNav).queryByRole('link', { name: 'Account' })).toBeNull()
+    const header = screen.getByRole('banner')
+    expect(within(header).getByRole('link', { name: 'Account' }).getAttribute('href')).toBe(
+      '/en/account',
+    )
+    expect(within(header).getByRole('link', { name: 'Post an ad' }).getAttribute('href')).toBe(
+      '/en/post',
+    )
+
+    await user.click(within(header).getByRole('button', { name: 'Language and prices' }))
+    const dialog = screen.getByRole('dialog', { name: 'Language and price display' })
+    expect(within(dialog).getByRole('link', { name: 'Македонски (МК)' }).getAttribute('href')).toBe(
+      '/mk',
+    )
   })
 })
 

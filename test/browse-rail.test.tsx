@@ -8,8 +8,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { BrowseRail } from '#/components/BrowseRail'
@@ -51,28 +50,6 @@ function selectControl(
     group: 'primary',
     ...overrides,
   }
-}
-
-const carSchema: FilterSchema = {
-  categoryId: 24,
-  controls: [
-    selectControl('f31', 'Марка', [
-      { value: '84', label: 'BMW' },
-      { value: '85', label: 'Audi' },
-      { value: '86', label: 'Mercedes-Benz' },
-    ]),
-    selectControl('f35', 'Гориво', [
-      { value: '257', label: 'Бензин', labelEn: 'Petrol' },
-      { value: '258', label: 'Дизел', labelEn: 'Diesel' },
-      { value: '259', label: 'Електричен автомобил', labelEn: 'Electric car' },
-    ]),
-    selectControl('f38', 'Каросерија', [
-      { value: '301', label: 'Мали градски', labelEn: 'City car' },
-      { value: '302', label: 'Хеџбек', labelEn: 'Hatchback' },
-      { value: '311', label: 'Седани', labelEn: 'Sedan' },
-      { value: '312', label: 'Каравани', labelEn: 'Estate' },
-    ]),
-  ],
 }
 
 const brandModelSchema: FilterSchema = {
@@ -143,8 +120,8 @@ function hrefParams(link: HTMLElement): URLSearchParams {
   return new URLSearchParams(href.split('?')[1] ?? '')
 }
 
-describe('BrowseRail category rows and visual heroes', () => {
-  test('renders sibling/child tiles, body silhouettes and fuel chips with toggle links', async () => {
+describe('BrowseRail category navigation', () => {
+  test('renders sibling and child category tiles with toggle links and no filter rows', async () => {
     const state: SearchUrlState = {
       cat: 24,
       q: 'bmw',
@@ -155,9 +132,7 @@ describe('BrowseRail category rows and visual heroes', () => {
       view: 'grid',
       f35: '257',
     }
-    await renderRail(
-      <BrowseRail locale="mk" taxonomy={taxonomy} state={state} schema={carSchema} />,
-    )
+    await renderRail(<BrowseRail locale="mk" taxonomy={taxonomy} state={state} />)
 
     const active = screen.getByRole('link', { name: 'Автомобили' })
     expect(active.getAttribute('aria-current')).toBe('page')
@@ -185,63 +160,17 @@ describe('BrowseRail category rows and visual heroes', () => {
     expect(hrefParams(child).get('cat')).toBe('2400')
     expect(hrefParams(child).get('f35')).toBeNull()
 
-    expect(screen.getByRole('heading', { name: 'Каросерија' })).toBeTruthy()
-    const sedan = screen.getByRole('link', { name: 'Седани' })
-    const sedanParams = hrefParams(sedan)
-    expect(sedanParams.get('cat')).toBe('24')
-    expect(sedanParams.get('f38')).toBe('311')
-    expect(sedanParams.get('f35')).toBe('257')
-    expect(sedanParams.get('q')).toBe('bmw')
-    expect(sedanParams.get('view')).toBe('grid')
-    expect(sedanParams.get('page')).toBeNull()
-    expect(sedan.getAttribute('aria-current')).toBeNull()
-    const silhouette = sedan.querySelector('img')
-    expect(silhouette?.getAttribute('src')).toBe('/illustrations/body-types/sedan.svg')
-    expect(silhouette?.getAttribute('alt')).toBe('')
-    expect(silhouette?.getAttribute('aria-hidden')).toBe('true')
-
-    const clearBody = screen.getByRole('link', { name: 'Сите: Каросерија' })
-    expect(hrefParams(clearBody).get('f38')).toBeNull()
-    expect(hrefParams(clearBody).get('f35')).toBe('257')
-    expect(clearBody.getAttribute('aria-current')).toBe('true')
-
-    expect(screen.getByRole('heading', { name: 'Гориво' })).toBeTruthy()
-    const petrol = screen.getByRole('link', { name: 'Бензин' })
-    expect(petrol.getAttribute('aria-current')).toBe('true')
-    expect(petrol.className).toContain('bg-butter')
-    expect(hrefParams(petrol).get('f35')).toBeNull()
-    expect(petrol.querySelector('img')?.getAttribute('src')).toBe(
-      '/illustrations/subjects/fuel.svg',
-    )
-
-    const diesel = screen.getByRole('link', { name: 'Дизел' })
-    expect(diesel.getAttribute('aria-current')).toBeNull()
-    expect(hrefParams(diesel).get('f35')).toBe('258')
-    expect(diesel.querySelector('img')?.getAttribute('src')).toBe(
-      '/illustrations/subjects/fuel-diesel.svg',
-    )
-    expect(diesel.querySelector('svg')).toBeNull()
-
-    expect(screen.getByRole('heading', { name: 'Марка' })).toBeTruthy()
-    const allBrands = screen.getByRole('link', { name: 'Сите: Марка' })
-    expect(hrefParams(allBrands).get('f31')).toBeNull()
-    expect(hrefParams(allBrands).get('f35')).toBe('257')
-    expect(allBrands.getAttribute('aria-current')).toBe('true')
-    expect(screen.getByRole('link', { name: 'BMW' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Audi' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Mercedes-Benz' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Пребарај бренд' })).toBeTruthy()
+    // Property facets live in the sidebar filter card; the rail never renders hero rows.
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(document.querySelector('img[src="/illustrations/body-types/sedan.svg"]')).toBeNull()
+    expect(document.querySelector('img[src="/illustrations/subjects/fuel-diesel.svg"]')).toBeNull()
   })
 
-  test('renders only category tiles for a category without hero schema', async () => {
+  test('renders only category tiles for a leaf category', async () => {
     await renderRail(
-      <BrowseRail
-        locale="mk"
-        taxonomy={taxonomy}
-        state={{ cat: 23 }}
-        schema={{ categoryId: 23, controls: [] }}
-      />,
+      <BrowseRail locale="mk" taxonomy={taxonomy} state={{ cat: 23 }} />,
       '/mk/search?cat=23',
     )
 
@@ -261,15 +190,7 @@ describe('BrowseRail category rows and visual heroes', () => {
       page: 2,
       f38: '311',
     }
-    await renderRail(
-      <BrowseRail
-        locale="mk"
-        taxonomy={taxonomy}
-        state={state}
-        schema={{ categoryId: 0, controls: [] }}
-      />,
-      '/mk/search',
-    )
+    await renderRail(<BrowseRail locale="mk" taxonomy={taxonomy} state={state} />, '/mk/search')
 
     const vehicles = screen.getByRole('link', { name: 'Моторни возила' })
     const params = hrefParams(vehicles)
@@ -282,91 +203,6 @@ describe('BrowseRail category rows and visual heroes', () => {
 
     const property = screen.getByRole('link', { name: 'Недвижности' })
     expect(hrefParams(property).get('cat')).toBe('157')
-  })
-})
-
-describe('BrowseRail brand row', () => {
-  test('renders schema-ordered brand chips with a leading clear chip and selection toggles', async () => {
-    await renderRail(
-      <BrowseRail
-        locale="mk"
-        taxonomy={taxonomy}
-        state={{ cat: 24, f31: '84', f35: '257' }}
-        schema={carSchema}
-      />,
-    )
-
-    const section = screen.getByRole('region', { name: 'Марка' })
-    const links = within(section).getAllByRole('link')
-    expect(links.map((link) => link.textContent?.trim())).toEqual([
-      'Сите',
-      'BMW',
-      'Audi',
-      'Mercedes-Benz',
-    ])
-
-    const bmw = within(section).getByRole('link', { name: 'BMW' })
-    expect(bmw.getAttribute('aria-current')).toBe('true')
-    expect(bmw.className).toContain('bg-ink')
-    expect(bmw.querySelector('span[aria-hidden="true"]')).not.toBeNull()
-    expect(hrefParams(bmw).get('f31')).toBeNull()
-    expect(hrefParams(bmw).get('f35')).toBe('257')
-
-    const audi = within(section).getByRole('link', { name: 'Audi' })
-    expect(audi.getAttribute('aria-current')).toBeNull()
-    expect(hrefParams(audi).get('f31')).toBe('85')
-
-    const clear = within(section).getByRole('link', { name: 'Сите: Марка' })
-    expect(clear.getAttribute('aria-current')).toBeNull()
-    expect(hrefParams(clear).get('f31')).toBeNull()
-
-    expect(screen.queryByRole('button', { name: 'Избери бренд' })).toBeNull()
-    expect(screen.queryByRole('searchbox')).toBeNull()
-  })
-
-  test('filters brand chips inline, drops a stale model on brand change, and restores focus on Escape', async () => {
-    const user = userEvent.setup()
-    await renderRail(
-      <BrowseRail
-        locale="mk"
-        taxonomy={taxonomy}
-        state={{ cat: 24, f31: '84', f32: '321' }}
-        schema={brandModelSchema}
-      />,
-    )
-
-    const section = screen.getByRole('region', { name: 'Марка' })
-    const trigger = within(section).getByRole('button', { name: 'Пребарај бренд' })
-    expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    expect(trigger.getAttribute('aria-controls')).toBeNull()
-
-    await user.click(trigger)
-    expect(trigger.getAttribute('aria-expanded')).toBe('true')
-    const search = within(section).getByRole('searchbox', { name: 'Пребарај бренд' })
-    expect(document.activeElement).toBe(search)
-
-    await user.type(search, 'aud')
-    expect(within(section).queryByRole('link', { name: 'BMW' })).toBeNull()
-    const audi = within(section).getByRole('link', { name: 'Audi' })
-    expect(hrefParams(audi).get('f31')).toBe('85')
-    expect(hrefParams(audi).get('f32')).toBeNull()
-
-    await user.clear(search)
-    await user.type(search, 'zzz')
-    expect(within(section).queryByRole('link', { name: 'Audi' })).toBeNull()
-    expect(within(section).getByText('Нема бренд за тој поим. Пробај поинаку.')).toBeTruthy()
-
-    await user.keyboard('{Escape}')
-    expect(search).toHaveProperty('value', '')
-    expect(within(section).getByRole('link', { name: 'Audi' })).toBeTruthy()
-    expect(within(section).getByRole('searchbox', { name: 'Пребарај бренд' })).toBeTruthy()
-
-    await user.keyboard('{Escape}')
-    await waitFor(() => {
-      expect(within(section).queryByRole('searchbox')).toBeNull()
-    })
-    expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    expect(document.activeElement).toBe(trigger)
   })
 })
 
@@ -437,17 +273,5 @@ describe('toggleSelectFilterState', () => {
   test('clearing a brand removes its model and ignores invalid filter keys', () => {
     const state = parseSearchUrl({ cat: 24, f31: '85', f32: '322', bad: 'x' })
     expect(toggleSelectFilterState(state, brandModelSchema, 'f31', '85')).toEqual({ cat: 24 })
-  })
-})
-
-describe('BrowseRail brand row semantics', () => {
-  test('brand chip links stay reachable inside the labelled section', async () => {
-    await renderRail(
-      <BrowseRail locale="mk" taxonomy={taxonomy} state={{ cat: 24 }} schema={carSchema} />,
-    )
-
-    const section = screen.getByRole('region', { name: 'Марка' })
-    const links = within(section).getAllByRole('link')
-    expect(links.some((link) => link.getAttribute('href')?.includes('f31=85'))).toBe(true)
   })
 })
