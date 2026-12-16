@@ -18,14 +18,13 @@ import {
   saveSearch,
   type SavedSearch,
 } from '#/lib/local-store'
-import type { AlertSubscription } from '#/lib/notifications'
 import type { SearchUrlState } from '#/lib/search-params'
 
 import { runSavedMutation } from './sync'
-import { useAlertRemoval } from './use-alert-removal'
+import { useAlertRemoval, type AlertTargetKind } from './use-alert-removal'
 
 export type SavedActionResult =
-  | { ok: true; alertRemoved: boolean }
+  | { ok: true; alertRemoved: boolean; alertCleanupFailed?: boolean }
   | { ok: false; errorCode: string }
 
 export type SavedSearchActionResult =
@@ -43,17 +42,23 @@ export interface SavedItemActions {
 /**
  * Shared local-first saved item mutations: update the device store immediately,
  * write through to the account when signed in, and restore the previous local
- * state (and any matching alert) if the BFF call fails.
+ * state if the BFF call fails. Alert cleanup runs only after the core
+ * favorite/search delete succeeds and is best-effort, so alerts are never
+ * deleted and recreated for rollback.
  */
-export function useSavedItemActions(locale: Locale): SavedItemActions {
-  const { authenticated, removeAlertForTarget, restoreAlert } = useAlertRemoval()
+export function useSavedItemActions(_locale: Locale): SavedItemActions {
+  const { authenticated, removeAlertForTarget } = useAlertRemoval()
 
-  async function restoreAlertBestEffort(removed: AlertSubscription | null): Promise<void> {
-    if (!removed) return
+  async function cleanupAlert(
+    kind: AlertTargetKind,
+    target: string,
+  ): Promise<{ alertRemoved: boolean; alertCleanupFailed?: boolean }> {
+    if (!authenticated) return { alertRemoved: false }
     try {
-      await restoreAlert(removed, locale)
+      const removed = await removeAlertForTarget(kind, target)
+      return { alertRemoved: removed != null }
     } catch {
-      // Best-effort alert rollback; the saved-item error is still surfaced.
+      return { alertRemoved: false, alertCleanupFailed: true }
     }
   }
 
@@ -65,30 +70,25 @@ export function useSavedItemActions(locale: Locale): SavedItemActions {
       } else if (previous) {
         removeSavedAd(ad.id)
       }
-      if (!authenticated) return { ok: true, alertRemoved: false }
-
-      let removedAlert: AlertSubscription | null = null
-      try {
-        if (saved) {
-          await addFavoriteRequest(ad.id)
-        } else {
-          removedAlert = await removeAlertForTarget('ad', String(ad.id))
-          try {
+      if (authenticated) {
+        try {
+          if (saved) {
+            await addFavoriteRequest(ad.id)
+          } else {
             await removeFavoriteRequest(ad.id)
-          } catch (cause) {
-            await restoreAlertBestEffort(removedAlert)
-            throw cause
           }
+        } catch (error) {
+          if (saved) {
+            if (!previous) removeSavedAd(ad.id)
+          } else if (previous) {
+            restoreSavedAd(previous)
+          }
+          return { ok: false, errorCode: accountErrorCode(error) }
         }
-        return { ok: true, alertRemoved: Boolean(removedAlert) }
-      } catch (error) {
-        if (saved) {
-          if (!previous) removeSavedAd(ad.id)
-        } else if (previous) {
-          restoreSavedAd(previous)
-        }
-        return { ok: false, errorCode: accountErrorCode(error) }
       }
+      if (saved || !authenticated) return { ok: true, alertRemoved: false }
+      const cleanup = await cleanupAlert('ad', String(ad.id))
+      return { ok: true, ...cleanup }
     })
   }
 
@@ -98,21 +98,14 @@ export function useSavedItemActions(locale: Locale): SavedItemActions {
       if (!previous) return { ok: true, alertRemoved: false }
       removeSavedAd(adId)
       if (!authenticated) return { ok: true, alertRemoved: false }
-
-      let removedAlert: AlertSubscription | null = null
       try {
-        removedAlert = await removeAlertForTarget('ad', String(adId))
-        try {
-          await removeFavoriteRequest(adId)
-        } catch (cause) {
-          await restoreAlertBestEffort(removedAlert)
-          throw cause
-        }
-        return { ok: true, alertRemoved: Boolean(removedAlert) }
+        await removeFavoriteRequest(adId)
       } catch (error) {
         restoreSavedAd(previous)
         return { ok: false, errorCode: accountErrorCode(error) }
       }
+      const cleanup = await cleanupAlert('ad', String(adId))
+      return { ok: true, ...cleanup }
     })
   }
 
@@ -149,25 +142,16 @@ export function useSavedItemActions(locale: Locale): SavedItemActions {
       removeSavedSearch(previous.id)
       if (!authenticated) return { ok: true, alertRemoved: false }
 
-      let removedAlert: AlertSubscription | null = null
       try {
-        removedAlert = await removeAlertForTarget(
-          'search',
-          canonicalSavedSearchQuery(previous.search),
-        )
-        try {
-          const remote = await fetchSavedSearchesRequest()
-          const remoteId = findRemoteSavedSearchId(previous, remote.items)
-          if (remoteId != null) await removeSavedSearchRequest(remoteId)
-        } catch (cause) {
-          await restoreAlertBestEffort(removedAlert)
-          throw cause
-        }
-        return { ok: true, alertRemoved: Boolean(removedAlert) }
+        const remote = await fetchSavedSearchesRequest()
+        const remoteId = findRemoteSavedSearchId(previous, remote.items)
+        if (remoteId != null) await removeSavedSearchRequest(remoteId)
       } catch (error) {
         restoreSavedSearch(previous)
         return { ok: false, errorCode: accountErrorCode(error) }
       }
+      const cleanup = await cleanupAlert('search', canonicalSavedSearchQuery(previous.search))
+      return { ok: true, ...cleanup }
     })
   }
 

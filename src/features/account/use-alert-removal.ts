@@ -1,23 +1,31 @@
 import { useQueryClient } from '@tanstack/react-query'
 
 import {
+  AccountClientError,
   accountKeys,
   fetchNotificationsRequest,
   removeAlertRequest,
-  subscribeAlertRequest,
 } from '#/lib/account-client'
-import type { Locale } from '#/lib/domain'
 import type { AlertState, AlertSubscription } from '#/lib/notifications'
 
 import { useAccountSession } from './use-account'
 
 export type AlertTargetKind = 'ad' | 'search'
 
+function isAlertNotFound(error: unknown): boolean {
+  return (
+    error instanceof AccountClientError &&
+    (error.code === 'ALERT_NOT_FOUND' || error.status === 404)
+  )
+}
+
 /**
  * Finds and removes the alert that belongs to saved content being deleted.
- * Alerts are otherwise independent of saves, but removing a saved listing or
- * search turns off its matching alert as part of the same action. If the
- * following saved-item request fails, callers can restore the prior alert.
+ * Alerts are otherwise independent of saves; removing a saved listing or search
+ * turns off its matching alert after the core saved-item delete has succeeded.
+ * Cleanup is best-effort for callers, and an already-removed alert is treated
+ * as success. Alerts are never deleted and recreated for rollback because that
+ * would discard their history, initialization state and email preferences.
  */
 export function useAlertRemoval() {
   const queryClient = useQueryClient()
@@ -35,6 +43,7 @@ export function useAlertRemoval() {
       queryKey: key,
       queryFn: fetchNotificationsRequest,
       staleTime: 30_000,
+      retry: false,
     })
     return loaded && Array.isArray(loaded.subscriptions) ? loaded : null
   }
@@ -49,26 +58,16 @@ export function useAlertRemoval() {
       (item) => item.kind === kind && item.target === target,
     )
     if (!subscription) return null
-    await removeAlertRequest(subscription.id)
-    await queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
+    try {
+      await removeAlertRequest(subscription.id)
+    } catch (error) {
+      if (!isAlertNotFound(error)) throw error
+    }
+    await queryClient
+      .invalidateQueries({ queryKey: accountKeys.notificationsRoot })
+      .catch(() => undefined)
     return subscription
   }
 
-  async function restoreAlert(subscription: AlertSubscription, locale: Locale): Promise<void> {
-    if (!authenticated) return
-    await subscribeAlertRequest({
-      input: {
-        kind: subscription.kind,
-        target: subscription.target,
-        label: subscription.label,
-        mode: subscription.mode,
-        threshold: subscription.threshold ?? null,
-        currency: subscription.currency ?? null,
-      },
-      locale,
-    })
-    await queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
-  }
-
-  return { authenticated, userId, removeAlertForTarget, restoreAlert }
+  return { authenticated, userId, removeAlertForTarget }
 }

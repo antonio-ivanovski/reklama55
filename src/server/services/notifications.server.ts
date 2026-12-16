@@ -88,6 +88,8 @@ interface NormalizedAlertInput {
   mode: AlertInput['mode']
   threshold: number | null
   currency: string | null
+  thresholdProvided: boolean
+  currencyProvided: boolean
 }
 
 function requireDb(env: Env): D1Database {
@@ -460,7 +462,91 @@ function validateAlertInput(input: AlertInput): NormalizedAlertInput {
     mode: input.mode,
     threshold,
     currency,
+    thresholdProvided: input.threshold !== undefined,
+    currencyProvided: input.currency !== undefined,
   }
+}
+
+async function loadAlertSubscription(
+  db: D1Database,
+  userId: number,
+  kind: AlertInput['kind'],
+  target: string,
+): Promise<AlertSubscriptionRow | null> {
+  return db
+    .prepare(
+      'SELECT id, user_id, kind, target, label, mode, threshold, currency, email_enabled, created_at, next_check, initialized, misses FROM alert_subscriptions WHERE user_id = ?1 AND kind = ?2 AND target = ?3',
+    )
+    .bind(userId, kind, target)
+    .first<AlertSubscriptionRow>()
+}
+
+interface ExistingSubscriptionDecision {
+  apply: boolean
+  label: string
+  mode: string
+  threshold: number | null
+  currency: string | null
+}
+
+/**
+ * An existing subscription is reconfigured only when the request explicitly
+ * supplies the optional configuration fields and the requested mode is a
+ * compatible update. Minimal/default requests and destructive target-alert
+ * downgrades keep the stored configuration (and its email opt-in) intact.
+ */
+function resolveExistingSubscriptionWrite(
+  existing: AlertSubscriptionRow,
+  input: NormalizedAlertInput,
+): ExistingSubscriptionDecision {
+  const preserve: ExistingSubscriptionDecision = {
+    apply: false,
+    label: existing.label,
+    mode: existing.mode,
+    threshold: existing.threshold,
+    currency: existing.currency,
+  }
+  if (!input.thresholdProvided || !input.currencyProvided) return preserve
+  if (existing.mode === 'target' && input.mode !== 'target') return preserve
+  if (existing.mode !== 'target' && input.mode !== 'target' && existing.mode !== input.mode) {
+    return preserve
+  }
+  const threshold =
+    input.mode === 'target'
+      ? input.threshold
+      : input.threshold === null && existing.threshold != null
+        ? existing.threshold
+        : input.threshold
+  const currency =
+    input.mode === 'target'
+      ? input.currency
+      : input.currency === null && existing.currency != null
+        ? existing.currency
+        : input.currency
+  return {
+    apply: true,
+    label: input.label,
+    mode: input.mode,
+    threshold,
+    currency,
+  }
+}
+
+async function applyExistingSubscriptionUpdate(
+  db: D1Database,
+  userId: number,
+  id: string,
+  decision: ExistingSubscriptionDecision,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE alert_subscriptions
+       SET label = ?1, mode = ?2, threshold = ?3, currency = ?4,
+           email_enabled = 1
+       WHERE id = ?5 AND user_id = ?6`,
+    )
+    .bind(decision.label, decision.mode, decision.threshold, decision.currency, id, userId)
+    .run()
 }
 
 export async function getAlertState(env: Env, token: string): Promise<AlertState> {
@@ -510,6 +596,21 @@ export async function subscribeAlert(
   const normalized = validateAlertInput(input)
   const db = requireDb(env)
   const identity = await readAlertIdentity(env, token)
+  const existingSubscription = await loadAlertSubscription(
+    db,
+    identity.userId,
+    normalized.kind,
+    normalized.target,
+  )
+  if (existingSubscription) {
+    const decision = resolveExistingSubscriptionWrite(existingSubscription, normalized)
+    if (!decision.apply) return
+    const existingUser = await loadAlertUser(db, identity.userId)
+    await ensureAlertUserForWrite(env, db, identity, existingUser, locale)
+    await applyExistingSubscriptionUpdate(db, identity.userId, existingSubscription.id, decision)
+    return
+  }
+
   const existingUser = await loadAlertUser(db, identity.userId)
   await ensureAlertUserForWrite(env, db, identity, existingUser, locale)
 
@@ -522,21 +623,11 @@ export async function subscribeAlert(
          email_enabled, created_at, next_check, initialized, misses
        )
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, 0, 0
-       WHERE EXISTS (
-         SELECT 1 FROM alert_subscriptions
-         WHERE user_id = ?2 AND kind = ?3 AND target = ?4
-       )
-       OR (
+       WHERE (
          SELECT COUNT(*) FROM alert_subscriptions
          WHERE user_id = ?2 AND kind = ?3
        ) < ?11
-       ON CONFLICT(user_id, kind, target) DO UPDATE SET
-         label = excluded.label,
-         mode = excluded.mode,
-         threshold = excluded.threshold,
-         currency = excluded.currency,
-         email_enabled = excluded.email_enabled,
-         next_check = excluded.next_check`,
+       ON CONFLICT(user_id, kind, target) DO NOTHING`,
     )
     .bind(
       crypto.randomUUID(),
@@ -553,6 +644,21 @@ export async function subscribeAlert(
     )
     .run()
   if (resultChanges(result) === 0) {
+    // A concurrent request may have created the same target between the lookup
+    // and insert; resolve that race with the same preservation rules.
+    const raced = await loadAlertSubscription(
+      db,
+      identity.userId,
+      normalized.kind,
+      normalized.target,
+    )
+    if (raced) {
+      const decision = resolveExistingSubscriptionWrite(raced, normalized)
+      if (decision.apply) {
+        await applyExistingSubscriptionUpdate(db, identity.userId, raced.id, decision)
+      }
+      return
+    }
     throw new AccountServiceError('ALERT_LIMIT_REACHED', 409, false)
   }
 }
