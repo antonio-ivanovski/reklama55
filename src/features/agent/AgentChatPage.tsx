@@ -18,9 +18,11 @@ import {
   GitCompareArrows,
   LoaderCircle,
   MessageSquarePlus,
+  MessagesSquare,
   Search,
   Send,
   Sparkles,
+  Trash2,
   TriangleAlert,
   Wrench,
 } from 'lucide-react'
@@ -35,13 +37,18 @@ import {
 } from 'react'
 
 import { useAccountSession } from '#/features/account/use-account'
+import { AGENT_CHAT_API, isAgentClientToolName, type AgentRequestContext } from '#/lib/agent/chat'
 import {
-  AGENT_CHAT_API,
-  AGENT_CHAT_STORAGE_KEY,
-  AGENT_MAX_MESSAGES,
-  isAgentClientToolName,
-  type AgentRequestContext,
-} from '#/lib/agent/chat'
+  AGENT_CONVERSATIONS_STORAGE_KEY,
+  AGENT_LEGACY_CHAT_STORAGE_KEY,
+  buildAgentConversationsDocument,
+  createAgentConversation,
+  isValidAgentConversationId,
+  loadAgentConversations,
+  sortAgentConversations,
+  upsertAgentConversation,
+  type AgentConversation,
+} from '#/lib/agent/conversations'
 import { useDisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
 import { removeDraft, setDraft } from '#/lib/local-store'
@@ -51,16 +58,12 @@ import { AgentMarkdown } from './AgentMarkdown'
 import { AgentToolError, AgentToolResult, AgentToolStatus } from './AgentToolViews'
 import { executeAgentChatAction } from './chat-actions'
 
-const CONVERSATION_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/
-const MAX_STORED_CHAT_CHARS = 100_000
 const NAVIGATION_DELAY_MS = 350
 
-interface StoredChatDraft {
-  version: 1
-  conversationId: string
-  messages: UIMessage[]
-  updatedAt: string
-}
+type PendingConversationAction =
+  | { type: 'select'; id: string }
+  | { type: 'new' }
+  | { type: 'delete'; id: string }
 
 interface ExamplePrompt {
   id: string
@@ -105,53 +108,6 @@ const EXAMPLE_PROMPTS: ExamplePrompt[] = [
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function newConversationId(): string {
-  try {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return crypto.randomUUID()
-    }
-  } catch {
-    // Fall back to a non-cryptographic id below.
-  }
-  return `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-function parseStoredChat(value: unknown): StoredChatDraft | null {
-  if (!isRecord(value)) return null
-  const conversationId = value.conversationId
-  if (typeof conversationId !== 'string' || !CONVERSATION_ID_PATTERN.test(conversationId)) {
-    return null
-  }
-  if (!Array.isArray(value.messages)) return null
-  const messages: UIMessage[] = []
-  for (const rawMessage of value.messages.slice(-AGENT_MAX_MESSAGES)) {
-    if (!isRecord(rawMessage)) continue
-    if (rawMessage.role !== 'user' && rawMessage.role !== 'assistant') continue
-    if (typeof rawMessage.id !== 'string' || !Array.isArray(rawMessage.parts)) continue
-    const parts = rawMessage.parts.filter((part) => {
-      if (!isRecord(part) || typeof part.type !== 'string') return false
-      if (part.type === 'text' || part.type === 'reasoning') return typeof part.text === 'string'
-      if (part.type.startsWith('tool-') || part.type === 'dynamic-tool') {
-        return typeof part.toolCallId === 'string' && typeof part.state === 'string'
-      }
-      return false
-    })
-    if (parts.length === 0) continue
-    messages.push({
-      id: rawMessage.id,
-      role: rawMessage.role,
-      parts,
-    } as UIMessage)
-  }
-  if (messages.length === 0) return null
-  return {
-    version: 1,
-    conversationId,
-    messages,
-    updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : new Date(0).toISOString(),
-  }
 }
 
 function initialPromptFor(locale: Locale, context: AgentRequestContext | undefined): string {
@@ -288,7 +244,16 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   const hydratedRef = useRef(false)
   const restoredRef = useRef(false)
   const lastPersistedRef = useRef('')
+  const conversationGenerationRef = useRef(0)
+  const conversationsRef = useRef<AgentConversation[]>([])
+  const pendingConversationActionRef = useRef<PendingConversationAction | null>(null)
+  const applyConversationActionRef = useRef<(action: PendingConversationAction) => void>(() => {})
+  const stopPendingRef = useRef(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
+  const [conversations, setConversations] = useState<AgentConversation[]>([])
+  const [pendingConversationAction, setPendingConversationAction] =
+    useState<PendingConversationAction | null>(null)
+  const [stopPending, setStopPending] = useState(false)
   const [hydrated, setHydrated] = useState(false)
   const [input, setInput] = useState(() => initialPromptFor(locale, context))
   const [chatError, setChatError] = useState<string | null>(null)
@@ -333,39 +298,67 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   }, [messages])
 
   const busy = status === 'submitted' || status === 'streaming'
-  const ready = hydrated && !busy
+  const conversationActionPending = stopPending || pendingConversationAction !== null
+  const ready = hydrated && !busy && !conversationActionPending
+
+  useEffect(() => {
+    applyConversationActionRef.current = applyConversationAction
+  })
 
   function scheduleNavigation(run: () => void) {
     if (navigationTimerRef.current !== null) clearTimeout(navigationTimerRef.current)
+    const generation = conversationGenerationRef.current
+    const activeConversationId = conversationIdRef.current
     navigationTimerRef.current = setTimeout(() => {
       navigationTimerRef.current = null
+      if (
+        conversationGenerationRef.current !== generation ||
+        conversationIdRef.current !== activeConversationId
+      ) {
+        return
+      }
       run()
     }, NAVIGATION_DELAY_MS)
   }
 
   function handleClientToolCall(toolCallId: string, toolName: string, rawInput: unknown) {
     if (!isAgentClientToolName(toolName)) return
+    const callConversationId = conversationIdRef.current
+    const callGeneration = conversationGenerationRef.current
+    const isStale = () =>
+      conversationGenerationRef.current !== callGeneration ||
+      conversationIdRef.current !== callConversationId
     void (async () => {
       try {
         const output = await executeAgentChatAction(toolName, rawInput, {
           locale,
           authenticated: sessionAuthRef.current,
-          scheduleNavigation,
+          scheduleNavigation: (run) => {
+            if (isStale()) return
+            scheduleNavigation(() => {
+              if (isStale()) return
+              run()
+            })
+          },
           navigateToSearch: (search) => {
+            if (isStale()) return
             void navigate({ to: '/$locale/search', params: { locale }, search })
           },
           navigateToAd: (adId) => {
+            if (isStale()) return
             void navigate({
               to: '/$locale/ad/$adId',
               params: { locale, adId: String(adId) },
             })
           },
         })
+        if (isStale()) return
         if (toolName === 'apply_search' || toolName === 'open_ad') {
           suppressAutoSendRef.current = true
         }
         addToolOutput({ tool: toolName, toolCallId, output })
       } catch (error) {
+        if (isStale()) return
         addToolOutput({
           tool: toolName,
           toolCallId,
@@ -383,17 +376,57 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
       await Promise.resolve()
       if (cancelled || restoredRef.current) return
       restoredRef.current = true
-      const stored = parseStoredChat(store.drafts[AGENT_CHAT_STORAGE_KEY])
-      if (stored) {
-        conversationIdRef.current = stored.conversationId
-        setConversationId(stored.conversationId)
-        lastPersistedRef.current = JSON.stringify(stored.messages)
-        setMessages(stored.messages)
-      } else {
-        const newId = newConversationId()
-        conversationIdRef.current = newId
-        setConversationId(newId)
+      const loaded = loadAgentConversations(store.drafts)
+      if (loaded.document) {
+        const { document } = loaded
+        const active =
+          document.conversations.find((conversation) => conversation.id === document.activeId) ??
+          document.conversations[0]
+        if (active) {
+          const ordered = sortAgentConversations(document.conversations)
+          conversationsRef.current = ordered
+          setConversations(ordered)
+          conversationIdRef.current = active.id
+          setConversationId(active.id)
+          messagesRef.current = active.messages
+          setMessages(active.messages)
+          if (loaded.migratedLegacy) {
+            try {
+              const built = buildAgentConversationsDocument(active.id, ordered)
+              if (built) {
+                setDraft(AGENT_CONVERSATIONS_STORAGE_KEY, built)
+                lastPersistedRef.current = JSON.stringify(built)
+                try {
+                  removeDraft(AGENT_LEGACY_CHAT_STORAGE_KEY)
+                } catch {
+                  // Legacy key cleanup is best effort.
+                }
+              }
+            } catch {
+              // Migration persistence is best effort; the chat still loads in memory.
+            }
+          } else {
+            lastPersistedRef.current = JSON.stringify(document)
+            if (Object.hasOwn(store.drafts, AGENT_LEGACY_CHAT_STORAGE_KEY)) {
+              try {
+                removeDraft(AGENT_LEGACY_CHAT_STORAGE_KEY)
+              } catch {
+                // Stale legacy key cleanup is best effort.
+              }
+            }
+          }
+          hydratedRef.current = true
+          setHydrated(true)
+          return
+        }
       }
+      const fresh = createAgentConversation()
+      conversationsRef.current = [fresh]
+      setConversations([fresh])
+      conversationIdRef.current = fresh.id
+      setConversationId(fresh.id)
+      messagesRef.current = []
+      setMessages([])
       hydratedRef.current = true
       setHydrated(true)
     }
@@ -404,14 +437,52 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   }, [store.hydrated, store.drafts, setMessages])
 
   useEffect(() => {
-    if (!hydrated || (status !== 'ready' && status !== 'error')) return
-    persistChat(messages)
-  }, [hydrated, status, messages])
+    if (!hydrated || busy) return
+    const activeId = conversationIdRef.current
+    if (!activeId || activeId !== conversationId) return
+    const result = upsertAgentConversation(
+      conversationsRef.current,
+      activeId,
+      messages,
+      new Date().toISOString(),
+    )
+    if (!result.changed) return
+    conversationsRef.current = result.conversations
+    setConversations(result.conversations)
+    persistConversations(result.conversations, activeId)
+  }, [hydrated, busy, messages, conversationId])
+
+  useEffect(() => {
+    if (!hydrated || busy || stopPending) return
+    const pending = pendingConversationActionRef.current
+    if (!pending) return
+    setPendingConversationAction(null)
+    applyConversationActionRef.current(pending)
+  }, [hydrated, busy, stopPending, pendingConversationAction])
 
   useEffect(
     () => () => {
-      if (navigationTimerRef.current !== null) clearTimeout(navigationTimerRef.current)
-      if (hydratedRef.current) persistChat(messagesRef.current)
+      if (navigationTimerRef.current !== null) {
+        clearTimeout(navigationTimerRef.current)
+        navigationTimerRef.current = null
+      }
+      if (!hydratedRef.current) return
+      const activeId = conversationIdRef.current
+      if (!activeId) return
+      try {
+        const result = upsertAgentConversation(
+          conversationsRef.current,
+          activeId,
+          messagesRef.current,
+          new Date().toISOString(),
+        )
+        if (result.changed) {
+          conversationsRef.current = result.conversations
+          persistConversations(result.conversations, activeId)
+        }
+      } catch {
+        // Persistence is best-effort; never break unmount.
+      }
     },
     [],
   )
@@ -440,33 +511,156 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
       container.scrollHeight - container.scrollTop - container.clientHeight < 96
   }
 
-  function persistChat(chatMessages: UIMessage[]) {
-    const currentConversationId = conversationIdRef.current
-    if (!currentConversationId || !hydratedRef.current) return
-    let trimmed = chatMessages.slice(-AGENT_MAX_MESSAGES)
+  function setPendingAction(action: PendingConversationAction | null) {
+    pendingConversationActionRef.current = action
+    setPendingConversationAction(action)
+  }
+
+  function updateConversations(next: AgentConversation[]) {
+    conversationsRef.current = next
+    setConversations(next)
+  }
+
+  function persistConversations(next: AgentConversation[], activeId: string | null) {
+    if (!hydratedRef.current || !activeId) return
     try {
-      let serialized = JSON.stringify(trimmed)
-      while (trimmed.length > 1 && serialized.length > MAX_STORED_CHAT_CHARS) {
-        trimmed = trimmed.slice(1)
-        serialized = JSON.stringify(trimmed)
-      }
-      if (serialized.length > MAX_STORED_CHAT_CHARS || serialized === lastPersistedRef.current)
+      const document = buildAgentConversationsDocument(activeId, next)
+      if (!document) {
+        if (lastPersistedRef.current !== '') {
+          removeDraft(AGENT_CONVERSATIONS_STORAGE_KEY)
+          lastPersistedRef.current = ''
+        }
         return
+      }
+      const serialized = JSON.stringify(document)
+      if (serialized === lastPersistedRef.current) return
+      setDraft(AGENT_CONVERSATIONS_STORAGE_KEY, document)
       lastPersistedRef.current = serialized
-      setDraft(AGENT_CHAT_STORAGE_KEY, {
-        version: 1,
-        conversationId: currentConversationId,
-        messages: trimmed,
-        updatedAt: new Date().toISOString(),
-      } satisfies StoredChatDraft)
     } catch {
       // Persistence is best-effort; never break the chat over storage errors.
     }
   }
 
+  function commitActiveConversation(chatMessages: UIMessage[]): AgentConversation[] {
+    const activeId = conversationIdRef.current
+    if (!activeId) return conversationsRef.current
+    const result = upsertAgentConversation(
+      conversationsRef.current,
+      activeId,
+      chatMessages,
+      new Date().toISOString(),
+    )
+    if (!result.changed) return conversationsRef.current
+    conversationsRef.current = result.conversations
+    setConversations(result.conversations)
+    return result.conversations
+  }
+
+  function activateConversation(target: AgentConversation, nextConversations: AgentConversation[]) {
+    conversationGenerationRef.current += 1
+    if (navigationTimerRef.current !== null) {
+      clearTimeout(navigationTimerRef.current)
+      navigationTimerRef.current = null
+    }
+    const ordered = sortAgentConversations(nextConversations)
+    conversationsRef.current = ordered
+    setConversations(ordered)
+    conversationIdRef.current = target.id
+    setConversationId(target.id)
+    messagesRef.current = target.messages
+    setMessages(target.messages)
+    suppressAutoSendRef.current = false
+    stickToBottomRef.current = true
+    setChatError(null)
+    clearError()
+    persistConversations(ordered, target.id)
+  }
+
+  function applyConversationAction(action: PendingConversationAction) {
+    if (!hydratedRef.current) return
+    if (action.type === 'select') {
+      if (!isValidAgentConversationId(action.id) || action.id === conversationIdRef.current) return
+      const target = conversationsRef.current.find((conversation) => conversation.id === action.id)
+      if (!target) return
+      commitActiveConversation(messagesRef.current)
+      const next = sortAgentConversations(
+        conversationsRef.current.filter(
+          (conversation) => conversation.messages.length > 0 || conversation.id === target.id,
+        ),
+      )
+      activateConversation(target, next)
+      return
+    }
+    if (action.type === 'new') {
+      commitActiveConversation(messagesRef.current)
+      const fresh = createAgentConversation()
+      const kept = conversationsRef.current.filter(
+        (conversation) => conversation.messages.length > 0,
+      )
+      activateConversation(fresh, [...kept, fresh])
+      setInput(initialPromptFor(locale, context))
+      return
+    }
+    const targetId = action.id
+    const target = conversationsRef.current.find((conversation) => conversation.id === targetId)
+    if (!target) return
+    commitActiveConversation(messagesRef.current)
+    const remaining = conversationsRef.current.filter(
+      (conversation) => conversation.id !== targetId,
+    )
+    if (targetId === conversationIdRef.current) {
+      const candidates = sortAgentConversations(
+        remaining.filter((conversation) => conversation.messages.length > 0),
+      )
+      const nextActive = candidates[0]
+      if (nextActive) {
+        activateConversation(nextActive, candidates)
+      } else {
+        const fresh = createAgentConversation()
+        activateConversation(fresh, [fresh])
+        setInput(initialPromptFor(locale, context))
+      }
+      return
+    }
+    const kept = remaining.filter(
+      (conversation) =>
+        conversation.messages.length > 0 || conversation.id === conversationIdRef.current,
+    )
+    const ordered = sortAgentConversations(kept)
+    updateConversations(ordered)
+    persistConversations(ordered, conversationIdRef.current)
+  }
+
+  function requestConversationAction(action: PendingConversationAction) {
+    if (!hydratedRef.current) return
+    if (busy || stopPending || stopPendingRef.current) {
+      setPendingAction(action)
+      if (busy && !stopPendingRef.current) {
+        stopPendingRef.current = true
+        setStopPending(true)
+        void (async () => {
+          try {
+            await stop()
+          } catch {
+            // Stopping is best effort; the pending action waits for a non-busy state.
+          } finally {
+            stopPendingRef.current = false
+            setStopPending(false)
+          }
+        })()
+      }
+      return
+    }
+    if (pendingConversationActionRef.current) {
+      setPendingAction(action)
+      return
+    }
+    applyConversationAction(action)
+  }
+
   async function submitText(raw: string) {
     const text = raw.trim()
-    if (!text || !hydrated || busy) return
+    if (!text || !ready) return
     if (text.length > 2000) return
     suppressAutoSendRef.current = false
     stickToBottomRef.current = true
@@ -491,21 +685,6 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     event.preventDefault()
     void submitText(input)
-  }
-
-  function startNewChat() {
-    if (busy) void stop()
-    const newId = newConversationId()
-    conversationIdRef.current = newId
-    setConversationId(newId)
-    lastPersistedRef.current = ''
-    suppressAutoSendRef.current = false
-    stickToBottomRef.current = true
-    removeDraft(AGENT_CHAT_STORAGE_KEY)
-    setMessages([])
-    setInput(initialPromptFor(locale, context))
-    setChatError(null)
-    clearError()
   }
 
   function renderToolPart(part: UIMessage['parts'][number], key: string) {
@@ -599,6 +778,13 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   const showThinking =
     status === 'submitted' ||
     (status === 'streaming' && !assistantHasVisibleContent(messages.at(-1)))
+  const savedConversations = useMemo(
+    () =>
+      sortAgentConversations(
+        conversations.filter((conversation) => conversation.messages.length > 0),
+      ),
+    [conversations],
+  )
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -635,7 +821,7 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
           <div className="relative flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={startNewChat}
+              onClick={() => requestConversationAction({ type: 'new' })}
               disabled={!hydrated}
               className="border-ink bg-surface text-ink hover:bg-butter inline-flex h-10 items-center gap-1.5 rounded-full border-2 px-3.5 text-xs font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             >
@@ -645,6 +831,65 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
           </div>
         </div>
       </section>
+
+      {savedConversations.length > 0 && (
+        <section
+          aria-labelledby="agent-conversations-heading"
+          className="border-ink/15 bg-surface/80 rounded-[22px] border px-3 py-2.5"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <h2
+              id="agent-conversations-heading"
+              className="text-muted inline-flex shrink-0 items-center gap-1.5 text-[11px] font-bold tracking-[0.08em] uppercase"
+            >
+              <MessagesSquare aria-hidden="true" className="size-3.5" />
+              {mk ? 'Разговори' : 'Conversations'}
+            </h2>
+            <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              {savedConversations.map((conversation) => {
+                const title =
+                  conversation.title || (mk ? 'Разговор без наслов' : 'Untitled conversation')
+                const isActive = conversation.id === conversationId
+                return (
+                  <li
+                    key={conversation.id}
+                    className={
+                      isActive
+                        ? 'border-ink bg-butter flex max-w-full items-center gap-0.5 rounded-full border-2 p-0.5'
+                        : 'border-ink/10 bg-canvas/60 flex max-w-full items-center gap-0.5 rounded-full border-2 p-0.5'
+                    }
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        requestConversationAction({ type: 'select', id: conversation.id })
+                      }
+                      disabled={!hydrated}
+                      aria-current={isActive ? 'true' : undefined}
+                      className="text-ink focus-visible:ring-cobalt/40 min-h-10 max-w-[15rem] truncate rounded-full px-3 py-2 text-left text-xs font-bold hover:underline focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {title}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        requestConversationAction({ type: 'delete', id: conversation.id })
+                      }
+                      disabled={!hydrated}
+                      aria-label={
+                        mk ? `Избриши разговор: ${title}` : `Delete conversation: ${title}`
+                      }
+                      className="text-muted hover:text-danger hover:bg-peachblock/60 focus-visible:ring-cobalt/40 grid size-10 shrink-0 place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Trash2 aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </section>
+      )}
 
       <section
         aria-label={mk ? 'Разговор со асистентот' : 'Assistant conversation'}

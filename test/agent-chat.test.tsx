@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -9,18 +9,37 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { UIMessage } from 'ai'
 
 import { AgentChatPage } from '#/features/agent/AgentChatPage'
 import { AgentMarkdown } from '#/features/agent/AgentMarkdown'
-import { isAgentPriceWithinBounds, redactAgentContactDetails } from '#/lib/agent/chat'
-import { resetLocalStoreForTests } from '#/lib/local-store'
+import {
+  isAgentPriceWithinBounds,
+  redactAgentContactDetails,
+  type AgentRequestContext,
+} from '#/lib/agent/chat'
+import {
+  AGENT_CONVERSATIONS_STORAGE_KEY,
+  AGENT_LEGACY_CHAT_STORAGE_KEY,
+  type AgentConversation,
+  type AgentConversationsDocument,
+} from '#/lib/agent/conversations'
+import {
+  ensureLocalStoreHydrated,
+  flushLocalStoreWrites,
+  getLocalSnapshot,
+  resetLocalStoreForTests,
+  setDraft,
+} from '#/lib/local-store'
 import {
   AGENT_MAX_TOOL_STEPS,
   handleAgentChatRequest,
   parseAgentChatRequest,
 } from '#/server/agent/chat.server'
 import { buildAgentSystemPrompt } from '#/server/agent/prompt.server'
+
+const originalFetch = globalThis.fetch
 
 const validBody = {
   conversationId: 'conversation-1',
@@ -229,38 +248,120 @@ describe('AgentMarkdown', () => {
   })
 })
 
-describe('AgentChatPage', () => {
-  beforeEach(async () => {
-    await resetLocalStoreForTests()
-    window.localStorage.clear()
-  })
+function makeConversationMessages(id: string, question: string, answer: string): UIMessage[] {
+  return [
+    { id: `${id}-user`, role: 'user', parts: [{ type: 'text', text: question }] },
+    {
+      id: `${id}-assistant`,
+      role: 'assistant',
+      parts: [{ type: 'text', text: answer, state: 'done' }],
+    },
+  ] as UIMessage[]
+}
 
-  test('renders the assistant shell, example prompts, and composer', async () => {
-    const rootRoute = createRootRoute({ component: () => <Outlet /> })
-    const localeRoute = createRoute({
-      getParentRoute: () => rootRoute,
-      path: '/$locale',
-      component: () => <Outlet />,
-    })
-    const agentRoute = createRoute({
-      getParentRoute: () => localeRoute,
-      path: '/agent',
-      component: () => <AgentChatPage locale="en" context={{ adId: 482193 }} />,
-    })
-    const router = createRouter({
-      routeTree: rootRoute.addChildren([localeRoute.addChildren([agentRoute])]),
-      history: createMemoryHistory({ initialEntries: ['/en/agent'] }),
-    })
-    await router.load()
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
-    })
-    queryClient.setQueryData(['account', 'session'], { authenticated: false, user: null })
+function makeConversation(
+  id: string,
+  title: string,
+  question: string,
+  answer: string,
+  updatedAt: string,
+): AgentConversation {
+  return {
+    id,
+    title,
+    messages: makeConversationMessages(id, question, answer),
+    createdAt: updatedAt,
+    updatedAt,
+  }
+}
+
+function seedConversations(activeId: string, conversations: AgentConversation[]) {
+  const document: AgentConversationsDocument = { version: 2, activeId, conversations }
+  setDraft(AGENT_CONVERSATIONS_STORAGE_KEY, document)
+}
+
+function readStoredConversations(): AgentConversationsDocument | undefined {
+  return getLocalSnapshot().drafts[AGENT_CONVERSATIONS_STORAGE_KEY] as
+    | AgentConversationsDocument
+    | undefined
+}
+
+function submitChatMessage(input: HTMLTextAreaElement, text: string) {
+  fireEvent.change(input, { target: { value: text } })
+  const form = input.closest('form')
+  expect(form).toBeTruthy()
+  if (form) fireEvent.submit(form)
+}
+
+function errorResponse(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function readRequestConversationId(init: RequestInit | undefined): string | undefined {
+  const body = init?.body
+  if (typeof body !== 'string') return undefined
+  const parsed: unknown = JSON.parse(body)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+  if (!('conversationId' in parsed)) return undefined
+  const value = parsed.conversationId
+  return typeof value === 'string' ? value : undefined
+}
+
+async function renderAgentChatPage({
+  locale = 'en',
+  context,
+}: {
+  locale?: 'mk' | 'en'
+  context?: AgentRequestContext
+} = {}) {
+  const rootRoute = createRootRoute({ component: () => <Outlet /> })
+  const localeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/$locale',
+    component: () => <Outlet />,
+  })
+  const agentRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/agent',
+    component: () => <AgentChatPage locale={locale} context={context} />,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([localeRoute.addChildren([agentRoute])]),
+    history: createMemoryHistory({ initialEntries: [`/${locale}/agent`] }),
+  })
+  await router.load()
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  queryClient.setQueryData(['account', 'session'], { authenticated: false, user: null })
+  await act(async () => {
     render(
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     )
+    await Promise.resolve()
+  })
+  return router
+}
+
+describe('AgentChatPage', () => {
+  beforeEach(async () => {
+    await resetLocalStoreForTests()
+    window.localStorage.clear()
+    await ensureLocalStoreHydrated()
+  })
+
+  afterEach(async () => {
+    globalThis.fetch = originalFetch
+    await flushLocalStoreWrites()
+  })
+
+  test('renders the assistant shell, example prompts, and composer', async () => {
+    await renderAgentChatPage({ context: { adId: 482193 } })
     expect(screen.getByRole('heading', { name: 'Ask, compare, find.' })).toBeTruthy()
     expect(screen.getByText(/Context: Listing #482193/)).toBeTruthy()
     expect(screen.getByRole('button', { name: /Find a Volkswagen Passat under/ })).toBeTruthy()
@@ -269,5 +370,251 @@ describe('AgentChatPage', () => {
     )
     const input = screen.getByLabelText('Message to the assistant')
     await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+  })
+
+  test('migrates the legacy v1 draft on load and removes the old key', async () => {
+    setDraft(AGENT_LEGACY_CHAT_STORAGE_KEY, {
+      version: 1,
+      conversationId: 'migrated-conversation',
+      messages: [
+        { id: 'migrated-user', role: 'user', parts: [{ type: 'text', text: 'Migrated question' }] },
+        {
+          id: 'migrated-assistant',
+          role: 'assistant',
+          parts: [{ type: 'text', text: 'Migrated answer', state: 'done' }],
+        },
+      ],
+      updatedAt: '2026-12-15T09:30:00.000Z',
+    })
+    await renderAgentChatPage()
+    expect(await screen.findByText('Migrated answer')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Migrated question' })).toBeTruthy()
+    await waitFor(() => {
+      const stored = readStoredConversations()
+      expect(stored?.version).toBe(2)
+      expect(stored?.activeId).toBe('migrated-conversation')
+      expect(stored?.conversations[0]?.title).toBe('Migrated question')
+      expect(stored?.conversations[0]?.updatedAt).toBe('2026-12-15T09:30:00.000Z')
+      expect(getLocalSnapshot().drafts[AGENT_LEGACY_CHAT_STORAGE_KEY]).toBeUndefined()
+    })
+  })
+
+  test('lists, switches and persists conversations without mixing messages', async () => {
+    seedConversations('conversation-a', [
+      makeConversation(
+        'conversation-a',
+        'Question A',
+        'Question A',
+        'Answer A',
+        '2026-12-16T10:02:00.000Z',
+      ),
+      makeConversation(
+        'conversation-b',
+        'Question B',
+        'Question B',
+        'Answer B',
+        '2026-12-16T10:01:00.000Z',
+      ),
+    ])
+    await renderAgentChatPage()
+    expect(await screen.findByText('Answer A')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Conversations' })).toBeTruthy()
+    const buttonA = screen.getByRole('button', { name: 'Question A' })
+    const buttonB = screen.getByRole('button', { name: 'Question B' })
+    expect(buttonA.getAttribute('aria-current')).toBe('true')
+    expect(buttonB.getAttribute('aria-current')).toBeNull()
+
+    fireEvent.click(buttonB)
+    await waitFor(() => expect(screen.getByText('Answer B')).toBeTruthy())
+    expect(screen.queryByText('Answer A')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Question B' }).getAttribute('aria-current')).toBe(
+      'true',
+    )
+
+    const requestConversationIds: Array<string | undefined> = []
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestConversationIds.push(readRequestConversationId(init))
+      return errorResponse(
+        { error: { code: 'AGENT_DISABLED', message: 'The assistant is disabled right now.' } },
+        503,
+      )
+    }) as typeof fetch
+
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'Follow-up in B')
+    await waitFor(() => expect(requestConversationIds.length).toBe(1))
+    expect(requestConversationIds[0]).toBe('conversation-b')
+    expect(await screen.findByRole('alert')).toBeTruthy()
+
+    await waitFor(() => {
+      const stored = readStoredConversations()
+      expect(stored?.activeId).toBe('conversation-b')
+      const convA = stored?.conversations.find((item) => item.id === 'conversation-a')
+      const convB = stored?.conversations.find((item) => item.id === 'conversation-b')
+      expect(convA?.messages.map((message) => message.id)).toEqual([
+        'conversation-a-user',
+        'conversation-a-assistant',
+      ])
+      expect(convA?.updatedAt).toBe('2026-12-16T10:02:00.000Z')
+      expect(JSON.stringify(convB)).toContain('Follow-up in B')
+      expect(JSON.stringify(convA)).not.toContain('Follow-up in B')
+      expect(convB?.updatedAt).not.toBe('2026-12-16T10:01:00.000Z')
+      expect(convB?.messages.at(-1)?.role).toBe('user')
+    })
+  })
+
+  test('waits for an in-flight response to stop before switching conversations', async () => {
+    seedConversations('conversation-a', [
+      makeConversation(
+        'conversation-a',
+        'Question A',
+        'Question A',
+        'Answer A',
+        '2026-12-16T10:02:00.000Z',
+      ),
+      makeConversation(
+        'conversation-b',
+        'Question B',
+        'Question B',
+        'Answer B',
+        '2026-12-16T10:01:00.000Z',
+      ),
+    ])
+    await renderAgentChatPage()
+    expect(await screen.findByText('Answer A')).toBeTruthy()
+
+    let aborted = false
+    const requestConversationIds: Array<string | undefined> = []
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestConversationIds.push(readRequestConversationId(init))
+      return await new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal
+        const abort = () => {
+          aborted = true
+          const error = new Error('The chat request was aborted.')
+          error.name = 'AbortError'
+          reject(error)
+        }
+        if (signal?.aborted) {
+          abort()
+          return
+        }
+        signal?.addEventListener('abort', abort, { once: true })
+      })
+    }) as typeof fetch
+
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'Streaming question A')
+    await waitFor(() => expect(requestConversationIds.length).toBe(1))
+    expect(await screen.findByText('Streaming question A')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Stop response' })).toBeTruthy()
+    expect(requestConversationIds[0]).toBe('conversation-a')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Question B' }))
+    expect(screen.queryByText('Answer B')).toBeNull()
+    await waitFor(() => expect(aborted).toBe(true))
+    await waitFor(() => expect(screen.getByText('Answer B')).toBeTruthy())
+    expect(screen.queryByText('Streaming question A')).toBeNull()
+
+    await waitFor(() => {
+      const stored = readStoredConversations()
+      expect(stored?.activeId).toBe('conversation-b')
+      const convA = stored?.conversations.find((item) => item.id === 'conversation-a')
+      const convB = stored?.conversations.find((item) => item.id === 'conversation-b')
+      expect(JSON.stringify(convA)).toContain('Streaming question A')
+      expect(JSON.stringify(convA)).not.toContain('Answer B')
+      expect(JSON.stringify(convB)).not.toContain('Streaming question A')
+      expect(convB?.messages.map((message) => message.id)).toEqual([
+        'conversation-b-user',
+        'conversation-b-assistant',
+      ])
+    })
+  })
+
+  test('new chat preserves saved conversations and keeps the context initial prompt', async () => {
+    seedConversations('conversation-a', [
+      makeConversation(
+        'conversation-a',
+        'Question A',
+        'Question A',
+        'Answer A',
+        '2026-12-16T10:02:00.000Z',
+      ),
+    ])
+    await renderAgentChatPage({ context: { adId: 482193 } })
+    expect(await screen.findByText('Answer A')).toBeTruthy()
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    fireEvent.change(input, { target: { value: 'Unsaved draft text' } })
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'What are you looking for today?' })).toBeTruthy(),
+    )
+    expect(screen.queryByText('Answer A')).toBeNull()
+    expect(input.value).toBe('What can you tell me about this listing?')
+    expect(screen.getByRole('button', { name: 'Question A' })).toBeTruthy()
+    await waitFor(() => {
+      const stored = readStoredConversations()
+      expect(stored?.activeId).not.toBe('conversation-a')
+      expect(stored?.conversations.some((item) => item.id === 'conversation-a')).toBe(true)
+      expect(stored?.conversations.find((item) => item.id === stored.activeId)?.messages).toEqual(
+        [],
+      )
+    })
+  })
+
+  test('deleting the active conversation selects a safe remaining or fresh conversation', async () => {
+    seedConversations('conversation-a', [
+      makeConversation(
+        'conversation-a',
+        'Question A',
+        'Question A',
+        'Answer A',
+        '2026-12-16T10:02:00.000Z',
+      ),
+      makeConversation(
+        'conversation-b',
+        'Question B',
+        'Question B',
+        'Answer B',
+        '2026-12-16T10:01:00.000Z',
+      ),
+    ])
+    await renderAgentChatPage()
+    expect(await screen.findByText('Answer A')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete conversation: Question A' }))
+    await waitFor(() => expect(screen.getByText('Answer B')).toBeTruthy())
+    expect(screen.queryByText('Answer A')).toBeNull()
+    await waitFor(() => {
+      const stored = readStoredConversations()
+      expect(stored?.activeId).toBe('conversation-b')
+      expect(stored?.conversations.map((item) => item.id)).toEqual(['conversation-b'])
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete conversation: Question B' }))
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'What are you looking for today?' })).toBeTruthy(),
+    )
+    expect(screen.queryByRole('heading', { name: 'Conversations' })).toBeNull()
+    await waitFor(() => expect(readStoredConversations()).toBeUndefined())
+  })
+
+  test('shows accessible Macedonian conversation labels', async () => {
+    seedConversations('conversation-a', [
+      makeConversation(
+        'conversation-a',
+        'Прашање А',
+        'Прашање А',
+        'Одговор А',
+        '2026-12-16T10:02:00.000Z',
+      ),
+    ])
+    await renderAgentChatPage({ locale: 'mk' })
+    expect(await screen.findByText('Одговор А')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Разговори' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Нов разговор' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Избриши разговор: Прашање А' })).toBeTruthy()
   })
 })
