@@ -178,7 +178,7 @@ const SPEC_CELL_STYLE: Record<SpecTileVariant, SpecCellStyle> = {
     value: 'text-[13px]',
   },
   detail: {
-    root: 'border-ink/10 min-w-0 border-t py-2.5',
+    root: 'border-ink/10 relative min-w-0 border-t py-1.5 pl-8',
     label: 'text-xs',
     value: 'text-[15px]',
   },
@@ -247,9 +247,19 @@ function SpecDefinitionItem({
       data-spec-cell={variant}
       className={cn('flex min-w-0 flex-col text-left', style.root)}
     >
-      <dt className={specCellLabelClass(variant)}>{token.label}</dt>
-      <dd className="mt-1 flex items-start gap-2.5">
-        <SpecCellVisual token={token} />
+      <dt className={specCellLabelClass(variant)}>
+        {variant === 'detail' && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 flex w-6 items-center justify-center"
+          >
+            <SpecVisualSlot visual={token.visual} size="sm" />
+          </span>
+        )}
+        {token.label}
+      </dt>
+      <dd className={variant === 'passport' ? 'mt-1 flex items-start gap-2.5' : 'flex'}>
+        {variant === 'passport' && <SpecCellVisual token={token} />}
         <span className={specCellValueClass(variant)}>{token.text}</span>
       </dd>
     </div>
@@ -603,7 +613,7 @@ export function SpecGrid({
   const tokens = buildSpecTokens(presentSpecs(specs, locale), categoryId, categoryName)
   if (tokens.length === 0) return null
   return (
-    <dl data-spec-grid className="mt-3 grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+    <dl data-spec-grid className="mt-2 grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
       {tokens.map((token) => (
         <SpecDefinitionItem key={token.key} token={token} locale={locale} variant="detail" />
       ))}
