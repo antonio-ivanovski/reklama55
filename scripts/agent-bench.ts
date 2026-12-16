@@ -16,6 +16,7 @@ const hasText = (v: unknown, needle: string): boolean =>
 const hasKeys = (v: unknown): boolean => isRecord(v) && Object.keys(v).length > 0
 const searchOk = (o: Record<string, unknown>, check: Check): boolean =>
   Array.isArray(o.items) && typeof o.total === 'number' && check(record(o.applied))
+const isSkopje = (v: unknown): boolean => v === 1 || hasText(v, 'skopje') || hasText(v, 'скопје')
 export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'en-price-constraint',
@@ -23,8 +24,12 @@ export const SCENARIOS: readonly Scenario[] = [
     prompt: 'Find a Volkswagen Passat under €10,000 in Skopje.',
     ok: [
       'search_ads',
-      (a) => a.priceTo === 10000 && a.cityId === 1 && hasText(a.query, 'passat'),
-      (o) => searchOk(o, (a) => a.priceTo === 10000 && hasText(a.query, 'passat')),
+      (a) => a.priceTo === 10000 && isSkopje(a.cityId ?? a.city) && hasText(a.query, 'passat'),
+      (o) =>
+        searchOk(
+          o,
+          (a) => a.priceTo === 10000 && isSkopje(a.cityId ?? a.city) && hasText(a.query, 'passat'),
+        ),
     ],
   },
   {
@@ -33,8 +38,19 @@ export const SCENARIOS: readonly Scenario[] = [
     prompt: 'Прикажи станови во Скопје со барем 2 соби',
     ok: [
       'search_ads',
-      (a) => a.categoryId === 159 && a.cityId === 1 && hasKeys(a.filters),
-      (o) => searchOk(o, (a) => Array.isArray(a.filters) && a.filters.length > 0),
+      (a) =>
+        (a.categoryId === 159 || typeof a.category === 'string') &&
+        isSkopje(a.cityId ?? a.city) &&
+        hasKeys(a.filters),
+      (o) =>
+        searchOk(
+          o,
+          (a) =>
+            a.categoryId === 159 &&
+            Number(a.cityId) === 1 &&
+            Array.isArray(a.filters) &&
+            a.filters.length > 0,
+        ),
     ],
   },
   { id: 'en-clarification', locale: 'en', prompt: 'I need something good for my family.' },

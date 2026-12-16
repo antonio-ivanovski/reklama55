@@ -30,8 +30,8 @@ Four bounded scenarios run sequentially (within the chat rate limit):
 
 | Scenario | Locale | Prompt | Expectation |
 | --- | --- | --- | --- |
-| `en-price-constraint` | `en` | Find a Volkswagen Passat under €10,000 in Skopje. | `search_ads` with `priceTo: 10000`, `cityId: 1`, `query` containing Passat; result items/total/applied criteria; final answer. |
-| `mk-structured-search` | `mk` | Прикажи станови во Скопје со барем 2 соби | `search_ads` with `categoryId: 159`, `cityId: 1`, non-empty `filters`; result items/total/applied filters; final answer. |
+| `en-price-constraint` | `en` | Find a Volkswagen Passat under €10,000 in Skopje. | `search_ads` with `priceTo: 10000`, Skopje (`cityId: 1` or bilingual `city` name), `query` containing Passat; applied criteria/items/total; final answer. |
+| `mk-structured-search` | `mk` | Прикажи станови во Скопје со барем 2 соби | `search_ads` resolving category id `159`, Skopje `cityId: 1` and non-empty `filters`; result applied filters/items/total; final answer. |
 | `en-clarification` | `en` | I need something good for my family. | No tools; non-empty final answer containing `?`. |
 | `mk-clarification` | `mk` | Ми треба нешто добро за семејството. | No tools; non-empty final answer containing `?`. |
 

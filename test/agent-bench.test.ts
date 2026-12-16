@@ -36,10 +36,18 @@ async function run(id: string, makeResponse: () => Response, optInLive = true) {
   return { report, result: report.scenarios[0]!, requests }
 }
 const runSse = (id: string, items: unknown[], eol = '\n') => run(id, () => res(sse(items, eol)))
-const enInput = { query: 'Passat', cityId: 1, priceTo: 10000 }
-const enOutput = { total: 1, items: [], applied: { priceTo: 10000, query: 'Passat' } }
+const enInput = { query: 'Passat', city: 'Skopje', priceTo: 10000 }
+const enOutput = {
+  total: 1,
+  items: [],
+  applied: { priceTo: 10000, query: 'Passat', cityId: 1, city: 'Скопје' },
+}
 const mkInput = { categoryId: 159, cityId: 1, filters: { f1: '2' } }
-const mkOutput = { total: 4, items: [], applied: { filters: ['Соби: 2'] } }
+const mkOutput = {
+  total: 4,
+  items: [],
+  applied: { categoryId: 159, cityId: 1, filters: ['Соби: 2'] },
+}
 test('requires opt-in and loopback target before fetch', async () => {
   let calls = 0
   const fetchImpl: BenchFetch = async () => {
@@ -102,7 +110,7 @@ test('fails bad, duplicate, partial and redirect traces without leaking raw text
   expect(bad.result.metrics.toolCalls.failed).toBe(1)
   const dup = await runSse('en-price-constraint', [
     ...call('c1', enInput, enOutput),
-    ...call('c2', { priceTo: 10000, cityId: 1, query: 'Passat' }, enOutput),
+    ...call('c2', { priceTo: 10000, city: 'Skopje', query: 'Passat' }, enOutput),
     ...text('Done'),
   ])
   expect(dup.result.checks.duplicateCalls).toBe(false)
