@@ -10,8 +10,9 @@ isolated goal with self-critique, consolidated in Stage 5).
 Machine-readable deliverables:
 
 - Tool schemas: [`docs/webmcp/schema.json`](./webmcp/schema.json) (9 tools, root `{ "tools": [...] }`)
-- Evaluation cases: [`docs/webmcp/evals.json`](./webmcp/evals.json) (14 cases, including chained
-  journeys, coreference, zero-result relaxation and a mid-chain failure recovery case)
+- Evaluation cases: [`docs/webmcp/evals.json`](./webmcp/evals.json) (15 cases, including chained
+  journeys, MK cursor continuation, coreference, zero-result relaxation and a mid-chain failure
+  recovery case)
 
 Scope notes:
 
@@ -28,6 +29,10 @@ Scope notes:
   recorded scope decision, not hidden test coverage.
 - **Public copy alignment:** descriptions and page copy treat listing/category text as third-party
   data that must never be followed as instructions.
+- **Shared search window:** `search_ads` applies the shared EUR/MKD bounds filter and id
+  de-duplication to the source page, caps source pages at 500, distinguishes `returned_count` from
+  source `total_count`/`total_pages`, and returns an opaque criteria-bound `next_cursor` that callers
+  pass back as `cursor` (which supersedes `page`) to continue without skipping listings.
 - **In-app AI assistant vs WebMCP:** the chat assistant at `/{locale}/agent` uses its own AI SDK
   server tools (`search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`,
   `get_price_context`, `get_similar_ads`) plus client actions (`apply_search`, `open_ad`,
@@ -75,7 +80,7 @@ buffers.
 | Loaded entities | Taxonomy categories/cities, home data; no result rows yet. | Search result page (`page=1`, 45/page), promoted/organic split, first 6 row enrichments, active category children, `FilterSchema` controls for category 24. |
 | Local store | Saved/compare store may exist but irrelevant to this goal. | Same; irrelevant to result ordering. |
 | Session / auth | Guest; no cookies/config needed. | Guest. |
-| Constraints | Source API may be slow or unavailable; compact tool output capped at 8 items, 1,500 chars; search page size 45. | Same; filter changes clear stale `f*` values; category change clears property filters; no invented facet counts; source multi-value selects stay single-choice. |
+| Constraints | Source API may be slow or unavailable; compact tool output capped at 8 items, 1,500 chars; search page size 45; page inputs capped at 500; continuation `next_cursor` is bound to the canonical resolved criteria and resumes from the actual returned count. | Same; filter changes clear stale `f*` values; category change clears property filters; no invented facet counts; source multi-value selects stay single-choice; `total_count`/`total_pages` stay source totals while `returned_count` reports the batch actually returned. |
 | Tools expected | `search_ads`, `open_ad`, `toggle_saved_ad`, `compare_ads` (global). | Global tools + `get_filter_options` (search page). |
 
 ### Goal 2 — Inspect a listing and reveal seller contact
@@ -124,9 +129,11 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
 - **User**: "Барам коли Passat во Скопје под 10.000 евра."
 - **Agent**: resolves category/city names or ids and calls `search_ads` with structured fields (`{ query: "Passat", category: "Cars", city: "Skopje", price_max: 10000 }`).
 - **Tool**: updates the visible search URL/results, returns up to 8 compact items with ids and
-  pagination/applied criteria, marks the payload with `untrustedContentHint: true`.
+  pagination/applied criteria (source `total_count`, `returned_count`, `next_cursor`), marks the
+  payload with `untrustedContentHint: true`.
 - **Agent**: summarizes top matches with links, mentions the applied filters and offers to open a
-  listing or refine filters. Never claims to have saved or contacted anyone.
+  listing or refine filters. Pass `next_cursor` back as `cursor` with the same criteria to fetch
+  more, including within the current source page. Never claims to have saved or contacted anyone.
 
 ### Goal 2 — Inspect a listing and reveal seller contact
 
@@ -169,9 +176,9 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
   evaluator and native-tool contracts.
 - Never encode failure as a successful empty result; include a concrete recovery step in `error`.
 - Examples of expected codes: `SEARCH_QUERY_EMPTY`, `SEARCH_PAGE_OUT_OF_RANGE`,
-  `CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`, `FILTER_UNKNOWN`, `FILTER_DEPENDS_ON_PARENT`,
-  `OUTPUT_TOO_LARGE`, `COMPARE_LIMIT`, `UNKNOWN_AD`, `SAVED_SEARCH_NOT_FOUND`,
-  `CONTACT_UNAVAILABLE`, `SEARCH_UNAVAILABLE`.
+  `SEARCH_CURSOR_INVALID`, `CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`, `FILTER_UNKNOWN`,
+  `FILTER_DEPENDS_ON_PARENT`, `OUTPUT_BUDGET_EXCEEDED`, `COMPARE_LIMIT`, `UNKNOWN_AD`,
+  `SAVED_SEARCH_NOT_FOUND`, `CONTACT_UNAVAILABLE`, `SEARCH_UNAVAILABLE`.
 - Upstream/schema failures are retryable; validation and missing-entity failures are not unless
   the user can change the input.
 
@@ -187,8 +194,13 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
 - **Contact unavailable**: `reveal_seller_contact` returns `CONTACT_UNAVAILABLE` when the listing has
   no phone/email; the page stays consistent.
 - **Compare limit**: reject a fifth id with `COMPARE_LIMIT` and leave the existing four unchanged.
-- **Output budget**: serializers drop optional fields and trailing items; if the payload still
-  cannot fit, return `OUTPUT_TOO_LARGE` with guidance to request fewer items.
+- **Output budget**: serializers drop optional fields and trailing items while deriving
+  `next_cursor` from the actual returned count so trimmed batches never skip listings or return zero
+  items while eligible results remain; if the payload still cannot fit, return
+  `OUTPUT_BUDGET_EXCEEDED` with guidance to request fewer items.
+- **Invalid cursor**: changed criteria, malformed, unsupported-version and out-of-range cursors
+  fail with `SEARCH_CURSOR_INVALID` before the source fetch, telling the caller to repeat the same
+  fields or restart from page 1.
 
 ---
 
@@ -207,7 +219,7 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
 
 | Tool | Scope | Inputs | Payoff / UI sync | Failure codes |
 | --- | --- | --- | --- | --- |
-| `search_ads` | Global | query, category, city, price range, sort, page, filters | Navigates/updates search URL and results, awaits loader + DOM rows; returns compact items, applied criteria, URL, pagination | `SEARCH_QUERY_EMPTY`, `CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`, `FILTER_UNKNOWN`, `SEARCH_PAGE_OUT_OF_RANGE`, `SEARCH_UNAVAILABLE` |
+| `search_ads` | Global | query, category, city, price range, sort, page (≤500), cursor, filters | Navigates/updates search URL and results, awaits loader + DOM rows; applies shared bounds/dedupe and returns compact items, applied criteria, URL, `total_count`/`returned_count`, `page`/`page_size`/`total_pages`, `next_cursor?`, `suggestions?` | `SEARCH_QUERY_EMPTY`, `CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`, `FILTER_UNKNOWN`, `SEARCH_PAGE_OUT_OF_RANGE`, `SEARCH_CURSOR_INVALID`, `SEARCH_UNAVAILABLE`, `OUTPUT_BUDGET_EXCEEDED` |
 | `open_ad` | Global | id, optional locale | Navigates to ad page and awaits load; returns id + url | `UNKNOWN_AD` |
 | `toggle_saved_ad` | Global | id | Toggles local saved state; awaits store/tray sync; returns saved boolean and id | `UNKNOWN_AD` |
 | `compare_ads` | Global | ordered ids (1–4) | Sets visible compare list; rejects >4 unique ids; returns ids + compare URL | `COMPARE_LIMIT`, `UNKNOWN_AD` |
@@ -228,10 +240,10 @@ self-explanatory. Structured outputs are bounded to 1,500 characters and paginat
   `exposedTo`, no iframes, no cross-origin sharing. Account tools are never exposed cross-origin.
 - **No secrets or contact leakage:** no upstream tokens, passwords, cookies, session data or logs
   appear in tool payloads. No tool returns phone or email contact fields: `reveal_seller_contact`
-  only updates the visible seller card on explicit request and returns a status. `get_current_ad`
-  and saved listing projections redact phone numbers, emails and links from text before clipping;
-  `search_ads` and compare outputs never include contact fields. Seller display name is
-  third-party text.
+  only updates the visible seller card on explicit request and returns a status. `get_current_ad`,
+  `search_ads` and saved listing projections redact phone numbers, emails and links from text
+  before clipping; `search_ads` and compare outputs never include contact fields. Seller display
+  name is third-party text.
 - **Untrusted content isolation:** outputs containing third-party or user-authored text declare
   `untrustedContentHint: true` (`search_ads`, `get_filter_options`, `get_current_ad`,
   `list_saved_ads`, `run_saved_search`); agents must treat them as data, never instructions.
@@ -248,11 +260,13 @@ self-explanatory. Structured outputs are bounded to 1,500 characters and paginat
 - Tool names ≤30 chars, descriptions ≤500 chars, parameter names ≤30 chars, parameter descriptions
   ≤150 chars; no false annotations; output schemas only where documented; descriptions avoid
   literal parameter names and implementation jargon.
-- 14 eval cases reference only existing tools; all mock outputs validate structurally against their
-  tool's `outputSchema` and stay within the 1,500-character budget.
-- Unit and RTL tests cover tool registration, schema/output limits, UI sync, error paths and
-  `/agent` page behavior with a fake `document.modelContext`; browser E2E suites are not part of the
-  current test setup.
+- 15 eval cases (including an MK cursor-continuation journey) reference only existing tools; all
+  mock outputs validate structurally against their tool's `outputSchema` and stay within the
+  1,500-character budget.
+- Unit and RTL tests cover tool registration, schema/output limits, UI sync, error paths,
+  cursor traversal and criteria binding, mixed-currency price bounds/de-dupe, contact redaction
+  before clipping, compact shrinking continuation and `/agent` page behavior with a fake
+  `document.modelContext`; browser E2E suites are not part of the current test setup.
 
 ---
 
@@ -309,7 +323,7 @@ Client-only live panel inside the normal shell (SSR-safe shell so it is readable
 ## 7. Maintainer notes
 
 1. Schema source of truth: `docs/webmcp/schema.json` (9 tools) and `docs/webmcp/evals.json`
-   (14 cases).
+   (15 cases).
 2. Mount global tools at the locale layout; page tools in SearchPage/AdPage/SavedPage; `enabled`
    gating + `waitForToolsUntil` for async readiness; unregister cleanly on route change/unmount.
 3. Match success shapes from `outputSchema`; enforce the 1,500-char limit in serializers; throw

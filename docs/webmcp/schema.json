@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "search_ads",
-      "description": "Finds listings matching the user's request and updates the visible search results. Use when the user wants to search, browse, narrow, or broaden listings by description, listing type, location, budget, or type-specific criteria; also use to fetch more results. Results include listing ids for opening, saving, or comparing.",
+      "description": "Finds listings matching the user's request and updates the visible search results. Use when the user wants to search, browse, narrow, or broaden listings by description, listing type, location, budget, or type-specific criteria; pass next_cursor back as cursor to fetch more results. Results include listing ids for opening, saving, or comparing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -41,7 +41,12 @@
           "page": {
             "type": "integer",
             "minimum": 1,
-            "description": "Result page to show, starting at 1; each search page holds 45 listings and the tool returns up to 8 compact items."
+            "maximum": 500,
+            "description": "Result page to show, starting at 1 (up to 500); each search page holds 45 listings and the tool returns up to 8 compact items."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Continuation cursor from a previous search_ads next_cursor; repeat the same search fields and omit page."
           }
         },
         "anyOf": [
@@ -58,11 +63,15 @@
         "properties": {
           "total_count": {
             "type": "integer",
-            "description": "Total listings matching the applied search"
+            "description": "Total source listings matching the applied search before page bounds filtering"
+          },
+          "returned_count": {
+            "type": "integer",
+            "description": "Listings actually included in this response after bounds filtering and sizing"
           },
           "page": {
             "type": "integer",
-            "description": "Current search results page, starting at 1"
+            "description": "Current source results page, starting at 1 (capped at 500)"
           },
           "page_size": {
             "type": "integer",
@@ -70,7 +79,7 @@
           },
           "total_pages": {
             "type": "integer",
-            "description": "Total result pages available for this search"
+            "description": "Total source result pages available for this search"
           },
           "items": {
             "type": "array",
@@ -114,6 +123,10 @@
             },
             "required": ["sort"]
           },
+          "next_cursor": {
+            "type": "string",
+            "description": "Opaque cursor to pass back as cursor for the next batch when results remain"
+          },
           "suggestions": {
             "type": "array",
             "items": { "type": "string" },
@@ -126,6 +139,7 @@
         },
         "required": [
           "total_count",
+          "returned_count",
           "page",
           "page_size",
           "total_pages",

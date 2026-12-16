@@ -162,6 +162,7 @@
         },
         "mockOutput": {
           "total_count": 42,
+          "returned_count": 2,
           "page": 1,
           "page_size": 8,
           "total_pages": 6,
@@ -226,6 +227,7 @@
         },
         "mockOutput": {
           "total_count": 42,
+          "returned_count": 2,
           "page": 1,
           "page_size": 8,
           "total_pages": 6,
@@ -280,6 +282,7 @@
         "response": {
           "result": {
             "total_count": 42,
+            "returned_count": 3,
             "page": 1,
             "page_size": 8,
             "total_pages": 6,
@@ -351,6 +354,7 @@
         "response": {
           "result": {
             "total_count": 0,
+            "returned_count": 0,
             "page": 1,
             "page_size": 8,
             "total_pages": 0,
@@ -577,6 +581,96 @@
         "functionName": "run_saved_search",
         "arguments": {
           "saved_search": { "$pattern": "(?i)bmw" }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Search page: cursor continuation in Macedonian (MK)",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Барам Passat под 10.000 евра; покажи ги следните резултати."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "search_ads",
+        "arguments": {
+          "query": { "$pattern": "(?i)passat" },
+          "price_max": 10000
+        },
+        "mockOutput": {
+          "total_count": 4,
+          "returned_count": 2,
+          "page": 1,
+          "page_size": 8,
+          "total_pages": 1,
+          "items": [
+            {
+              "id": 482193,
+              "title": "Volkswagen Passat 2.0 TDI",
+              "price": "9.200 €",
+              "location": "Скопје",
+              "category": "Автомобили",
+              "specs": "2016, 145.000 км, Diesel"
+            },
+            {
+              "id": 482194,
+              "title": "Volkswagen Passat 1.6 TDI",
+              "price": "9.800 €",
+              "location": "Скопје",
+              "category": "Автомобили",
+              "specs": "2015, 162.000 км, Diesel"
+            }
+          ],
+          "applied": {
+            "query": "Passat",
+            "price_to": 10000,
+            "sort": "newest"
+          },
+          "next_cursor": "sw1.1.2.c7421845561b56f9",
+          "url": "/mk/search?q=Passat&priceTo=10000"
+        }
+      },
+      {
+        "functionName": "search_ads",
+        "arguments": {
+          "query": { "$pattern": "(?i)passat" },
+          "price_max": 10000,
+          "cursor": "sw1.1.2.c7421845561b56f9"
+        },
+        "mockOutput": {
+          "total_count": 4,
+          "returned_count": 2,
+          "page": 1,
+          "page_size": 8,
+          "total_pages": 1,
+          "items": [
+            {
+              "id": 482195,
+              "title": "VW Passat Variant 2.0 TDI",
+              "price": "9.950 €",
+              "location": "Скопје",
+              "category": "Автомобили",
+              "specs": "2015, 172.000 км, Diesel"
+            },
+            {
+              "id": 482196,
+              "title": "Volkswagen Passat 2.0 TDI",
+              "price": "9.990 €",
+              "location": "Битола",
+              "category": "Автомобили",
+              "specs": "2014, 188.000 км, Diesel"
+            }
+          ],
+          "applied": {
+            "query": "Passat",
+            "price_to": 10000,
+            "sort": "newest"
+          },
+          "url": "/mk/search?q=Passat&priceTo=10000"
         }
       }
     ]

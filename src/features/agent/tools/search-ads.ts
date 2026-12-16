@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { redactAgentContactDetails } from '#/lib/agent/chat'
 import type { ToolContext } from '#/lib/agent/define-tool'
 import { defineTool } from '#/lib/agent/define-tool'
 import {
@@ -9,6 +10,13 @@ import {
   toolError,
   truncateText,
 } from '#/lib/agent/format'
+import {
+  buildNextSearchCursor,
+  decodeSearchCursor,
+  normalizeAgentPriceBounds,
+  selectSearchWindow,
+  type SearchWindowCriteria,
+} from '#/lib/agent/search-window'
 import { categoryOptionLabel } from '#/lib/categories'
 import type { AdSummary, Locale, SearchSort, Taxonomy } from '#/lib/domain'
 import {
@@ -28,7 +36,6 @@ import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#
 import { toPlainLine } from '#/lib/text'
 
 import {
-  SEARCH_ITEMS_PAGE_SIZE,
   adCategoryLabel,
   findCategory,
   findCity,
@@ -84,8 +91,15 @@ const searchAdsInput = z.object({
     .number()
     .int()
     .min(1)
+    .max(500)
     .describe(
-      'Result page to show, starting at 1; each search page holds 45 listings and the tool returns up to 8 compact items.',
+      'Result page to show, starting at 1 (up to 500); each search page holds 45 listings and the tool returns up to 8 compact items.',
+    )
+    .optional(),
+  cursor: z
+    .string()
+    .describe(
+      'Continuation cursor from a previous search_ads next_cursor; repeat the same search fields and omit page.',
     )
     .optional(),
 })
@@ -113,12 +127,23 @@ const searchApplied = z.object({
 })
 
 const searchAdsOutput = z.object({
-  total_count: z.number().int().describe('Total listings matching the applied search'),
-  page: z.number().int().describe('Current search results page, starting at 1'),
+  total_count: z
+    .number()
+    .int()
+    .describe('Total source listings matching the applied search before page bounds filtering'),
+  returned_count: z
+    .number()
+    .int()
+    .describe('Listings actually included in this response after bounds filtering and sizing'),
+  page: z.number().int().describe('Current source results page, starting at 1 (capped at 500)'),
   page_size: z.number().int().describe('Maximum compact listings returned per response'),
-  total_pages: z.number().int().describe('Total result pages available for this search'),
+  total_pages: z.number().int().describe('Total source result pages available for this search'),
   items: z.array(searchOutputItem),
   applied: searchApplied,
+  next_cursor: z
+    .string()
+    .describe('Opaque cursor to pass back as cursor for the next batch when results remain')
+    .optional(),
   suggestions: z
     .array(z.string())
     .describe('Relaxation hints shown when no or few listings match')
@@ -377,26 +402,63 @@ function buildSuggestions(applied: SearchApplied): string[] {
   return suggestions.slice(0, 3)
 }
 
+function clippedSearchText(value: string | null | undefined, maxChars: number): string {
+  return truncateText(redactAgentContactDetails(toPlainLine(value)), maxChars)
+}
+
 function compactSearchItem(ad: AdSummary, locale: Locale, includeSpecs: boolean): SearchOutputItem {
   const item: SearchOutputItem = {
     id: ad.id,
-    title: truncateText(toPlainLine(ad.title), 60),
+    title: clippedSearchText(ad.title, 60),
     price: truncateText(formatPrice(ad.price, locale), 16),
-    location: truncateText(toPlainLine(ad.cityName ?? ''), 30),
-    category: truncateText(toPlainLine(adCategoryLabel(ad, locale)), 24),
+    location: clippedSearchText(ad.cityName ?? '', 30),
+    category: clippedSearchText(adCategoryLabel(ad, locale), 24),
   }
   if (includeSpecs) {
     const specs = truncateText(
-      ad.specs
-        .slice(0, 3)
-        .map((spec) => toPlainLine(spec))
-        .filter(Boolean)
-        .join(' · '),
+      redactAgentContactDetails(
+        ad.specs
+          .slice(0, 3)
+          .map((spec) => toPlainLine(spec))
+          .filter(Boolean)
+          .join(' · '),
+      ),
       48,
     )
     if (specs) item.specs = specs
   }
   return item
+}
+
+function cursorToolError(
+  reason: 'malformed' | 'unsupported-version' | 'out-of-range' | 'criteria-mismatch',
+): ToolError {
+  if (reason === 'criteria-mismatch') {
+    return toolError(
+      'This cursor belongs to different search criteria. Repeat the search with the same fields and omit cursor or use page 1.',
+      'SEARCH_CURSOR_INVALID',
+      false,
+    )
+  }
+  if (reason === 'unsupported-version') {
+    return toolError(
+      'This search cursor version is not supported. Omit cursor and start again from page 1.',
+      'SEARCH_CURSOR_INVALID',
+      false,
+    )
+  }
+  if (reason === 'out-of-range') {
+    return toolError(
+      'This search cursor is out of range. Omit cursor or pass next_cursor from the latest search_ads response.',
+      'SEARCH_CURSOR_INVALID',
+      false,
+    )
+  }
+  return toolError(
+    'The search cursor is malformed. Omit cursor or pass next_cursor from the latest search_ads response.',
+    'SEARCH_CURSOR_INVALID',
+    false,
+  )
 }
 
 function asSearchUnavailable(error: unknown): ToolError {
@@ -412,7 +474,7 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
   const tool = defineTool({
     name: 'search_ads',
     description:
-      "Finds listings matching the user's request and updates the visible search results. Use when the user wants to search, browse, narrow, or broaden listings by description, listing type, location, budget, or type-specific criteria; also use to fetch more results. Results include listing ids for opening, saving, or comparing.",
+      "Finds listings matching the user's request and updates the visible search results. Use when the user wants to search, browse, narrow, or broaden listings by description, listing type, location, budget, or type-specific criteria; pass next_cursor back as cursor to fetch more results. Results include listing ids for opening, saving, or comparing.",
     input: searchAdsInput,
     output: searchAdsOutput,
     annotations: { untrustedContentHint: true },
@@ -423,7 +485,6 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
       const filterInput = input.filters ?? {}
       const hasFilterInput = Object.keys(filterInput).length > 0
       const sort: SearchSort = input.sort === 'price_asc' ? 'price_asc' : 'newest'
-      const requestedPage = input.page ?? 1
 
       let taxonomy: Taxonomy
       try {
@@ -460,23 +521,14 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
         resolvedCityId = city.id
       }
 
+      const bounds = normalizeAgentPriceBounds(input.price_min, input.price_max)
       const baseState: SearchUrlState = {}
       if (query) baseState.q = query
       if (resolvedCategoryId !== undefined) baseState.cat = resolvedCategoryId
       if (resolvedCityId !== undefined) baseState.city = resolvedCityId
-      if (input.price_min !== undefined) baseState.priceFrom = Math.round(input.price_min)
-      if (input.price_max !== undefined) baseState.priceTo = Math.round(input.price_max)
-      if (
-        baseState.priceFrom !== undefined &&
-        baseState.priceTo !== undefined &&
-        baseState.priceFrom > baseState.priceTo
-      ) {
-        const swap = baseState.priceFrom
-        baseState.priceFrom = baseState.priceTo
-        baseState.priceTo = swap
-      }
+      if (bounds.priceFrom !== undefined) baseState.priceFrom = bounds.priceFrom
+      if (bounds.priceTo !== undefined) baseState.priceTo = bounds.priceTo
       if (sort === 'price_asc') baseState.sort = 'price_asc'
-      if (requestedPage > 1) baseState.page = requestedPage
 
       const effectiveCategoryId = resolvedCategoryId
       const effectiveCategory =
@@ -524,10 +576,25 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
         resolvedFilters = resolveFilters(filterInput, schema, categoryName, locale)
       }
 
-      const requestState: SearchUrlState = { ...baseState }
+      const criteriaInput: SearchUrlState = { ...baseState }
       for (const [key, value] of Object.entries(resolvedFilters)) {
-        Reflect.set(requestState, key, value)
+        Reflect.set(criteriaInput, key, value)
       }
+      const criteriaState = cleanSearchState(criteriaInput)
+      const cursorCriteria: SearchWindowCriteria = criteriaState
+
+      let cursorPage: number | undefined
+      let cursorOffset = 0
+      if (input.cursor !== undefined) {
+        const decoded = decodeSearchCursor(input.cursor.trim(), cursorCriteria)
+        if (!decoded.ok) throw cursorToolError(decoded.reason)
+        cursorPage = decoded.page
+        cursorOffset = decoded.offset
+      }
+      const rawPage = cursorPage ?? input.page ?? 1
+      const requestedPage = Math.min(Math.max(Math.trunc(rawPage), 1), 500)
+      const requestState: SearchUrlState = { ...criteriaState }
+      if (requestedPage > 1) requestState.page = requestedPage
       const cleanRequest = cleanSearchState(requestState)
 
       let data: SearchPageData
@@ -577,7 +644,14 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
 
       const suggestions = data.result.total === 0 ? buildSuggestions(applied) : undefined
       const url = `/${locale}/search${buildSearchQueryString(effective)}`
-      const sourceAds = data.result.items.slice(0, SEARCH_ITEMS_PAGE_SIZE)
+      const selection = selectSearchWindow({
+        items: data.result.items,
+        page: effectivePage,
+        total: data.result.total,
+        totalPages: data.result.totalPages,
+        bounds: { priceFrom: criteriaState.priceFrom, priceTo: criteriaState.priceTo },
+        offset: cursorOffset,
+      })
 
       const buildPayload = (
         itemCount: number,
@@ -593,30 +667,39 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
         if (applied.price_from !== undefined) appliedCopy.price_from = applied.price_from
         if (applied.price_to !== undefined) appliedCopy.price_to = applied.price_to
         if (appliedFilters && appliedFilters.length > 0) appliedCopy.filters = appliedFilters
+        const items = selection.items
+          .slice(0, itemCount)
+          .map((ad) => compactSearchItem(ad, locale, includeSpecs))
+        const returnedCount = items.length
+        const nextCursor = buildNextSearchCursor({
+          criteria: cursorCriteria,
+          selection,
+          returnedCount,
+        })
         const payload: SearchAdsOutput = {
-          total_count: data.result.total,
-          page: effectivePage,
+          total_count: selection.sourceTotal,
+          returned_count: returnedCount,
+          page: selection.sourcePage,
           page_size: pageSize,
-          total_pages: data.result.totalPages,
-          items: sourceAds
-            .slice(0, itemCount)
-            .map((ad) => compactSearchItem(ad, locale, includeSpecs)),
+          total_pages: selection.sourceTotalPages,
+          items,
           applied: appliedCopy,
           url,
         }
+        if (nextCursor !== null) payload.next_cursor = nextCursor
         if (includeSuggestions && suggestions) payload.suggestions = suggestions
         return payload
       }
 
       let payload = buildPayload(
-        sourceAds.length,
-        SEARCH_ITEMS_PAGE_SIZE,
+        selection.items.length,
+        selection.limit,
         true,
         applied.filters,
         true,
       )
       if (measureOutput(payload) > OUTPUT_BUDGET) {
-        let itemCount = sourceAds.length
+        let itemCount = selection.items.length
         let pageSize = itemCount
         const includeSpecs = false
         let appliedFilters = applied.filters
