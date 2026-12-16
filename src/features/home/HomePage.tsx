@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
-  ArrowUpRight,
   Banknote,
   Building2,
   Car,
@@ -15,18 +14,12 @@ import {
 } from 'lucide-react'
 
 import { AllCategoriesGrid } from '#/components/AllCategoriesGrid'
-import { CategoryVisual } from '#/components/CategoryVisual'
+import { CategoryTileLink } from '#/components/CategoryTileLink'
 import { CompareTray } from '#/components/CompareTray'
 import { SearchStrip, topLevelCategories } from '#/components/SearchStrip'
 import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
-import {
-  CURATED_CATEGORIES,
-  TONE_CLASS,
-  curatedCategoryTitle,
-  type CuratedCategory,
-} from '#/lib/catalog'
-import { cn } from '#/lib/cn'
+import { CURATED_CATEGORIES, curatedCategoryTitle } from '#/lib/catalog'
 import type { HomeData, Locale, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
@@ -57,50 +50,6 @@ const QUICK_SEARCHES = [
   { key: 'iphone', mk: 'iPhone', en: 'iPhone', search: { q: 'iphone' }, icon: Smartphone },
   { key: 'under', mk: 'До 5.000 €', en: 'Under €5,000', search: { priceTo: 5000 }, icon: Banknote },
 ] as const
-
-function CategoryTile({
-  category,
-  locale,
-  priority = false,
-}: {
-  category: CuratedCategory
-  locale: Locale
-  priority?: boolean
-}) {
-  const tone = TONE_CLASS[category.tone]
-  return (
-    <Link
-      to="/$locale/search"
-      params={{ locale }}
-      search={{ cat: category.id }}
-      className={cn(
-        'group relative flex min-h-[104px] min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-[18px] border border-ink/10 p-3.5 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-ink hover:shadow-card sm:min-h-[112px]',
-        tone.bg,
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className="border-ink/[0.05] absolute -right-6 -bottom-8 size-24 rounded-full border-[14px] transition-transform duration-500 group-hover:scale-110"
-      />
-      <div className="relative flex items-start justify-between gap-2">
-        <span className="bg-surface/45 text-ink group-hover:bg-surface/75 grid size-11 shrink-0 place-items-center rounded-[14px] transition-colors">
-          <CategoryVisual
-            categoryId={category.id}
-            title={curatedCategoryTitle(category, locale)}
-            size="lg"
-            priority={priority}
-          />
-        </span>
-        <span className="border-ink/15 bg-surface/45 text-ink group-hover:bg-ink group-hover:text-surface grid size-7 shrink-0 place-items-center rounded-full border transition-[background-color,color,transform] duration-300 group-hover:rotate-45">
-          <ArrowUpRight aria-hidden="true" className="size-3.5" />
-        </span>
-      </div>
-      <p className="text-ink relative line-clamp-2 max-w-[16ch] text-[13px] leading-tight font-extrabold tracking-[-0.02em] sm:text-[14px]">
-        {curatedCategoryTitle(category, locale)}
-      </p>
-    </Link>
-  )
-}
 
 export function HomePage({ locale, home, taxonomy }: HomePageProps) {
   const totalAds = home.totalAds
@@ -250,11 +199,13 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
             </Link>
           </div>
 
-          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5">
             {CURATED_CATEGORIES.map((category, index) => (
-              <CategoryTile
+              <CategoryTileLink
                 key={category.id}
-                category={category}
+                categoryId={category.id}
+                title={curatedCategoryTitle(category, locale)}
+                tone={category.tone}
                 locale={locale}
                 priority={index < 5}
               />
