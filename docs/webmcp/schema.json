@@ -367,7 +367,7 @@
     },
     {
       "name": "get_current_ad",
-      "description": "Returns the listing open on the current detail page, including its main facts, specifications, description excerpt, and seller display name without contact details. Use when the user asks about the listing they are viewing, its details, or whether it is saved.",
+      "description": "Returns the listing open on the current detail page, including its main facts, specifications, description excerpt, and seller display name, with contact details redacted from text. Use when the user asks about the listing they are viewing, its details, or whether it is saved.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -410,7 +410,7 @@
           },
           "contact_available": {
             "type": "boolean",
-            "description": "Whether reveal_seller_contact has a phone or email to show"
+            "description": "Whether the seller card has a phone or email to reveal"
           },
           "saved": {
             "type": "boolean",
@@ -444,13 +444,10 @@
     },
     {
       "name": "reveal_seller_contact",
-      "description": "Reveals the seller's phone number and email on the current listing page and returns the available contact details. Use when the user asks how to contact the seller or wants the phone number or email for the open listing.",
+      "description": "Reveals the seller's phone number and email in the current listing's seller card. Use only when the user explicitly asks to see the seller's contact details for the open listing. The tool updates the page UI and returns only a reveal status, never phone or email values.",
       "inputSchema": {
         "type": "object",
         "properties": {}
-      },
-      "annotations": {
-        "untrustedContentHint": true
       }
     },
     {

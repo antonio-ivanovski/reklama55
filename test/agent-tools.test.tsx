@@ -1316,6 +1316,59 @@ describe('get_current_ad', () => {
     expect(serialized).not.toContain('marko.example@example.mk')
   })
 
+  test('redacts contact details and links from text fields before clipping', async () => {
+    const longEmail = `${'a'.repeat(70)}@example.com`
+    const tool = createGetCurrentAdTool({
+      locale: 'en',
+      ad: makeAdDetail(482193, {
+        title: `Email ${longEmail}`,
+        description:
+          'Call +389 70 123 456 or email marko.example@example.mk. Details at https://example.com/car',
+        specs: [
+          { propertyId: 1, label: 'Contact mail', value: 'marko.example@example.mk' },
+          { propertyId: 2, label: 'Phone', value: '070 123 456' },
+        ],
+        locationText: 'Skopje 078 301 972',
+        categoryText: 'Cars www.example.com',
+        seller: makeSeller({ name: 'Marko marko.example@example.mk' }),
+      }),
+      getSnapshot: () => makeSnapshot(),
+    })
+    const result = await tool.execute({}, context())
+    expectValidOutput('get_current_ad', result)
+    expect(result.title).toBe('Email [contact removed]')
+    expect(result.description).toContain('[contact removed]')
+    expect(result.description).toContain('[link removed]')
+    expect(result.specs).toEqual([
+      { label: 'Contact mail', value: '[contact removed]' },
+      { label: 'Phone', value: '[contact removed]' },
+    ])
+    expect(result.location).toBe('Skopje [contact removed]')
+    expect(result.category).toBe('Cars [link removed]')
+    expect(result.seller_name).toBe('Marko [contact removed]')
+    const serialized = JSON.stringify(result)
+    expect(serialized).not.toContain('@example.com')
+    expect(serialized).not.toContain('marko.example')
+    expect(serialized).not.toContain('+389')
+    expect(serialized).not.toContain('070 123 456')
+    expect(serialized).not.toContain('078 301 972')
+    expect(serialized).not.toContain('www.example.com')
+  })
+
+  test('refuses to report unhydrated local saved/compare flags', async () => {
+    const tool = createGetCurrentAdTool({
+      locale: 'en',
+      ad: makeAdDetail(482193),
+      getSnapshot: () => makeSnapshot({ hydrated: false }),
+    })
+    const error = await expectToolError(
+      () => tool.execute({}, context()),
+      'SAVED_STORE_UNAVAILABLE',
+      'Try again',
+    )
+    expect(error.retryable).toBe(true)
+  })
+
   test('handles missing seller, specs, and description gracefully', async () => {
     const tool = createGetCurrentAdTool({
       locale: 'en',
@@ -1370,7 +1423,7 @@ describe('get_current_ad', () => {
 // ---------------------------------------------------------------------------
 
 describe('reveal_seller_contact', () => {
-  test('reveals available phone and email via the injected UI callback', async () => {
+  test('reveals contact in the page UI and returns only status, never phone or email', async () => {
     let reveals = 0
     const tool = createRevealSellerContactTool({
       ad: makeAdDetail(482193),
@@ -1380,15 +1433,14 @@ describe('reveal_seller_contact', () => {
     })
     const result = await tool.execute({}, context())
     expect(reveals).toBe(1)
-    expect(result).toEqual({
-      ad_id: 482193,
-      phone: '+389 70 123 456',
-      email: 'marko.example@example.mk',
-    })
+    expect(result).toEqual({ status: 'revealed' })
+    const serialized = JSON.stringify(result)
+    expect(serialized).not.toContain('+389')
+    expect(serialized).not.toContain('marko.example@example.mk')
     expect(measureOutput(result)).toBeLessThanOrEqual(OUTPUT_BUDGET)
   })
 
-  test('returns only the available field when one contact type is missing', async () => {
+  test('reveals when only one contact type is present without returning the value', async () => {
     let reveals = 0
     const tool = createRevealSellerContactTool({
       ad: makeAdDetail(9, { seller: makeSeller({ phone: null }) }),
@@ -1398,8 +1450,8 @@ describe('reveal_seller_contact', () => {
     })
     const result = await tool.execute({}, context())
     expect(reveals).toBe(1)
-    expect(result).toEqual({ ad_id: 9, email: 'marko.example@example.mk' })
-    expect('phone' in result).toBe(false)
+    expect(result).toEqual({ status: 'revealed' })
+    expect(JSON.stringify(result)).not.toContain('marko.example@example.mk')
   })
 
   test('throws CONTACT_UNAVAILABLE and skips the reveal callback when no contact exists', async () => {
@@ -1482,6 +1534,45 @@ describe('list_saved_ads', () => {
     const page2 = await tool.execute({ page: 2 }, context())
     expectValidOutput('list_saved_ads', page2)
     expect(page2.items.map((item) => item.id)).toEqual([1009, 1010])
+  })
+
+  test('redacts contact details from saved listing projections before clipping', async () => {
+    const longEmail = `${'a'.repeat(45)}@example.com`
+    const savedAds: Record<string, SavedAd> = {
+      '1': {
+        ad: makeAd(1, {
+          title: `Seller ${longEmail}`,
+          cityName: 'Skopje +389 70 123 456',
+        }),
+        note: 'Call 070 123 456 or email marko.example@example.mk',
+        collectionIds: ['c1'],
+        savedAt: '2026-12-01T10:00:00Z',
+      },
+    }
+    const collections: Record<string, Collection> = {
+      c1: {
+        id: 'c1',
+        name: 'Cars www.example.com',
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    }
+    const tool = createListSavedAdsTool({
+      locale: 'en',
+      getSnapshot: () => makeSnapshot({ savedAds, collections }),
+    })
+    const result = await tool.execute({}, context())
+    expectValidOutput('list_saved_ads', result)
+    const item = result.items[0]
+    expect(item?.title).toBe('Seller [contact removed]')
+    expect(item?.location).toBe('Skopje [contact removed]')
+    expect(item?.note).toBe('Call [contact removed] or email [contact removed]')
+    expect(item?.collections).toEqual(['Cars [link removed]'])
+    const serialized = JSON.stringify(result)
+    expect(serialized).not.toContain('@example.com')
+    expect(serialized).not.toContain('marko.example')
+    expect(serialized).not.toContain('+389')
+    expect(serialized).not.toContain('070 123 456')
+    expect(serialized).not.toContain('www.example.com')
   })
 
   test('filters by named collection case-insensitively and errors for missing collections', async () => {
@@ -1777,7 +1868,7 @@ describe('tool definitions and docs schema conformance', () => {
       compare_ads: undefined,
       get_filter_options: { readOnlyHint: true, untrustedContentHint: true },
       get_current_ad: { readOnlyHint: true, untrustedContentHint: true },
-      reveal_seller_contact: { untrustedContentHint: true },
+      reveal_seller_contact: undefined,
       list_saved_ads: { readOnlyHint: true, untrustedContentHint: true },
       run_saved_search: { untrustedContentHint: true },
     }

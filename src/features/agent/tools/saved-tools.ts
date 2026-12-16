@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { redactAgentContactDetails } from '#/lib/agent/chat'
 import { defineTool } from '#/lib/agent/define-tool'
 import { OUTPUT_BUDGET, measureOutput, toolError, truncateText } from '#/lib/agent/format'
 import type { Locale } from '#/lib/domain'
@@ -75,6 +76,10 @@ interface SavedItemCaps {
   collectionName: number
 }
 
+function clippedText(value: string | null | undefined, maxChars: number): string {
+  return truncateText(redactAgentContactDetails(toPlainLine(value)), maxChars)
+}
+
 export function createListSavedAdsTool(deps: ListSavedAdsToolDeps) {
   const { locale } = deps
   return defineTool({
@@ -105,7 +110,7 @@ export function createListSavedAdsTool(deps: ListSavedAdsToolDeps) {
         if (matches.length === 0) {
           const names = allCollections
             .slice(0, 5)
-            .map((collection) => `'${truncateText(collection.name, 40)}'`)
+            .map((collection) => `'${clippedText(collection.name, 40)}'`)
             .join(', ')
           const available = names
             ? ` Available collections: ${names}.`
@@ -152,18 +157,18 @@ export function createListSavedAdsTool(deps: ListSavedAdsToolDeps) {
         const items: SavedItemOutput[] = pageEntries.map((entry) => {
           const item: SavedItemOutput = {
             id: entry.ad.id,
-            title: truncateText(toPlainLine(entry.ad.title), caps.title),
+            title: clippedText(entry.ad.title, caps.title),
             price: truncateText(formatPrice(entry.ad.price, locale), 16),
-            location: truncateText(toPlainLine(entry.ad.cityName ?? ''), caps.location),
+            location: clippedText(entry.ad.cityName ?? '', caps.location),
           }
           if (caps.note > 0) {
-            const note = truncateText(toPlainLine(entry.note), caps.note)
+            const note = clippedText(entry.note, caps.note)
             if (note) item.note = note
           }
           if (caps.collectionCount > 0) {
             const collections = collectionNamesOf(entry)
               .slice(0, caps.collectionCount)
-              .map((name) => truncateText(toPlainLine(name), caps.collectionName))
+              .map((name) => clippedText(name, caps.collectionName))
               .filter(Boolean)
             if (collections.length > 0) item.collections = collections
           }

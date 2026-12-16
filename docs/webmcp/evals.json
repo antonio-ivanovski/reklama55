@@ -463,7 +463,10 @@
       },
       {
         "functionName": "reveal_seller_contact",
-        "arguments": {}
+        "arguments": {},
+        "mockOutput": {
+          "status": "revealed"
+        }
       }
     ]
   },

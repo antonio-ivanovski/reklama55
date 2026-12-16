@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { redactAgentContactDetails } from '#/lib/agent/chat'
 import { defineTool } from '#/lib/agent/define-tool'
 import { OUTPUT_BUDGET, measureOutput, toolError, truncateText } from '#/lib/agent/format'
 import type { AdDetail, Locale } from '#/lib/domain'
@@ -8,6 +9,10 @@ import type { LocalSnapshot } from '#/lib/local-store'
 import { stripHtml, toExcerpt, toPlainLine } from '#/lib/text'
 
 const emptyInput = z.object({})
+
+function clippedText(value: string | null | undefined, maxChars: number): string {
+  return truncateText(redactAgentContactDetails(toPlainLine(value)), maxChars)
+}
 
 const adSpecOutput = z.object({
   label: z.string().describe('Specification name'),
@@ -25,9 +30,7 @@ const currentAdOutput = z.object({
   specs: z.array(adSpecOutput).describe('Key specifications shown on the listing'),
   description: z.string().describe('Plain-text description excerpt'),
   seller_name: z.string().nullable().describe('Seller display name, never phone or email'),
-  contact_available: z
-    .boolean()
-    .describe('Whether reveal_seller_contact has a phone or email to show'),
+  contact_available: z.boolean().describe('Whether the seller card has a phone or email to reveal'),
   saved: z.boolean().describe('Whether the listing is in the local saved list'),
   in_compare: z.boolean().describe('Whether the listing is in the comparison list'),
 })
@@ -58,12 +61,19 @@ export function createGetCurrentAdTool(deps: GetCurrentAdToolDeps) {
   return defineTool({
     name: 'get_current_ad',
     description:
-      'Returns the listing open on the current detail page, including its main facts, specifications, description excerpt, and seller display name without contact details. Use when the user asks about the listing they are viewing, its details, or whether it is saved.',
+      'Returns the listing open on the current detail page, including its main facts, specifications, description excerpt, and seller display name, with contact details redacted from text. Use when the user asks about the listing they are viewing, its details, or whether it is saved.',
     input: emptyInput,
     output: currentAdOutput,
     annotations: { readOnlyHint: true, untrustedContentHint: true },
     execute: async () => {
       const snapshot = deps.getSnapshot()
+      if (!snapshot.hydrated) {
+        throw toolError(
+          'Saved and comparison state is not available right now. Try again.',
+          'SAVED_STORE_UNAVAILABLE',
+          true,
+        )
+      }
       const saved = Boolean(snapshot.savedAds[String(ad.id)])
       const inCompare = snapshot.compare.some(
         (entry) => entry.id === ad.id || entry.ad.id === ad.id,
@@ -71,7 +81,7 @@ export function createGetCurrentAdTool(deps: GetCurrentAdToolDeps) {
       const sellerPhone = ad.seller?.phone?.trim() ?? ''
       const sellerEmail = ad.seller?.email?.trim() ?? ''
       const contactAvailable = sellerPhone.length > 0 || sellerEmail.length > 0
-      const normalizedDescription = stripHtml(ad.description)
+      const normalizedDescription = redactAgentContactDetails(stripHtml(ad.description))
 
       const build = (caps: PayloadCaps): CurrentAdOutput => {
         const description =
@@ -80,24 +90,21 @@ export function createGetCurrentAdTool(deps: GetCurrentAdToolDeps) {
           caps.specs > 0
             ? ad.specs
                 .map((spec) => {
-                  const label = truncateText(toPlainLine(spec.label), 30)
-                  const value = truncateText(toPlainLine(spec.value), 50)
+                  const label = clippedText(spec.label, 30)
+                  const value = clippedText(spec.value, 50)
                   return { label, value }
                 })
                 .filter((spec) => spec.label.length > 0 && spec.value.length > 0)
                 .slice(0, caps.specs)
             : []
-        const sellerName = ad.seller?.name ? truncateText(toPlainLine(ad.seller.name), 60) : null
+        const sellerName = ad.seller?.name ? clippedText(ad.seller.name, 60) : null
         return {
           id: ad.id,
-          title: truncateText(toPlainLine(ad.title), caps.title),
+          title: clippedText(ad.title, caps.title),
           url: `/${locale}/ad/${ad.id}`,
           price: truncateText(formatPrice(ad.price, locale), 24),
-          location: truncateText(toPlainLine(ad.locationText ?? ad.cityName ?? ''), caps.location),
-          category: truncateText(
-            toPlainLine(ad.categoryText ?? ad.categoryName ?? ''),
-            caps.category,
-          ),
+          location: clippedText(ad.locationText ?? ad.cityName ?? '', caps.location),
+          category: clippedText(ad.categoryText ?? ad.categoryName ?? '', caps.category),
           posted_at: ad.publishedAt ?? null,
           specs,
           description,
@@ -149,9 +156,8 @@ export function createRevealSellerContactTool(deps: RevealSellerContactToolDeps)
   return defineTool({
     name: 'reveal_seller_contact',
     description:
-      "Reveals the seller's phone number and email on the current listing page and returns the available contact details. Use when the user asks how to contact the seller or wants the phone number or email for the open listing.",
+      "Reveals the seller's phone number and email in the current listing's seller card. Use only when the user explicitly asks to see the seller's contact details for the open listing. The tool updates the page UI and returns only a reveal status, never phone or email values.",
     input: emptyInput,
-    annotations: { untrustedContentHint: true },
     execute: async () => {
       const phone = ad.seller?.phone?.trim() ?? ''
       const email = ad.seller?.email?.trim() ?? ''
@@ -164,10 +170,7 @@ export function createRevealSellerContactTool(deps: RevealSellerContactToolDeps)
       }
       await deps.revealContact()
       await Promise.resolve()
-      const result: { ad_id: number; phone?: string; email?: string } = { ad_id: ad.id }
-      if (phone) result.phone = phone
-      if (email) result.email = email
-      return result
+      return { status: 'revealed' as const }
     },
   })
 }
