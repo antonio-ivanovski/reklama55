@@ -59,6 +59,7 @@ export function AccountSyncProvider({ locale, children }: { locale: Locale; chil
       queryClient.removeQueries({ queryKey: accountKeys.favorites })
       queryClient.removeQueries({ queryKey: accountKeys.savedSearches })
       queryClient.removeQueries({ queryKey: accountKeys.messages })
+      queryClient.removeQueries({ queryKey: accountKeys.notificationsRoot })
       queryClient.removeQueries({ queryKey: accountKeys.adsRoot })
       syncedUserIdRef.current = null
       setStatus('idle')

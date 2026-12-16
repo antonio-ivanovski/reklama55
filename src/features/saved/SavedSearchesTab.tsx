@@ -15,6 +15,8 @@ import type { ReactNode } from 'react'
 
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { SubjectVisual } from '#/components/SubjectVisual'
+import { SavedSearchAlertControl } from '#/features/account/AlertControls'
+import { canonicalSavedSearchQuery } from '#/lib/account-sync'
 import { categoryOptionLabel } from '#/lib/categories'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { formatDate, formatNumber } from '#/lib/format'
@@ -186,7 +188,12 @@ export function SavedSearchesTab({
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <SavedSearchAlertControl
+                queryString={canonicalSavedSearchQuery(saved.search)}
+                label={saved.label}
+                locale={locale}
+              />
               <Link
                 to="/$locale/search"
                 params={{ locale }}

@@ -8,6 +8,8 @@ import type {
   AccountUser,
 } from './account'
 import type { AdEditRecord, AdFormSchema, AdFormValues } from './ad-form'
+import type { Locale } from './domain'
+import type { AlertInput, AlertPreferences, AlertState } from './notifications'
 
 export const ACCOUNT_CSRF_HEADER = 'x-r5-csrf'
 export const ACCOUNT_CSRF_VALUE = '1'
@@ -105,6 +107,13 @@ export const accountKeys = {
   favorites: ['account', 'favorites'] as const,
   savedSearches: ['account', 'saved-searches'] as const,
   messages: ['account', 'messages'] as const,
+  notificationsRoot: ['account', 'notifications'] as const,
+  notifications: (userId: number | null | undefined) =>
+    [
+      'account',
+      'notifications',
+      typeof userId === 'number' && Number.isSafeInteger(userId) ? userId : 'anonymous',
+    ] as const,
   adsRoot: ['account', 'ads'] as const,
   ads: (page: number) => ['account', 'ads', page] as const,
   adForm: (categoryId: number) => ['account', 'ads', 'form', categoryId] as const,
@@ -218,6 +227,44 @@ export function markConversationReadRequest(
 export function deleteConversationRequest(conversationId: string): Promise<{ ok: true }> {
   return accountFetch<{ ok: true }>(`/messages/${encodeURIComponent(conversationId)}`, {
     method: 'DELETE',
+  })
+}
+
+export function fetchNotificationsRequest(): Promise<AlertState> {
+  return accountFetch<AlertState>('/notifications')
+}
+
+export function subscribeAlertRequest(payload: {
+  input: AlertInput
+  locale: Locale
+}): Promise<{ ok: true }> {
+  return accountFetch<{ ok: true }>('/notifications', {
+    method: 'POST',
+    body: { action: 'subscribe', input: payload.input, locale: payload.locale },
+  })
+}
+
+export function removeAlertRequest(id: string): Promise<{ ok: true }> {
+  return accountFetch<{ ok: true }>('/notifications', {
+    method: 'POST',
+    body: { action: 'remove', id },
+  })
+}
+
+export function updateAlertPreferencesRequest(payload: {
+  preferences: AlertPreferences
+  locale: Locale
+}): Promise<{ ok: true }> {
+  return accountFetch<{ ok: true }>('/notifications', {
+    method: 'POST',
+    body: { action: 'preferences', preferences: payload.preferences, locale: payload.locale },
+  })
+}
+
+export function markAlertsReadRequest(id?: string): Promise<{ ok: true }> {
+  return accountFetch<{ ok: true }>('/notifications', {
+    method: 'POST',
+    body: id === undefined ? { action: 'read' } : { action: 'read', id },
   })
 }
 

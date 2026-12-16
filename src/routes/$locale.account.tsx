@@ -15,7 +15,15 @@ const EMPTY_TAXONOMY: Taxonomy = { categories: [], cities: [] }
 
 function validateAccountSearch(search: Record<string, unknown>): AccountSearchParams {
   const tab = search.tab
-  if (tab === 'ads' || tab === 'saved' || tab === 'messages' || tab === 'profile') return { tab }
+  if (
+    tab === 'ads' ||
+    tab === 'saved' ||
+    tab === 'messages' ||
+    tab === 'notifications' ||
+    tab === 'profile'
+  ) {
+    return { tab }
+  }
   return {}
 }
 

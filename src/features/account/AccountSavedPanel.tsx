@@ -11,7 +11,7 @@ import {
   removeFavoriteRequest,
   removeSavedSearchRequest,
 } from '#/lib/account-client'
-import { findRemoteSavedSearchId } from '#/lib/account-sync'
+import { canonicalSavedSearchQuery, findRemoteSavedSearchId } from '#/lib/account-sync'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { formatPrice } from '#/lib/format'
@@ -26,6 +26,7 @@ import {
   accountPrimaryButtonClass,
   accountSecondaryButtonClass,
 } from './AccountUi'
+import { SavedSearchAlertControl } from './AlertControls'
 
 export function AccountSavedPanel({ locale }: { locale: Locale }) {
   const mk = locale === 'mk'
@@ -227,21 +228,28 @@ export function AccountSavedPanel({ locale }: { locale: Locale }) {
             {savedSearches.map((saved) => (
               <li
                 key={saved.id}
-                className="border-ink/10 bg-surface flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5"
+                className="border-ink/10 bg-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5"
               >
-                <span className="min-w-0 truncate text-sm font-bold">{saved.label}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleRemoveSearch(saved.id)
-                  }}
-                  disabled={pendingKey !== null}
-                  aria-label={mk ? `Избриши: ${saved.label}` : `Delete: ${saved.label}`}
-                  title={mk ? 'Избриши зачувано пребарување' : 'Delete saved search'}
-                  className={cn(accountDangerButtonClass, 'size-9 shrink-0 px-0')}
-                >
-                  <Trash2 aria-hidden="true" className="size-4" />
-                </button>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold">{saved.label}</span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <SavedSearchAlertControl
+                    queryString={canonicalSavedSearchQuery(saved.search)}
+                    label={saved.label}
+                    locale={locale}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleRemoveSearch(saved.id)
+                    }}
+                    disabled={pendingKey !== null}
+                    aria-label={mk ? `Избриши: ${saved.label}` : `Delete: ${saved.label}`}
+                    title={mk ? 'Избриши зачувано пребарување' : 'Delete saved search'}
+                    className={cn(accountDangerButtonClass, 'size-9 shrink-0 px-0')}
+                  >
+                    <Trash2 aria-hidden="true" className="size-4" />
+                  </button>
+                </span>
               </li>
             ))}
           </ul>

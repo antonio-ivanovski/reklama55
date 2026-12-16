@@ -1,10 +1,20 @@
 import { Link } from '@tanstack/react-router'
-import { BadgeCheck, BookmarkCheck, Inbox, LogOut, Megaphone, Plus, UserRound } from 'lucide-react'
+import {
+  BadgeCheck,
+  Bell,
+  BookmarkCheck,
+  Inbox,
+  LogOut,
+  Megaphone,
+  Plus,
+  UserRound,
+} from 'lucide-react'
 
 import type { AccountUser } from '#/lib/account'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 
+import { AccountNotificationsPanel } from './AccountNotificationsPanel'
 import { AccountSavedPanel } from './AccountSavedPanel'
 import {
   AccountAvatar,
@@ -21,9 +31,10 @@ import {
   useAccountSession,
   useIsClient,
   useLogoutMutation,
+  useNotificationsQuery,
 } from './use-account'
 
-export type AccountTab = 'ads' | 'saved' | 'messages' | 'profile'
+export type AccountTab = 'ads' | 'saved' | 'messages' | 'notifications' | 'profile'
 
 export function AccountPage({
   locale,
@@ -86,6 +97,7 @@ export function AccountPage({
         {tab === 'ads' && <MyAdsPanel locale={locale} />}
         {tab === 'saved' && <AccountSavedPanel locale={locale} />}
         {tab === 'messages' && <MessagesPanel locale={locale} />}
+        {tab === 'notifications' && <AccountNotificationsPanel locale={locale} />}
         {tab === 'profile' && <ProfilePanel locale={locale} taxonomy={taxonomy} user={user} />}
       </section>
     </div>
@@ -174,6 +186,7 @@ const TABS: ReadonlyArray<{
   { id: 'ads', labelMk: 'Мои огласи', labelEn: 'My ads', icon: Megaphone },
   { id: 'saved', labelMk: 'Зачувани', labelEn: 'Saved', icon: BookmarkCheck },
   { id: 'messages', labelMk: 'Пораки', labelEn: 'Messages', icon: Inbox },
+  { id: 'notifications', labelMk: 'Известувања', labelEn: 'Notifications', icon: Bell },
   { id: 'profile', labelMk: 'Профил', labelEn: 'Profile', icon: UserRound },
 ]
 
@@ -189,6 +202,8 @@ export function DashboardTabs({
   const mk = locale === 'mk'
   const messages = useAccountMessagesQuery(true)
   const unread = messages.data?.counts.total ?? 0
+  const notifications = useNotificationsQuery(true)
+  const unreadNotifications = notifications.data?.events.filter((event) => !event.read).length ?? 0
   return (
     <nav
       aria-label={mk ? 'Содржини на сметката' : 'Account sections'}
@@ -198,6 +213,8 @@ export function DashboardTabs({
         const Icon = item.icon
         const active = tab === item.id
         const label = mk ? item.labelMk : item.labelEn
+        const badge =
+          item.id === 'messages' ? unread : item.id === 'notifications' ? unreadNotifications : 0
         return (
           <button
             key={item.id}
@@ -213,14 +230,21 @@ export function DashboardTabs({
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
             {label}
-            {item.id === 'messages' && unread > 0 && (
+            {badge > 0 && (
               <span
+                aria-label={
+                  item.id === 'notifications'
+                    ? mk
+                      ? `${badge} непрочитани`
+                      : `${badge} unread`
+                    : undefined
+                }
                 className={cn(
                   'grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold tabular-nums',
                   active ? 'bg-butter text-ink' : 'border-ink bg-coral text-ink border',
                 )}
               >
-                {unread}
+                {badge}
               </span>
             )}
           </button>

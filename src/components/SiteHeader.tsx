@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
+  Bell,
   Bookmark,
   Bot,
   ChevronRight,
@@ -16,7 +17,11 @@ import { useEffect, useRef, useState } from 'react'
 
 import { BrandMark } from '#/components/BrandMark'
 import { PreferencesMenu, PreferencesPanel } from '#/components/PreferencesMenu'
-import { useAccountSession, useIsClient } from '#/features/account/use-account'
+import {
+  useAccountSession,
+  useIsClient,
+  useNotificationsQuery,
+} from '#/features/account/use-account'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
@@ -90,6 +95,16 @@ export function SiteHeader({ locale }: { locale: Locale }) {
   const session = useAccountSession()
   const accountUser = isClient && session.data?.authenticated ? session.data.user : null
   const accountLabel = t(locale, 'nav.account')
+  const notifications = useNotificationsQuery(Boolean(accountUser))
+  const unreadNotifications = notifications.data?.events.filter((event) => !event.read).length ?? 0
+  const notificationsLabel =
+    locale === 'mk'
+      ? unreadNotifications > 0
+        ? `Известувања, ${unreadNotifications} непрочитани`
+        : 'Известувања'
+      : unreadNotifications > 0
+        ? `Notifications, ${unreadNotifications} unread`
+        : 'Notifications'
 
   // The menu is tied to the pathname it was opened on, so any navigation closes it.
   if (openPathname !== null && openPathname !== pathname) {
@@ -155,6 +170,26 @@ export function SiteHeader({ locale }: { locale: Locale }) {
           >
             <Search aria-hidden="true" className="size-[18px]" />
           </Link>
+          {accountUser && (
+            <Link
+              to="/$locale/account"
+              params={{ locale }}
+              search={{ tab: 'notifications' }}
+              aria-label={notificationsLabel}
+              title={locale === 'mk' ? 'Известувања' : 'Notifications'}
+              className="border-line bg-surface text-ink hover:border-ink relative grid size-10 place-items-center rounded-full border transition-colors"
+            >
+              <Bell aria-hidden="true" className="size-[18px]" />
+              {unreadNotifications > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="border-ink bg-coral text-ink absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full border px-1 text-[10px] font-extrabold tabular-nums"
+                >
+                  {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                </span>
+              )}
+            </Link>
+          )}
           <PreferencesMenu
             locale={locale}
             pathname={pathname}

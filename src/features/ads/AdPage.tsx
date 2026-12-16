@@ -29,6 +29,7 @@ import { CompareTray } from '#/components/CompareTray'
 import { PriceContextCard } from '#/components/PriceContextCard'
 import { SellerContactCard } from '#/components/SellerContactCard'
 import { SpecGrid } from '#/components/SpecPills'
+import { AdPriceAlertControl } from '#/features/account/AlertControls'
 import { AdAgentTools } from '#/features/agent/AdAgentTools'
 import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
@@ -223,6 +224,13 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <AdActions ad={summary} locale={locale} variant="detail" />
+              <AdPriceAlertControl
+                adId={ad.id}
+                title={ad.title}
+                priceKind={ad.price.kind}
+                currency={ad.price.currency === 'UNKNOWN' ? null : ad.price.currency}
+                locale={locale}
+              />
               <a
                 href={`/${locale}/agent?ad=${ad.id}`}
                 className="border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/60 inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-bold transition-colors"

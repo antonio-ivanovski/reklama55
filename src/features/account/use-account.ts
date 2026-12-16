@@ -16,22 +16,29 @@ import {
   fetchFavoritesRequest,
   fetchMessagesRequest,
   fetchMyAdsRequest,
+  fetchNotificationsRequest,
   fetchSavedSearchesRequest,
   loginAccountRequest,
   logoutAccountRequest,
+  markAlertsReadRequest,
   markConversationReadRequest,
   registerAccountRequest,
+  removeAlertRequest,
   removeFavoriteRequest,
   removeSavedSearchRequest,
   replyToMessageRequest,
   requestPasswordResetRequest,
   resendVerificationRequest,
+  subscribeAlertRequest,
   updateAdRequest,
+  updateAlertPreferencesRequest,
   updateProfileRequest,
   uploadAdImageRequest,
   type RegisterPayload,
   type SaveAdPayload,
 } from '#/lib/account-client'
+import type { Locale } from '#/lib/domain'
+import type { AlertInput, AlertPreferences, AlertState } from '#/lib/notifications'
 
 export const GUEST_SESSION: AccountSessionState = { authenticated: false, user: null }
 
@@ -72,6 +79,7 @@ export function useLoginMutation() {
       void queryClient.invalidateQueries({ queryKey: accountKeys.favorites })
       void queryClient.invalidateQueries({ queryKey: accountKeys.savedSearches })
       void queryClient.invalidateQueries({ queryKey: accountKeys.messages })
+      void queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
     },
   })
 }
@@ -103,6 +111,7 @@ export function useLogoutMutation() {
       queryClient.removeQueries({ queryKey: accountKeys.favorites })
       queryClient.removeQueries({ queryKey: accountKeys.savedSearches })
       queryClient.removeQueries({ queryKey: accountKeys.messages })
+      queryClient.removeQueries({ queryKey: accountKeys.notificationsRoot })
       queryClient.removeQueries({ queryKey: accountKeys.adsRoot })
     },
   })
@@ -136,6 +145,112 @@ export function useAccountMessagesQuery(enabled: boolean) {
     enabled: isClient && enabled,
     staleTime: 10_000,
     refetchOnWindowFocus: true,
+  })
+}
+
+function notificationAccountId(session: AccountSessionState | undefined): number | null {
+  if (!session?.authenticated) return null
+  const id = session.user?.id
+  return typeof id === 'number' && Number.isSafeInteger(id) ? id : null
+}
+
+function useNotificationAccountId(): number | null {
+  const session = useAccountSession()
+  return notificationAccountId(session.data)
+}
+
+function useNotificationQueryKey() {
+  return accountKeys.notifications(useNotificationAccountId())
+}
+
+export function useNotificationsQuery(enabled: boolean) {
+  const isClient = useIsClient()
+  const session = useAccountSession()
+  const authenticated = Boolean(session.data?.authenticated)
+  const userId = notificationAccountId(session.data)
+  return useQuery({
+    queryKey: accountKeys.notifications(userId),
+    queryFn: fetchNotificationsRequest,
+    enabled: isClient && enabled && authenticated,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  })
+}
+
+export function useSubscribeAlertMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { input: AlertInput; locale: Locale }) => subscribeAlertRequest(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
+    },
+  })
+}
+
+export function useRemoveAlertMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => removeAlertRequest(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
+    },
+  })
+}
+
+export function useUpdateAlertPreferencesMutation() {
+  const queryClient = useQueryClient()
+  const queryKey = useNotificationQueryKey()
+  return useMutation({
+    mutationFn: (payload: { preferences: AlertPreferences; locale: Locale }) =>
+      updateAlertPreferencesRequest(payload),
+    onMutate: async ({ preferences }) => {
+      await queryClient.cancelQueries({ queryKey })
+      const previous = queryClient.getQueryData<AlertState>(queryKey)
+      if (previous) {
+        queryClient.setQueryData<AlertState>(queryKey, {
+          ...previous,
+          preferences,
+        })
+      }
+      return { previous }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKey, context.previous)
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
+    },
+  })
+}
+
+export function useMarkAlertsReadMutation() {
+  const queryClient = useQueryClient()
+  const queryKey = useNotificationQueryKey()
+  return useMutation({
+    mutationFn: (variables: { id?: string }) => markAlertsReadRequest(variables.id),
+    onMutate: async ({ id }) => {
+      await queryClient.cancelQueries({ queryKey })
+      const previous = queryClient.getQueryData<AlertState>(queryKey)
+      if (previous) {
+        queryClient.setQueryData<AlertState>(queryKey, {
+          ...previous,
+          events: previous.events.map((event) =>
+            event.read || (id !== undefined && event.id !== id) ? event : { ...event, read: true },
+          ),
+        })
+      }
+      return { previous }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKey, context.previous)
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
+    },
   })
 }
 
