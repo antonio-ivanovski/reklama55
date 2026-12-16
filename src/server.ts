@@ -1,6 +1,8 @@
 import handler from '@tanstack/react-start/server-entry'
 
 import { apiApp } from './server/api/app'
+import { deliverAlerts } from './server/notifications/email.server'
+import { monitorAlerts } from './server/notifications/monitor.server'
 import { finalizeWorkerResponse } from './server/security.server'
 
 export { Reklama5ProxyContainer } from './server/reklama5-proxy.server'
@@ -31,6 +33,16 @@ function internalErrorResponse(isApi: boolean): Response {
 }
 
 export default {
+  async scheduled(controller, env) {
+    const now = controller.scheduledTime
+    // A failed upstream check must not block delivery of already queued alerts.
+    try {
+      await monitorAlerts(env, now)
+    } catch {
+      console.error(JSON.stringify({ message: 'Alert monitoring failed', scheduledTime: now }))
+    }
+    await deliverAlerts(env, now)
+  },
   async fetch(request, env, ctx) {
     const startedAt = performance.now()
     const url = new URL(request.url)
