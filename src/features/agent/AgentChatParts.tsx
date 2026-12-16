@@ -1,0 +1,527 @@
+import { Link } from '@tanstack/react-router'
+import { getToolName, isReasoningUIPart, isTextUIPart, isToolUIPart, type UIMessage } from 'ai'
+import {
+  ArrowDown,
+  ArrowRight,
+  Bot,
+  Building2,
+  CircleStop,
+  GitCompareArrows,
+  Info,
+  LoaderCircle,
+  Search,
+  Send,
+  Sparkles,
+  TriangleAlert,
+  Wrench,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import { useId } from 'react'
+
+import type { AgentRequestContext } from '#/lib/agent/chat'
+import { cn } from '#/lib/cn'
+import type { DisplayCurrency } from '#/lib/currency'
+import type { Locale } from '#/lib/domain'
+
+import { AgentMarkdown } from './AgentMarkdown'
+import { AgentToolError, AgentToolResult, AgentToolStatus } from './AgentToolViews'
+import type { useAgentChat } from './use-agent-chat'
+
+export type AgentChatViewState = ReturnType<typeof useAgentChat>
+export type AgentConversationAction = Parameters<AgentChatViewState['requestConversationAction']>[0]
+
+export interface AgentExamplePrompt {
+  id: string
+  icon: LucideIcon
+  tone: string
+  text: { mk: string; en: string }
+}
+
+export const AGENT_EXAMPLE_PROMPTS: AgentExamplePrompt[] = [
+  {
+    id: 'car',
+    icon: Search,
+    tone: 'bg-skyblock/70',
+    text: {
+      mk: 'Барам Volkswagen Passat до 10.000 € во Скопје',
+      en: 'Find a Volkswagen Passat under €10,000 in Skopje',
+    },
+  },
+  {
+    id: 'apartment',
+    icon: Building2,
+    tone: 'bg-mintblock/70',
+    text: {
+      mk: 'Прикажи станови во Скопје со барем 2 соби',
+      en: 'Show apartments in Skopje with at least 2 rooms',
+    },
+  },
+  {
+    id: 'phone',
+    icon: Sparkles,
+    tone: 'bg-butter/70',
+    text: {
+      mk: 'Најди ми телефон до 300 €',
+      en: 'Find me a phone under €300',
+    },
+  },
+  {
+    id: 'compare',
+    icon: GitCompareArrows,
+    tone: 'bg-peachblock/70',
+    text: {
+      mk: 'Најди два автомобили до 15.000 € и спореди ги',
+      en: 'Find two cars under €15,000 and compare them',
+    },
+  },
+]
+
+export function contextualPromptFor(
+  locale: Locale,
+  context: AgentRequestContext | null | undefined,
+): string {
+  if (context?.adId !== undefined) {
+    return locale === 'mk'
+      ? 'Што можеш да ми кажеш за овој оглас?'
+      : 'What can you tell me about this listing?'
+  }
+  if (context?.search?.q) {
+    return locale === 'mk'
+      ? `Помогни ми да најдам: ${context.search.q}`
+      : `Help me find: ${context.search.q}`
+  }
+  return ''
+}
+
+export function AgentContextChip({
+  locale,
+  context,
+  onRemove,
+  className,
+}: {
+  locale: Locale
+  context: AgentRequestContext | null | undefined
+  onRemove?: () => void
+  className?: string
+}) {
+  if (!context) return null
+  const mk = locale === 'mk'
+  const parts: string[] = []
+  if (context.adId !== undefined) {
+    parts.push(mk ? `Оглас #${context.adId}` : `Listing #${context.adId}`)
+  }
+  if (context.search) {
+    const searchParts: string[] = []
+    if (context.search.q) searchParts.push(`„${context.search.q}“`)
+    if (
+      context.search.cat !== undefined ||
+      context.search.city !== undefined ||
+      context.search.priceFrom !== undefined ||
+      context.search.priceTo !== undefined
+    ) {
+      searchParts.push(mk ? 'со филтри' : 'with filters')
+    }
+    if (searchParts.length > 0) parts.push(searchParts.join(' '))
+  }
+  if (parts.length === 0) return null
+  return (
+    <div
+      className={cn(
+        'border-line bg-surface text-ink/85 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border py-1.5 pr-2 pl-3 text-xs font-bold',
+        className,
+      )}
+    >
+      <Sparkles aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+      <span className="min-w-0 break-words">
+        {mk ? 'Контекст: ' : 'Context: '}
+        {parts.join(' · ')}
+      </span>
+      {context.adId !== undefined && (
+        <Link
+          to="/$locale/ad/$adId"
+          params={{ locale, adId: String(context.adId) }}
+          className="text-cobalt hover:text-cobalt-deep relative underline underline-offset-2 after:absolute after:-inset-1.5 after:content-['']"
+        >
+          {mk ? 'Отвори' : 'Open'}
+        </Link>
+      )}
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={mk ? 'Отстрани контекст' : 'Remove context'}
+          title={mk ? 'Отстрани контекст' : 'Remove context'}
+          className="text-muted hover:text-ink hover:bg-canvas relative -my-1 grid size-7 shrink-0 place-items-center rounded-full transition-colors after:absolute after:-inset-2 after:content-['']"
+        >
+          <X aria-hidden="true" className="size-3.5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function AgentChatErrorAlert({
+  message,
+  compact = false,
+}: {
+  message: string
+  compact?: boolean
+}) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        'border-danger/30 bg-peachblock/50 text-ink flex items-start gap-2 rounded-xl border font-bold',
+        compact ? 'px-2.5 py-2 text-[11px]' : 'px-3.5 py-2.5 text-xs',
+      )}
+    >
+      <TriangleAlert aria-hidden="true" className="text-danger mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0 flex-1">{message}</span>
+    </div>
+  )
+}
+
+export function AgentMissingThreadNotice({
+  locale,
+  compact = false,
+}: {
+  locale: Locale
+  compact?: boolean
+}) {
+  const mk = locale === 'mk'
+  return (
+    <output
+      className={cn(
+        'border-ink/15 bg-butter/45 text-ink flex items-start gap-2 rounded-xl border font-bold',
+        compact ? 'px-2.5 py-2 text-[11px]' : 'px-3.5 py-2.5 text-xs',
+      )}
+    >
+      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0 flex-1">
+        {mk
+          ? 'Разговорот од врската не е пронајден — отворен е нов разговор.'
+          : 'The linked conversation was not found — a new chat is open.'}
+      </span>
+    </output>
+  )
+}
+
+export function AgentComposer({
+  locale,
+  variant,
+  chat,
+}: {
+  locale: Locale
+  variant: 'hero' | 'docked' | 'mini'
+  chat: Pick<
+    AgentChatViewState,
+    | 'input'
+    | 'setInput'
+    | 'handleFormSubmit'
+    | 'handleComposerKeyDown'
+    | 'inputRef'
+    | 'hydrated'
+    | 'ready'
+    | 'busy'
+    | 'stop'
+  >
+}) {
+  const mk = locale === 'mk'
+  const inputId = useId()
+  const hero = variant === 'hero'
+  const mini = variant === 'mini'
+  return (
+    <form onSubmit={chat.handleFormSubmit} className="w-full">
+      <label htmlFor={inputId} className="sr-only">
+        {mk ? 'Порака до асистентот' : 'Message to the assistant'}
+      </label>
+      <div
+        className={cn(
+          'bg-surface focus-within:border-cobalt focus-within:ring-cobalt/15 flex flex-col rounded-[22px] border-2 transition-[border-color,box-shadow] focus-within:ring-2',
+          hero
+            ? 'border-ink shadow-tag-sm focus-within:shadow-tag'
+            : 'border-ink/15 focus-within:border-cobalt',
+          mini ? 'p-1.5' : 'p-2',
+        )}
+      >
+        <textarea
+          ref={chat.inputRef}
+          id={inputId}
+          name="message"
+          autoComplete="off"
+          value={chat.input}
+          onChange={(event) => chat.setInput(event.target.value)}
+          onKeyDown={chat.handleComposerKeyDown}
+          rows={1}
+          maxLength={2000}
+          disabled={!chat.hydrated}
+          placeholder={
+            mk
+              ? 'Напиши што бараш… (Enter за испраќање, Shift+Enter за нов ред)'
+              : 'Describe what you need… (Enter to send, Shift+Enter for newline)'
+          }
+          className={cn(
+            'text-ink placeholder:text-muted/75 w-full resize-none overflow-y-auto bg-transparent leading-relaxed focus-visible:outline-none disabled:opacity-60',
+            hero
+              ? 'max-h-36 min-h-14 px-3.5 py-3 text-base'
+              : 'max-h-36 min-h-10 px-2.5 py-2 text-sm',
+            mini && 'max-h-28 px-2',
+          )}
+        />
+        <div className="flex items-center justify-end gap-2 px-1 pb-0.5">
+          {chat.busy ? (
+            <button
+              type="button"
+              onClick={() => {
+                void chat.stop()
+              }}
+              aria-label={mk ? 'Запри одговор' : 'Stop response'}
+              className="border-ink bg-surface text-ink hover:bg-peachblock grid size-10 shrink-0 place-items-center rounded-full border-2 transition-colors"
+            >
+              <CircleStop aria-hidden="true" className="size-4" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!chat.ready || chat.input.trim().length === 0}
+              aria-label={mk ? 'Испрати порака' : 'Send message'}
+              className={cn(
+                'bg-cobalt text-surface hover:bg-cobalt-deep disabled:bg-ink/15 disabled:text-muted grid shrink-0 place-items-center rounded-full transition-colors disabled:cursor-not-allowed',
+                hero ? 'size-11' : 'size-10',
+              )}
+            >
+              <Send aria-hidden="true" className="size-4" />
+            </button>
+          )}
+        </div>
+      </div>
+    </form>
+  )
+}
+
+export function AgentComposerFooter({
+  locale,
+  compact = false,
+}: {
+  locale: Locale
+  compact?: boolean
+}) {
+  const mk = locale === 'mk'
+  return (
+    <div
+      className={cn(
+        'text-muted flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-semibold',
+        compact ? 'gap-y-0.5 text-[10px]' : 'text-[11px]',
+      )}
+    >
+      <span className="min-w-0">
+        {mk
+          ? 'Асистентот може да греши — провери ги деталите пред контакт.'
+          : 'The assistant can make mistakes — verify details before contacting.'}
+      </span>
+      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+        <a
+          href={`/${locale}/agent/playground`}
+          className="hover:text-ink relative inline-flex items-center gap-1 underline underline-offset-2 after:absolute after:-inset-1.5 after:content-['']"
+        >
+          <Wrench aria-hidden="true" className="size-3" />
+          WebMCP playground
+        </a>
+        <a
+          href="/mcp"
+          className="hover:text-ink relative inline-flex items-center gap-1 underline underline-offset-2 after:absolute after:-inset-1.5 after:content-['']"
+        >
+          MCP
+          <ArrowRight aria-hidden="true" className="size-3" />
+        </a>
+      </span>
+    </div>
+  )
+}
+
+function assistantHasVisibleContent(message: UIMessage | undefined): boolean {
+  if (!message || message.role !== 'assistant') return false
+  return message.parts.some((part) => {
+    if (isTextUIPart(part)) return part.text.trim().length > 0
+    if (!isToolUIPart(part)) return false
+    if (part.state === 'input-streaming' || part.state === 'input-available') return true
+    if (part.state === 'output-error' || part.state === 'output-denied') return true
+    if (part.state === 'output-available') {
+      const toolName = getToolName(part)
+      return toolName !== 'list_categories' && toolName !== 'list_cities'
+    }
+    return false
+  })
+}
+
+function renderToolPart(
+  part: UIMessage['parts'][number],
+  key: string,
+  locale: Locale,
+  displayCurrency: DisplayCurrency,
+  compact: boolean,
+) {
+  if (!isToolUIPart(part)) return null
+  const toolName = getToolName(part)
+  const state = part.state
+  const wrapperClass = compact
+    ? 'min-w-0 max-w-full overflow-x-auto pt-0.5 [scrollbar-width:thin]'
+    : 'min-w-0 max-w-full pt-0.5'
+  if (state === 'output-error' || state === 'output-denied') {
+    return (
+      <div key={key} className={wrapperClass}>
+        <AgentToolError locale={locale} />
+      </div>
+    )
+  }
+  if (state === 'output-available') {
+    const output = 'output' in part ? (part as { output?: unknown }).output : undefined
+    const rendered = (
+      <AgentToolResult
+        toolName={toolName}
+        output={output}
+        locale={locale}
+        displayCurrency={displayCurrency}
+      />
+    )
+    if (!rendered) return null
+    return (
+      <div key={key} className={wrapperClass}>
+        {rendered}
+      </div>
+    )
+  }
+  if (state === 'input-streaming' || state === 'input-available') {
+    return (
+      <div key={key} className={wrapperClass}>
+        <AgentToolStatus toolName={toolName} state={state} locale={locale} />
+      </div>
+    )
+  }
+  return null
+}
+
+function renderMessage(
+  message: UIMessage,
+  locale: Locale,
+  displayCurrency: DisplayCurrency,
+  compact: boolean,
+) {
+  if (message.role === 'user') {
+    const text = message.parts
+      .filter(isTextUIPart)
+      .map((part) => part.text)
+      .join('\n')
+      .trim()
+    if (!text) return null
+    return (
+      <div key={message.id} className="flex justify-end">
+        <div className="bg-ink text-surface max-w-[88%] rounded-[20px] rounded-br-md px-4 py-2.5 text-sm leading-relaxed font-semibold whitespace-pre-line sm:max-w-[78%]">
+          {text}
+        </div>
+      </div>
+    )
+  }
+  if (message.role !== 'assistant') return null
+  const renderedParts = message.parts.flatMap((part, index) => {
+    const key = `${message.id}-${index}`
+    if (isTextUIPart(part)) {
+      if (!part.text.trim()) return []
+      return [
+        <AgentMarkdown
+          key={key}
+          text={part.text}
+          className={
+            compact
+              ? 'text-ink space-y-2.5 text-sm leading-relaxed'
+              : 'text-ink space-y-2.5 text-sm leading-relaxed sm:text-[15px]'
+          }
+        />,
+      ]
+    }
+    if (isReasoningUIPart(part)) return []
+    if (isToolUIPart(part)) {
+      const rendered = renderToolPart(part, key, locale, displayCurrency, compact)
+      return rendered ? [rendered] : []
+    }
+    return []
+  })
+  if (renderedParts.length === 0) return null
+  return (
+    <div key={message.id} className="flex min-w-0 items-start gap-2.5 sm:gap-3">
+      <span className="border-ink bg-butter shadow-tag-sm mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl border-2">
+        <Bot aria-hidden="true" className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-2.5 pt-0.5">{renderedParts}</div>
+    </div>
+  )
+}
+
+export function AgentTranscript({
+  locale,
+  chat,
+  variant,
+}: {
+  locale: Locale
+  chat: Pick<
+    AgentChatViewState,
+    | 'messages'
+    | 'busy'
+    | 'displayCurrency'
+    | 'scrollRef'
+    | 'handleConversationScroll'
+    | 'showScrollButton'
+    | 'scrollToBottom'
+  >
+  variant: 'full' | 'mini'
+}) {
+  const mk = locale === 'mk'
+  const compact = variant === 'mini'
+  const showThinking = chat.busy && !assistantHasVisibleContent(chat.messages.at(-1))
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={chat.scrollRef}
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-busy={chat.busy}
+        onScroll={chat.handleConversationScroll}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        <div
+          className={cn(
+            'mx-auto flex w-full flex-col',
+            compact ? 'gap-4 px-3 py-4' : 'max-w-3xl gap-6 px-4 py-6 sm:px-6 sm:py-8',
+          )}
+        >
+          {chat.messages.map((message) =>
+            renderMessage(message, locale, chat.displayCurrency, compact),
+          )}
+          {showThinking && (
+            <div className="text-muted flex items-center gap-2.5 text-xs font-bold">
+              <span className="border-ink bg-butter grid size-8 shrink-0 place-items-center rounded-xl border-2">
+                <Bot aria-hidden="true" className="size-4" />
+              </span>
+              <span className="callout inline-flex items-center gap-2">
+                <LoaderCircle aria-hidden="true" className="text-cobalt size-4 animate-spin" />
+                {mk ? 'Размислувам…' : 'Thinking…'}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+      {chat.showScrollButton && (
+        <button
+          type="button"
+          onClick={chat.scrollToBottom}
+          aria-label={mk ? 'Оди до најновото' : 'Scroll to latest'}
+          className="border-ink bg-surface text-ink hover:bg-butter shadow-tag-sm absolute bottom-4 left-1/2 z-10 grid size-11 -translate-x-1/2 place-items-center rounded-full border-2 transition-colors"
+        >
+          <ArrowDown aria-hidden="true" className="size-4" />
+        </button>
+      )}
+    </div>
+  )
+}

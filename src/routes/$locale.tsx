@@ -4,6 +4,8 @@ import { Suspense, lazy, useSyncExternalStore } from 'react'
 import { SiteFooter } from '#/components/SiteFooter'
 import { SiteHeader } from '#/components/SiteHeader'
 import { AccountSavedSync } from '#/features/account/AccountSavedSync'
+import { AgentHost } from '#/features/agent/AgentHost'
+import { isFullAgentChatPath } from '#/lib/agent/route-context'
 import { isWebMcpSupported } from '#/lib/agent/webmcp-env'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
@@ -62,6 +64,7 @@ function LocaleLayout() {
   const raw = Route.useParams().locale
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const fullChat = isFullAgentChatPath(locale, pathname)
 
   return (
     <>
@@ -75,8 +78,9 @@ function LocaleLayout() {
       <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
         <AccountSavedSync locale={locale} pathname={pathname} />
         <Outlet />
+        <AgentHost locale={locale} />
       </main>
-      <SiteFooter locale={locale} />
+      {!fullChat && <SiteFooter locale={locale} />}
       <LazyGlobalAgentTools locale={locale} />
     </>
   )

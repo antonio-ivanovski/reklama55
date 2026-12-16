@@ -1,51 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { RouteErrorPanel } from '#/components/StatePanels'
-import { AgentChatPage } from '#/features/agent/AgentChatPage'
-import type { AgentRequestContext } from '#/lib/agent/chat'
+import { validateAgentSearch, type AgentSearchParams } from '#/lib/agent/route-context'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
 import { buildPageHead } from '#/lib/page-head'
 
-export interface AgentSearchParams {
-  ad?: number
-  q?: string
-  cat?: number
-  city?: number
-  priceFrom?: number
-  priceTo?: number
-}
-
-function parsePositiveInt(value: unknown, max: number): number | undefined {
-  if (value === null || value === undefined || value === '') return undefined
-  const parsed =
-    typeof value === 'number'
-      ? value
-      : typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value.trim())
-        ? Number(value)
-        : Number.NaN
-  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > max) return undefined
-  return parsed
-}
-
-function validateAgentSearch(search: Record<string, unknown>): AgentSearchParams {
-  const params: AgentSearchParams = {}
-  const ad = parsePositiveInt(search.ad, 1_000_000_000)
-  if (ad !== undefined) params.ad = ad
-  if (typeof search.q === 'string') {
-    const q = search.q.trim().slice(0, 80)
-    if (q) params.q = q
-  }
-  const cat = parsePositiveInt(search.cat, 1_000_000_000)
-  if (cat !== undefined) params.cat = cat
-  const city = parsePositiveInt(search.city, 1_000_000_000)
-  if (city !== undefined) params.city = city
-  const priceFrom = parsePositiveInt(search.priceFrom, 1_000_000_000)
-  if (priceFrom !== undefined) params.priceFrom = priceFrom
-  const priceTo = parsePositiveInt(search.priceTo, 1_000_000_000)
-  if (priceTo !== undefined) params.priceTo = priceTo
-  return params
-}
+export type { AgentSearchParams }
 
 export const Route = createFileRoute('/$locale/agent')({
   validateSearch: (search: Record<string, unknown>): AgentSearchParams =>
@@ -75,35 +36,8 @@ export const Route = createFileRoute('/$locale/agent')({
 })
 
 function AgentRoute() {
-  const raw = Route.useParams().locale
-  const locale: Locale = isLocale(raw) ? raw : 'mk'
-  const search = Route.useSearch()
-  const hasSearchContext =
-    search.q !== undefined ||
-    search.cat !== undefined ||
-    search.city !== undefined ||
-    search.priceFrom !== undefined ||
-    search.priceTo !== undefined
-  const context: AgentRequestContext | undefined =
-    search.ad !== undefined || hasSearchContext
-      ? {
-          ...(search.ad !== undefined ? { adId: search.ad } : {}),
-          ...(hasSearchContext
-            ? {
-                search: {
-                  ...(search.q !== undefined ? { q: search.q } : {}),
-                  ...(search.cat !== undefined ? { cat: search.cat } : {}),
-                  ...(search.city !== undefined ? { city: search.city } : {}),
-                  ...(search.priceFrom !== undefined ? { priceFrom: search.priceFrom } : {}),
-                  ...(search.priceTo !== undefined ? { priceTo: search.priceTo } : {}),
-                },
-              }
-            : {}),
-        }
-      : undefined
-  return (
-    <AgentChatPage key={`${locale}-${JSON.stringify(search)}`} locale={locale} context={context} />
-  )
+  // The persistent AgentHost in the locale layout owns the chat UI.
+  return null
 }
 
 function AgentError() {

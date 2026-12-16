@@ -21,6 +21,7 @@ import { Route as LocalePricesRouteImport } from './routes/$locale.prices'
 import { Route as LocaleSavedRouteImport } from './routes/$locale.saved'
 import { Route as LocaleSearchRouteImport } from './routes/$locale.search'
 import { Route as LocaleAdAdIdRouteImport } from './routes/$locale.ad.$adId'
+import { Route as LocaleAgentThreadIdRouteImport } from './routes/$locale.agent_.$threadId'
 import { Route as LocaleAgentPlaygroundRouteImport } from './routes/$locale.agent_.playground'
 import { Route as LocaleBSlugRouteImport } from './routes/$locale.b.$slug'
 import { Route as LocaleCSlugRouteImport } from './routes/$locale.c.$slug'
@@ -87,6 +88,11 @@ const LocaleAdAdIdRoute = LocaleAdAdIdRouteImport.update({
   path: '/ad/$adId',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocaleAgentThreadIdRoute = LocaleAgentThreadIdRouteImport.update({
+  id: '/agent_/$threadId',
+  path: '/agent/$threadId',
+  getParentRoute: () => LocaleRoute,
+} as any)
 const LocaleAgentPlaygroundRoute = LocaleAgentPlaygroundRouteImport.update({
   id: '/agent_/playground',
   path: '/agent/playground',
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
+  '/$locale/agent/$threadId': typeof LocaleAgentThreadIdRoute
   '/$locale/agent/playground': typeof LocaleAgentPlaygroundRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
@@ -144,6 +151,7 @@ export interface FileRoutesByTo {
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
+  '/$locale/agent/$threadId': typeof LocaleAgentThreadIdRoute
   '/$locale/agent/playground': typeof LocaleAgentPlaygroundRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
@@ -164,6 +172,7 @@ export interface FileRoutesById {
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
+  '/$locale/agent_/$threadId': typeof LocaleAgentThreadIdRoute
   '/$locale/agent_/playground': typeof LocaleAgentPlaygroundRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
     | '/$locale/search'
     | '/$locale/'
     | '/$locale/ad/$adId'
+    | '/$locale/agent/$threadId'
     | '/$locale/agent/playground'
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/$locale/search'
     | '/$locale'
     | '/$locale/ad/$adId'
+    | '/$locale/agent/$threadId'
     | '/$locale/agent/playground'
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
@@ -222,6 +233,7 @@ export interface FileRouteTypes {
     | '/$locale/search'
     | '/$locale/'
     | '/$locale/ad/$adId'
+    | '/$locale/agent_/$threadId'
     | '/$locale/agent_/playground'
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
@@ -320,6 +332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocaleAdAdIdRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/agent_/$threadId': {
+      id: '/$locale/agent_/$threadId'
+      path: '/agent/$threadId'
+      fullPath: '/$locale/agent/$threadId'
+      preLoaderRoute: typeof LocaleAgentThreadIdRouteImport
+      parentRoute: typeof LocaleRoute
+    }
     '/$locale/agent_/playground': {
       id: '/$locale/agent_/playground'
       path: '/agent/playground'
@@ -369,6 +388,7 @@ interface LocaleRouteChildren {
   LocaleSearchRoute: typeof LocaleSearchRoute
   LocaleIndexRoute: typeof LocaleIndexRoute
   LocaleAdAdIdRoute: typeof LocaleAdAdIdRoute
+  LocaleAgentThreadIdRoute: typeof LocaleAgentThreadIdRoute
   LocaleAgentPlaygroundRoute: typeof LocaleAgentPlaygroundRoute
   LocaleBSlugRoute: typeof LocaleBSlugRoute
   LocaleCSlugRoute: typeof LocaleCSlugRoute
@@ -387,6 +407,7 @@ const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleSearchRoute: LocaleSearchRoute,
   LocaleIndexRoute: LocaleIndexRoute,
   LocaleAdAdIdRoute: LocaleAdAdIdRoute,
+  LocaleAgentThreadIdRoute: LocaleAgentThreadIdRoute,
   LocaleAgentPlaygroundRoute: LocaleAgentPlaygroundRoute,
   LocaleBSlugRoute: LocaleBSlugRoute,
   LocaleCSlugRoute: LocaleCSlugRoute,
