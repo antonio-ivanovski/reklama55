@@ -2,16 +2,15 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
-  Eye,
-  EyeOff,
+  Check,
+  ExternalLink,
   KeyRound,
-  LockKeyhole,
   LogIn,
   MailCheck,
   ShieldCheck,
   UserPlus,
 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { ACCOUNT_PASSWORD_MIN, accountErrorMessage, isValidAccountEmail } from '#/lib/account'
 import { accountErrorCode } from '#/lib/account-client'
@@ -24,6 +23,8 @@ import {
   AccountAvatar,
   FormBanner,
   FormField,
+  PasswordInput,
+  accountFieldDescribedBy,
   accountInputClass,
   accountPrimaryButtonClass,
   accountSecondaryButtonClass,
@@ -36,71 +37,6 @@ import {
 } from './use-account'
 
 export type AuthMode = 'login' | 'register' | 'forgot'
-
-function PasswordInput({
-  id,
-  value,
-  onChange,
-  placeholder,
-  autoComplete,
-  locale,
-  invalid = false,
-}: {
-  id: string
-  value: string
-  onChange: (value: string) => void
-  placeholder: string
-  autoComplete: string
-  locale: Locale
-  invalid?: boolean
-}) {
-  const [visible, setVisible] = useState(false)
-  const mk = locale === 'mk'
-  return (
-    <div className="relative">
-      <input
-        id={id}
-        type={visible ? 'text' : 'password'}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? `${id}-error` : undefined}
-        className={cn(accountInputClass, 'pr-12')}
-      />
-      <button
-        type="button"
-        onClick={() => setVisible((current) => !current)}
-        aria-label={
-          visible
-            ? mk
-              ? 'Скрий ја лозинката'
-              : 'Hide password'
-            : mk
-              ? 'Прикажи ја лозинката'
-              : 'Show password'
-        }
-        title={
-          visible
-            ? mk
-              ? 'Скрий лозинка'
-              : 'Hide password'
-            : mk
-              ? 'Прикажи лозинка'
-              : 'Show password'
-        }
-        className="text-muted hover:text-ink focus-visible:outline-cobalt absolute top-1/2 right-2.5 grid size-8 -translate-y-1/2 place-items-center rounded-full transition-colors focus-visible:outline-2"
-      >
-        {visible ? (
-          <EyeOff aria-hidden="true" className="size-4" />
-        ) : (
-          <Eye aria-hidden="true" className="size-4" />
-        )}
-      </button>
-    </div>
-  )
-}
 
 export function AuthPanel({
   locale,
@@ -141,6 +77,12 @@ export function AuthPanel({
   const [resendEmail, setResendEmail] = useState('')
   const [resendMessage, setResendMessage] = useState('')
   const [resendError, setResendError] = useState('')
+  const [resendFieldError, setResendFieldError] = useState('')
+
+  const loginTabRef = useRef<HTMLButtonElement>(null)
+  const registerTabRef = useRef<HTMLButtonElement>(null)
+  const forgotHeadingRef = useRef<HTMLHeadingElement>(null)
+  const previousModeRef = useRef<AuthMode>(initialMode)
 
   const loginMutation = useLoginMutation()
   const registerMutation = useRegisterMutation()
@@ -153,6 +95,31 @@ export function AuthPanel({
     register: mk ? 'Регистрирај се' : 'Register',
     forgot: mk ? 'Заборавена лозинка' : 'Forgot password',
   }
+  const passwordHint = mk
+    ? `Најмалку ${ACCOUNT_PASSWORD_MIN} знаци.`
+    : `At least ${ACCOUNT_PASSWORD_MIN} characters.`
+  const benefits = mk
+    ? [
+        'Синхронизирани зачувани огласи и пребарувања',
+        'Пораки до огласувачи и разговори',
+        'Објавување, уредување и бришење огласи со слики',
+        'Профил и промена на лозинка',
+      ]
+    : [
+        'Synced saved ads and searches',
+        'Messages with advertisers',
+        'Post, edit and delete ads with photos',
+        'Profile and password change',
+      ]
+
+  useEffect(() => {
+    if (mode === 'forgot') {
+      forgotHeadingRef.current?.focus()
+    } else if (previousModeRef.current === 'forgot' && mode === 'login') {
+      loginTabRef.current?.focus()
+    }
+    previousModeRef.current = mode
+  }, [mode])
 
   function switchMode(next: AuthMode) {
     setMode(next)
@@ -162,6 +129,33 @@ export function AuthPanel({
     setLoginFieldErrors({})
     setRegisterFieldErrors({})
     setForgotFieldErrors({})
+    setResendOpen(false)
+    setResendMessage('')
+    setResendError('')
+    setResendFieldError('')
+    setForgotSent(false)
+    if (next !== 'login') setRegisteredEmail('')
+  }
+
+  function handleTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    current: 'login' | 'register',
+  ) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    let next: 'login' | 'register' | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      next = current === 'login' ? 'register' : 'login'
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      next = current === 'login' ? 'register' : 'login'
+    } else if (event.key === 'Home') {
+      next = 'login'
+    } else if (event.key === 'End') {
+      next = 'register'
+    }
+    if (!next) return
+    event.preventDefault()
+    if (next !== current) switchMode(next)
+    ;(next === 'login' ? loginTabRef : registerTabRef).current?.focus()
   }
 
   function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -236,12 +230,7 @@ export function AuthPanel({
           setRegisterConfirm('')
           setMode('login')
         },
-        onError: (error) => {
-          const code = accountErrorCode(error)
-          if (code === 'VALIDATION_ERROR') {
-            setRegisterError(accountErrorMessage(code, locale))
-          } else setRegisterError(accountErrorMessage(code, locale))
-        },
+        onError: (error) => setRegisterError(accountErrorMessage(accountErrorCode(error), locale)),
       },
     )
   }
@@ -265,11 +254,13 @@ export function AuthPanel({
   function handleResend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (resendMutation.isPending) return
+    setResendError('')
+    setResendMessage('')
     if (!isValidAccountEmail(resendEmail)) {
-      setResendError(mk ? 'Внеси валидна е-пошта.' : 'Enter a valid email.')
+      setResendFieldError(mk ? 'Внеси валидна е-пошта.' : 'Enter a valid email.')
       return
     }
-    setResendError('')
+    setResendFieldError('')
     resendMutation.mutate(resendEmail.trim(), {
       onSuccess: () => {
         setResendMessage(
@@ -283,29 +274,23 @@ export function AuthPanel({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      <section className="border-ink bg-surface shadow-card overflow-hidden rounded-[28px] border-2">
-        <div className="border-line bg-canvas/70 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4 sm:px-7">
-          <div className="flex items-center gap-3">
-            <AccountAvatar name={mk ? 'Профил' : 'Account'} size="md" />
-            <div>
-              <h1 className="font-display text-xl leading-tight font-extrabold tracking-[-0.03em] sm:text-2xl">
-                {mk ? 'Твојот профил на reklama55' : 'Your reklama55 account'}
-              </h1>
-              <p className="text-muted mt-0.5 text-xs font-semibold">
-                {mk
-                  ? 'Најава преку безбеден сервер кон Reklama5. Лозинката не се чува овде.'
-                  : 'Sign-in runs through a secure server to Reklama5. Your password is never stored here.'}
-              </p>
-            </div>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+      <section className="border-ink bg-surface shadow-card overflow-hidden rounded-[24px] border-2 sm:rounded-[28px]">
+        <div className="border-line bg-canvas/60 flex items-center gap-3 border-b px-4 py-4 sm:px-7 sm:py-5">
+          <AccountAvatar name={mk ? 'Профил' : 'Account'} size="md" />
+          <div className="min-w-0">
+            <h1 className="font-display text-xl leading-tight font-extrabold tracking-[-0.03em] text-balance sm:text-2xl">
+              {mk ? 'Твојот профил на reklama55' : 'Your reklama55 account'}
+            </h1>
+            <p className="text-muted mt-1 text-xs leading-relaxed font-semibold">
+              {mk
+                ? 'Најави се или регистрирај се преку Reklama5.'
+                : 'Sign in or register through Reklama5.'}
+            </p>
           </div>
-          <span className="border-success/30 bg-mintblock/60 text-ink inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold tracking-[0.06em] uppercase">
-            <ShieldCheck aria-hidden="true" className="text-success size-3.5" />
-            {mk ? 'Заштитено' : 'Protected'}
-          </span>
         </div>
 
-        <div className="px-5 py-5 sm:px-7 sm:py-7">
+        <div className="px-4 py-5 sm:px-7 sm:py-7">
           {mode !== 'forgot' ? (
             <div
               role="tablist"
@@ -313,33 +298,43 @@ export function AuthPanel({
               className="border-line bg-canvas/70 grid grid-cols-2 gap-1 rounded-full border p-1"
             >
               <button
+                ref={loginTabRef}
                 type="button"
                 role="tab"
+                id="auth-tab-login"
                 aria-selected={mode === 'login'}
+                aria-controls={mode === 'login' ? 'auth-panel-login' : undefined}
+                tabIndex={mode === 'login' ? 0 : -1}
                 onClick={() => switchMode('login')}
+                onKeyDown={(event) => handleTabKeyDown(event, 'login')}
                 className={cn(
-                  'inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2',
+                  'inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 sm:gap-2 sm:px-4 sm:text-sm',
                   mode === 'login'
                     ? 'bg-cobalt text-surface shadow-tag'
                     : 'text-muted hover:text-ink',
                 )}
               >
-                <LogIn aria-hidden="true" className="size-4" />
+                <LogIn aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
                 {copy.login}
               </button>
               <button
+                ref={registerTabRef}
                 type="button"
                 role="tab"
+                id="auth-tab-register"
                 aria-selected={mode === 'register'}
+                aria-controls={mode === 'register' ? 'auth-panel-register' : undefined}
+                tabIndex={mode === 'register' ? 0 : -1}
                 onClick={() => switchMode('register')}
+                onKeyDown={(event) => handleTabKeyDown(event, 'register')}
                 className={cn(
-                  'inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2',
+                  'inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 sm:gap-2 sm:px-4 sm:text-sm',
                   mode === 'register'
                     ? 'bg-cobalt text-surface shadow-tag'
                     : 'text-muted hover:text-ink',
                 )}
               >
-                <UserPlus aria-hidden="true" className="size-4" />
+                <UserPlus aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
                 {copy.register}
               </button>
             </div>
@@ -347,272 +342,335 @@ export function AuthPanel({
             <button
               type="button"
               onClick={() => switchMode('login')}
-              className="text-cobalt hover:text-cobalt-deep inline-flex items-center gap-1.5 text-sm font-extrabold focus-visible:outline-offset-2"
+              className="text-cobalt hover:text-cobalt-deep inline-flex min-h-11 items-center gap-1.5 text-sm font-extrabold focus-visible:outline-offset-2"
             >
               <ArrowLeft aria-hidden="true" className="size-4" />
               {mk ? 'Назад кон најава' : 'Back to sign in'}
             </button>
           )}
 
-          {registeredEmail && mode === 'login' && (
-            <FormBanner tone="success" className="mt-5">
-              {mk
-                ? `Сметката за ${registeredEmail} е регистрирана. Провери ја е-поштата за верификација, па најави се.`
-                : `Account ${registeredEmail} was registered. Check your email for verification, then sign in.`}
-            </FormBanner>
-          )}
-
           {mode === 'login' && (
-            <form onSubmit={handleLogin} noValidate className="mt-6 flex flex-col gap-4">
-              {loginError && <FormBanner tone="error">{loginError}</FormBanner>}
-              <FormField
-                id="login-email"
-                label={mk ? 'Е-пошта' : 'Email'}
-                error={loginFieldErrors.email}
-                required
-              >
-                <input
-                  id="login-email"
-                  type="email"
-                  value={loginEmail}
-                  onChange={(event) => setLoginEmail(event.target.value)}
-                  placeholder="ime@primer.mk"
-                  autoComplete="email"
-                  inputMode="email"
-                  aria-invalid={Boolean(loginFieldErrors.email) || undefined}
-                  aria-describedby={loginFieldErrors.email ? 'login-email-error' : undefined}
-                  className={accountInputClass}
-                />
-              </FormField>
-              <FormField
-                id="login-password"
-                label={mk ? 'Лозинка' : 'Password'}
-                error={loginFieldErrors.password}
-                required
-              >
-                <PasswordInput
-                  id="login-password"
-                  value={loginPassword}
-                  onChange={setLoginPassword}
-                  placeholder={mk ? 'Твојата лозинка' : 'Your password'}
-                  autoComplete="current-password"
-                  locale={locale}
-                  invalid={Boolean(loginFieldErrors.password)}
-                />
-              </FormField>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => switchMode('forgot')}
-                  className="text-cobalt hover:text-cobalt-deep inline-flex items-center gap-1.5 text-sm font-bold underline-offset-2 hover:underline focus-visible:outline-offset-2"
-                >
-                  <KeyRound aria-hidden="true" className="size-4" />
-                  {mk ? 'Заборавена лозинка?' : 'Forgot password?'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResendOpen((open) => !open)
-                    setResendEmail(loginEmail)
-                    setResendError('')
-                    setResendMessage('')
-                  }}
-                  aria-expanded={resendOpen}
-                  className="text-muted hover:text-ink text-xs font-bold underline-offset-2 hover:underline focus-visible:outline-offset-2"
-                >
-                  <MailCheck aria-hidden="true" className="mr-1 inline size-3.5" />
-                  {mk ? 'Нема верификациска е-пошта?' : 'No verification email?'}
-                </button>
-              </div>
-              <button
-                type="submit"
-                disabled={loginMutation.isPending}
-                className={cn(accountPrimaryButtonClass, 'mt-2 w-full')}
-              >
-                <LogIn aria-hidden="true" className="size-4" />
-                {loginMutation.isPending ? (mk ? 'Се најавувам…' : 'Signing in…') : copy.login}
-                {!loginMutation.isPending && <ArrowRight aria-hidden="true" className="size-4" />}
-              </button>
-            </form>
-          )}
-
-          {mode === 'login' && resendOpen && (
-            <form
-              onSubmit={handleResend}
-              noValidate
-              className="border-line bg-canvas/60 mt-4 flex flex-col gap-3 rounded-2xl border p-4"
+            <div
+              role="tabpanel"
+              id="auth-panel-login"
+              aria-labelledby="auth-tab-login"
+              tabIndex={-1}
+              className="mt-5 flex flex-col gap-4 sm:mt-6"
             >
-              <FormField
-                id="resend-email"
-                label={mk ? 'Е-пошта за верификација' : 'Verification email'}
-                required
-              >
-                <input
-                  id="resend-email"
-                  type="email"
-                  value={resendEmail}
-                  onChange={(event) => setResendEmail(event.target.value)}
-                  placeholder="ime@primer.mk"
-                  autoComplete="email"
-                  className={accountInputClass}
-                />
-              </FormField>
-              {resendError && <FormBanner tone="error">{resendError}</FormBanner>}
-              {resendMessage && <FormBanner tone="success">{resendMessage}</FormBanner>}
-              <button
-                type="submit"
-                disabled={resendMutation.isPending}
-                className={cn(accountSecondaryButtonClass, 'h-10 self-start px-4 text-xs')}
-              >
-                {resendMutation.isPending
-                  ? mk
-                    ? 'Се испраќа…'
-                    : 'Sending…'
-                  : mk
-                    ? 'Испрати верификација'
-                    : 'Send verification'}
-              </button>
-            </form>
-          )}
-
-          {mode === 'register' && (
-            <form onSubmit={handleRegister} noValidate className="mt-6 flex flex-col gap-4">
-              {registerError && <FormBanner tone="error">{registerError}</FormBanner>}
-              <div className="grid gap-4 sm:grid-cols-2">
+              {registeredEmail && (
+                <FormBanner tone="success">
+                  {mk
+                    ? `Сметката за ${registeredEmail} е регистрирана. Провери ја е-поштата за верификација, па најави се.`
+                    : `Account ${registeredEmail} was registered. Check your email for verification, then sign in.`}
+                </FormBanner>
+              )}
+              <form onSubmit={handleLogin} noValidate className="flex flex-col gap-4">
+                {loginError && <FormBanner tone="error">{loginError}</FormBanner>}
                 <FormField
-                  id="register-name"
-                  label={mk ? 'Име и презиме' : 'Full name'}
-                  error={registerFieldErrors.name}
-                  required
-                >
-                  <input
-                    id="register-name"
-                    type="text"
-                    value={registerName}
-                    onChange={(event) => setRegisterName(event.target.value)}
-                    placeholder={mk ? 'Пр. Ана Стојанова' : 'e.g. Ana Stojanova'}
-                    autoComplete="name"
-                    className={accountInputClass}
-                  />
-                </FormField>
-                <FormField
-                  id="register-email"
+                  id="login-email"
                   label={mk ? 'Е-пошта' : 'Email'}
-                  error={registerFieldErrors.email}
+                  error={loginFieldErrors.email}
                   required
                 >
                   <input
-                    id="register-email"
+                    id="login-email"
                     type="email"
-                    value={registerEmail}
-                    onChange={(event) => setRegisterEmail(event.target.value)}
+                    value={loginEmail}
+                    onChange={(event) => setLoginEmail(event.target.value)}
                     placeholder="ime@primer.mk"
                     autoComplete="email"
                     inputMode="email"
+                    required
+                    aria-invalid={Boolean(loginFieldErrors.email) || undefined}
+                    aria-describedby={accountFieldDescribedBy('login-email', {
+                      error: loginFieldErrors.email,
+                    })}
                     className={accountInputClass}
                   />
                 </FormField>
                 <FormField
-                  id="register-phone"
-                  label={mk ? 'Телефон' : 'Phone'}
-                  error={registerFieldErrors.telephone}
-                  required
-                >
-                  <input
-                    id="register-phone"
-                    type="tel"
-                    value={registerPhone}
-                    onChange={(event) => setRegisterPhone(event.target.value)}
-                    placeholder="07x xxx xxx"
-                    autoComplete="tel"
-                    inputMode="tel"
-                    className={accountInputClass}
-                  />
-                </FormField>
-                <FormField
-                  id="register-city"
-                  label={mk ? 'Град' : 'City'}
-                  error={registerFieldErrors.city}
-                  required
-                >
-                  <select
-                    id="register-city"
-                    value={registerCity}
-                    onChange={(event) => setRegisterCity(event.target.value)}
-                    className={accountInputClass}
-                  >
-                    <option value="">{mk ? 'Избери град' : 'Choose a city'}</option>
-                    {cities.map((city) => (
-                      <option key={city.id} value={city.id}>
-                        {city.name}
-                      </option>
-                    ))}
-                  </select>
-                </FormField>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  id="register-password"
+                  id="login-password"
                   label={mk ? 'Лозинка' : 'Password'}
-                  error={registerFieldErrors.password}
-                  hint={
-                    mk
-                      ? `Најмалку ${ACCOUNT_PASSWORD_MIN} знаци.`
-                      : `At least ${ACCOUNT_PASSWORD_MIN} characters.`
-                  }
+                  error={loginFieldErrors.password}
                   required
                 >
                   <PasswordInput
+                    id="login-password"
+                    value={loginPassword}
+                    onChange={setLoginPassword}
+                    placeholder={mk ? 'Твојата лозинка' : 'Your password'}
+                    autoComplete="current-password"
+                    locale={locale}
+                    invalid={Boolean(loginFieldErrors.password)}
+                    describedBy={accountFieldDescribedBy('login-password', {
+                      error: loginFieldErrors.password,
+                    })}
+                    required
+                  />
+                </FormField>
+                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('forgot')}
+                    className="text-cobalt hover:text-cobalt-deep inline-flex min-h-11 items-center gap-1.5 text-sm font-bold underline-offset-2 hover:underline focus-visible:outline-offset-2"
+                  >
+                    <KeyRound aria-hidden="true" className="size-4" />
+                    {mk ? 'Заборавена лозинка?' : 'Forgot password?'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResendOpen((open) => !open)
+                      setResendEmail(loginEmail)
+                      setResendError('')
+                      setResendFieldError('')
+                      setResendMessage('')
+                    }}
+                    aria-expanded={resendOpen}
+                    aria-controls={resendOpen ? 'resend-form' : undefined}
+                    className="text-muted hover:text-ink inline-flex min-h-11 items-center gap-1.5 text-xs font-bold underline-offset-2 hover:underline focus-visible:outline-offset-2"
+                  >
+                    <MailCheck aria-hidden="true" className="size-3.5" />
+                    {mk ? 'Нема верификациска е-пошта?' : 'No verification email?'}
+                  </button>
+                </div>
+                <button
+                  type="submit"
+                  disabled={loginMutation.isPending}
+                  className={cn(accountPrimaryButtonClass, 'w-full')}
+                >
+                  <LogIn aria-hidden="true" className="size-4" />
+                  {loginMutation.isPending ? (mk ? 'Се најавувам…' : 'Signing in…') : copy.login}
+                  {!loginMutation.isPending && <ArrowRight aria-hidden="true" className="size-4" />}
+                </button>
+              </form>
+
+              {resendOpen && (
+                <form
+                  id="resend-form"
+                  onSubmit={handleResend}
+                  noValidate
+                  className="border-line bg-canvas/60 flex flex-col gap-3 rounded-2xl border p-4"
+                >
+                  <FormField
+                    id="resend-email"
+                    label={mk ? 'Е-пошта за верификација' : 'Verification email'}
+                    error={resendFieldError}
+                    required
+                  >
+                    <input
+                      id="resend-email"
+                      type="email"
+                      value={resendEmail}
+                      onChange={(event) => {
+                        setResendEmail(event.target.value)
+                        setResendFieldError('')
+                      }}
+                      placeholder="ime@primer.mk"
+                      autoComplete="email"
+                      inputMode="email"
+                      required
+                      aria-invalid={Boolean(resendFieldError) || undefined}
+                      aria-describedby={accountFieldDescribedBy('resend-email', {
+                        error: resendFieldError,
+                      })}
+                      className={accountInputClass}
+                    />
+                  </FormField>
+                  {resendError && <FormBanner tone="error">{resendError}</FormBanner>}
+                  {resendMessage && <FormBanner tone="success">{resendMessage}</FormBanner>}
+                  <button
+                    type="submit"
+                    disabled={resendMutation.isPending}
+                    className={cn(accountSecondaryButtonClass, 'self-start px-4 text-xs')}
+                  >
+                    {resendMutation.isPending
+                      ? mk
+                        ? 'Се испраќа…'
+                        : 'Sending…'
+                      : mk
+                        ? 'Испрати верификација'
+                        : 'Send verification'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          {mode === 'register' && (
+            <div
+              role="tabpanel"
+              id="auth-panel-register"
+              aria-labelledby="auth-tab-register"
+              tabIndex={-1}
+              className="mt-5 sm:mt-6"
+            >
+              <form onSubmit={handleRegister} noValidate className="flex flex-col gap-4">
+                {registerError && <FormBanner tone="error">{registerError}</FormBanner>}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField
+                    id="register-name"
+                    label={mk ? 'Име и презиме' : 'Full name'}
+                    error={registerFieldErrors.name}
+                    required
+                  >
+                    <input
+                      id="register-name"
+                      type="text"
+                      value={registerName}
+                      onChange={(event) => setRegisterName(event.target.value)}
+                      placeholder={mk ? 'Пр. Ана Стојанова' : 'e.g. Ana Stojanova'}
+                      autoComplete="name"
+                      required
+                      aria-invalid={Boolean(registerFieldErrors.name) || undefined}
+                      aria-describedby={accountFieldDescribedBy('register-name', {
+                        error: registerFieldErrors.name,
+                      })}
+                      className={accountInputClass}
+                    />
+                  </FormField>
+                  <FormField
+                    id="register-email"
+                    label={mk ? 'Е-пошта' : 'Email'}
+                    error={registerFieldErrors.email}
+                    required
+                  >
+                    <input
+                      id="register-email"
+                      type="email"
+                      value={registerEmail}
+                      onChange={(event) => setRegisterEmail(event.target.value)}
+                      placeholder="ime@primer.mk"
+                      autoComplete="email"
+                      inputMode="email"
+                      required
+                      aria-invalid={Boolean(registerFieldErrors.email) || undefined}
+                      aria-describedby={accountFieldDescribedBy('register-email', {
+                        error: registerFieldErrors.email,
+                      })}
+                      className={accountInputClass}
+                    />
+                  </FormField>
+                  <FormField
+                    id="register-phone"
+                    label={mk ? 'Телефон' : 'Phone'}
+                    error={registerFieldErrors.telephone}
+                    required
+                  >
+                    <input
+                      id="register-phone"
+                      type="tel"
+                      value={registerPhone}
+                      onChange={(event) => setRegisterPhone(event.target.value)}
+                      placeholder="07x xxx xxx"
+                      autoComplete="tel"
+                      inputMode="tel"
+                      required
+                      aria-invalid={Boolean(registerFieldErrors.telephone) || undefined}
+                      aria-describedby={accountFieldDescribedBy('register-phone', {
+                        error: registerFieldErrors.telephone,
+                      })}
+                      className={accountInputClass}
+                    />
+                  </FormField>
+                  <FormField
+                    id="register-city"
+                    label={mk ? 'Град' : 'City'}
+                    error={registerFieldErrors.city}
+                    required
+                  >
+                    <select
+                      id="register-city"
+                      value={registerCity}
+                      onChange={(event) => setRegisterCity(event.target.value)}
+                      required
+                      aria-invalid={Boolean(registerFieldErrors.city) || undefined}
+                      aria-describedby={accountFieldDescribedBy('register-city', {
+                        error: registerFieldErrors.city,
+                      })}
+                      className={accountInputClass}
+                    >
+                      <option value="">{mk ? 'Избери град' : 'Choose a city'}</option>
+                      {cities.map((city) => (
+                        <option key={city.id} value={city.id}>
+                          {city.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField
                     id="register-password"
-                    value={registerPassword}
-                    onChange={setRegisterPassword}
-                    placeholder={mk ? 'Избери лозинка' : 'Choose a password'}
-                    autoComplete="new-password"
-                    locale={locale}
-                    invalid={Boolean(registerFieldErrors.password)}
-                  />
-                </FormField>
-                <FormField
-                  id="register-confirm"
-                  label={mk ? 'Потврди лозинка' : 'Confirm password'}
-                  error={registerFieldErrors.rePassword}
-                  required
-                >
-                  <PasswordInput
+                    label={mk ? 'Лозинка' : 'Password'}
+                    error={registerFieldErrors.password}
+                    hint={passwordHint}
+                    required
+                  >
+                    <PasswordInput
+                      id="register-password"
+                      value={registerPassword}
+                      onChange={setRegisterPassword}
+                      placeholder={mk ? 'Избери лозинка' : 'Choose a password'}
+                      autoComplete="new-password"
+                      locale={locale}
+                      invalid={Boolean(registerFieldErrors.password)}
+                      describedBy={accountFieldDescribedBy('register-password', {
+                        error: registerFieldErrors.password,
+                        hint: passwordHint,
+                      })}
+                      required
+                      minLength={ACCOUNT_PASSWORD_MIN}
+                    />
+                  </FormField>
+                  <FormField
                     id="register-confirm"
-                    value={registerConfirm}
-                    onChange={setRegisterConfirm}
-                    placeholder={mk ? 'Повтори лозинката' : 'Repeat the password'}
-                    autoComplete="new-password"
-                    locale={locale}
-                    invalid={Boolean(registerFieldErrors.rePassword)}
-                  />
-                </FormField>
-              </div>
-              <p className="text-muted flex items-start gap-2 text-xs leading-relaxed font-semibold">
-                <LockKeyhole aria-hidden="true" className="text-cobalt mt-0.5 size-3.5 shrink-0" />
-                {mk
-                  ? 'Податоците се испраќаат само до Reklama5 преку нашиот сервер и не се зачувуваат овде. Регистрацијата создава профил на Reklama5.'
-                  : 'Details are sent only to Reklama5 through our server and are not stored here. Registering creates a Reklama5 profile.'}
-              </p>
-              <button
-                type="submit"
-                disabled={registerMutation.isPending}
-                className={cn(accountPrimaryButtonClass, 'mt-1 w-full')}
-              >
-                <UserPlus aria-hidden="true" className="size-4" />
-                {registerMutation.isPending
-                  ? mk
-                    ? 'Се регистрира…'
-                    : 'Registering…'
-                  : copy.register}
-              </button>
-            </form>
+                    label={mk ? 'Потврди лозинка' : 'Confirm password'}
+                    error={registerFieldErrors.rePassword}
+                    required
+                  >
+                    <PasswordInput
+                      id="register-confirm"
+                      value={registerConfirm}
+                      onChange={setRegisterConfirm}
+                      placeholder={mk ? 'Повтори лозинката' : 'Repeat the password'}
+                      autoComplete="new-password"
+                      locale={locale}
+                      invalid={Boolean(registerFieldErrors.rePassword)}
+                      describedBy={accountFieldDescribedBy('register-confirm', {
+                        error: registerFieldErrors.rePassword,
+                      })}
+                      required
+                    />
+                  </FormField>
+                </div>
+                <button
+                  type="submit"
+                  disabled={registerMutation.isPending}
+                  className={cn(accountPrimaryButtonClass, 'w-full')}
+                >
+                  <UserPlus aria-hidden="true" className="size-4" />
+                  {registerMutation.isPending
+                    ? mk
+                      ? 'Се регистрира…'
+                      : 'Registering…'
+                    : copy.register}
+                  {!registerMutation.isPending && (
+                    <ArrowRight aria-hidden="true" className="size-4" />
+                  )}
+                </button>
+              </form>
+            </div>
           )}
 
           {mode === 'forgot' && (
-            <div className="mt-6">
-              <h2 className="font-display text-xl font-extrabold tracking-[-0.03em]">
+            <section aria-labelledby="auth-forgot-heading" className="mt-3 sm:mt-4">
+              <h2
+                ref={forgotHeadingRef}
+                id="auth-forgot-heading"
+                tabIndex={-1}
+                className="font-display text-xl font-extrabold tracking-[-0.03em] focus-visible:outline-offset-4"
+              >
                 {mk ? 'Нова лозинка по е-пошта' : 'New password by email'}
               </h2>
               <p className="text-muted mt-1.5 text-sm leading-relaxed">
@@ -633,7 +691,7 @@ export function AuthPanel({
                       setForgotSent(false)
                       switchMode('login')
                     }}
-                    className={accountPrimaryButtonClass}
+                    className={cn(accountPrimaryButtonClass, 'w-full sm:w-auto sm:self-start')}
                   >
                     <LogIn aria-hidden="true" className="size-4" />
                     {mk ? 'Назад кон најава' : 'Back to sign in'}
@@ -656,13 +714,18 @@ export function AuthPanel({
                       placeholder="ime@primer.mk"
                       autoComplete="email"
                       inputMode="email"
+                      required
+                      aria-invalid={Boolean(forgotFieldErrors.email) || undefined}
+                      aria-describedby={accountFieldDescribedBy('forgot-email', {
+                        error: forgotFieldErrors.email,
+                      })}
                       className={accountInputClass}
                     />
                   </FormField>
                   <button
                     type="submit"
                     disabled={forgotMutation.isPending}
-                    className={accountPrimaryButtonClass}
+                    className={cn(accountPrimaryButtonClass, 'w-full sm:w-auto sm:self-start')}
                   >
                     <KeyRound aria-hidden="true" className="size-4" />
                     {forgotMutation.isPending
@@ -675,61 +738,64 @@ export function AuthPanel({
                   </button>
                 </form>
               )}
-            </div>
+            </section>
           )}
         </div>
-      </section>
 
-      <aside className="flex flex-col gap-4">
-        <section className="border-ink bg-butter/70 rounded-[24px] border-2 p-5">
-          <h2 className="text-base font-extrabold tracking-[-0.02em]">
-            {mk ? 'Што отвора сметката' : 'What an account unlocks'}
-          </h2>
-          <ul className="mt-3 space-y-2.5 text-sm leading-snug font-semibold">
-            <li>
+        <div className="border-line bg-canvas/50 text-muted flex flex-col gap-2 border-t px-4 py-4 text-xs leading-relaxed font-semibold sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-7">
+          <p className="flex items-start gap-2">
+            <ShieldCheck aria-hidden="true" className="text-success mt-0.5 size-4 shrink-0" />
+            <span>
               {mk
-                ? 'Синхронизирани зачувани огласи и пребарувања'
-                : 'Synced saved ads and searches'}
-            </li>
-            <li>{mk ? 'Пораки до огласувачи и разговори' : 'Messages with advertisers'}</li>
-            <li>
-              {mk
-                ? 'Објавување, уредување и бришење огласи со слики'
-                : 'Post, edit and delete ads with photos'}
-            </li>
-            <li>{mk ? 'Профил и промена на лозинка' : 'Profile and password change'}</li>
-          </ul>
-          <p className="text-ink/75 mt-4 text-xs leading-relaxed font-semibold">
-            {mk
-              ? 'Без сметка и понатаму можеш да пребаруваш, зачувуваш локално и споредуваш огласи.'
-              : 'Browsing, local saving and comparing still work without an account.'}
-          </p>
-          <Link
-            to="/$locale/saved"
-            params={{ locale }}
-            className="text-ink mt-3 inline-flex items-center gap-1.5 text-sm font-extrabold underline underline-offset-2"
-          >
-            {mk ? 'Отвори зачувано на уредов' : 'Open local saved items'}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-        </section>
-        <section className="border-line bg-surface rounded-[24px] border p-5">
-          <h2 className="text-sm font-extrabold tracking-[-0.01em]">
-            {mk ? 'Безбедност' : 'Security'}
-          </h2>
-          <p className="text-muted mt-2 text-xs leading-relaxed font-semibold">
-            {mk
-              ? 'reklama55 не ја зачувува твојата лозинка. По најава, токенот од Reklama5 се чува шифриран во безбедна серверска сесија (HttpOnly cookie). За бришење сметка и плаќања користи го официјалниот сајт.'
-              : 'reklama55 never stores your password. After sign-in, the Reklama5 token is kept encrypted in a secure server-side session (HttpOnly cookie). Use the official site for account deletion and payments.'}
+                ? 'Лозинката се испраќа еднаш до Reklama5 и не се чува овде. По најава, токенот од Reklama5 се чува шифриран во безбедна серверска сесија (HttpOnly cookie). Бришење сметка и плаќања се на официјалниот сајт.'
+                : 'Your password is sent once to Reklama5 and never stored here. After sign-in, the Reklama5 token stays encrypted in a secure server-side session (HttpOnly cookie). Use the official site for account deletion and payments.'}
+            </span>
           </p>
           <a
             href="https://reklama5.mk/"
             target="_blank"
             rel="noopener noreferrer nofollow"
-            className="text-cobalt mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold underline underline-offset-2"
+            className="text-cobalt hover:text-cobalt-deep inline-flex min-h-11 shrink-0 items-center gap-1.5 self-start font-extrabold underline underline-offset-2 sm:self-auto"
           >
             reklama5.mk
+            <ExternalLink aria-hidden="true" className="size-3.5" />
           </a>
+        </div>
+      </section>
+
+      <aside className="lg:sticky lg:top-24">
+        <section className="border-line bg-surface shadow-card rounded-[24px] border p-5">
+          <div className="flex items-center gap-3">
+            <span className="border-ink bg-butter grid size-10 shrink-0 place-items-center rounded-xl border-2">
+              <UserPlus aria-hidden="true" className="size-4" />
+            </span>
+            <h2 className="text-base font-extrabold tracking-[-0.02em]">
+              {mk ? 'Што отвора сметката' : 'What an account unlocks'}
+            </h2>
+          </div>
+          <ul className="text-ink mt-4 flex flex-col gap-2.5 text-sm leading-snug font-semibold">
+            {benefits.map((benefit) => (
+              <li key={benefit} className="flex items-start gap-2.5">
+                <Check aria-hidden="true" className="text-success mt-0.5 size-4 shrink-0" />
+                <span>{benefit}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="border-line mt-4 border-t pt-3">
+            <p className="text-muted text-xs leading-relaxed font-semibold">
+              {mk
+                ? 'Без сметка и понатаму можеш да пребаруваш, зачувуваш локално и споредуваш огласи.'
+                : 'Browsing, local saving and comparing still work without an account.'}
+            </p>
+            <Link
+              to="/$locale/saved"
+              params={{ locale }}
+              className="text-ink hover:text-cobalt mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-extrabold underline underline-offset-2"
+            >
+              {mk ? 'Отвори зачувано на уредов' : 'Open local saved items'}
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>
+          </div>
         </section>
       </aside>
     </div>
