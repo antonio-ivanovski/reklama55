@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 
-import { CategoryVisual } from '#/components/CategoryVisual'
+import { CategoryVisual, bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
 import { SubjectVisual } from '#/components/SubjectVisual'
 import {
   categoryBreadcrumb,
@@ -11,7 +11,15 @@ import {
 } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Category, Locale, Taxonomy } from '#/lib/domain'
-import { withoutPropertyFilters, type SearchUrlState } from '#/lib/search-params'
+import { carBodyVariant } from '#/lib/filter-heroes'
+import {
+  bodyTypeFilter,
+  filterControlLabel,
+  filterOptionLabel,
+  toggleSelectFilterState,
+  type FilterSchema,
+} from '#/lib/filters'
+import { extractFilters, withoutPropertyFilters, type SearchUrlState } from '#/lib/search-params'
 
 interface BrowseRailProps {
   locale: Locale
@@ -111,11 +119,64 @@ function ParentTile({
   )
 }
 
-/**
- * Search-page category rail. It only switches within the taxonomy branch
- * (top-level categories, or siblings/children of the active category); all
- * property facets live in the sidebar/bottom-sheet FilterForm instead.
- */
+export function BodyTypeRow({
+  locale,
+  state,
+  schema,
+}: Pick<BrowseRailProps, 'locale' | 'state'> & { schema: FilterSchema }) {
+  const control = bodyTypeFilter(schema)
+  const selected = control ? (extractFilters(state)[control.key] ?? '') : ''
+  const rowRef = useScrollSelectedIntoView(control ? `${control.key}:${selected}` : undefined)
+  if (!control) return null
+  const heading = filterControlLabel(control, locale)
+  const options = [{ value: '', label: 'Сите', labelEn: 'All' }, ...control.options]
+  return (
+    <nav aria-label={heading.text} className="mt-3 min-w-0">
+      <h2 lang={heading.fallback ? 'mk' : undefined} className="mb-1.5 text-[13px] font-extrabold">
+        {heading.text}
+      </h2>
+      <div ref={rowRef} className={SCROLL_ROW_CLASS}>
+        {options.map((option) => {
+          const label = filterOptionLabel(option, locale)
+          const active = selected === option.value
+          return (
+            <Link
+              key={option.value}
+              to="/$locale/search"
+              params={{ locale }}
+              search={toggleSelectFilterState(state, schema, control.key, option.value)}
+              resetScroll={false}
+              activeOptions={{ exact: true }}
+              aria-current={active ? 'page' : undefined}
+              lang={label.fallback ? 'mk' : undefined}
+              className={cn(
+                'inline-flex min-w-20 shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-xl border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors focus-visible:outline-offset-[-3px] sm:grow',
+                active
+                  ? 'border-ink bg-butter text-ink'
+                  : 'border-line bg-surface text-ink hover:border-ink',
+              )}
+            >
+              {option.value ? (
+                <img
+                  width={60}
+                  height={35}
+                  src={bodyTypeIllustrationUrl(carBodyVariant(option.label))}
+                  alt=""
+                  draggable={false}
+                />
+              ) : (
+                <SubjectVisual slug="all-categories" size="sm" className="size-[35px]" />
+              )}
+              {label.text}
+            </Link>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}
+
+/** Search-page navigation within the taxonomy branch. */
 export function BrowseRail({ locale, taxonomy, state }: BrowseRailProps) {
   const breadcrumb = categoryBreadcrumb(taxonomy.categories, state.cat ?? null)
   const active = breadcrumb[breadcrumb.length - 1] ?? null

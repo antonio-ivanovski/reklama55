@@ -641,10 +641,9 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   reviewed semantic overrides, unknown IDs via keyword rules/`other.svg`. Family rules: 64×64
   viewBox, ink `#101417` + white/butter/sky/mint/coral/peach/lilac palette, bold 2.5 outlines,
   <4 KB, no text/gradients/filters/rasters.
-- [x] **C2 Asset creation:** the first 96 assets (vehicles, property, home, fashion/phones/
-  computers/TV) began as concept contact sheets and were traced into clean 64px palette-snapped
-  SVGs; the remaining category icons and subject glyphs were authored directly as custom vector
-  SVGs in batches to the same rules. Extra subject glyphs cover search, resolution, person,
+- [x] **C2 Asset creation:** all 382 category illustrations use simple vector shapes on a 64px
+  grid with rounded ink outlines and flat fills. The subject glyphs follow the same rules.
+  Extra subject glyphs cover search, resolution, person,
   education, license, languages, laptop and all-categories concepts.
 - [x] **C3 Subject glyph system & renderers:** `SubjectVisual` + `src/lib/subject-icons.ts`
   (**99 slugs** in `public/illustrations/subjects/`): 35 core filter/spec subjects, 5 extra fuel
@@ -666,11 +665,8 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 - [x] **C5 Body types & hero option glyphs:** all 9 car body silhouettes have unmistakable
   proportions (short single-window city car, 5-door hatchback, three-box sedan, long-roof estate,
   one-box minivan, high-clearance SUV with roof rails, open-top convertible, low fastback coupe,
-  Other with question-mark cutout); viewBox 0 0 96 56, rendered 48×28 in chips.
-  `fuelSubjectIcon` + `heroOptionIcon` (`src/lib/filter-heroes.ts`) attach subject glyphs to
-  fuel, motorcycle type, home type, condition, apartment type, land type and bike type options;
-  `BrowseRail` renders icon-bearing chips with butter active state, keeps brand rows on `BrandLogo`
-  ink state and unmapped option rows as text chips.
+  pickup for Other); viewBox 0 0 96 56, rendered 60×35 in the body-type row.
+  `BodyTypeRow` uses live options, with the selected tile highlighted in butter.
 - [x] **C6 Asset & mapping tests:** `test/visual-assets.test.ts` enforces exact directory coverage
   (382 categories, 99 subjects, 9 body types), manifest count (1,440) and primary slug uniqueness,
   palette/viewBox/size/forbidden-markup rules, subject image rendering in spec tiles, and
@@ -705,8 +701,8 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 - [x] **U2 Single filter source of truth:** `BrowseRail` is category-only (top-level/sibling/child/
   parent tiles, no hero quick-filter rows, no inline brand search); `filter-heroes.ts` keeps only
   shared value mappings (`carBodyVariant`, `colorSwatchHex`, `fuelVisualKey`, `fuelSubjectIcon`).
-  All facets (brand, model, year, mileage primary; fuel/body/gearbox/advanced under collapsible
-  `Повеќе филтри` with active-count badge and auto-open) live in the sidebar `FilterForm` card.
+  Body type sits below the category rail. The sidebar `FilterForm` keeps brand, model, year
+  and mileage primary, with fuel, gearbox and advanced controls under `Повеќе филтри`.
   Car `FILTER_PRIORITY` primary = brand/model/year/mileage; `getFilterSchema` cache key bumped to
   `filters:v2`.
 - [x] **U3 Live filters & searchable controls:** desktop `FilterForm` applies selects/chips

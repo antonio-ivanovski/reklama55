@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="20" width="29" height="5" rx="1.5" fill="#FF5A2A"/><path d="M9 25 H32 L29.5 52 H11.5 Z" fill="#FF5A2A"/><rect x="13" y="30" width="6" height="6" rx="1" fill="#FFFFFF" stroke-width="2"/><rect x="22" y="30" width="6" height="6" rx="1" fill="#FFFFFF" stroke-width="2"/><rect x="13.5" y="40" width="6" height="6" rx="1" fill="#FFFFFF" stroke-width="2"/><rect x="21.5" y="40" width="6" height="6" rx="1" fill="#FFFFFF" stroke-width="2"/><rect x="45" y="10" width="13" height="10" rx="2" fill="#B9D8FF"/><path d="M45 12 L36 15 L45 20 Z" fill="#FFD43B"/><path d="M49.5 10 V20 M54 10 V20" fill="none" stroke-width="2"/><path d="M36 22 C38.5 25 38.5 28 36 28 C33.5 28 33.5 25 36 22 Z" fill="#FFD43B"/><circle cx="44" cy="42" r="2.6" fill="#FFD43B"/><circle cx="50" cy="42" r="2.6" fill="#B9D8FF"/><circle cx="41" cy="48" r="2.6" fill="#B9D8FF"/><circle cx="47" cy="48" r="2.6" fill="#FFD43B"/><circle cx="53" cy="48" r="2.6" fill="#B9D8FF"/><circle cx="44" cy="54" r="2.6" fill="#B9D8FF"/><circle cx="50" cy="54" r="2.6" fill="#FFD43B"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(0 1.5)">
+    <g transform="translate(-3 3) scale(.82) rotate(0 32 32)" stroke-width="3.05">
+      <rect x="14" y="19" width="36" height="39" rx="8" fill="#BFEAD5"/>
+      <rect x="25" y="10" width="14" height="10" rx="2" fill="#FFFFFF"/>
+      <path d="M32 10V6H48V10"/>
+      <rect x="14" y="30" width="36" height="17" rx="1" fill="#FFFFFF"/>
+    </g>
+    <g transform="translate(26 22) scale(.54) rotate(0 32 32)" stroke-width="4.63">
+      <path d="M6 16L32 6L58 16V47L32 58L6 47Z" fill="#FFD43B"/>
+      <path d="M6 16L32 26V58L6 47Z" fill="#FFC9AE"/>
+      <path d="M32 26L58 16"/>
+      <path d="M18 12L43 22V33L50 30V19L26 9Z" fill="#FFFFFF"/>
+    </g>
+  </g>
+</svg>

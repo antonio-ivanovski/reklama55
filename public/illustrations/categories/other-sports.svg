@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-<path d="M 23 20 A 15 12 0 1 0 23 44 A 15 12 0 1 0 23 20 Z M 23 23.3 A 11.5 8.7 0 1 0 23 40.7 A 11.5 8.7 0 1 0 23 23.3 Z M 23 26.6 A 8 5.4 0 1 0 23 37.4 A 8 5.4 0 1 0 23 26.6 Z M 23 29.9 A 4.5 2.1 0 1 0 23 34.1 A 4.5 2.1 0 1 0 23 29.9 Z" fill="#FF5A2A" fill-rule="evenodd"/>
-<polygon points="29.7,21.7 34.3,26.3 47.3,13.3 42.7,8.7" fill="#FFD43B"/>
-<path d="M 40.9 10.5 L 45.5 15.1" fill="none"/>
-<polygon points="29.7,43.3 42.2,55.8 46.8,51.2 34.3,38.7" fill="#FFD43B"/>
-<path d="M 45 49.5 L 40.5 54" fill="none"/>
-<polygon points="53,29.8 57.2,28.8 57.2,34.2 53,35.2" fill="#B9D8FF"/>
-<circle cx="49.5" cy="32.5" r="5.8" fill="#B9D8FF"/>
-<circle cx="51.8" cy="30.2" r="1.5" fill="#101417" stroke="none"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(2.5 0)">
+    <g transform="rotate(-14 32 32)">
+      <path d="M5 19H58V30H43Q39 53 19 48Q5 45 5 19Z" fill="#B9D8FF"/>
+      <circle cx="23" cy="34" r="7" fill="#FFFFFF"/>
+      <path d="M31 19V24"/>
+    </g>
+  </g>
+</svg>

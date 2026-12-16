@@ -11,7 +11,7 @@ import {
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
-import { BrowseRail } from '#/components/BrowseRail'
+import { BodyTypeRow, BrowseRail } from '#/components/BrowseRail'
 import type { Category, Taxonomy } from '#/lib/domain'
 import { toggleSelectFilterState, type FilterSchema, type SelectFilterControl } from '#/lib/filters'
 import { parseSearchUrl, type SearchUrlState } from '#/lib/search-params'
@@ -119,6 +119,24 @@ function hrefParams(link: HTMLElement): URLSearchParams {
   const href = link.getAttribute('href') ?? ''
   return new URLSearchParams(href.split('?')[1] ?? '')
 }
+
+test('body row changes or clears just the body type and resets pagination', async () => {
+  const state = { cat: 24, page: 3, f31: '84', f38: '311' }
+  await renderRail(
+    <BodyTypeRow locale="mk" schema={brandModelSchema} state={state} />,
+    '/mk/search?cat=24&page=3&f31=84&f38=311',
+  )
+  const sedan = screen.getByRole('link', { name: 'Седани' })
+  expect(sedan.getAttribute('aria-current')).toBe('page')
+  expect(sedan.querySelector('img')?.getAttribute('src')).toBe(
+    '/illustrations/body-types/sedan.svg',
+  )
+  expect(hrefParams(screen.getByRole('link', { name: 'Сите' })).has('f38')).toBe(false)
+  const estate = hrefParams(screen.getByRole('link', { name: 'Каравани' }))
+  expect(estate.get('f38')).toBe('312')
+  expect(estate.get('f31')).toBe('84')
+  expect(estate.has('page')).toBe(false)
+})
 
 describe('BrowseRail category navigation', () => {
   test('renders sibling and child category tiles with toggle links and no filter rows', async () => {

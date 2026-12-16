@@ -1,9 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-<path d="M21 34 A10 10 0 1 0 21 54 A10 10 0 1 0 21 34 Z M21 38.5 A5.5 5.5 0 1 1 21 49.5 A5.5 5.5 0 1 1 21 38.5 Z" fill="#FFD43B" fill-rule="evenodd"/>
-<path d="M21 15 L32 26 L21 37 L10 26 Z" fill="#B9D8FF"/>
-<path d="M10 26 H32 M21 15 L16 26 L21 37 M21 15 L26 26 L21 37" stroke-width="2"/>
-<path d="M37 12 C 38 34 56 34 57 12"/>
-<path d="M47 28 V34" stroke-width="2.2"/>
-<circle cx="47" cy="42" r="7.5" fill="#FFFFFF"/>
-<path d="M42.5 40 C43.5 37.5 45.5 36 47.5 35.5" stroke-width="2"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7 8Q11 35 32 38Q53 35 57 8"/>
+  <g transform="translate(17 29) scale(.48) rotate(0 32 32)" stroke-width="5.21">
+    <path d="M32 56C-21 23 17-5 32 17C47-5 85 23 32 56Z" fill="#FF5A2A"/>
+  </g>
+  <circle cx="32" cy="34" r="4" fill="#FFD43B"/>
+</svg>

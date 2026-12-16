@@ -108,7 +108,7 @@ describe('custom visual asset system', () => {
     }
   })
 
-  test('ships all nine body-type silhouettes as valid ink+white SVGs', () => {
+  test('ships all nine body-type illustrations as valid ink+tone SVGs', () => {
     const variants = [
       'city',
       'hatchback',

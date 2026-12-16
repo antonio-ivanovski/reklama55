@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 35 L8 27 C9 24 12 23 16 23 L22 16 C24 14 26 13 29 13 H36 C40 13 43 16 45 21 L48 25 C50 27 51 30 50 33 V35 Z" fill="#B9D8FF"/><path d="M23 23 L27 17 H33 V23 Z" fill="#FFFFFF" stroke-width="2"/><path d="M36 17 H39 C41 17 42 19 44 23 H36 Z" fill="#FFFFFF" stroke-width="2"/><circle cx="17" cy="34" r="4" fill="#101417"/><circle cx="17" cy="34" r="1.6" fill="#FFFFFF"/><circle cx="40" cy="34" r="4" fill="#101417"/><circle cx="40" cy="34" r="1.6" fill="#FFFFFF"/><rect x="8" y="41" width="40" height="4" rx="1.5" fill="#FFD43B"/><rect x="13" y="45" width="5" height="10" fill="#FFD43B"/><rect x="38" y="45" width="5" height="10" fill="#FFD43B"/><rect x="7" y="54" width="42" height="3.5" rx="1.5" fill="#FFD43B"/><path d="M47 7.5 H54 C57 7.5 57 15 54 15 H47 Z" fill="#FF5A2A"/><path d="M47 9.5 H41 V13.5 H47 Z" fill="#FFD43B"/><rect x="49" y="15" width="6.5" height="8" rx="1.5" fill="#FFD43B"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(3.5 3) scale(0.891)" stroke-width="2.81">
+    <g transform="translate(2 14) scale(.91) rotate(0 32 32)" stroke-width="3.09">
+      <rect x="9" y="38" width="11" height="16" rx="4" fill="#101417"/>
+      <rect x="45" y="38" width="11" height="16" rx="4" fill="#101417"/>
+      <path d="M5 42V33L12 18Q14 13 21 13H42Q48 13 51 19L59 32V43Q59 49 52 49H12Q5 49 5 42Z" fill="#FF5A2A"/>
+      <path d="M12 29L17 18H44L50 29Z" fill="#B9D8FF"/>
+      <path d="M5 26H11M52 26H59"/>
+      <circle cx="13" cy="37" r="4" fill="#FFFFFF"/>
+      <circle cx="51" cy="37" r="4" fill="#FFFFFF"/>
+      <rect x="22" y="36" width="20" height="7" rx="3" fill="#101417" stroke="none"/>
+      <rect x="28" y="41" width="8" height="4" rx="1" fill="#FFD43B" stroke="none"/>
+      <path d="M31 24L34 21"/>
+    </g>
+    <g transform="translate(0 1) scale(.42) rotate(0 32 32)" stroke-width="6.68">
+      <path d="M32 5Q12 29 12 39A20 20 0 0 0 52 39Q52 29 32 5Z" fill="#B9D8FF"/>
+      <path d="M21 39Q21 46 28 49"/>
+    </g>
+    <g transform="translate(31 0) scale(.48) rotate(0 32 32)" stroke-width="5.85">
+      <path d="M32 4Q34 29 57 32Q34 35 32 60Q29 35 6 32Q29 29 32 4Z" fill="#FFD43B"/>
+    </g>
+  </g>
+</svg>

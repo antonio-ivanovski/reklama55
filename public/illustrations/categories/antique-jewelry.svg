@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="22" cy="23" rx="14" ry="10" fill="#FFD43B"/><ellipse cx="22" cy="23" rx="9.5" ry="6" fill="none" stroke-width="2"/><path d="M22 16.5 L27.5 23 L22 29.5 L16.5 23 Z" fill="#FF5A2A"/><path d="M16.5 23 H27.5 M22 16.5 V29.5" fill="none" stroke-width="2"/><circle cx="12" cy="17" r="1.6" fill="#FFFFFF"/><circle cx="32" cy="17" r="1.6" fill="#FFFFFF"/><circle cx="12" cy="29" r="1.6" fill="#FFFFFF"/><circle cx="32" cy="29" r="1.6" fill="#FFFFFF"/><path d="M36 12 C38 44 54 44 56 12" fill="none"/><circle cx="37" cy="20.5" r="3.2" fill="#FFFFFF"/><circle cx="39.7" cy="30" r="3.2" fill="#FFFFFF"/><circle cx="46" cy="36" r="3.2" fill="#FFFFFF"/><circle cx="52.3" cy="30" r="3.2" fill="#FFFFFF"/><circle cx="55" cy="20.5" r="3.2" fill="#FFFFFF"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="rotate(13 32 32)">
+    <path d="M17 15Q32 1 47 15Q61 32 47 49Q32 63 17 49Q3 32 17 15Z" fill="#FFD43B"/>
+    <ellipse cx="32" cy="32" rx="15" ry="19" fill="#D8CCFF"/>
+    <path d="M28 44L29 37L22 34L26 28Q25 18 35 21Q47 25 37 36L41 44Z" fill="#FFFFFF"/>
+  </g>
+</svg>

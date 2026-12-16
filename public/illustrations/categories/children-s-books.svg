@@ -1,15 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-<path d="M26 34a16 16 0 0 1 32 0h-5a11 11 0 0 0-22 0Z" fill="#FF5A2A"/>
-<path d="M31 34a11 11 0 0 1 22 0h-5a6 6 0 0 0-12 0Z" fill="#FFD43B"/>
-<path d="M36 34a6 6 0 0 1 12 0Z" fill="#BFEAD5"/>
-<rect x="8" y="24" width="24" height="30" rx="3" fill="#B9D8FF"/>
-<path d="M12 24v30"/>
-<polygon points="20,32 22.1,36.3 26.8,36.9 23.4,40.2 24.2,44.9 20,42.6 15.8,44.9 16.6,40.2 13.2,36.9 17.9,36.3" fill="#FFD43B"/>
-<circle cx="47" cy="46" r="8" fill="#FFC9AE"/>
-<circle cx="40.5" cy="40" r="3.5" fill="#FFC9AE"/>
-<circle cx="53.5" cy="40" r="3.5" fill="#FFC9AE"/>
-<ellipse cx="47" cy="50" rx="3.2" ry="2.2" fill="#FFFFFF"/>
-<circle cx="44" cy="45" r="1.3" fill="#101417" stroke="none"/>
-<circle cx="50" cy="45" r="1.3" fill="#101417" stroke="none"/>
-<circle cx="47" cy="49.5" r="1" fill="#101417" stroke="none"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M32 17Q20 11 5 14V52Q20 49 32 55Q44 49 59 52V14Q44 11 32 17Z" fill="#B9D8FF"/>
+  <path d="M32 16Q24 8 10 8V45Q23 45 32 52Q41 45 54 45V8Q40 8 32 16Z" fill="#FFFFFF"/>
+  <path d="M32 16V51M16 20L25 23M16 28L25 31"/>
+  <path d="M40 12L48 9V29L44 26L40 30Z" fill="#FF5A2A"/>
+  <g transform="translate(20 7) scale(.39) rotate(0 32 32)" stroke-width="6.41">
+    <path d="M32 4L40 22L60 24L46 38L49 57L32 48L15 57L18 38L4 24L24 22Z" fill="#FFD43B"/>
+  </g>
+</svg>

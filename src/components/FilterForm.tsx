@@ -9,6 +9,7 @@ import { categoryChildren, rootCities } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import {
+  bodyTypeFilter,
   composeFilterState,
   draftFromState,
   setDraftFilterValue,
@@ -56,12 +57,18 @@ export function FilterForm({
 }: FilterFormProps) {
   const navigate = useNavigate()
   const isDesktop = variant === 'desktop'
+  // Keep the full schema for validation so applying other filters preserves the row selection.
+  const rowControl = bodyTypeFilter(schema)
+  const primaryControls = schema.controls.filter(
+    (control) => control !== rowControl && control.group === 'primary',
+  )
+  const moreControls = schema.controls.filter(
+    (control) => control !== rowControl && control.group === 'more',
+  )
   const [draft, setDraft] = useState<FilterDraftValues>(() => draftFromState(state))
   const [showMore, setShowMore] = useState(() => {
     const applied = draftFromState(state).filters
-    return schema.controls.some(
-      (control) => control.group === 'more' && hasFilterValue(control, applied),
-    )
+    return moreControls.some((control) => hasFilterValue(control, applied))
   })
   const [categoryLoading, setCategoryLoading] = useState(false)
 
@@ -92,8 +99,6 @@ export function FilterForm({
   const hasChildren = activeCategory
     ? categoryChildren(taxonomy.categories, activeCategory.id).length > 0
     : false
-  const primaryControls = schema.controls.filter((control) => control.group === 'primary')
-  const moreControls = schema.controls.filter((control) => control.group === 'more')
   const activeMoreCount = moreControls.filter((control) =>
     hasFilterValue(control, draft.filters),
   ).length

@@ -1,27 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-<g transform="scale(0.25)">
-<path d="M95,53l67,0l4,4l1,50l69,1l2,4l-1,88l-3,3L19,202l-2-2l0-71l18-18l2,0l0-2l8-7L56,91l5,1l12,12l8,7l10,10l1-66Z" fill="#101417"/>
-<path d="M99,60l60,0l1,1l0,106l-1,28l-1,1l-59,0l-1-1L98,61Z" fill="#B9D8FF"/>
-<path d="M57,100l5,3l29,29l0,63l-29,0l-1-23l-5-1l-1,11l0,13l-31,0l0-62l5-5Z" fill="#BFEAD5"/>
-<path d="M176,143l4,2l9,0l3-1l2,1l9,0l4-1l1,1l10,0l4-1l9,2l0,49l-2,1l-62,0l-1-1l0-49l9-2Z" fill="#101417"/>
-<path d="M176,143l4,2l9,0l3-1l2,1l9,0l4-1l1,1l10,0l4-1l9,2l0,49l-2,1l-62,0l-1-1l0-49l9-2Zm-1,7l-4,5l0,24l5,5l44,0l5-4l0-27l-4-3Z" fill="#FF5A2A"/>
-<path d="M179,156l38,0l2,2l0,18l-1,1l-39,0l-2-2l0-17Z" fill="#B9D8FF"/>
-<path d="M33,139l18,0l3,3l1,3l0,18l-3,4l-19,0l-3-4l0-19Z" fill="#101417"/>
-<path d="M65,139l17,0l3,3l0,23l-2,2l-19,0l-3-3l0-22Z" fill="#101417"/>
-<path d="M107,130l17,0l2,2l0,21l-2,2l-17,0l-3-2l0-21Z" fill="#101417"/>
-<path d="M107,98l16,0l3,2l0,21l-2,2l-18,0l-2-2l0-21Z" fill="#101417"/>
-<path d="M106,162l17,0l3,2l0,20l-3,3l-16,0l-3-3l0-20Z" fill="#101417"/>
-<path d="M135,98l16,0l3,3l0,20l-2,2l-17,0l-3-3l0-19Z" fill="#101417"/>
-<path d="M135,130l17,0l2,3l0,19l-3,3l-16,0l-3-3l0-19Z" fill="#101417"/>
-<path d="M135,162l16,0l3,3l0,19l-3,3l-16,0l-3-3l0-19Z" fill="#101417"/>
-<path d="M105,67l19,0l2,2l0,21l-1,1l-19,0l-2-1l0-22Z" fill="#101417"/>
-<path d="M133,67l19,0l2,3l0,19l-2,2l-18,0l-2-2l0-20Z" fill="#101417"/>
-<path d="M195,114l7,0l1,1l0,21l-3,3l-4,0l-2-5l0-18Z" fill="#FF5A2A"/>
-<path d="M210,114l7,0l1,15l-1,9l-6,1l-2-3l0-21Z" fill="#FF5A2A"/>
-<path d="M180,114l8,0l0,23l-2,2l-5-1l-1-1Z" fill="#FF5A2A"/>
-<path d="M225,114l6,0l0,24l-5,1l-2-4l0-20Z" fill="#FF5A2A"/>
-<path d="M166,114l7,0l0,24l-3,1l-4-2Z" fill="#FF5A2A"/>
-<path d="M68,146l10,0l1,1l0,12l-2,2l-9-1Z" fill="#FFFFFF"/>
-<path d="M38,146l9,0l1,2l0,11l-1,1l-10,0l0-13Z" fill="#FFFFFF"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M25 21L59 46L52 56L45 51L41 56L33 50L37 45L18 31Z" fill="#FFD43B"/>
+  <path d="M5 21L21 6L37 21H33V38H9V21Z" fill="#FF5A2A"/>
+  <circle cx="21" cy="25" r="5" fill="#FFFFFF"/>
 </svg>

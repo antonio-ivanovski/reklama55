@@ -14,7 +14,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { AdActions } from '#/components/AdActions'
-import { BrowseRail } from '#/components/BrowseRail'
+import { BodyTypeRow, BrowseRail } from '#/components/BrowseRail'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { CompareTray } from '#/components/CompareTray'
 import { FilterForm } from '#/components/FilterForm'
@@ -347,6 +347,7 @@ export function SearchPage({
 
         <div className="mb-5">
           <BrowseRail locale={locale} taxonomy={taxonomy} state={linkState} />
+          <BodyTypeRow locale={locale} state={linkState} schema={filterSchema} />
         </div>
 
         <div className="border-line bg-surface/95 sticky top-16 z-30 -mx-4 mb-4 flex items-center gap-2 border-y px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">

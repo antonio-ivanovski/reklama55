@@ -1,13 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-<rect x="12" y="8" width="7" height="26" rx="1" fill="#BFEAD5"/>
-<path d="M12 14h3.5M12 19h3.5M12 24h3.5" stroke-width="2"/>
-<rect x="23" y="13" width="6" height="22" rx="1" fill="#FFD43B"/>
-<polygon points="23,13 26,8 29,13" fill="#FFC9AE"/>
-<rect x="32" y="15" width="6" height="20" rx="1" fill="#B9D8FF"/>
-<polygon points="32,15 35,10 38,15" fill="#FFC9AE"/>
-<rect x="42" y="16" width="9" height="15" rx="2" fill="#FFFFFF"/>
-<path d="M42 23h9" stroke-width="2"/>
-<rect x="8" y="26" width="48" height="26" rx="6" fill="#FF5A2A"/>
-<path d="M12 34h36"/>
-<circle cx="47" cy="34" r="3" fill="#FFD43B"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M24 15Q24 1 40 9V15"/>
+  <path d="M12 53V27Q12 13 26 13H38Q52 13 52 27V53Q52 57 48 57H16Q12 57 12 53Z" fill="#FF5A2A"/>
+  <rect x="19" y="34" width="26" height="17" rx="4" fill="#FFD43B"/>
+  <path d="M19 40H45M28 22H36"/>
+</svg>

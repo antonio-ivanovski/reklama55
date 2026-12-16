@@ -204,13 +204,13 @@ describe('FilterForm live desktop behavior', () => {
     expect((keyword as HTMLInputElement).value).toBe('passat')
     expect(document.activeElement).toBe(keyword)
 
-    // Secondary facets live under "More filters" and contain fuel + body chips.
+    // Body type has its own row, separate from the secondary facets.
     const moreButton = screen.getByRole('button', { name: /Повеќе филтри/ })
     expect(moreButton.getAttribute('aria-expanded')).toBe('false')
     await user.click(moreButton)
     expect(moreButton.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector('img[src="/illustrations/subjects/fuel.svg"]')).not.toBeNull()
-    expect(document.querySelector('img[src="/illustrations/body-types/sedan.svg"]')).not.toBeNull()
+    expect(screen.queryByText('Каросерија')).toBeNull()
     await user.click(screen.getByText('Дизел'))
     await waitFor(() => {
       expect(currentState()).toContain('f35=258')
@@ -226,6 +226,10 @@ describe('FilterForm live desktop behavior', () => {
       expect((screen.getByLabelText('Клучен збор') as HTMLInputElement).value).toBe('')
     })
     expect(currentState()).not.toContain('f35=258')
+    await user.click(screen.getByText('Дизел'))
+    await waitFor(() => expect(currentState()).toContain('f35=258'))
+    expect(currentState()).toContain('f38=311')
+    expect(moreButton.textContent).toContain('1')
   })
 
   test('keeps the mobile sheet batched until Apply and then closes', async () => {

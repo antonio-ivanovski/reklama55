@@ -1,14 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-<g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-<rect x="11" y="10" width="18" height="5" rx="2" fill="#D8CCFF"/>
-<path d="M12 15 H28 L30 43 H10 Z" fill="#D8CCFF"/>
-<rect x="14" y="23" width="12" height="13" rx="2.5" fill="#FFFFFF"/>
-<path d="M20 33 C17 30.5 15.5 29 16 27.2 C16.5 25.5 18.5 25.5 20 27.2 C21.5 25.5 23.5 25.5 24 27.2 C24.5 29 23 30.5 20 33 Z" fill="#FF5A2A" stroke-width="2"/>
-<rect x="13.5" y="43" width="13" height="12" rx="3.5" fill="#FF5A2A"/>
-<rect x="42" y="34" width="6" height="18" rx="3" fill="#FF5A2A"/>
-<rect x="37" y="50" width="16" height="5" rx="2.5" fill="#FF5A2A"/>
-<circle cx="45" cy="22" r="12" fill="#FF5A2A"/>
-<circle cx="45" cy="22" r="8" fill="#B9D8FF"/>
-<path d="M40 21 Q41.5 17 46 16.5" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-5 0)">
+    <g transform="rotate(-9 32 32)">
+      <path d="M19 34V15L35 6V34Z" fill="#FF5A2A"/>
+      <rect x="16" y="25" width="22" height="17" rx="1" fill="#FFD43B"/>
+      <rect x="14" y="34" width="26" height="23" rx="3" fill="#101417"/>
+    </g>
+    <g transform="translate(36 6) scale(.4) rotate(0 32 32)" stroke-width="6.25">
+      <path d="M32 4Q34 29 57 32Q34 35 32 60Q29 35 6 32Q29 29 32 4Z" fill="#FFD43B"/>
+    </g>
+  </g>
 </svg>

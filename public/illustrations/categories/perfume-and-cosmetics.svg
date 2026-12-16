@@ -1,1 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8 H56 V13 Q53 18 50 13 Q47 18 44 13 Q41 18 38 13 Q35 18 32 13 Q29 18 26 13 Q23 18 20 13 Q17 18 14 13 Q11 18 8 13 Z" fill="#FF5A2A"/><rect x="15" y="29" width="8" height="6" fill="#FFD43B"/><rect x="8" y="34" width="22" height="19" rx="4" fill="#FFD43B"/><rect x="13" y="23" width="12" height="6" rx="2" fill="#FF5A2A"/><ellipse cx="37" cy="43" rx="5" ry="7" fill="#B9D8FF"/><path d="M30 43 H32"/><rect x="46" y="38" width="11" height="16" rx="2" fill="#BFEAD5"/><path d="M48 38 V29 Q48 25 51.5 25 Q55 25 55 29 V38 Z" fill="#FF5A2A"/><path d="M46 43 H57"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-3 0)">
+    <g transform="translate(0 6) scale(.87) rotate(0 32 32)" stroke-width="2.87">
+      <rect x="22" y="7" width="20" height="10" rx="2" fill="#FFD43B"/>
+      <rect x="25" y="17" width="14" height="8" rx="0" fill="#FFFFFF"/>
+      <rect x="9" y="24" width="46" height="32" rx="9" fill="#FFC9AE"/>
+      <g transform="translate(18 27) scale(.45) rotate(0 32 32)" stroke-width="5.56">
+        <path d="M6 23L17 10H47L58 23L32 54Z" fill="#B9D8FF"/>
+        <path d="M19 23L26 10H38L45 23L32 54Z" fill="#FFFFFF"/>
+        <path d="M6 23H58"/>
+      </g>
+    </g>
+    <g transform="translate(23 4) scale(.67) rotate(0 32 32)" stroke-width="3.73">
+      <g transform="rotate(-9 32 32)">
+        <path d="M19 34V15L35 6V34Z" fill="#FF5A2A"/>
+        <rect x="16" y="25" width="22" height="17" rx="1" fill="#FFD43B"/>
+        <rect x="14" y="34" width="26" height="23" rx="3" fill="#101417"/>
+      </g>
+      <g transform="translate(36 6) scale(.4) rotate(0 32 32)" stroke-width="6.25">
+        <path d="M32 4Q34 29 57 32Q34 35 32 60Q29 35 6 32Q29 29 32 4Z" fill="#FFD43B"/>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -1,19 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-<g transform="scale(0.25)">
-<path d="M91,37l142,0l5,4l1,3l0,81l-2,7l-5,3l-53,0l0,8l10,0l6,5l0,10l-4,5l-3,1l-50,0l-6-3l-2-3l0-10l6-5l10,0l0-8l-53,0l-5-3l-1-2l0-89Z" fill="#B9D8FF"/>
-<path d="M24,101l47,0l5,3l2,3l0,107l-6,6l-47,0l-6-5l-1-2l0-106l4-5Z" fill="#B9D8FF"/>
-<path d="M91,37l142,0l5,4l1,3l0,81l-2,7l-5,3l-53,0l0,8l10,0l6,5l0,10l-4,5l-3,1l-50,0l-6-3l-2-3l0-10l6-5l10,0l0-8l-53,0l-5-3l-1-2l0-89Zm5,8l-1,1l0,79l1,1l133,0l1-1l0-79l-1-1Z" fill="#101417"/>
-<path d="M138,171l44,0l7,2l4,5l0,35l-5,6l-2,1l-92,0l-5-3l-2-3l0-36l2-4l3-2Z" fill="#FFFFFF"/>
-<path d="M24,101l47,0l5,3l2,3l0,107l-6,6l-47,0l-6-5l-1-2l0-106l4-5Zm5,8l-3,4l0,95l2,3l40,0l2-2l0-97l-3-3Z" fill="#101417"/>
-<path d="M138,171l44,0l7,2l4,5l0,35l-5,6l-2,1l-92,0l-5-3l-2-3l0-36l2-4l3-2Zm-40,9l-3,3l0,26l2,2l85,0l2-2l0-27l-2-2Z" fill="#101417"/>
-<path d="M26,174l44,0l0,35l-2,2l-40,0l-2-3Z" fill="#FFFFFF"/>
-<path d="M215,171l9,0l7,3l6,7l1,3l0,24l-4,6l-6,5l-3,1l-11,0l-8-4l-5-7l-1-4l0-16l2-9l7-7Z" fill="#101417"/>
-<path d="M102,183l17,0l2,1l2-1l34,0l4,1l1-1l6,0l4,1l1-1l7,1l2,4l-1,5l-1,1l-79,0l-2-2l0-6Z" fill="#101417"/>
-<path d="M113,196l8,1l40,0l7-1l4,1l7,0l2,2l0,6l-2,2l-9,0l-7,1l-4-2l-1,1l-28,0l-6,1l-4-1l-11,0l-6,1l-3-1l-1-2l0-6l2-2l10,0Z" fill="#101417"/>
-<path d="M31,154l34,0l2,2l0,5l-2,2l-33,0l-2-1l-1-6Z" fill="#101417"/>
-<path d="M31,116l34,0l2,2l0,5l-2,2l-33,0l-2-2l0-6Z" fill="#101417"/>
-<path d="M31,134l34,0l2,2l0,5l-3,2l-31,0l-3-2l0-6Z" fill="#101417"/>
-<path d="M209,197l21,0l0,6l-4,6l-3,2l-7,0l-6-5Z" fill="#BFEAD5"/>
-<path d="M143,151l41,0l2,1l-1,3l-45,0l-1-3Z" fill="#FFD43B"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="14" y="5" width="36" height="54" rx="4" fill="#B9D8FF"/>
+  <rect x="21" y="12" width="22" height="8" rx="1" fill="#101417"/>
+  <circle cx="32" cy="38" r="12" fill="#FFFFFF"/>
+  <circle cx="32" cy="38" r="6" fill="#BFEAD5"/>
+  <path d="M26 25H38"/>
 </svg>

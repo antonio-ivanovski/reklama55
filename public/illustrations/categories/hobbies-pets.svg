@@ -1,11 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-<polygon points="22,6 6,22 22,38" fill="#FFD43B"/>
-<polygon points="22,6 38,22 22,38" fill="#FF5A2A"/>
-<path d="M6 22h32M22 6v32"/>
-<path d="M22 38c-3 3 2 5-1 8s2 5-1 8" fill="none"/>
-<polygon points="17,44 22,46 18,50" fill="#BFEAD5"/>
-<polygon points="16,52 21,54 17,57" fill="#BFEAD5"/>
-<circle cx="46" cy="44" r="11" fill="#B9D8FF"/>
-<path d="M37 39c5 1 10 6 10 13M45 34c6 4 8 10 5 15" fill="none" stroke-width="2"/>
-<path d="M56 48c2 4 0 7-4 7" fill="none"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-1 1.5) scale(0.983)" stroke-width="2.54">
+    <g transform="rotate(-6 32 32)">
+      <path d="M10 28L9 8L24 19Q32 16 40 19L55 8L54 29Q65 55 32 56Q-1 55 10 28Z" fill="#FFD43B"/>
+      <circle cx="21" cy="33" r="2.5" fill="#101417" stroke="none"/>
+      <circle cx="43" cy="33" r="2.5" fill="#101417" stroke="none"/>
+      <ellipse cx="32" cy="40" rx="4" ry="3" fill="#101417" stroke="none"/>
+      <path d="M24 46Q32 49 32 41Q32 49 40 46M5 39L14 41M50 41L59 39"/>
+    </g>
+    <g transform="translate(38 32) scale(.39) rotate(0 32 32)" stroke-width="6.52">
+      <path d="M32 56C-21 23 17-5 32 17C47-5 85 23 32 56Z" fill="#FF5A2A"/>
+    </g>
+  </g>
+</svg>

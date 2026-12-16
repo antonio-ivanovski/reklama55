@@ -1,11 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="32" cy="52" rx="22" ry="5" fill="#BFEAD5"/>
-<path d="M16 31H12Q8 31 8 36Q8 42 13 42H16V38H13Q12 38 12 36Q12 34 13 34H16Z" fill="#FFFFFF"/>
-<path d="M16 28H46V38Q46 48 36 48H26Q16 48 16 38Z" fill="#FFFFFF"/>
-<path d="M16 30H46" fill="none" stroke-width="2"/>
-<g fill="none" stroke-width="2.2">
-<path d="M26 22Q24 18 26 14Q28 10 26 7"/>
-<path d="M36 22Q34 18 36 14Q38 10 36 7"/>
-</g>
-<path d="M44 28Q52 27 52 34V40" fill="none"/>
-<rect x="47" y="40" width="10" height="13" rx="2" fill="#FFD43B"/>
-<path d="M52 44Q55 46 52 49Q49 46 52 44Z" fill="#BFEAD5" stroke-width="2"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M15 23H46Q62 54 31 54Q12 54 15 23Z" fill="#BFEAD5"/>
+  <path d="M46 26Q62 19 58 34Q54 42 48 42M15 38L5 21H11L18 27"/>
+  <path d="M14 23Q29 7 47 23Z" fill="#FFD43B"/>
+  <circle cx="30" cy="14" r="4" fill="#101417"/>
+</svg>

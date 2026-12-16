@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-<circle cx="46" cy="40" r="12" fill="#101417"/>
-<circle cx="46" cy="40" r="8" stroke="#FFFFFF" stroke-width="1.5"/>
-<circle cx="46" cy="40" r="4" fill="#FFD43B" stroke="none"/>
-<circle cx="46" cy="40" r="1.4" fill="#FFFFFF" stroke="none"/>
-<rect x="9" y="13" width="27" height="42" rx="4" fill="#FFD43B"/>
-<circle cx="22.5" cy="23" r="5" fill="#FFFFFF"/>
-<circle cx="22.5" cy="40" r="9" fill="#FFFFFF"/>
-<circle cx="22.5" cy="40" r="3.5" fill="#B9D8FF"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(1 1) scale(0.974)" stroke-width="2.57">
+    <rect x="15" y="5" width="34" height="54" rx="4" fill="#101417"/>
+    <circle cx="32" cy="18" r="6" fill="#FFFFFF"/>
+    <circle cx="32" cy="40" r="13" fill="#B9D8FF"/>
+    <circle cx="32" cy="40" r="5" fill="#101417"/>
+    <path d="M6 28Q2 36 6 44M58 28Q62 36 58 44"/>
+  </g>
+</svg>

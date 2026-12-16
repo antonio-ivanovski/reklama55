@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="32" cy="47" rx="26" ry="7" fill="#B9D8FF"/>
-<path d="M6 36Q14 25 26 28Q32 31 34 35Q32 40 26 42Q14 44 6 36Z" fill="#FF5A2A"/>
-<path d="M34 35L41 28V42Z" fill="#FF5A2A"/>
-<circle cx="12" cy="35" r="1.6" fill="#101417" stroke="none"/>
-<path d="M18 31Q16 36 19 41" fill="none" stroke-width="2"/>
-<path d="M48 24Q58 26 58 35Q58 45 48 46Q43 46 43 41Q43 37 48 37Q52 36 52 32Q52 28 47 29Z" fill="#FFC9AE"/>
-<path d="M49 25L44 19L46 26L43 31Z" fill="#FFC9AE"/>
-<circle cx="52" cy="30" r="1.4" fill="#101417" stroke="none"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(0 2)">
+    <path d="M5 32Q22 4 46 26L59 16V48L46 38Q22 60 5 32Z" fill="#B9D8FF"/>
+    <path d="M22 20Q31 32 22 44"/>
+    <circle cx="16" cy="30" r="2" fill="#101417" stroke="none"/>
+    <path d="M27 20L34 11L39 23M34 42L31 49L25 44"/>
+  </g>
+</svg>

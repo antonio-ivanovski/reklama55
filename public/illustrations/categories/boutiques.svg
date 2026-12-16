@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8 H56 V13 Q53 18 50 13 Q47 18 44 13 Q41 18 38 13 Q35 18 32 13 Q29 18 26 13 Q23 18 20 13 Q17 18 14 13 Q11 18 8 13 Z" fill="#FF5A2A"/><path d="M24 34 L22 42 L13 54 H41 L35 42 L34 34 L29 39 Z" fill="#B9D8FF"/><path d="M32 26 L17 35 H47 Z"/><path d="M32 26 V23 Q32 20 35 20 Q38 20 38 23"/><rect x="43" y="47" width="15" height="6" rx="1" fill="#FFD43B"/><rect x="45" y="40" width="13" height="6" rx="1" fill="#BFEAD5"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(0.5 2) scale(0.983)" stroke-width="2.54">
+    <g transform="translate(0 -1) scale(1) rotate(0 32 32)" stroke-width="2.54">
+      <path d="M25 14A7 7 0 1 1 32 21V27"/>
+      <path d="M32 25L58 42Q63 49 54 49H10Q1 49 6 42Z" fill="#D8CCFF"/>
+      <path d="M19 41H45"/>
+    </g>
+    <path d="M22 31L32 39L42 31L47 55H17Z" fill="#FF5A2A"/>
+    <path d="M22 31V25M42 31V25"/>
+  </g>
+</svg>

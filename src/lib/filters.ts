@@ -68,6 +68,17 @@ export interface FilterSchema {
   controls: FilterControl[]
 }
 
+/** Only independent selects can be applied directly from the results rail. */
+export function bodyTypeFilter(schema: FilterSchema) {
+  return schema.controls.find(
+    (control): control is SelectFilterControl =>
+      control.kind === 'select' &&
+      !control.dependsOn &&
+      control.options.length > 0 &&
+      /каросериј|\bbody\b/i.test(`${control.label} ${control.labelEn ?? ''}`),
+  )
+}
+
 export interface RawFilterItem {
   title: string | null
   value: string | null

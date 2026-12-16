@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M 10 6 H 54 L 58 16 H 6 Z" fill="#FFD43B"/><path d="M 6 16 H 58 V 19 A 6.5 4.5 0 0 1 45 19 A 6.5 4.5 0 0 1 32 19 A 6.5 4.5 0 0 1 19 19 A 6.5 4.5 0 0 1 6 19 Z" fill="#FF5A2A"/><circle cx="21" cy="43" r="12" fill="#FFFFFF"/><polygon points="21,39 25.5,42.3 23.8,47.5 18.2,47.5 16.5,42.3" fill="#101417"/><path d="M 21 39 V 31.5 M 16.8 42.3 L 10.5 38.5 M 25.2 42.3 L 31.5 38.5 M 23.7 47.5 L 28 53 M 18.3 47.5 L 14 53" stroke-width="2"/><rect x="40" y="41.5" width="14" height="5" fill="#FFD43B"/><rect x="36" y="34" width="5.5" height="20" rx="2" fill="#FF5A2A"/><rect x="52.5" y="34" width="5.5" height="20" rx="2" fill="#FF5A2A"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-0.5 2.5) scale(0.927)" stroke-width="2.7">
+    <g transform="translate(0 0) scale(.79) rotate(0 32 32)" stroke-width="3.41">
+      <circle cx="32" cy="32" r="25" fill="#FF5A2A"/>
+      <path d="M8 26Q32 41 56 38M26 8Q41 32 38 56M11 45Q26 44 42 10M21 54Q27 36 55 23"/>
+    </g>
+    <g transform="translate(16 15) scale(.79) rotate(0 32 32)" stroke-width="3.41">
+      <g transform="rotate(-13 32 32)">
+        <path d="M6 21L22 26L29 18L40 32L55 38L58 48H6Z" fill="#BFEAD5"/>
+        <path d="M6 40Q21 45 56 40L58 49H6Z" fill="#FFFFFF"/>
+        <path d="M33 24L27 30M38 30L32 36"/>
+      </g>
+    </g>
+  </g>
+</svg>

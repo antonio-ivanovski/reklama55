@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M 10 6 H 54 L 58 16 H 6 Z" fill="#FFD43B"/><path d="M 6 16 H 58 V 19 A 6.5 4.5 0 0 1 45 19 A 6.5 4.5 0 0 1 32 19 A 6.5 4.5 0 0 1 19 19 A 6.5 4.5 0 0 1 6 19 Z" fill="#FF5A2A"/><rect x="16" y="26" width="12" height="3" rx="1.5" fill="#FFD43B"/><path d="M 22 29 V 32"/><rect x="9" y="32" width="26" height="13" rx="4" fill="#B9D8FF"/><circle cx="27" cy="38.5" r="4.5" fill="#FFFFFF"/><circle cx="27" cy="38.5" r="2" fill="#101417" stroke="none"/><path d="M 44.5 40 V 36 A 4.5 4.5 0 0 1 53.5 36 V 40"/><rect x="40" y="40" width="18" height="15" rx="3" fill="#FFD43B"/><circle cx="49" cy="46" r="2" fill="#101417" stroke="none"/><path d="M 49 48 V 51" stroke-width="2"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8 36V54M8 46L27 46L33 35"/>
+  <path d="M10 9L58 24L47 42L9 30Z" fill="#B9D8FF"/>
+  <path d="M10 9L58 24L54 31L7 16Z" fill="#101417"/>
+  <circle cx="42" cy="40" r="7" fill="#FFFFFF"/>
+</svg>

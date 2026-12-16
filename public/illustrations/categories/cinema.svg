@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="9,27 41,13.5 38.4,7.5 6.4,21" fill="#B9D8FF"/><path d="M19.6 22.5 L17 16.5 M30.1 18 L27.5 12" fill="none"/><rect x="8" y="28" width="32" height="24" rx="3" fill="#FFFFFF"/><path d="M11 28 H37 C38.7 28 40 29.3 40 31 V35 H8 V31 C8 29.3 9.3 28 11 28 Z" fill="#B9D8FF"/><path d="M14 28 L10.5 35 M24 28 L20.5 35 M34 28 L30.5 35" fill="none"/><circle cx="11" cy="28" r="2" fill="#FF5A2A"/><circle cx="49" cy="45" r="8" fill="#FFD43B"/><circle cx="49" cy="45" r="2.2" fill="#FFFFFF"/><circle cx="49" cy="40" r="1.6" fill="#101417" stroke="none"/><circle cx="53.5" cy="47.8" r="1.6" fill="#101417" stroke="none"/><circle cx="44.5" cy="47.8" r="1.6" fill="#101417" stroke="none"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9 23H55L50 57H14Z" fill="#FFFFFF"/>
+  <path d="M16 24H24L26 56H21ZM29 24H35V56H29ZM40 24H48L43 56H38Z" fill="#FF5A2A" stroke="none"/>
+  <path d="M10 25Q0 12 16 12Q21 0 32 11Q44 0 48 14Q62 11 55 25Z" fill="#FFD43B"/>
+</svg>

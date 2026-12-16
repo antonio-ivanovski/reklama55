@@ -1,12 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 38Q6 16 21 14Q36 16 36 38Z" fill="#FFFFFF"/>
-<circle cx="21" cy="10" r="4" fill="#FF5A2A"/>
-<rect x="6" y="38" width="32" height="6" rx="3" fill="#B9D8FF"/>
-<path d="M10 48H34Q34 57 22 57Q10 57 10 48Z" fill="#BFEAD5"/>
-<circle cx="16" cy="47" r="2.6" fill="#FF5A2A"/>
-<circle cx="22" cy="45" r="2.6" fill="#FF5A2A"/>
-<circle cx="28" cy="47" r="2.6" fill="#FF5A2A"/>
-<ellipse cx="48" cy="53" rx="11" ry="3.5" fill="#B9D8FF"/>
-<path d="M38 47Q36 36 45 33Q54 30 57 40Q58 48 50 50H43Q38 50 38 47Z" fill="#FFD43B"/>
-<path d="M43 40Q48 38 51 44" fill="none" stroke-width="2"/>
-<path d="M48 35Q53 33 54 28Q55 24 52 25Q48 28 45 32Z" fill="#FFD43B"/>
-<circle cx="54" cy="25" r="2.4" fill="#FFFFFF"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(0 -3.5)">
+    <path d="M5 29H59Q55 54 32 54Q9 54 5 29Z" fill="#FFFFFF"/>
+    <path d="M7 29Q18 16 30 29Z" fill="#FF5A2A"/>
+    <path d="M25 29Q34 8 46 29Z" fill="#BFEAD5"/>
+    <circle cx="48" cy="23" r="7" fill="#FFD43B"/>
+    <path d="M6 29H58M19 55H45"/>
+  </g>
+</svg>

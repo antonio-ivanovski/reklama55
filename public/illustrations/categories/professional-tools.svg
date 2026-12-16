@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="16.9,32.6 27.5,22.0 31.0,25.5 20.4,36.1" fill="#B9D8FF"/><circle cx="17.2" cy="35.8" r="5" fill="#B9D8FF"/><circle cx="17.2" cy="35.8" r="2" fill="#FFFFFF" stroke-width="2"/><polygon points="25.0,19.5 28.2,16.3 30.7,18.8 29.2,20.2 32.8,23.8 34.2,22.3 36.7,24.8 33.5,28.0" fill="#B9D8FF"/><polygon points="14.0,10.7 24.6,21.3 18.3,27.6 7.7,17.0" fill="#FF5A2A"/><polygon points="22.9,21.6 25.7,24.5 21.5,28.7 18.6,25.9" fill="#FFD43B"/><polygon points="23.9,24.9 33.8,34.8 31.8,36.8 21.9,26.9" fill="#FFFFFF"/><polygon points="34.2,32.9 38.1,36.8 33.8,41.1 29.9,37.2" fill="#FFD43B"/><polygon points="35.8,42.8 58.6,50.2 56.1,57.8 33.3,50.4" fill="#FFD43B"/><polygon points="44.8,44.2 51.5,46.3 48.1,56.8 41.4,54.6" fill="#FFFFFF"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-2 4)">
+    <g transform="rotate(40 32 32)">
+      <path d="M25 18H37L39 54Q32 61 25 54Z" fill="#FFC9AE"/>
+      <path d="M11 11H40Q49 11 54 26L40 21H11Z" fill="#B9D8FF"/>
+    </g>
+  </g>
+</svg>

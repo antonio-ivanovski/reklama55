@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8 H56 V13 Q53 18 50 13 Q47 18 44 13 Q41 18 38 13 Q35 18 32 13 Q29 18 26 13 Q23 18 20 13 Q17 18 14 13 Q11 18 8 13 Z" fill="#FF5A2A"/><rect x="7" y="22" width="25" height="19" rx="2" fill="#B9D8FF"/><rect x="10" y="25" width="19" height="13" rx="1" fill="#FFFFFF"/><path d="M19.5 41 V46 M12 47 H27"/><rect x="34" y="25" width="23" height="29" rx="2" fill="#FFFFFF"/><path d="M34 33 H57 M38 29 H45"/><circle cx="51" cy="29" r="1.6" fill="#101417"/><circle cx="45.5" cy="42" r="8" fill="#B9D8FF"/><circle cx="45.5" cy="42" r="4" fill="#FFFFFF"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-4 0)">
+    <rect x="16" y="5" width="32" height="54" rx="4" fill="#B9D8FF"/>
+    <path d="M16 26H48M23 13V20M23 33V42"/>
+    <g transform="translate(30 29) scale(.46) rotate(0 32 32)" stroke-width="5.43">
+      <path d="M32 4Q34 29 57 32Q34 35 32 60Q29 35 6 32Q29 29 32 4Z" fill="#FFD43B"/>
+    </g>
+  </g>
+</svg>

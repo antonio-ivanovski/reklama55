@@ -1,13 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-<path d="M24 29 L14 15 M40 29 L50 15 M24 35 L14 49 M40 35 L50 49"/>
-<ellipse cx="14" cy="15" rx="8" ry="3.5" fill="#B9D8FF"/>
-<ellipse cx="50" cy="15" rx="8" ry="3.5" fill="#B9D8FF"/>
-<ellipse cx="14" cy="49" rx="8" ry="3.5" fill="#B9D8FF"/>
-<ellipse cx="50" cy="49" rx="8" ry="3.5" fill="#B9D8FF"/>
-<rect x="23" y="24" width="18" height="13" rx="4" fill="#FFD43B"/>
-<circle cx="32" cy="30.5" r="2.5" fill="#FFFFFF" stroke-width="2"/>
-<path d="M32 37 V41"/>
-<rect x="26" y="40" width="12" height="14" rx="3" fill="#BFEAD5"/>
-<circle cx="32" cy="47" r="4" fill="#101417"/>
-<circle cx="32" cy="47" r="1.5" fill="#FFFFFF" stroke="none"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(1 1) scale(0.974)" stroke-width="2.57">
+    <path d="M12 15L26 32L12 49M52 15L38 32L52 49"/>
+    <circle cx="12" cy="15" r="8" fill="#B9D8FF"/>
+    <circle cx="52" cy="15" r="8" fill="#B9D8FF"/>
+    <circle cx="12" cy="49" r="8" fill="#B9D8FF"/>
+    <circle cx="52" cy="49" r="8" fill="#B9D8FF"/>
+    <rect x="19" y="22" width="26" height="20" rx="6" fill="#FFD43B"/>
+    <circle cx="32" cy="32" r="7" fill="#101417"/>
+    <circle cx="30" cy="30" r="2" fill="#FFFFFF" stroke="none"/>
+  </g>
+</svg>

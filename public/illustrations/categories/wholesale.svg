@@ -1,11 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><g stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="18" width="22" height="16" fill="#FFC9AE"/>
-<line x1="25" y1="18" x2="25" y2="34" stroke-width="2"/>
-<rect x="10" y="34" width="14" height="16" fill="#FFD43B"/>
-<rect x="26" y="34" width="14" height="16" fill="#B9D8FF"/>
-<rect x="6" y="50" width="38" height="5" rx="1" fill="#FFC9AE"/>
-<line x1="16" y1="50" x2="16" y2="55" stroke-width="2"/>
-<line x1="34" y1="50" x2="34" y2="55" stroke-width="2"/>
-<path d="M58 10H52V48H42" fill="none"/>
-<line x1="42" y1="48" x2="52" y2="48"/>
-<circle cx="52" cy="53" r="4" fill="#101417"/>
-<circle cx="52" cy="53" r="1.4" fill="#FFFFFF"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#101417" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(0.5 3) scale(0.97)" stroke-width="2.58">
+    <g transform="translate(15 0) scale(.52) rotate(0 32 32)" stroke-width="4.96">
+      <path d="M6 16L32 6L58 16V47L32 58L6 47Z" fill="#FFD43B"/>
+      <path d="M6 16L32 26V58L6 47Z" fill="#FFC9AE"/>
+      <path d="M32 26L58 16"/>
+      <path d="M18 12L43 22V33L50 30V19L26 9Z" fill="#FFFFFF"/>
+    </g>
+    <g transform="translate(1 24) scale(.56) rotate(0 32 32)" stroke-width="4.6">
+      <path d="M6 16L32 6L58 16V47L32 58L6 47Z" fill="#FFD43B"/>
+      <path d="M6 16L32 26V58L6 47Z" fill="#FFC9AE"/>
+      <path d="M32 26L58 16"/>
+      <path d="M18 12L43 22V33L50 30V19L26 9Z" fill="#FFFFFF"/>
+    </g>
+    <g transform="translate(28 24) scale(.56) rotate(0 32 32)" stroke-width="4.6">
+      <path d="M6 16L32 6L58 16V47L32 58L6 47Z" fill="#FFD43B"/>
+      <path d="M6 16L32 26V58L6 47Z" fill="#FFC9AE"/>
+      <path d="M32 26L58 16"/>
+      <path d="M18 12L43 22V33L50 30V19L26 9Z" fill="#FFFFFF"/>
+    </g>
+  </g>
+</svg>
