@@ -660,8 +660,18 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   gated robust log-linear model-regression fallback for sparse car/property cohorts (year/mileage
   or log-area, quality gates + widened prediction bounds), 1h service cache (`price-context:v2`),
   minimum sample 4, ±10% position band, structured criteria/filters for display and search links,
-  disclosed caveat; honors €/MKD display toggle. Standalone price-guide pages are deferred to the
-  next phase, reusing exported cohort/stat/regression helpers.
+  disclosed caveat; honors €/MKD display toggle.
+- **Price-guide pages (`/{locale}/prices`, `/{locale}/prices/{slug}`):** implemented —
+  `src/lib/price-guides.ts` (static verified car-model seeds resolving model options from the live
+  schema aliases, four bounded year bands, paths/SEO/JSON-LD helpers, comparable matcher),
+  `src/server/services/price-guides.server.ts` + `src/server/price-guide.functions.ts`
+  (`price-guide:v1:<slug>` 1h cache, max 16 bounded search calls: overall cohort + active page +
+  year bands, fixed EUR/MKD comparable stats only, min sample 4, skipped bands, static registry
+  guard before any upstream call), routes/components (`PriceGuideIndexPage`, `PriceGuidePage`:
+  criteria chips, typical range/median/sample, year-band table, active listings capped 6, exact
+  filtered-search CTA, no Offer/aggregate valuation JSON-LD), static sitemap entries, noindex
+  fallback when unavailable/insufficient, and a matching-guide link from `PriceContextCard`.
+  See `docs/price-guides.md`.
 - **Category hub pages (`/{locale}/c/{categorySlug}`):** implemented — curated categories with
   children, listings, related hubs, canonical/hreflang, BreadcrumbList + CollectionPage/ItemList
   JSON-LD and sitemap entries.

@@ -110,6 +110,11 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
 - Category and brand hubs: landing pages built from the taxonomy (`/{locale}/c/{categorySlug}` for
   the curated categories) and curated brand seeds (`/{locale}/b/{brandSlug}`) with brand logo, model
   chips for cars, listing grid, JSON-LD and sitemap entries.
+- Price guides: static `/prices` index and per-model `/{locale}/prices/{slug}` pages for verified
+  car seeds show structured model and year-band estimates (typical low/median/typical high, sample
+  size, caveat), active listings and links to the exact filtered search; static sitemap entries,
+  canonical/hreflang metadata, `noindex, follow` when unavailable/insufficient, and no Offer or
+  aggregate valuation JSON-LD. See `docs/price-guides.md`.
 - Ad detail: gallery with thumbnails/lightbox, price + discount + price-per-m², title, location,
   date, consolidated calm hairline spec grid (`<dl>`, flat value-aware cells with inline visuals,
   same descriptors as cards via `SpecLine`), sanitized description, seller card with reveal
