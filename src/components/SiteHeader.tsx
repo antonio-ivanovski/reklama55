@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { BrandMark } from '#/components/BrandMark'
 import { CurrencyToggle } from '#/components/CurrencyToggle'
+import { useAccountSession, useIsClient } from '#/features/account/use-account'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
@@ -92,6 +93,9 @@ export function SiteHeader({ locale }: { locale: Locale }) {
   const otherLabel = locale === 'mk' ? 'EN' : 'МК'
   const localeAria = nextLocale === 'en' ? 'English (EN)' : 'Македонски (МК)'
   const copy = HEADER_COPY[locale]
+  const isClient = useIsClient()
+  const session = useAccountSession()
+  const accountUser = isClient && session.data?.authenticated ? session.data.user : null
 
   // The menu is tied to the pathname it was opened on, so any navigation closes it.
   if (openPathname !== null && openPathname !== pathname) {
@@ -161,15 +165,34 @@ export function SiteHeader({ locale }: { locale: Locale }) {
           >
             <Search aria-hidden="true" className="size-[18px]" />
           </Link>
-          <CurrencyToggle locale={locale} className="hidden lg:inline-flex" />
+          <CurrencyToggle locale={locale} className="hidden xl:inline-flex" />
           <Link
-            to="/$locale/account"
+            to="/$locale/post"
             params={{ locale }}
             className="border-ink bg-butter text-ink shadow-tag hover:bg-butter/85 hidden h-10 items-center gap-1.5 rounded-full border-2 px-3 text-[13px] font-extrabold whitespace-nowrap transition-colors lg:inline-flex xl:px-4 xl:text-sm"
           >
             <Megaphone aria-hidden="true" className="size-4 shrink-0" />
             {t(locale, 'nav.post')}
           </Link>
+          {accountUser && (
+            <Link
+              to="/$locale/account"
+              params={{ locale }}
+              aria-label={
+                locale === 'mk' ? `Сметка: ${accountUser.name}` : `Account: ${accountUser.name}`
+              }
+              title={accountUser.name}
+              className="border-ink bg-surface text-ink hover:bg-butter hidden h-10 items-center gap-2 rounded-full border-2 p-1.5 text-xs font-extrabold transition-colors xl:inline-flex 2xl:pr-3"
+            >
+              <span
+                aria-hidden="true"
+                className="bg-cobalt text-surface grid size-7 place-items-center rounded-full text-[11px] font-extrabold"
+              >
+                {(accountUser.name.trim().charAt(0) || '?').toUpperCase()}
+              </span>
+              <span className="hidden max-w-24 truncate 2xl:inline">{accountUser.name}</span>
+            </Link>
+          )}
           <button
             ref={menuButtonRef}
             type="button"
@@ -247,7 +270,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
             </ul>
           </nav>
           <Link
-            to="/$locale/account"
+            to="/$locale/post"
             params={{ locale }}
             onClick={closeMenu}
             className="border-ink bg-butter text-ink shadow-tag hover:bg-butter/85 mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border-2 px-5 text-sm font-extrabold transition-colors"
@@ -255,6 +278,27 @@ export function SiteHeader({ locale }: { locale: Locale }) {
             <Megaphone aria-hidden="true" className="size-4 shrink-0" />
             {t(locale, 'nav.post')}
           </Link>
+          {accountUser && (
+            <Link
+              to="/$locale/account"
+              params={{ locale }}
+              onClick={closeMenu}
+              className="border-line bg-surface text-ink hover:border-ink mt-2 flex h-12 w-full items-center gap-2.5 rounded-2xl border-2 px-3.5 text-sm font-extrabold transition-colors"
+            >
+              <span
+                aria-hidden="true"
+                className="bg-cobalt text-surface grid size-8 shrink-0 place-items-center rounded-full text-xs font-extrabold"
+              >
+                {(accountUser.name.trim().charAt(0) || '?').toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-left">
+                {accountUser.name}
+                <span className="text-muted block truncate text-[11px] font-semibold">
+                  {accountUser.email}
+                </span>
+              </span>
+            </Link>
+          )}
           <div className="border-line bg-canvas/50 mt-2 flex items-center justify-between gap-3 rounded-2xl border px-3 py-2">
             <span className="text-muted text-xs font-bold">
               {locale === 'mk' ? 'Приказ на цени' : 'Price display'}

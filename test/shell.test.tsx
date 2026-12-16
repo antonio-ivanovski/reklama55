@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
   RouterProvider,
@@ -48,6 +49,7 @@ function buildShellRouter(initialEntry: string) {
         page('/compare', 'compare'),
         page('/agent', 'agent'),
         page('/account', 'account'),
+        page('/post', 'post'),
       ]),
     ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
@@ -58,7 +60,15 @@ function buildShellRouter(initialEntry: string) {
 async function renderShell(initialEntry = '/mk') {
   const router = buildShellRouter(initialEntry)
   await router.load()
-  return render(<RouterProvider router={router} />)
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  queryClient.setQueryData(['account', 'session'], { authenticated: false, user: null })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
 }
 
 function getMenuPanel(): HTMLElement {
@@ -93,7 +103,7 @@ describe('SiteHeader', () => {
     ).toBeNull()
 
     const postLink = screen.getByRole('link', { name: 'Објави оглас' })
-    expect(postLink.getAttribute('href')).toBe('/mk/account')
+    expect(postLink.getAttribute('href')).toBe('/mk/post')
     expect(postLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
   })
 
@@ -124,7 +134,7 @@ describe('SiteHeader', () => {
     )
     expect(
       within(getMenuPanel()).getByRole('link', { name: 'Објави оглас' }).getAttribute('href'),
-    ).toBe('/mk/account')
+    ).toBe('/mk/post')
 
     await user.keyboard('{Escape}')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -150,9 +160,7 @@ describe('SiteHeader', () => {
     expect(within(mainNav).getByRole('link', { name: 'Agents' }).getAttribute('href')).toBe(
       '/en/agent',
     )
-    expect(screen.getByRole('link', { name: 'Post an ad' }).getAttribute('href')).toBe(
-      '/en/account',
-    )
+    expect(screen.getByRole('link', { name: 'Post an ad' }).getAttribute('href')).toBe('/en/post')
     expect(screen.getByRole('link', { name: 'Македонски (МК)' }).getAttribute('href')).toBe('/mk')
   })
 })

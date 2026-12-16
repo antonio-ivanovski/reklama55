@@ -31,11 +31,13 @@ PROXY_TOKEN = os.environ.get("PROXY_TOKEN", "")
 ALLOWED_SCHEME = "https"
 ALLOWED_HOST = "reklama5.mk"
 ALLOWED_PATH_PREFIX = "/apiweb/"
-ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
+UPLOAD_HOST = "m.reklama5.mk"
+UPLOAD_PATH = "/placead/apiuploadfiles"
+ALLOWED_METHODS = {"GET", "POST"}
 MAX_URL_LENGTH = 4096
-MAX_REQUEST_BYTES = 2 * 1024 * 1024
+MAX_REQUEST_BYTES = 10 * 1024 * 1024
 MAX_RESPONSE_BYTES = 6 * 1024 * 1024
-UPSTREAM_TIMEOUT_SECONDS = 8.0
+UPSTREAM_TIMEOUT_SECONDS = 20.0
 
 UPSTREAM_HEADERS = {
     "User-Agent": "Reklama5App/2",
@@ -63,18 +65,24 @@ def validate_target(raw_url: str | None) -> str | None:
         return None
     if parsed.scheme.lower() != ALLOWED_SCHEME:
         return None
-    if not parsed.hostname or parsed.hostname.lower() != ALLOWED_HOST:
-        return None
-    if port not in (None, 443):
+    if not parsed.hostname or port not in (None, 443):
         return None
     if parsed.username or parsed.password:
         return None
     path = parsed.path or "/"
     if ".." in path.split("/"):
         return None
-    if not (path.lower() + "/").startswith(ALLOWED_PATH_PREFIX):
+    hostname = parsed.hostname.lower()
+    path_lower = path.lower()
+    if hostname == ALLOWED_HOST:
+        if not (path_lower + "/").startswith(ALLOWED_PATH_PREFIX):
+            return None
+    elif hostname == UPLOAD_HOST:
+        if path_lower != UPLOAD_PATH or parsed.query:
+            return None
+    else:
         return None
-    return urllib.parse.urlunsplit((ALLOWED_SCHEME, ALLOWED_HOST, path, parsed.query, ""))
+    return urllib.parse.urlunsplit((ALLOWED_SCHEME, hostname, path, parsed.query, ""))
 
 
 def log_event(event: str, **fields) -> None:
@@ -108,15 +116,6 @@ class ProxyHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         self._handle()
 
-    def do_PUT(self) -> None:
-        self._handle()
-
-    def do_PATCH(self) -> None:
-        self._handle()
-
-    def do_DELETE(self) -> None:
-        self._handle()
-
     def _handle(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
 
@@ -140,9 +139,11 @@ class ProxyHandler(BaseHTTPRequestHandler):
         target = validate_target(params.get("url", [None])[0])
         if not target:
             return self._json(400, {"error": "invalid_target"})
+        if urllib.parse.urlsplit(target).hostname == UPLOAD_HOST and self.command != "POST":
+            return self._json(405, {"error": "method_not_allowed"})
 
         body: bytes | None = None
-        if self.command in ("POST", "PUT", "PATCH"):
+        if self.command == "POST":
             length_header = self.headers.get("content-length")
             if length_header is None:
                 body = b""

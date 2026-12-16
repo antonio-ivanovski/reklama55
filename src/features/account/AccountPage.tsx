@@ -1,0 +1,231 @@
+import { Link } from '@tanstack/react-router'
+import { BadgeCheck, BookmarkCheck, Inbox, LogOut, Megaphone, Plus, UserRound } from 'lucide-react'
+
+import type { AccountUser } from '#/lib/account'
+import { cn } from '#/lib/cn'
+import type { Locale, Taxonomy } from '#/lib/domain'
+
+import { AccountSavedPanel } from './AccountSavedPanel'
+import {
+  AccountAvatar,
+  AccountSkeleton,
+  FormBanner,
+  accountSecondaryButtonClass,
+} from './AccountUi'
+import { AuthPanel } from './AuthPanel'
+import { MessagesPanel } from './MessagesPanel'
+import { MyAdsPanel } from './MyAdsPanel'
+import { ProfilePanel } from './ProfilePanel'
+import {
+  useAccountMessagesQuery,
+  useAccountSession,
+  useIsClient,
+  useLogoutMutation,
+} from './use-account'
+
+export type AccountTab = 'ads' | 'saved' | 'messages' | 'profile'
+
+export function AccountPage({
+  locale,
+  taxonomy,
+  tab,
+  onTabChange,
+}: {
+  locale: Locale
+  taxonomy: Taxonomy
+  tab: AccountTab
+  onTabChange: (tab: AccountTab) => void
+}) {
+  const isClient = useIsClient()
+  const session = useAccountSession()
+  const mk = locale === 'mk'
+
+  if (!isClient || session.isPending) {
+    return (
+      <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+        <AccountSkeleton label={mk ? 'Се вчитува сметката…' : 'Loading your account…'} />
+      </div>
+    )
+  }
+
+  if (session.isError) {
+    return (
+      <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+        <FormBanner tone="error">
+          {mk
+            ? 'Не може да се провери состојбата на сметката. Провери ја врската и пробај повторно.'
+            : 'Could not check your account status. Check your connection and try again.'}
+        </FormBanner>
+        <button
+          type="button"
+          onClick={() => {
+            void session.refetch()
+          }}
+          className={cn(accountSecondaryButtonClass, 'mt-4')}
+        >
+          {mk ? 'Пробај повторно' : 'Try again'}
+        </button>
+      </div>
+    )
+  }
+
+  const user = session.data?.authenticated ? session.data.user : null
+  if (!user) {
+    return (
+      <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+        <AuthPanel locale={locale} taxonomy={taxonomy} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+      <DashboardHeader locale={locale} user={user} />
+      <DashboardTabs locale={locale} tab={tab} onTabChange={onTabChange} />
+      <section className="mt-5" aria-live="polite">
+        {tab === 'ads' && <MyAdsPanel locale={locale} />}
+        {tab === 'saved' && <AccountSavedPanel locale={locale} />}
+        {tab === 'messages' && <MessagesPanel locale={locale} />}
+        {tab === 'profile' && <ProfilePanel locale={locale} taxonomy={taxonomy} user={user} />}
+      </section>
+    </div>
+  )
+}
+
+export function DashboardHeader({ locale, user }: { locale: Locale; user: AccountUser }) {
+  const mk = locale === 'mk'
+  const logoutMutation = useLogoutMutation()
+  return (
+    <header className="border-ink bg-surface shadow-card relative overflow-hidden rounded-[26px] border-2 p-5 sm:p-6">
+      <div
+        aria-hidden="true"
+        className="pattern-grid pointer-events-none absolute inset-y-0 right-0 w-1/3 opacity-40"
+      />
+      <div className="relative flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <AccountAvatar name={user.name || user.email} size="lg" />
+          <div className="min-w-0">
+            <p className="text-cobalt text-[11px] font-extrabold tracking-[0.12em] uppercase">
+              {mk ? 'Мојата сметка' : 'My account'}
+            </p>
+            <h1 className="font-display mt-0.5 truncate text-xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+              {user.name || (mk ? 'Профил' : 'Profile')}
+            </h1>
+            <div className="text-muted mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
+              <span className="truncate">{user.email}</span>
+              {user.isVerified && (
+                <span className="border-success/35 bg-mintblock/60 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
+                  <BadgeCheck aria-hidden="true" className="text-success size-3.5" />
+                  {mk ? 'Верифициран' : 'Verified'}
+                </span>
+              )}
+              {user.isPremium && (
+                <span className="border-ink bg-butter inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
+                  {mk ? 'Премиум' : 'Premium'}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/$locale/post"
+            params={{ locale }}
+            className="border-ink bg-butter text-ink shadow-tag hover:bg-butter/85 inline-flex h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2"
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            {mk ? 'Нов оглас' : 'New ad'}
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              if (logoutMutation.isPending) return
+              logoutMutation.mutate()
+            }}
+            disabled={logoutMutation.isPending}
+            className={cn(accountSecondaryButtonClass, 'h-11 px-4')}
+          >
+            <LogOut aria-hidden="true" className="size-4" />
+            {logoutMutation.isPending
+              ? mk
+                ? 'Се одјавува…'
+                : 'Signing out…'
+              : mk
+                ? 'Одјави се'
+                : 'Sign out'}
+          </button>
+        </div>
+      </div>
+      {logoutMutation.isError && (
+        <FormBanner tone="error" className="relative mt-4">
+          {mk ? 'Одјавувањето не успеа. Пробај повторно.' : 'Sign out failed. Try again.'}
+        </FormBanner>
+      )}
+    </header>
+  )
+}
+
+const TABS: ReadonlyArray<{
+  id: AccountTab
+  labelMk: string
+  labelEn: string
+  icon: typeof Megaphone
+}> = [
+  { id: 'ads', labelMk: 'Мои огласи', labelEn: 'My ads', icon: Megaphone },
+  { id: 'saved', labelMk: 'Зачувани', labelEn: 'Saved', icon: BookmarkCheck },
+  { id: 'messages', labelMk: 'Пораки', labelEn: 'Messages', icon: Inbox },
+  { id: 'profile', labelMk: 'Профил', labelEn: 'Profile', icon: UserRound },
+]
+
+export function DashboardTabs({
+  locale,
+  tab,
+  onTabChange,
+}: {
+  locale: Locale
+  tab: AccountTab
+  onTabChange: (tab: AccountTab) => void
+}) {
+  const mk = locale === 'mk'
+  const messages = useAccountMessagesQuery(true)
+  const unread = messages.data?.counts.total ?? 0
+  return (
+    <nav
+      aria-label={mk ? 'Содржини на сметката' : 'Account sections'}
+      className="mt-5 flex flex-wrap gap-2"
+    >
+      {TABS.map((item) => {
+        const Icon = item.icon
+        const active = tab === item.id
+        const label = mk ? item.labelMk : item.labelEn
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onTabChange(item.id)}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-extrabold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2',
+              active
+                ? 'border-ink bg-ink text-surface shadow-tag -translate-y-0.5'
+                : 'border-line bg-surface text-ink hover:border-ink hover:bg-butter/40',
+            )}
+          >
+            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            {label}
+            {item.id === 'messages' && unread > 0 && (
+              <span
+                className={cn(
+                  'grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold tabular-nums',
+                  active ? 'bg-butter text-ink' : 'border-ink bg-coral text-ink border',
+                )}
+              >
+                {unread}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}

@@ -15,11 +15,13 @@ import { Route as LocaleIndexRouteImport } from './routes/$locale.index'
 import { Route as LocaleAccountRouteImport } from './routes/$locale.account'
 import { Route as LocaleAgentRouteImport } from './routes/$locale.agent'
 import { Route as LocaleCompareRouteImport } from './routes/$locale.compare'
+import { Route as LocalePostRouteImport } from './routes/$locale.post'
 import { Route as LocaleSavedRouteImport } from './routes/$locale.saved'
 import { Route as LocaleSearchRouteImport } from './routes/$locale.search'
 import { Route as LocaleAdAdIdRouteImport } from './routes/$locale.ad.$adId'
 import { Route as LocaleBSlugRouteImport } from './routes/$locale.b.$slug'
 import { Route as LocaleCSlugRouteImport } from './routes/$locale.c.$slug'
+import { Route as LocalePostAdIdRouteImport } from './routes/$locale.post_.$adId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -51,6 +53,11 @@ const LocaleCompareRoute = LocaleCompareRouteImport.update({
   path: '/compare',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocalePostRoute = LocalePostRouteImport.update({
+  id: '/post',
+  path: '/post',
+  getParentRoute: () => LocaleRoute,
+} as any)
 const LocaleSavedRoute = LocaleSavedRouteImport.update({
   id: '/saved',
   path: '/saved',
@@ -76,6 +83,11 @@ const LocaleCSlugRoute = LocaleCSlugRouteImport.update({
   path: '/c/$slug',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocalePostAdIdRoute = LocalePostAdIdRouteImport.update({
+  id: '/post_/$adId',
+  path: '/post/$adId',
+  getParentRoute: () => LocaleRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -83,24 +95,28 @@ export interface FileRoutesByFullPath {
   '/$locale/account': typeof LocaleAccountRoute
   '/$locale/agent': typeof LocaleAgentRoute
   '/$locale/compare': typeof LocaleCompareRoute
+  '/$locale/post': typeof LocalePostRoute
   '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
+  '/$locale/post/$adId': typeof LocalePostAdIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$locale/account': typeof LocaleAccountRoute
   '/$locale/agent': typeof LocaleAgentRoute
   '/$locale/compare': typeof LocaleCompareRoute
+  '/$locale/post': typeof LocalePostRoute
   '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
+  '/$locale/post/$adId': typeof LocalePostAdIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -109,12 +125,14 @@ export interface FileRoutesById {
   '/$locale/account': typeof LocaleAccountRoute
   '/$locale/agent': typeof LocaleAgentRoute
   '/$locale/compare': typeof LocaleCompareRoute
+  '/$locale/post': typeof LocalePostRoute
   '/$locale/saved': typeof LocaleSavedRoute
   '/$locale/search': typeof LocaleSearchRoute
   '/$locale/': typeof LocaleIndexRoute
   '/$locale/ad/$adId': typeof LocaleAdAdIdRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
+  '/$locale/post_/$adId': typeof LocalePostAdIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -124,24 +142,28 @@ export interface FileRouteTypes {
     | '/$locale/account'
     | '/$locale/agent'
     | '/$locale/compare'
+    | '/$locale/post'
     | '/$locale/saved'
     | '/$locale/search'
     | '/$locale/'
     | '/$locale/ad/$adId'
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
+    | '/$locale/post/$adId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$locale/account'
     | '/$locale/agent'
     | '/$locale/compare'
+    | '/$locale/post'
     | '/$locale/saved'
     | '/$locale/search'
     | '/$locale'
     | '/$locale/ad/$adId'
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
+    | '/$locale/post/$adId'
   id:
     | '__root__'
     | '/'
@@ -149,12 +171,14 @@ export interface FileRouteTypes {
     | '/$locale/account'
     | '/$locale/agent'
     | '/$locale/compare'
+    | '/$locale/post'
     | '/$locale/saved'
     | '/$locale/search'
     | '/$locale/'
     | '/$locale/ad/$adId'
     | '/$locale/b/$slug'
     | '/$locale/c/$slug'
+    | '/$locale/post_/$adId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -206,6 +230,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocaleCompareRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/post': {
+      id: '/$locale/post'
+      path: '/post'
+      fullPath: '/$locale/post'
+      preLoaderRoute: typeof LocalePostRouteImport
+      parentRoute: typeof LocaleRoute
+    }
     '/$locale/saved': {
       id: '/$locale/saved'
       path: '/saved'
@@ -241,6 +272,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocaleCSlugRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/post_/$adId': {
+      id: '/$locale/post_/$adId'
+      path: '/post/$adId'
+      fullPath: '/$locale/post/$adId'
+      preLoaderRoute: typeof LocalePostAdIdRouteImport
+      parentRoute: typeof LocaleRoute
+    }
   }
 }
 
@@ -248,24 +286,28 @@ interface LocaleRouteChildren {
   LocaleAccountRoute: typeof LocaleAccountRoute
   LocaleAgentRoute: typeof LocaleAgentRoute
   LocaleCompareRoute: typeof LocaleCompareRoute
+  LocalePostRoute: typeof LocalePostRoute
   LocaleSavedRoute: typeof LocaleSavedRoute
   LocaleSearchRoute: typeof LocaleSearchRoute
   LocaleIndexRoute: typeof LocaleIndexRoute
   LocaleAdAdIdRoute: typeof LocaleAdAdIdRoute
   LocaleBSlugRoute: typeof LocaleBSlugRoute
   LocaleCSlugRoute: typeof LocaleCSlugRoute
+  LocalePostAdIdRoute: typeof LocalePostAdIdRoute
 }
 
 const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleAccountRoute: LocaleAccountRoute,
   LocaleAgentRoute: LocaleAgentRoute,
   LocaleCompareRoute: LocaleCompareRoute,
+  LocalePostRoute: LocalePostRoute,
   LocaleSavedRoute: LocaleSavedRoute,
   LocaleSearchRoute: LocaleSearchRoute,
   LocaleIndexRoute: LocaleIndexRoute,
   LocaleAdAdIdRoute: LocaleAdAdIdRoute,
   LocaleBSlugRoute: LocaleBSlugRoute,
   LocaleCSlugRoute: LocaleCSlugRoute,
+  LocalePostAdIdRoute: LocalePostAdIdRoute,
 }
 
 const LocaleRouteWithChildren =

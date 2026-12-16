@@ -38,7 +38,7 @@ Base URL: `https://reklama5.mk/apiWeb/` (mobile app uses `https://reklama5.mk/Ap
 - Detail images are protocol-relative (`//reklama5.mk/photos/...`).
 - Seller logo paths can be `~/Content/images/profilepic.jpg`; do not render raw.
 
-## Known endpoints from APK strings (auth/write, not yet verified)
+## Authenticated/write endpoints (auth/write now verified — see Gate A below)
 
 Authenticated endpoints observed in the Flutter app binary (tokens are passed as `?token=` and invalid tokens returned 401 in the earlier session):
 
@@ -46,7 +46,7 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 - App method names seen in strings: `Authorize`, `Register`, `SocialLogin`, `ReSendEmailVerification`, `forgotPassword`, `ChangePassword`, `UpdateUserInfo`, `AddToFavorite`, `RemoveFromFavorite`, `AddToSaveSearch`, `RemoveFromSavedSearches`, `AddUpdateAd`, `DeleteAd`, `RotateImage`, `DeleteUserImage`, `SendAbuse`, `SendSuggestPrice`, `SendEmailToReklama5`, `SendEmail`, `ReplyToMessage`, `DeleteConversation`, `MarkAsRead`, `sendEmailToAd`, `getStatistics`, `deleteSavedSearch`, `deleteAllSavedSearches`, `logLogin`.
 - Upload targets referenced: `https://m.reklama5.mk/PlaceAd/apiUploadFiles`, `https://m.reklama5.mk/Home/UploadAttachment`.
 - Website auth uses MVC form endpoints (`/Register/Login`, `/Register/RegisterUser`, `/Register/ForgotPassword`) with antiforgery tokens; the app uses a separate JSON flow.
-- **Still unknown:** exact login/register/social request paths and payloads, token lifetime/refresh, error codes, favorite/saved-search message shapes, ad form/submit schema, multipart upload contract, rate limits. These require traffic capture with a test account before account/write implementation.
+- **Verified in Gate A (2026-12-16):** the mobile app flows and direct probes with a test account confirmed login/register/recovery, token errors and invalidation, favorites/saved searches, messages, my ads, dynamic place-ad forms, `AddUpdateAd`, `DeleteAd`, and the multipart image upload contract. Social OAuth, in-app payments/premium purchase and account deletion remain intentionally out of scope (link to the official site).
 
 ## Open decisions
 
@@ -73,7 +73,7 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 
 **Resolution (same day): Cloudflare Container upstream proxy.**
 
-- `containers/upstream-proxy/` runs a tiny Python `urllib` HTTP/1.1 proxy (stdlib only) on port 8080. It allows only `https://reklama5.mk/apiWeb/...`, requires `x-proxy-token`, follows no redirects, and bounds request/response sizes and timeouts.
+- `containers/upstream-proxy/` runs a tiny Python `urllib` HTTP/1.1 proxy (stdlib only) on port 8080. It allows `GET`/`POST` only for `https://reklama5.mk/apiWeb/...` plus `POST` only for the exact upload URL `https://m.reklama5.mk/PlaceAd/apiUploadFiles` (no query), requires `x-proxy-token`, follows no redirects, and bounds request (10 MB) / response (6 MB) sizes and timeouts (20 s).
 - `src/server/reklama5-proxy.server.ts` defines `Reklama5ProxyContainer`, a Durable Object that owns a single `lite` container instance (`enableInternet: true`, 2 min inactivity timeout), checks the shared secret in constant time, starts the container lazily, waits for `/health`, and forwards `/fetch?url=...`.
 - `src/server.ts` is the custom Worker entry: exports the Durable Object class, satisfies `ExportedHandler<Env>`, and delegates requests to the TanStack Start handler.
 - `wrangler.jsonc` declares the container (`durable_object` scheduling policy, `images.base` built from `Dockerfile`), the `REKLAMA5_PROXY` binding, and the `exports.Reklama5ProxyContainer` SQLite Durable Object.
@@ -85,7 +85,7 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 
 ## Filter schema survey (2026-12-15)
 
-- Category tree from `GetCategories` has 1,441 nodes over 4 levels: 27 level-1, 356 level-2, 863 level-3, 195 level-4. Build tree by `parentId`/`rank`, never by title.
+- Category tree from `GetCategories` has 1,440 nodes over 4 levels in the 2026-12-16 live snapshot: 26 level-1, 356 level-2, 863 level-3, 195 level-4. Build tree by `parentId`/`rank`, never by title.
 - `GetSearchProperties?catId=` returns **no controls for many categories**. An 18-category random leaf sample all returned `values: []`. Rich schemas include cars (24, 14 controls), houses/villas (158, 9), apartments (159, 10), mobile phones (559, 5), desktop computers (581, 5).
 - Parent categories can have empty schemas while children have filters: `catId=157` (Real estate) → 0, while children 158/159 have filters; `catId=1` (Motor vehicles) → 0 while 24 has 14.
 - Upstream accepts child filter keys while searching a parent category (`cat=157&f42_from=100` → 20,044; `cat=157&f46_from=80` → 26,645), but combining keys from different child schemas gave overlapping/unexpected totals (`f42_from=100&f46_from=80` → 20,044). Do not synthesize merged parent schemas in v1; use category drill-down and verify per case.
@@ -94,44 +94,60 @@ Authenticated endpoints observed in the Flutter app binary (tokens are passed as
 - Dependent options: car model control `f32` (2,514 items) has option `parentId` equal to brand values from `f31` (e.g. BMW brand value `84` → options „1-серии (сите)“ `10052`, „116“ `420`, „118“ `421`). Upstream accepts `f32` without `f31` (`f32=421` alone still returned 380 BMW 118D results), so dependency is a UX rule (brand required, model reset on brand change), not an API constraint.
 - There are no facet counts in search responses; only overall `totalAds`/`totalPages`.
 
-## Gate A — accounts/writes protocol capture (2026-12-15)
+## Gate A — accounts/writes protocol capture (MET — verified 2026-12-16)
 
-**Status: NOT MET.** Milestone D account/write features remain gated; accounts and writes are disabled in `src/lib/capabilities.ts` (`ACCOUNTS_ENABLED = false`, `WRITES_ENABLED = false`).
+**Status: MET (W1–W5 go).** The Android app flows were captured with mitmproxy against an Android 29 arm64 emulator and verified against live endpoints with test accounts (plus live calls through the BFF). Capture artifacts contain tokens/PII and remain outside the repository (`/tmp/r5cap`, never committed); tests use synthetic fixtures. Accounts/writes are enabled in `src/lib/capabilities.ts` and implemented behind the same-origin account BFF (`/api/v1/account/*` — not part of the public OpenAPI/MCP surfaces).
 
-### Artifacts checked
+### Transport and proxy allowlist
 
-- APK 5.1.5 present at `/Users/antonio/Downloads/Reklama5_5.1.5_APKPure.xapk`. Static strings confirm Flutter auth classes (`LoginRequest`, `RegisterRequest`, `ForgotPasswordRequest`, `AuthController`) and `?token=` endpoints (`GetUserInfo`, `GetSavedAds`, `GetSavedSearches`, `GetMessagesForUser`, `GetPostedMessagesForUser`, `GetMessageCount`, `MyAdsList`, `GetAdForEdit?id=`, `GetPlaceAdForm?catId=`).
-- Upload targets found in strings: `https://m.reklama5.mk/PlaceAd/apiUploadFiles2` and `https://m.reklama5.mk/Home/UploadAttachment`.
-- No capture files (HAR/mitmproxy) exist; no emulator, mitmproxy or frida installed; no public API documentation found online.
+- API base `https://reklama5.mk/ApiWeb/` (paths are case-insensitive in practice). Account reads use `GET` with `?token=<32-hex>`; writes use `POST` with `application/x-www-form-urlencoded` (the app sends multipart, but form-urlencoded works and is what the BFF uses; semicolon-style repeated fields not needed).
+- Container proxy allowlist was narrowed and extended: `GET`/`POST` for `https://reklama5.mk/apiWeb/...`, and **POST only** for the exact upload URL `https://m.reklama5.mk/PlaceAd/apiUploadFiles` (no query). Request body cap 10 MB, response cap 6 MB, 20 s timeout, no redirects; both Worker direct and container paths enforce the same URL allowlist and methods. `x-r5-app` header is not required for the verified API calls.
+- Tokens are 32-hex strings passed as `token` form/query fields. Invalid/missing tokens usually return HTTP 401 `{"status":false,"errorCode":2,"message":"Invalid token"}` (or similar token messages); `DeleteAd` on a missing ad also returns 401 but with an ad-not-found message, so map that to `AD_NOT_FOUND` rather than a token error. Logging in again invalidates the previous token (test this carefully when parallel sessions share an account). Upstream business failures can return HTTP 200 with `status:false`/`errorCode` or HTTP 400/403 JSON; JSON 403s are business errors, not Cloudflare challenges (only `cf-mitigated: challenge` or non-JSON 403s are challenges).
 
-### Safe unauthenticated probes (2026-12-15)
+### W1 — identity and profile
 
-| Request | Result | Notes |
+| Flow | Request | Verified behaviour |
 | --- | --- | --- |
-| `GET GetPlaceAdForm?catId=24` | HTTP 200 | Public form schema; no auth required |
-| `GET GetAdForEdit?id=1` | HTTP 200 `{"status":false,"errorCode":400,"message":"Недостига параметар token"}` | Token required |
-| `GET GetUserInfo` | HTTP 400 `{"status":false,"errorCode":1,"message":"Missing token"}` | Token required |
-| `GET GetSavedAds` | HTTP 400 `{"status":false,"errorCode":1,"message":"Missing token"}` | Token required |
+| Login | `POST Login` form `email`, `password` | `200 {"status":true,"errorCode":200,"token":"<32hex>","userId":42,"values":[user]}`. Wrong credentials: HTTP 200 `{"status":false,"errorCode":401,"message":"Внесовте невалидно корисничко име или лозинка."}`. Login invalidates prior tokens. |
+| Register | `POST Register` form `email`, `password`, `rePassword`, `name`, `telephone`, `city` | `200 {"status":true,"errorCode":0,"values":[user]}` and sends a verification email with a link to `https://www.reklama5.mk/Register/EmailVerification?token=<hex>` (requires opening in a normal web/browser context; Cloudflare may challenge scripted clients). Duplicate email: HTTP 403 `{"status":false,"errorCode":3,"message":"Постои корисник со таа Email адреса."}`. Unverified users can sign in but `isEmailVerified:false` and `canAddItem:false`; after verification `canAddItem:true`. |
+| Resend verification | `POST ReSendEmailVerification` form `email` | Simple `status` envelope; sends another verification email. |
+| Forgot password | `POST ForgetPassword` (no `t`, unavailable as GET) form `email` | Success `{"status":true,"errorCode":0,"message":"Вашата нова лозинка е испратена на вашата E-mail адреса"}`. Upstream generates and emails a **new password** (no reset link) and the old password stops working. Unknown email returns HTTP 404 (BFF maps it to the same generic accepted response to avoid account enumeration). |
+| User info | `GET GetUserInfo?token=` | `{status,errorCode,values:[user]}` with `userID`, `name`, `displayName`, `phone`, `email`, `description`, `address`, `zipCode`, `website`, `facebook`, `instagram`, `tikTok`, `youtube`, `slogan`, `profilePicture`, `coverPicture`, `categoryId`, `city`, `opstina`, `latitude`, `longitude`, `isCompany`, `isVerified`, `isEmailVerified`, `verifiedMessage`, `isPremium`, `premiumUntil`, `canAddItem`, `OnViber`, `OnWhatsup`, timestamps. |
+| Update profile | `POST UpdateUserInfo` form `token`, `name`, `phone`, `email`, `isCompany`, `catId`, `city`, `opstina`, `lat`, `lon`, `onWhatsup`, `onViber` and optional `displayName`, `desc`, `address`, `zipCode`, `web`, `fb`, `instagram`, `youtube`, `tikTok`, `slogan` | `200` with `values:[user]` message "Изменете се зачувани". Upstream ignores empty optional strings, so sending an empty optional field does not clear an existing value (documented limitation; UI notes it). |
+| Change password | `POST ChangePassword` form `token`, `oldPassword`, `newPassword`, `reNewPassword` | Success simple envelope; wrong current password returns HTTP 403 `{"status":false,"errorCode":3,"message":"Лозинките не се совпаѓаат."}` → BFF `INVALID_CURRENT_PASSWORD`. Token survives a successful password change. |
 
-### Verified vs unknown
+### W2 — favorites and saved searches
 
-- **Verified:** endpoints exist and reject requests without a token; `GetPlaceAdForm` is readable anonymously; the Flutter client uses `?token=` (likely as a query parameter) and separate mobile upload hosts.
-- **Unknown:** login/register/forgot-password request paths and payloads; token issuance, lifetime and refresh; error codes; favorites/saved-search/message response shapes; ad form submit and multipart upload contract; whether writes use JSON or form bodies; rate limits.
+- `GET GetSavedAds?token=` returns search-style ad rows in `values` (normalized with the search row normalizer).
+- `POST AddToFavorite` / `POST RemoveFromFavorite` form `token`, `id` (ad id) — simple envelope.
+- `GET GetSavedSearches?token=` returns `values:[{Id, QueryString}]` (query string canonical, no leading `?` required).
+- `POST AddToSaveSearch` form `token`, `queryString` — simple envelope; the BFF re-reads `GetSavedSearches` afterward to get generated ids.
+- `POST RemoveFromSavedSearches` form `token`, `id` (saved-search id) — simple envelope.
 
-### Safe fallback implemented
+### W3 — messages
 
-- `src/lib/capabilities.ts` exposes the account tiers W1–W5 with `available: false` and reasons, plus official-site links only (`/Register/Login`, `/Register/RegisterUser`, `/Register/ForgotPassword`, root).
-- `src/routes/$locale.account.tsx` renders a localized `/account` page: gate explanation, what works without an account, tier roadmap, external links to official Reklama5, and a security note. It collects no credentials and makes no auth/write calls.
-- Container proxy note: the Python allowlisted proxy supports HTTP methods beyond GET, but the Worker upstream client currently issues GET requests only; do not treat proxy method support as protocol approval.
+- `GET GetMessagesForUser?token=` / `GET GetPostedMessagesForUser?token=` return conversation rows with `adTitle`, `adUserName`, `adPrice`, `dateTime`, `haveUnread`, `adInfo {adId,adTitle,adPrice,adImage,adPublishedDate,adCity}`, and `messages[]` (`id`, `contactName`, `contactPhone`, `msgDateTime`, `msgText`, `isSuggestPriceMsg`, `suggestPriceText`, `msgOwner`, `isUnread`, `conversationId`, `containsAttachments`, `attachmentsLinks`). `GetMessageCount?token=` returns `newMessagesForUser`, `newPostedMessages`, `totalNewMessages`.
+- `POST ReplyToMessage` form `token`, `conversationId`, `message`, `adId`, `name`, `phone`, `email` — simple envelope.
+- `POST MarkAsRead` form `token`, `conversationId` — simple envelope; `GetMessageCount` readback supplies updated counts.
+- `POST DeleteConversation` form `token`, `conversationId` — simple envelope.
+- `POST SendEmail` form `name`, `phone`, `email`, `message`, `adId` (ad contact message; no token required) — captured/available for later v2, not exposed through the BFF in v1 (avoid sending email on behalf of users).
 
-### Inputs needed to unblock Gate A
+### W4 — my ads, dynamic form, posting and upload
 
-1. Authorization to use a dedicated Reklama5 test account for capture.
-2. Captured traffic (HAR or mitmproxy) covering W1 identity, W2 favorites/saved searches sync, W3 messages, W4 my ads/posting, W5 profile.
-3. Explicit decision on allowlisting `m.reklama5.mk` upload hosts.
-4. Go/no-go decision per tier (W1–W5) after captured traffic is verified.
+- `GET MyAdsList?token=&page=1` → `{totalPages, totalAds, values:[{id,title,price,priceWithoutDiscount,mainImage,images,currencyType,messagesNumber,isApproved,createdDateString,showPriceDropIcon,showMessageIcon,showStatisticIcon}]}`; `GET StatisticWidget?token=` → `values[0]` with balance/spend/bonus/renewal counters.
+- `GET GetPlaceAdForm?catId=<id>` is public and returns controls `[{controlID, title, searchControlType, isNumber, multiple, rank, items:[{title, value, parentId}]}]`. Forms are required in full: dependent controls (e.g. car model `f32`) carry option `parentId` equal to the parent option value (`f31` brand); every returned control is required by `AddUpdateAd` (missing controls yield 400 naming the missing field). Placeholder options (`value=0`, titles „Одберете…“/„Изберете…“) are dropped by the normalizer; invalid keys are ignored. Form schemas are cached as normalized JSON (including empty schemas).
+- `GET GetAdForEdit?id=&token=` → `values[0]` with `id`, `categoryId`, `adTitle`, `adDescription`, `adPrice`, `adCurrency` (0=MKD, 1 or 2=EUR), `adType` (0=sell, 1=buy), `isNew`, `isTrade`, `isSuggestPrice`, `showDDV`, `cargoReady`, `adYoutubeLink`, `adCity`, `opstina`, `lat`, `lng`, `filelist[]`, `headfile`, `adProperties:[{propertyId,title,value,valueDesc}]`. Stored ad images use `//reklama5.mk/photos/small/<uuid>.jpg`; previews exist at `/photos/small|medium|big/<name>`. `opstina` can be `0` when unset (normalize to null; edit UI asks for a valid locality).
+- `POST AddUpdateAd` with the captured fields: `token` plus the same field names as the form controls (`f31`, `f32`, …), `categoryId`, `adTitle`, `adDescription`, `adPrice`, `adCurrency`, `adType`, `isNew`, `isTrade`, `isSuggestPrice`, `showDDV`, `cargoReady`, `adYoutubeLink`, `adCity`, `opstina`, `lat`, `lng`, plus `adId` for updates, `filelist` = comma-joined newly uploaded filenames, `fileremovedlist` = comma-joined existing filenames to remove, and `headfile` = main image filename.
+  - Create success: `200 {"status":true,"errorCode":200,"message":"Вашиот оглас е успешно предаден!","values":[{"adId":...}]}`. Update success: `200 {"status":true,"errorCode":200,"message":"Измените на огласот се зачувани","values":[]}` for an existing `adId`; omit/invalid `adId` creates a new ad.
+  - **Verified limitation:** upstream ignores `adTitle` on update (the original title remains; description, price, currency, properties, location and images update). The edit UI disables the title field and documents this.
+  - Missing fields/values return HTTP 400 with a message naming the missing parameter; the BFF validates against the live schema before calling upstream and maps field errors to form fields. `adCurrency` is sent as `0` (MKD) or `1` (EUR); `lat`/`lng` default to `0`.
+- `POST DeleteAd` form `token`, `id` — success simple envelope; missing ad/already deleted returns HTTP 401 with an ad-not-found message (not a token error).
+- **Upload:** `POST https://m.reklama5.mk/PlaceAd/apiUploadFiles` multipart fields `token`, `type=0`, `file` (one image per request; `apiUploadFiles2` not needed) → `text/plain` filename `<uuid>.jpg` (validate with the image-name pattern). Invalid token → HTTP 400 `Токенот не е валиден`; invalid/tiny images (e.g. 1×1 PNG) → HTTP 500 `Image upload failed`; real JPEG/PNG/WebP screenshots upload and appear at `https://reklama5.mk/photos/{small,medium,big}/<name>`. BFF accepts only JPEG/PNG/WebP up to 6 MB, verifies magic bytes, and uploads one file at a time.
 
-**Tier go/no-go:** W1 pending, W2 pending, W3 pending, W4 pending, W5 pending.
+### W5 — profile and tier decisions
+
+- Profile read/update and password change are verified above. Account deletion, premium subscriptions/payments and social OAuth remain out of scope and link to the official Reklama5 site.
+- **Tier go/no-go:** W1 GO, W2 GO, W3 GO, W4 GO, W5 GO — all implemented through the same-origin BFF. The public read-only API/MCP and WebMCP page tools do not expose account/write operations.
 
 ## Brand and hero-filter schema survey (2026-12-16)
 

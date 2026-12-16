@@ -1,10 +1,12 @@
 # Public read-only agent API (Milestone C4a)
 
 The Worker exposes a public, read-only surface for agents and developers alongside the TanStack
-Start site. All data is normalized from the Reklama5 public mobile API. There are no accounts,
-writes, or crawling endpoints. `/api/v1/*` and `/mcp` are rate limited per client IP (see
-[Rate limiting](#rate-limiting)); handlers also bound work with page/id/limit caps and compact
-outputs.
+Start site. All data is normalized from the Reklama5 public mobile API. There are no write
+operations, account endpoints, or crawling endpoints in this public API. The web app's signed-in
+account features use a separate same-origin BFF under `/api/v1/account/*` (not CORS-open, not in
+OpenAPI, not available through `/mcp` or WebMCP; see `docs/security.md`). Public `/api/v1/*` and
+`/mcp` are rate limited per client IP (see [Rate limiting](#rate-limiting)); handlers also bound
+work with page/id/limit caps and compact outputs.
 
 Production base URL: `https://reklama55.antonioivanovski.workers.dev`
 
@@ -28,9 +30,10 @@ Entry points:
   `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'`),
   and HSTS on HTTPS production; see `docs/security.md`. Use `X-Request-Id` when correlating with
   server logs.
-- `Access-Control-Allow-Origin: *` is set on `/api/v1/*`, `/openapi.json`,
+- `Access-Control-Allow-Origin: *` is set on public `/api/v1/*`, `/openapi.json`,
   `/api/openapi.json`, and `/llms.txt` (including `OPTIONS` preflight returning 204). `/mcp`,
-  `/robots.txt`, and `/sitemap.xml` do not send CORS headers.
+  `/api/v1/account/*` (same-origin BFF), `/robots.txt`, and `/sitemap.xml` do not send CORS
+  headers.
 - `Cache-Control: public, max-age=...` is modest per endpoint (taxonomy/filters 3600s, search 60s,
   ads/enrichments 120s, price context 600s, meta 300s).
 - Malformed query parameters are validated strictly per endpoint; search URL parsing follows the
@@ -57,6 +60,12 @@ Error mapping:
 
 Upstream errors are logged server-side with structured fields; upstream URLs, tokens, and raw
 messages are never returned to clients.
+
+Same-origin account BFF (`/api/v1/account/*`, not documented as public API): cookie
+`__Host-r5_session`, `Cache-Control: no-store`, CSRF origin + `x-r5-csrf: 1` on mutations,
+`AUTH_RATE_LIMITER` fails closed with 503 `ACCOUNTS_UNAVAILABLE`, expired/invalid upstream tokens
+return 401 `SESSION_EXPIRED` and clear the cookie. Public REST/MCP responses never include
+account data, upstream tokens, passwords, or seller contact PII.
 
 ### `GET /api/v1/meta`
 

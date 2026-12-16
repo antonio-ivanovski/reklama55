@@ -2,6 +2,7 @@ import { Outlet, createFileRoute, notFound } from '@tanstack/react-router'
 
 import { SiteFooter } from '#/components/SiteFooter'
 import { SiteHeader } from '#/components/SiteHeader'
+import { AccountSyncProvider } from '#/features/account/AccountSyncProvider'
 import { GlobalAgentTools } from '#/features/agent/GlobalAgentTools'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
@@ -27,7 +28,9 @@ function LocaleLayout() {
       </a>
       <SiteHeader locale={locale} />
       <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
-        <Outlet />
+        <AccountSyncProvider locale={locale}>
+          <Outlet />
+        </AccountSyncProvider>
       </main>
       <SiteFooter locale={locale} />
       <GlobalAgentTools locale={locale} />

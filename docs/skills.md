@@ -43,7 +43,7 @@ Skills were searched before scaffolding. Project-local skills live in `.agents/s
 - For async tool setup, signal readiness with `document.modelContext.waitForToolsUntil(...)`.
 - Design tool goals/starting states/role-plays before schemas and code; keep tool schemas + evals in `docs/` or tests.
 
-Implementation (2026-12-16): tool strategy/schemas/evals live in `docs/agent-tools.md`, `docs/webmcp/schema.json` (9 public tools), and `docs/webmcp/evals.json` (14 eval cases); registry primitives live in `src/lib/agent/` (`defineTool`, budgets, `ToolError`, `useAgentTool`, `webmcp-env.ts`) with implementations in `src/features/agent/tools/*`. Account read tools and `initiate_*` writes are not registered while Gate A is unmet. Eval gate status: **not run** — no LLM provider key (`GOOGLE_AI`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or local Ollama) is configured in this environment; the decision and how to run later are recorded in `docs/agent-tools.md`.
+Implementation (2026-12-16): tool strategy/schemas/evals live in `docs/agent-tools.md`, `docs/webmcp/schema.json` (9 public tools), and `docs/webmcp/evals.json` (14 eval cases); registry primitives live in `src/lib/agent/` (`defineTool`, budgets, `ToolError`, `useAgentTool`, `webmcp-env.ts`) with implementations in `src/features/agent/tools/*`. Accounts/writes are implemented in the same-origin account BFF (Gate A met); account read tools and `initiate_*` writes are not registered as WebMCP/MCP tools (9 public tools only). Eval gate status: **not run** — no LLM provider key (`GOOGLE_AI`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or local Ollama) is configured in this environment; the decision and how to run later are recorded in `docs/agent-tools.md`.
 
 ### Workers (`workers-best-practices`)
 

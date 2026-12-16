@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
   RouterProvider,
@@ -10,7 +11,7 @@ import {
 } from '@tanstack/react-router'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 import { CompareButton, SaveButton } from '#/components/AdActions'
 import { CompareTray } from '#/components/CompareTray'
@@ -59,6 +60,14 @@ function makeAd(id: number, overrides: Partial<AdSummary> = {}): AdSummary {
   }
 }
 
+function withQuery(ui: ReactNode): ReactElement {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  queryClient.setQueryData(['account', 'session'], { authenticated: false, user: null })
+  return <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+}
+
 async function renderWithRouter(element: ReactNode) {
   const rootRoute = createRootRoute({ component: () => <Outlet /> })
   const trayRoute = createRoute({
@@ -104,7 +113,7 @@ async function renderWithRouter(element: ReactNode) {
     history: createMemoryHistory({ initialEntries: ['/tray'] }),
   })
   await router.load()
-  return render(<RouterProvider router={router} />)
+  return render(withQuery(<RouterProvider router={router} />))
 }
 
 beforeEach(async () => {
@@ -122,11 +131,13 @@ describe('AdActions', () => {
     await resetLocalStoreForTests()
     const user = userEvent.setup()
     render(
-      <div>
-        <SaveButton ad={makeAd(601)} locale="mk" />
-        <CompareButton ad={makeAd(601)} locale="mk" />
-        <SaveSearchButton locale="mk" search={{ q: 'bmw' }} label="bmw" />
-      </div>,
+      withQuery(
+        <div>
+          <SaveButton ad={makeAd(601)} locale="mk" />
+          <CompareButton ad={makeAd(601)} locale="mk" />
+          <SaveSearchButton locale="mk" search={{ q: 'bmw' }} label="bmw" />
+        </div>,
+      ),
     )
     const save = screen.getByRole<HTMLButtonElement>('button', {
       name: 'Зачувај оглас: BMW 601',
@@ -153,7 +164,7 @@ describe('AdActions', () => {
   test('SaveButton toggles the saved ad in the store and updates aria-pressed', async () => {
     const user = userEvent.setup()
     const ad = makeAd(101)
-    render(<SaveButton ad={ad} locale="mk" variant="row" />)
+    render(withQuery(<SaveButton ad={ad} locale="mk" variant="row" />))
 
     const button = screen.getByRole('button', { name: 'Зачувај оглас: BMW 101' })
     expect(button.getAttribute('aria-pressed')).toBe('false')
@@ -170,11 +181,13 @@ describe('AdActions', () => {
   test('CompareButton caps compare at four ads, shows limit feedback and removes on toggle', async () => {
     const user = userEvent.setup()
     render(
-      <div>
-        {[201, 202, 203, 204, 205].map((id) => (
-          <CompareButton key={id} ad={makeAd(id)} locale="mk" />
-        ))}
-      </div>,
+      withQuery(
+        <div>
+          {[201, 202, 203, 204, 205].map((id) => (
+            <CompareButton key={id} ad={makeAd(id)} locale="mk" />
+          ))}
+        </div>,
+      ),
     )
 
     await user.click(screen.getByRole('button', { name: 'Додај во споредба: BMW 201' }))
@@ -196,11 +209,13 @@ describe('AdActions', () => {
   test('SaveSearchButton saves the canonical search and toggles it off', async () => {
     const user = userEvent.setup()
     render(
-      <SaveSearchButton
-        locale="mk"
-        search={{ q: 'bmw', cat: 24, view: 'grid', page: 3 }}
-        label="„bmw“"
-      />,
+      withQuery(
+        <SaveSearchButton
+          locale="mk"
+          search={{ q: 'bmw', cat: 24, view: 'grid', page: 3 }}
+          label="„bmw“"
+        />,
+      ),
     )
 
     const button = screen.getByRole('button', { name: 'Зачувај пребарување' })

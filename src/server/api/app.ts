@@ -24,6 +24,7 @@ import { getPriceContextForAd } from '#/server/services/price-context.server'
 import { searchAds } from '#/server/services/search.server'
 import { getTaxonomy } from '#/server/services/taxonomy.server'
 
+import { accountApp } from './account'
 import { apiErrorBody, handleApiError, jsonError } from './errors'
 import { buildLlmsTxt } from './llms'
 import { handleMcpPost, mcpMethodNotAllowed } from './mcp'
@@ -65,6 +66,7 @@ const MAX_ENRICHMENT_IDS = 8
 const ROBOTS_TXT = ['User-agent: *', 'Allow: /', `Sitemap: ${SITE_URL}/sitemap.xml`, ''].join('\n')
 
 function isCorsPath(pathname: string): boolean {
+  if (pathname === '/api/v1/account' || pathname.startsWith('/api/v1/account/')) return false
   return CORS_PATHS.has(pathname) || pathname === '/api/v1' || pathname.startsWith('/api/v1/')
 }
 
@@ -127,6 +129,8 @@ apiApp.use('*', async (c, next) => {
 })
 
 apiApp.onError((error, c) => handleApiError(c, error, c.req.path))
+
+apiApp.route('/api/v1/account', accountApp)
 
 apiApp.notFound((c) => c.json(apiErrorBody('NOT_FOUND', 'Route not found', false), 404))
 

@@ -4,7 +4,7 @@ const CONTAINER_PORT = 8080
 const INACTIVITY_TIMEOUT_MS = 2 * 60 * 1000
 const READY_ATTEMPTS = 160
 const READY_DELAY_MS = 250
-const MAX_PROXIED_BODY_BYTES = 2 * 1024 * 1024
+const MAX_PROXIED_BODY_BYTES = 10 * 1024 * 1024
 
 async function secretsEqual(provided: string, expected: string): Promise<boolean> {
   if (!provided || !expected) return false
@@ -56,12 +56,12 @@ export class Reklama5ProxyContainer extends DurableObject<Env> {
     }
 
     const method = request.method.toUpperCase()
-    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    if (!['GET', 'POST'].includes(method)) {
       return Response.json({ error: 'method_not_allowed' }, { status: 405 })
     }
 
     let body: ArrayBuffer | undefined
-    if (method !== 'GET') {
+    if (method === 'POST') {
       body = await request.arrayBuffer()
       if (body.byteLength > MAX_PROXIED_BODY_BYTES) {
         return Response.json({ error: 'request_too_large' }, { status: 413 })

@@ -1,6 +1,15 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { BookmarkCheck, BookmarkPlus } from 'lucide-react'
 import { useState } from 'react'
 
+import { useAccountSession } from '#/features/account/use-account'
+import {
+  accountKeys,
+  addSavedSearchRequest,
+  fetchSavedSearchesRequest,
+  removeSavedSearchRequest,
+} from '#/lib/account-client'
+import { canonicalSavedSearchQuery, findRemoteSavedSearchId } from '#/lib/account-sync'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { removeSavedSearch, saveSearch } from '#/lib/local-store'
@@ -24,8 +33,12 @@ export function SaveSearchButton({
   className?: string
 }) {
   const store = useLocalStore()
+  const session = useAccountSession()
+  const queryClient = useQueryClient()
   const [message, setMessage] = useState('')
+  const [pending, setPending] = useState(false)
   const mk = locale === 'mk'
+  const authenticated = Boolean(session.data?.authenticated)
   const key = savedSearchKey(search)
   const existing = store.hydrated
     ? Object.values(store.savedSearches).find((item) => buildSearchQueryString(item.search) === key)
@@ -33,15 +46,48 @@ export function SaveSearchButton({
   const saved = Boolean(existing)
   const text = saved ? (mk ? 'Зачувано' : 'Saved') : mk ? 'Зачувај пребарување' : 'Save search'
 
-  function handleClick() {
-    if (!store.hydrated) return
+  async function handleClick() {
+    if (!store.hydrated || pending) return
     if (existing) {
       removeSavedSearch(existing.id)
       setMessage(mk ? 'Пребарувањето е отстрането од зачувани.' : 'Search removed from saved.')
+      if (!authenticated) return
+      setPending(true)
+      try {
+        const remote = await fetchSavedSearchesRequest()
+        const remoteId = findRemoteSavedSearchId(existing, remote.items)
+        if (remoteId != null) await removeSavedSearchRequest(remoteId)
+        void queryClient.invalidateQueries({ queryKey: accountKeys.savedSearches, exact: true })
+      } catch {
+        saveSearch(existing.label, existing.search)
+        setMessage(
+          mk
+            ? 'Не може да се синхронизира со сметката. Пребарувањето е вратено.'
+            : 'Could not sync with your account. Search restored.',
+        )
+      } finally {
+        setPending(false)
+      }
       return
     }
-    saveSearch(label, search)
+    const queryString = canonicalSavedSearchQuery(search)
+    const savedEntry = saveSearch(label, search)
     setMessage(mk ? 'Пребарувањето е зачувано.' : 'Search saved.')
+    if (!authenticated) return
+    setPending(true)
+    try {
+      const result = await addSavedSearchRequest(queryString)
+      queryClient.setQueryData(accountKeys.savedSearches, result)
+    } catch {
+      removeSavedSearch(savedEntry.id)
+      setMessage(
+        mk
+          ? 'Не може да се синхронизира со сметката. Пробај повторно.'
+          : 'Could not sync with your account. Try again.',
+      )
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -49,7 +95,7 @@ export function SaveSearchButton({
       <button
         type="button"
         aria-pressed={saved}
-        disabled={!store.hydrated}
+        disabled={!store.hydrated || pending}
         title={
           mk
             ? saved
@@ -59,7 +105,9 @@ export function SaveSearchButton({
               ? 'Remove saved search'
               : 'Save this search'
         }
-        onClick={handleClick}
+        onClick={() => {
+          void handleClick()
+        }}
         className={cn(
           'inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           saved

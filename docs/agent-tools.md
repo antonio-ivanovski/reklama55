@@ -14,11 +14,12 @@ Scope notes:
 
 - **Public browsable surface only in v1.** Search, filters, rows, ad detail, saved/compare/collections
   (`/{locale}/saved`, `/{locale}/compare`, Milestone B local store), and saved searches are designed here.
-- **Accounts and writes are gated and out of v1 tool registration.** Gate A (upstream auth/write protocol
-  capture) is unmet, so **no account read tools and no `initiate_*` write tools are registered or declared
-  in `schema.json`**. They are not invented here; Milestone D may add `initiate_*` hand-offs with
-  `status: "requires_user_action"` only after Gate A/B pass. `/agent` and docs must state that account tools
-  are disabled while the gate is unmet.
+- **Accounts and writes are implemented in the app, but out of v1 public tool registration.** Gate A
+  (upstream auth/write protocol capture) is met and Milestone D ships login, sync, messaging and posting
+  behind the same-origin account BFF. **No account read tools and no `initiate_*` write tools are registered
+  or declared in `schema.json`**, and public `/mcp` stays read-only. `/agent` and docs must state that
+  account/write actions are not exposed through WebMCP/MCP in v1; users perform them in the signed-in
+  account UI.
 - **WebMCP only on `document.modelContext`** (client-side, same-origin, in the user's tab). No
   `navigator.modelContext`, no cross-origin exposure, no backend MCP transport in this layer.
 - **Evaluation gate decision:** `npx webmcp-evals local -t docs/webmcp/schema.json -e docs/webmcp/evals.json`
@@ -43,8 +44,10 @@ Collections, `/{locale}/compare?ids=…`, local `savedAds`, `collections`, `save
 | 3 | **Save and compare a shortlist** (search, ad, saved, compare) | Chosen listings are toggled in the local saved list and a set of 1–4 listings is shown side by side on `/{locale}/compare`; visible buttons/tray/list stay in sync. | Ad ids from prior tool output or the open listing page, hydrated local store (`savedAds`, `compare`), router + compare page loaders. | Local save/unsave and setting the compare list are routine, reversible local changes — no confirmation prompt. Must resolve ids from context instead of guessing; never exceed 4 compared listings; no deletion of collections/notes in v1 tools (UI only). Navigation/state changes omit `readOnlyHint` and are not consequential. |
 | 4 | **Reopen a saved search** (saved → search) | The canonical saved search URL opens in the search page, results load, and the user sees the same criteria (chips, sort, view) they saved. | Saved page with hydrated `savedSearches` (canonical `SearchUrlState` + label), locale, router/loader. | May navigate to the saved canonical search URL without confirmation; must not edit/delete saved searches or silently change their criteria. Ambiguous or missing labels are surfaced as actionable errors, not guessed. |
 
-Not modeled as v1 agent goals (intentionally excluded): posting/editing/deleting ads, messaging, login or
-account reads, premium/payments, collection mutation. Those are consequential or gated by Milestone D.
+Not modeled as v1 agent goals (intentionally excluded from public tools): posting/editing/deleting ads,
+messaging, login or account reads, premium/payments, collection mutation. Account/write flows are
+implemented in the app's same-origin BFF, which requires an authenticated cookie session and deliberate
+UI confirmation; they are not exposed to page-scoped tools, `/mcp` or the public API.
 
 ---
 
@@ -625,8 +628,8 @@ Tool payloads in the transcripts conform to the schemas in `docs/webmcp/schema.j
    evals ("Compare the first and third ones").
 5. **Confirmation boundaries**: Search/filter/sort/page updates are routine UI navigation with no
    consequential hint. Navigation must not overwrite unsaved work: v1 public search/ad pages have no
-   persistent uncommitted form; ephemeral filter-sheet drafts are closed/reset on navigation. (Future
-   account draft forms are out of v1 and would use `initiate_*` with unsaved-change checks.)
+   persistent uncommitted form; ephemeral filter-sheet drafts are closed/reset on navigation. (Account
+   posting drafts live in the signed-in account UI and are out of these public tools.)
 6. **Upstream failure**: throw actionable retryable error; agent offers retry/broaden, never fabricates
    listings.
 
@@ -710,7 +713,7 @@ Tool payloads in the transcripts conform to the schemas in `docs/webmcp/schema.j
     selection gaps.
   - `search_ads`/`get_filter_options` split vs one mega tool: kept separate because one changes UI/URL
     and returns results, the other is a pure schema read with different annotations/lifecycle.
-  - Account reads and `initiate_*` staged writes: gated by Gate A; **not** in schema.
+  - Account reads and `initiate_*` staged writes: implemented only in the same-origin account BFF; **not** in schema or MCP.
 
 ### Final tool inventory
 
@@ -824,7 +827,7 @@ Tool payloads in the transcripts conform to the schemas in `docs/webmcp/schema.j
   ≤1,500 paginated. Verified programmatically (see validation summary below).
 - [x] **Naming**: action verbs (`search_ads`, `open_ad`, `toggle_saved_ad`, `compare_ads`,
   `get_filter_options`, `get_current_ad`, `reveal_seller_contact`, `list_saved_ads`, `run_saved_search`);
-  no premature execution/hand-off ambiguity; no account `initiate_*` tools until Gate A.
+  no premature execution/hand-off ambiguity; no account `initiate_*` tools in schema (account writes stay in the same-origin BFF).
 - [x] **Descriptions**: What + When positive phrasing; no parameter/return property lists repeated, no
   implementation jargon (state stores, backend/transports, controllers). Descriptions state return kind
   at a high level only; chaining structure lives in `outputSchema`.
@@ -887,8 +890,8 @@ Client-only live panel inside the normal shell (SSR-safe shell so it is crawlabl
    - Title/description of reklama55's agent surface; locale-aware copy.
    - Support badge: `document.modelContext` available vs not supported (explain browser flag/DevTools
      WebMCP requirement); loading/waiting-for-tools state with `waitForToolsUntil`/`getTools()`.
-   - Account tools note: "Account and write tools are disabled in v1 while upstream write protocol
-     verification is pending (Gate A)." No fake buttons.
+   - Account tools note: "Account and write actions are not available as agent tools; sign in on the
+     account page to message, post, edit or delete." No fake buttons.
 2. **Route → registered tools inventory**
    - Live list from `document.modelContext.getTools()` (auto-refresh on `toolchange` when available and
      on route changes), grouped by scope: Global, Search, Ad, Saved/Compare.
@@ -927,8 +930,8 @@ Client-only live panel inside the normal shell (SSR-safe shell so it is crawlabl
   Start handler, serving public read-only endpoints (meta/taxonomy, search, filters, ads, similar,
   price context, row enrichments) with Zod validation + rate limiting; OpenAPI 3.1 generated from
   schemas at `/api/openapi.json`. Public API surfaces never expose seller phone/email unless an explicit
-  public field policy is approved (default: no PII) and never expose account/write endpoints before
-  Gate A/B.
+  public field policy is approved (default: no PII) and never expose account/write endpoints; the account
+  BFF is same-origin only and excluded from OpenAPI/MCP.
 - **Read-only `/mcp`**: server-side remote MCP companion mirroring public read/search/detail tools only
   (same-origin policy not applicable server-side, so rate-limit and keep strictly public, no PII, no
   writes, no account tools). Errors resolved as structured `{ error, code, retryable }`; outputs obey

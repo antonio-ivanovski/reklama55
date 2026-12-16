@@ -1,7 +1,8 @@
 export const RATE_LIMIT_WINDOW_SECONDS = 60
 const MAX_CLIENT_KEY_LENGTH = 64
 
-export type RateLimitBucket = 'api' | 'mcp'
+export type RateLimitBucket = 'api' | 'mcp' | 'account'
+export type AuthRateLimitScope = 'login' | 'register' | 'password' | 'write'
 
 export interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>
@@ -9,6 +10,7 @@ export interface RateLimitBinding {
 
 export interface RateLimitEnv {
   RATE_LIMITER?: RateLimitBinding
+  AUTH_RATE_LIMITER?: RateLimitBinding
 }
 
 export interface RateLimitResult {
@@ -23,6 +25,8 @@ export interface RateLimitResult {
  */
 export function getRateLimitBucket(pathname: string): RateLimitBucket | null {
   if (pathname === '/mcp') return 'mcp'
+  // Account BFF routes use their own auth limiter; never expose them as public API.
+  if (pathname === '/api/v1/account' || pathname.startsWith('/api/v1/account/')) return null
   if (pathname === '/api/v1' || pathname.startsWith('/api/v1/')) return 'api'
   return null
 }
@@ -61,6 +65,43 @@ export async function checkRateLimit(
       }),
     )
     return { allowed: true }
+  }
+}
+
+export function authRateLimitKey(scope: AuthRateLimitScope, clientIp: string): string {
+  return `auth:${scope}:${clientIp}`
+}
+
+export interface AuthRateLimitResult extends RateLimitResult {
+  /** True when the limiter binding failed (fail closed for auth/writes). */
+  unavailable?: boolean
+}
+
+/**
+ * Stricter limiter for credential and write endpoints (`AUTH_RATE_LIMITER`,
+ * 12/60s per key). Missing binding (local dev/tests without the binding) allows
+ * the request; a binding error fails closed so auth/write abuse is not enabled
+ * by an outage.
+ */
+export async function checkAuthRateLimit(
+  env: RateLimitEnv | undefined,
+  scope: AuthRateLimitScope,
+  clientIp: string,
+): Promise<AuthRateLimitResult> {
+  const limiter = env?.AUTH_RATE_LIMITER
+  if (!limiter || typeof limiter.limit !== 'function') return { allowed: true }
+  try {
+    const { success } = await limiter.limit({ key: authRateLimitKey(scope, clientIp) })
+    if (success) return { allowed: true }
+    return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: 'auth rate limit check failed',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    )
+    return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS, unavailable: true }
   }
 }
 

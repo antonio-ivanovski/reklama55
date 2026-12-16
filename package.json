@@ -10,6 +10,8 @@
     "build": "vite build && bun scripts/build-sw.mjs",
     "preview": "vite preview",
     "deploy": "bun run build && wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply reklama55-accounts --local",
+    "db:migrate:remote": "wrangler d1 migrations apply reklama55-accounts --remote",
     "cf-typegen": "wrangler types",
     "lint": "oxlint --type-aware --type-check",
     "typecheck": "tsrs --noEmit --fast",

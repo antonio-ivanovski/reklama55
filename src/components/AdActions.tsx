@@ -1,10 +1,21 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Bookmark, BookmarkCheck, Check, CircleAlert, GitCompareArrows, Share2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { useAccountSession } from '#/features/account/use-account'
+import { accountKeys, addFavoriteRequest, removeFavoriteRequest } from '#/lib/account-client'
 import { cn } from '#/lib/cn'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
-import { MAX_COMPARE, toggleCompare, toggleSavedAd } from '#/lib/local-store'
+import {
+  addSavedAd,
+  MAX_COMPARE,
+  removeSavedAd,
+  setSavedAdCollections,
+  setSavedAdNote,
+  toggleCompare,
+  toggleSavedAd,
+} from '#/lib/local-store'
 import { useLocalStore } from '#/lib/use-local-store'
 
 export type AdActionVariant = 'row' | 'card' | 'detail' | 'icon'
@@ -58,39 +69,82 @@ export function SaveButton({
   className,
 }: ActionButtonProps) {
   const store = useLocalStore()
+  const session = useAccountSession()
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState(false)
+  const [syncMessage, setSyncMessage] = useState('')
   const saved = Boolean(store.savedAds[String(ad.id)])
+  const authenticated = Boolean(session.data?.authenticated)
   const withText = showLabel ?? variant === 'detail'
   const text = saved ? t(locale, 'ad.saved') : t(locale, 'ad.save')
   const removeLabel = locale === 'mk' ? 'Отстрани од зачувани' : 'Remove from saved'
   const addLabel = locale === 'mk' ? 'Зачувај оглас' : 'Save listing'
 
+  async function handleClick() {
+    if (!store.hydrated || pending) return
+    const wasSaved = saved
+    const previous = store.savedAds[String(ad.id)]
+    setSyncMessage('')
+    toggleSavedAd(ad)
+    if (!authenticated) return
+    setPending(true)
+    try {
+      if (wasSaved) await removeFavoriteRequest(ad.id)
+      else await addFavoriteRequest(ad.id)
+      void queryClient.invalidateQueries({ queryKey: accountKeys.favorites, exact: true })
+    } catch {
+      if (wasSaved) {
+        addSavedAd(ad)
+        if (previous) {
+          if (previous.note) setSavedAdNote(ad.id, previous.note)
+          if (previous.collectionIds.length > 0) {
+            setSavedAdCollections(ad.id, previous.collectionIds)
+          }
+        }
+      } else {
+        removeSavedAd(ad.id)
+      }
+      setSyncMessage(
+        locale === 'mk'
+          ? 'Не може да се синхронизира со сметката. Обидот е вратен.'
+          : 'Could not sync with your account. Change reverted.',
+      )
+    } finally {
+      setPending(false)
+    }
+  }
+
   return (
-    <button
-      type="button"
-      aria-pressed={saved}
-      aria-label={`${saved ? removeLabel : addLabel}: ${ad.title}`}
-      title={text}
-      disabled={!store.hydrated}
-      onClick={() => {
-        if (!store.hydrated) return
-        toggleSavedAd(ad)
-      }}
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
-        withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
-        saved
-          ? 'border-ink bg-butter text-ink shadow-tag -translate-y-0.5'
-          : 'border-ink/15 bg-surface/95 text-ink hover:border-ink hover:bg-butter/50',
-        className,
-      )}
-    >
-      {saved ? (
-        <BookmarkCheck aria-hidden="true" className="size-4 shrink-0" />
-      ) : (
-        <Bookmark aria-hidden="true" className="size-4 shrink-0" />
-      )}
-      {withText && <span>{text}</span>}
-    </button>
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        aria-pressed={saved}
+        aria-label={`${saved ? removeLabel : addLabel}: ${ad.title}`}
+        title={syncMessage || text}
+        disabled={!store.hydrated || pending}
+        onClick={() => {
+          void handleClick()
+        }}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+          withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
+          saved
+            ? 'border-ink bg-butter text-ink shadow-tag -translate-y-0.5'
+            : 'border-ink/15 bg-surface/95 text-ink hover:border-ink hover:bg-butter/50',
+          className,
+        )}
+      >
+        {saved ? (
+          <BookmarkCheck aria-hidden="true" className="size-4 shrink-0" />
+        ) : (
+          <Bookmark aria-hidden="true" className="size-4 shrink-0" />
+        )}
+        {withText && <span>{text}</span>}
+      </button>
+      <output aria-live="polite" className="sr-only">
+        {syncMessage}
+      </output>
+    </span>
   )
 }
 
