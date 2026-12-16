@@ -139,10 +139,16 @@ describe('API discovery endpoints', () => {
     const response = await apiApp.request('/api/v1/meta')
     const body = await readJson<{
       endpoints: Array<{ method: string; path: string; description: string }>
+      mcpTools: string[]
+      mcpProtocolVersions: string[]
     }>(response)
     const endpoint = body.endpoints.find((item) => item.path === '/api/v1/ads/{id}/price-context')
     expect(endpoint?.method).toBe('GET')
     expect((endpoint?.description ?? '').length).toBeGreaterThan(0)
+    expect(body.mcpTools).toContain('ask_reklama55')
+    expect(body.mcpTools).toHaveLength(10)
+    expect(body.mcpProtocolVersions).toContain('2026-07-28')
+    expect(body.mcpProtocolVersions).toContain('2025-03-26')
   })
 
   test('CORS preflight on public API paths', async () => {

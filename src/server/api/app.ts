@@ -31,7 +31,16 @@ import { accountApp } from './account'
 import { apiErrorBody, handleApiError, jsonError } from './errors'
 import { buildLlmsTxt } from './llms'
 import { handleMcpPost, mcpMethodNotAllowed } from './mcp'
-import { API_ENDPOINTS, API_VERSION, DATA_SOURCE, DISCLAIMER, SITE_NAME, SITE_URL } from './meta'
+import {
+  API_ENDPOINTS,
+  API_VERSION,
+  DATA_SOURCE,
+  DISCLAIMER,
+  MCP_SUPPORTED_PROTOCOL_VERSIONS,
+  MCP_TOOL_NAMES,
+  SITE_NAME,
+  SITE_URL,
+} from './meta'
 import { openapiDocument } from './openapi'
 import { buildSitemapXml } from './sitemap'
 
@@ -152,6 +161,8 @@ apiApp.get('/api/v1/meta', (c) =>
       endpoints: API_ENDPOINTS,
       openapi: '/api/openapi.json',
       mcp: '/mcp',
+      mcpTools: [...MCP_TOOL_NAMES],
+      mcpProtocolVersions: [...MCP_SUPPORTED_PROTOCOL_VERSIONS],
       llms: '/llms.txt',
       dataSource: DATA_SOURCE,
       disclaimer: DISCLAIMER,

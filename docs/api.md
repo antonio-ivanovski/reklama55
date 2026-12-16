@@ -87,6 +87,8 @@ Returns service metadata, the endpoint directory, discovery paths, data source, 
   "endpoints": [{ "method": "GET", "path": "/api/v1/meta", "description": "..." }],
   "openapi": "/api/openapi.json",
   "mcp": "/mcp",
+  "mcpTools": ["search_ads", "get_ad", "get_ads", "compare_listings", "get_filter_options", "list_categories", "list_cities", "get_price_context", "similar_ads", "ask_reklama55"],
+  "mcpProtocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"],
   "llms": "/llms.txt",
   "dataSource": "Reklama5 API",
   "disclaimer": "reklama55 is an independent, non-commercial experiment using listing data from Reklama5, with thanks to the Reklama5 team. It is not affiliated with, sponsored by, or endorsed by Reklama5..."
