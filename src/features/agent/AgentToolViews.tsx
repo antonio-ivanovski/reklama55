@@ -139,7 +139,7 @@ function SearchResultsView({
         ) : null}
       </div>
       {result.items.length === 0 ? (
-        <div className="border-ink/15 bg-canvas/50 rounded-2xl border border-dashed p-4">
+        <div className="border-ink/15 bg-surface rounded-2xl border border-dashed p-4">
           <p className="text-ink text-sm font-bold">
             {locale === 'mk'
               ? 'Нема огласи за овие критериуми.'
@@ -196,7 +196,7 @@ export function AgentToolResult({
       <div className="space-y-2.5">
         <AgentListingCard item={output.ad} locale={locale} displayCurrency={displayCurrency} />
         {output.description && (
-          <p className="text-ink/80 bg-canvas/50 border-ink/10 rounded-2xl border p-3.5 text-sm leading-relaxed whitespace-pre-line">
+          <p className="text-ink/80 bg-surface border-ink/10 rounded-2xl border p-3.5 text-sm leading-relaxed whitespace-pre-line">
             {output.description}
           </p>
         )}
@@ -227,7 +227,7 @@ export function AgentToolResult({
     const context = output.context
     if (!context) {
       return (
-        <p className="text-muted border-ink/10 bg-canvas/50 rounded-2xl border p-3.5 text-xs font-semibold">
+        <p className="text-muted border-ink/10 bg-surface rounded-2xl border p-3.5 text-xs font-semibold">
           {locale === 'mk'
             ? 'Нема доволно споредливи цени за овој оглас.'
             : 'Not enough comparable prices for this listing.'}

@@ -25,7 +25,12 @@ import type { DisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
 
 import { AgentMarkdown } from './AgentMarkdown'
-import { AgentToolError, AgentToolResult, AgentToolStatus } from './AgentToolViews'
+import {
+  AGENT_TOOL_LABELS,
+  AgentToolError,
+  AgentToolResult,
+  AgentToolStatus,
+} from './AgentToolViews'
 import { matchingListing, type AgentListingInfo } from './listing-context'
 import type { useAgentChat } from './use-agent-chat'
 
@@ -365,12 +370,26 @@ export function AgentComposerFooter({
   )
 }
 
+function lastAssistantMessage(messages: UIMessage[]): UIMessage | undefined {
+  const last = messages.at(-1)
+  return last?.role === 'assistant' ? last : undefined
+}
+
+function assistantHasActiveToolStatus(message: UIMessage | undefined): boolean {
+  if (!message || message.role !== 'assistant') return false
+  return message.parts.some(
+    (part) =>
+      isToolUIPart(part) &&
+      (part.state === 'input-streaming' || part.state === 'input-available') &&
+      Boolean(AGENT_TOOL_LABELS[getToolName(part)]),
+  )
+}
+
 function assistantHasVisibleContent(message: UIMessage | undefined): boolean {
   if (!message || message.role !== 'assistant') return false
   return message.parts.some((part) => {
     if (isTextUIPart(part)) return part.text.trim().length > 0
     if (!isToolUIPart(part)) return false
-    if (part.state === 'input-streaming' || part.state === 'input-available') return true
     if (part.state === 'output-error' || part.state === 'output-denied') return true
     if (part.state === 'output-available') {
       const toolName = getToolName(part)
@@ -503,7 +522,16 @@ export function AgentTranscript({
 }) {
   const mk = locale === 'mk'
   const compact = variant === 'mini'
-  const showThinking = chat.busy && !assistantHasVisibleContent(chat.messages.at(-1))
+  const lastAssistant = lastAssistantMessage(chat.messages)
+  const showBusyIndicator = chat.busy && !assistantHasActiveToolStatus(lastAssistant)
+  const hasVisibleContent = assistantHasVisibleContent(lastAssistant)
+  const busyLabel = hasVisibleContent
+    ? mk
+      ? 'Одговарам…'
+      : 'Responding…'
+    : mk
+      ? 'Размислувам…'
+      : 'Thinking…'
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -524,16 +552,19 @@ export function AgentTranscript({
           {chat.messages.map((message) =>
             renderMessage(message, locale, chat.displayCurrency, compact),
           )}
-          {showThinking && (
-            <div className="text-muted flex items-center gap-2.5 text-xs font-bold">
+          {showBusyIndicator && (
+            <output className="text-muted flex items-center gap-2.5 text-xs font-bold">
               <span className="border-ink bg-butter grid size-8 shrink-0 place-items-center rounded-xl border-2">
                 <Bot aria-hidden="true" className="size-4" />
               </span>
               <span className="callout inline-flex items-center gap-2">
-                <LoaderCircle aria-hidden="true" className="text-cobalt size-4 animate-spin" />
-                {mk ? 'Размислувам…' : 'Thinking…'}
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="text-cobalt size-4 animate-spin motion-reduce:animate-none"
+                />
+                {busyLabel}
               </span>
-            </div>
+            </output>
           )}
         </div>
       </div>
