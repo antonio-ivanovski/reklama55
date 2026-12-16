@@ -30,8 +30,7 @@ import { OUTPUT_BUDGET, ToolError, measureOutput } from '#/lib/agent/format'
 import type { AdDetail, AdSummary, Locale, Seller, Taxonomy } from '#/lib/domain'
 import type { FilterControl, FilterSchema } from '#/lib/filters'
 import type { Collection, LocalSnapshot, SavedAd, SavedSearch } from '#/lib/local-store'
-import { buildSearchQueryString, type SearchUrlState } from '#/lib/search-params'
-import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
+import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
 
 // ---------------------------------------------------------------------------
 // Docs schemas (validated structurally without adding a dependency)
@@ -392,7 +391,7 @@ function makeSearchData(
     filterSchema?: FilterSchema
   } = {},
 ): SearchPageData {
-  const effective = cleanSearchState(applySmartQuery(request, taxonomy))
+  const effective = cleanSearchState(request)
   const items = options.items ?? [
     makeAd(482193),
     makeAd(482194, {
@@ -475,15 +474,15 @@ function createFilterHarness(
 // ---------------------------------------------------------------------------
 
 describe('search_ads', () => {
-  test('resolves bilingual aliases, prices, and filter labels, then navigates', async () => {
+  test('resolves bilingual names and filter labels, then navigates', async () => {
     const harness = createSearchHarness()
     const result = await harness.tool.execute(
       {
         query: 'Passat',
         category: 'cars',
         city: 'Скопје',
-        price_min: 'from 5000 evra',
-        price_max: 'под 10.000 евра',
+        price_min: 5000,
+        price_max: 10000,
         sort: 'price_asc',
         filters: { f102: 'Diesel', f101: 'Volkswagen', f103: 'Passat' },
       },
@@ -492,7 +491,7 @@ describe('search_ads', () => {
 
     expectValidOutput('search_ads', result)
     expect(harness.requestCalls[0]).toEqual({
-      q: 'passat',
+      q: 'Passat',
       cat: 24,
       city: 1,
       priceFrom: 5000,
@@ -507,7 +506,7 @@ describe('search_ads', () => {
       to: '/$locale/search',
       params: { locale: 'en' },
       search: {
-        q: 'passat',
+        q: 'Passat',
         cat: 24,
         city: 1,
         priceFrom: 5000,
@@ -533,7 +532,7 @@ describe('search_ads', () => {
     })
     expect(result.applied).toEqual({
       sort: 'price_asc',
-      query: 'passat',
+      query: 'Passat',
       category: 'Автомобили',
       city: 'Скопје',
       price_from: 5000,
@@ -541,7 +540,7 @@ describe('search_ads', () => {
       filters: ['Brand: Volkswagen', 'Fuel: Diesel', 'Model: Passat'],
     })
     expect(result.url).toContain('/en/search?')
-    expect(result.url).toContain('q=passat')
+    expect(result.url).toContain('q=Passat')
     expect(result.url).toContain('cat=24')
     expect(result.url).toContain('city=1')
     expect(result.url).toContain('priceFrom=5000')
@@ -550,12 +549,13 @@ describe('search_ads', () => {
     expect(result.url).toContain('sort=price_asc')
   })
 
-  test('accepts option values, plain numbers, smart query from keywords, and swaps range bounds', async () => {
+  test('accepts option values, numeric prices, and swaps range bounds', async () => {
     const harness = createSearchHarness()
     const result = await harness.tool.execute(
       {
-        query: 'bmw under 10000',
+        query: 'bmw',
         category: 'cars',
+        price_max: 10000,
         filters: { f102: '2', f104_from: '2020', f104_to: '2016' },
       },
       context(),
@@ -576,7 +576,7 @@ describe('search_ads', () => {
       data: (state) => makeSearchData(state, { items: [], total: 0, totalPages: 0 }),
     })
     const result = await harness.tool.execute(
-      { query: 'Ferrari', city: 'Tetovo', price_max: 'under 1000 evra' },
+      { query: 'Ferrari', city: 'Tetovo', price_max: 1000 },
       context(),
     )
     expectValidOutput('search_ads', result)
@@ -587,7 +587,7 @@ describe('search_ads', () => {
     expect(result.suggestions).toContain('Remove the city filter')
     expect(result.applied).toEqual({
       sort: 'newest',
-      query: 'ferrari',
+      query: 'Ferrari',
       city: 'Тетово',
       price_to: 1000,
     })
@@ -638,7 +638,7 @@ describe('search_ads', () => {
     )
     await expectToolError(
       () => harness.tool.execute({ price_max: 'cheap' }, context()),
-      'PRICE_INVALID',
+      'INVALID_INPUT',
       'price_max',
     )
     await expectToolError(

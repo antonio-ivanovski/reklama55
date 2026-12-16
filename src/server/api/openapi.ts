@@ -146,7 +146,7 @@ export const openapiDocument = {
         operationId: 'searchAds',
         summary: 'Search listings',
         description:
-          'Accepts the web search URL parameters. Free-text q is parsed deterministically for category, city and price hints (MK/EN) before explicit params are applied. Unknown or malformed params and invalid property filters are dropped silently; use the response query object for the canonical applied state. Category changes drop property filters that are not valid for the category schema.',
+          'Accepts the web search URL parameters. q is plain keyword text; supply cat, city, priceFrom, priceTo and property filters explicitly. Unknown or malformed params and invalid property filters are dropped silently; use the response query object for the canonical applied state. Category changes drop property filters that are not valid for the category schema.',
         parameters: [
           {
             name: 'q',

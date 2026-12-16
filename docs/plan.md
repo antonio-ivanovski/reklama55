@@ -476,7 +476,7 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 - [x] **A5 Filter UI mobile:** bottom sheet with draft/apply/reset, category cascade, scroll inside
   sheet, focus trap, body scroll lock, schema-loading state.
 - [x] **A6 Search loader updates:** load schema for active category; validate/sanitize filters;
-  preserve smart query merge; no stale filters across category change.
+  keep explicit structured filter state; no stale filters across category change.
 - [x] **A7 Gallery primitives:** progressive `RowGallery`, thumbnail strip, lightbox dialog with
   keyboard/focus restore/lazy big slides; RTL tests.
 - [x] **A8 Rich spec presentation:** visual spec tiles/identity lines and reusable spec grid on ad
@@ -511,6 +511,7 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   intentionally omitted.
 - [x] **C4 `/agent` playground + agent surfaces:** live panel, `/api/v1` Hono mount, OpenAPI 3.1,
   `/llms.txt`, read-only `/mcp`, JSON-LD, sitemap, rate limits; SSR readability.
+- **AI assistant (implemented):** `/agent` is now a streaming chat assistant (AI SDK 7 + OpenCode Go `deepseek-v4.1-flash`, low reasoning, `OPENCODE_API_KEY`, `x-opencode-session`) with structured server read tools, client UI actions for local search/save/compare, local history persistence and contextual entry points. The deterministic smart-search parser was removed; search is keyword + explicit structured fields. The WebMCP playground moved to `/agent/playground`.
 
 ### Milestone D — Accounts & writes (implemented)
 

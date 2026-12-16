@@ -5,13 +5,13 @@ import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
 import {
   FILTER_KEY_PATTERN,
   FILTER_VALUE_PATTERN,
+  cleanSearchState,
   extractFilters,
   parseSearchUrl,
   searchStateToParams,
   withoutPropertyFilters,
   type SearchUrlState,
 } from '#/lib/search-params'
-import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 
 import {
   getAdById,
@@ -35,7 +35,7 @@ export const getSearchPageData = createServerFn({ method: 'GET' })
   .validator((data: SearchUrlState): SearchUrlState => parseSearchUrl(data))
   .handler(async ({ data }) => {
     const taxonomy = await getTaxonomy()
-    const effective = cleanSearchState(applySmartQuery(data, taxonomy))
+    const effective = cleanSearchState(data)
     const filterSchema = effective.cat
       ? await getFilterSchema(effective.cat)
       : (EMPTY_SCHEMA satisfies FilterSchema)

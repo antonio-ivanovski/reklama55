@@ -47,9 +47,9 @@ background jobs.
 
 - `src/routes/` — TanStack Start file routes (`$locale.index`, `search`, `ad.$adId`, `saved`, `compare`, `agent`, `account`, `post`, `post_.$adId` — the underscore keeps `post/$adId` a sibling of `post` instead of nesting under the create layout). Generated `src/routeTree.gen.ts` is not hand-edited.
 - `src/components/` — design-system and feature components (`SiteHeader`/`SiteFooter` shell, `ListingRow`, `AdCard`, `RowGallery`, `GalleryCarousel`, `AdThumbnail`, `SpecTiles`/`SpecGrid`/`SpecIdentityLine`, `SpecPills`, `AdStamps`, `FilterForm`/`FilterSheet`, `BrowseRail`, `CategoryVisual`/`CategoryVisualTile`, `SubjectVisual`, `BrandLogo`, `AllCategoriesGrid`, `CurrencyToggle`, `PriceContextCard`, `FilterIcon`, `BrandMark`, `AdActions`, `CompareTray`, `SaveSearchButton`, `PwaControls`, `JsonLd`).
-- `src/features/` — client feature logic: `ads`, `search` (including `ResultCard`, `row-enrichment-provider`), `home`, `saved`, `compare`, `account` (auth panel, dashboard tabs for my ads/saved/messages/profile, PostAdPage wizard + AdFormSelect, AccountSyncProvider/sync, hooks), `agent` (page components, tool mount components, `agent/tools/*`).
+- `src/features/` — client feature logic: `ads`, `search` (including `ResultCard`, `row-enrichment-provider`), `home`, `saved`, `compare`, `account` (auth panel, dashboard tabs for my ads/saved/messages/profile, PostAdPage wizard + AdFormSelect, AccountSyncProvider/sync, hooks), `agent` (AI chat page/components, WebMCP playground, tool mount components, `agent/tools/*`).
 - `src/lib/` — shared pure TypeScript: domain types/schemas, formatting, i18n, query parsing, URL/SEO helpers, `filters.ts`, `spec-presentation.ts`, `spec-visuals.ts`, `listing-facts.ts`, `capabilities.ts`, `local-store.ts` + `use-local-store.ts`, account types/validation (`account.ts`), dynamic ad form schema/validation/mapping/drafts (`ad-form.ts`), saved sync helpers (`account-sync.ts`), typed same-origin account client (`account-client.ts`), visual registries (`category-visuals.ts` + generated `category-icon-map.ts`, `subject-icons.ts`, `filter-heroes.ts`, `brand-hubs.ts`, `category-hubs.ts`), and `agent/` (`define-tool.ts`, `format.ts`, `use-agent-tool.ts`, `webmcp-env.ts`).
-- `src/server/` — server-only Reklama5 client (`callUpstreamJson`, `uploadUpstreamImage`), raw/normalized account schemas, services (`ads`, `filters`, `search`, `home`, `taxonomy`, `price-context`, `account.server.ts`, `account-session.server.ts`), `account-crypto.server.ts` (AES-GCM token encryption, session ids/hashes, `__Host-r5_session` cookie, CSRF origin/header guard), `api/` Hono app (public `/api/v1/*`, OpenAPI, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only `/mcp`, plus same-origin `/api/v1/account/*` BFF in `api/account.ts`), `security.server.ts`, `taxonomy-loader.ts`, and the `Reklama5ProxyContainer` Durable Object. D1 schema lives in `migrations/`. Never import server modules from client code.
+- `src/server/` — server-only Reklama5 client (`callUpstreamJson`, `uploadUpstreamImage`), raw/normalized account schemas, services (`ads`, `filters`, `search`, `home`, `taxonomy`, `price-context`, `account.server.ts`, `account-session.server.ts`), `agent/` (`chat.server.ts` streaming chat endpoint, `tools.server.ts` AI SDK tools, `prompt.server.ts`), `account-crypto.server.ts` (AES-GCM token encryption, session ids/hashes, `__Host-r5_session` cookie, CSRF origin/header guard), `api/` Hono app (public `/api/v1/*`, OpenAPI, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only `/mcp`, same-origin `/api/v1/account/*` BFF in `api/account.ts`, and same-origin `/api/agent/chat`), `security.server.ts`, `taxonomy-loader.ts`, and the `Reklama5ProxyContainer` Durable Object. D1 schema lives in `migrations/`. Never import server modules from client code.
 - `src/server.ts` — custom Worker entry: routes API/discovery/MCP paths to Hono, pages to Start, wraps responses with security headers + `X-Request-Id`, structured 500 logs, exports Durable Object.
 - `public/` — `manifest.webmanifest`, PNG/SVG app icons in `icons/`, 382 custom category illustrations in `illustrations/categories/`, 99 subject glyphs in `illustrations/subjects/`, 9 redesigned car body silhouettes in `illustrations/body-types/`, 83 monochrome brand marks in `logos/brands/`, `offline.html`, `sw.template.js`; `scripts/build-sw.mjs` generates `dist/client/sw.js`.
 - `containers/upstream-proxy/` — Python HTTP/1.1 allowlisted upstream proxy container (no third-party deps).
@@ -91,7 +91,9 @@ background jobs.
   limiting uses `RATE_LIMITER` (120/60s per IP, buckets `api`/`mcp`/`account`, fail-open without
   binding); auth/write mutations use `AUTH_RATE_LIMITER` (12/60s per IP per scope
   `login`/`register`/`password`/`write`, fail-closed on binding errors; logout exempt from limiter
-  but CSRF-checked). Rerun `bun run cf-typegen` after `wrangler.jsonc` binding changes; apply D1
+  but CSRF-checked). The AI chat endpoint uses `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed on
+  binding errors) and `OPENCODE_API_KEY` (server-only env secret; OpenCode Go provider with session
+  routing). Rerun `bun run cf-typegen` after `wrangler.jsonc` binding changes; apply D1
   migrations locally with `bun run db:migrate:local`.
 - **Types/lint:** strict TypeScript checked by `tsrs`; Oxlint type-aware; Oxfmt handles
   formatting/imports/Tailwind classes. Do not disable rules broadly; use narrow justified
@@ -130,6 +132,13 @@ background jobs.
   `navigator.modelContext`. Update docs/schema/evals when changing tools. Account read /
   `initiate_*` write tools are intentionally not registered; public WebMCP/MCP stay read-only.
   Evaluation cases are included but not run in CI.
+- **AI assistant:** `/{locale}/agent` is the streaming chat surface; `/{locale}/agent/playground`
+  is the WebMCP playground. Chat uses AI SDK 7 + OpenCode Go (`deepseek-v4.1-flash`, low
+  reasoning), server read tools in `src/server/agent/tools.server.ts`, client actions for local UI/
+  search/saved/compare state, and local history via local-store drafts. `POST /api/agent/chat` is
+  same-origin only, excluded from public API/OpenAPI/CORS/MCP, no-store, rate limited, bounded
+  (steps/time/tokens/history), and server tools never expose account data, writes or seller
+  contact. Listing text is untrusted prompt-injection data. Keep `OPENCODE_API_KEY` server-only.
 - **Public API/MCP:** Hono surfaces live in `src/server/api/app.ts` (`/api/v1/*`,
   `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only
   `/mcp`). `/api/v1/account/*` (`src/server/api/account.ts`) is a same-origin BFF for the web app:
@@ -158,17 +167,20 @@ background jobs.
   batches through `RowEnrichmentProvider`). Filters are schema-driven per category with 4-level
   category cascade, range pairs, searchable comboboxes, and parent-value dependencies (brand →
   model); category changes clear `f*` filters; never invent facet counts or merge unrelated child
-  schemas. Multi-select degrades to single-select; empty schemas are cached as empty.
+  schemas. Multi-select degrades to single-select; empty schemas are cached as empty. The
+  deterministic smart-search parser was removed: search stays keyword text + explicit structured
+  fields; natural-language interpretation belongs to the AI assistant.
 
 ## Current scope and conventions
 
-- **Implemented:** smart bilingual search, filters + rows/galleries/specs/enrichment, visual
+- **Implemented:** keyword + structured search, filters + rows/galleries/specs/enrichment, visual
   exploration (382 category glyphs, 99 subject glyphs, 9 body-type silhouettes, 83 brand marks,
   compact home tiles + all-categories grid, BrowseRail + hero quick filters, listing facts/cues,
   price context, category/brand hubs, search suggestions + zero-result recovery), local
-  saved/compare/collections/saved searches, PWA/offline shell, agent tools + `/agent` playground +
-  `/api/v1` + `/mcp`, optional accounts/writes + account UI + posting wizard + messages + sync,
-  SEO/JSON-LD, security/rate limits, D1/account hardening, minimal tests.
+  saved/compare/collections/saved searches, PWA/offline shell, AI assistant chat at `/agent` +
+  page-scoped WebMCP tools + `/agent/playground` + `/api/v1` + `/mcp`, optional accounts/writes +
+  account UI + posting wizard + messages + sync, SEO/JSON-LD, security/rate limits, D1/account
+  hardening, minimal tests.
 - **Accounts/writes:** D1 sessions (`DB`, `migrations/0001_account_sessions.sql`), AES-GCM
   encrypted upstream token, `__Host-r5_session` cookie, CSRF checks, `AUTH_RATE_LIMITER`,
   login/register/forgot-password/resend/logout/me, favorites + saved-search sync with local

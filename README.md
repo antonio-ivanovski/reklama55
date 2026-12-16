@@ -18,8 +18,9 @@ be unavailable at any time, and has no SLA.
 
 ## Explore
 
-- **Browse & search:** MK/EN home, live search with deterministic bilingual smart query parsing,
-  category/city/price/sort/pagination, ad detail with gallery, seller contact reveal and similar ads.
+- **Browse & search:** MK/EN home, live search with keyword text plus explicit category, city,
+  price, sort and pagination, ad detail with gallery, seller contact reveal and similar ads. Natural
+  language discovery is handled by the AI assistant.
 - **Filters & listing rows:** schema-driven per-category filters with 4-level category cascade,
   searchable picker, range pairs, comboboxes and brand → model dependencies; rows are the default
   result view (`view=grid` optional), with progressive low-res → full-res galleries, lightbox,
@@ -29,10 +30,13 @@ be unavailable at any time, and has no SLA.
   of up to four listings at `/{locale}/compare?ids=…`.
 - **PWA:** manifest, app icons, offline shell and a hand-written service worker that caches static
   assets and 200 HTML route shells only (never `/api/*`, server functions, or cross-origin data).
-- **Agent layer:** page-scoped WebMCP tools, `/agent` playground, public read-only REST `/api/v1/*`,
-  OpenAPI 3.1 at `/api/openapi.json` and `/openapi.json`, `/llms.txt`, `/robots.txt`,
-  `/sitemap.xml`, and stateless read-only `/mcp`. Account and write actions are not exposed as agent
-  tools, and public API/MCP responses never include seller contact details.
+- **Agent layer:** AI assistant chat at `/{locale}/agent` (streaming responses, structured tool
+  calls, listing cards, save/compare actions, local history) with contextual "Ask assistant" entry
+  points on search and listing pages; page-scoped WebMCP tools and playground at
+  `/{locale}/agent/playground`; public read-only REST `/api/v1/*`, OpenAPI 3.1 at
+  `/api/openapi.json` and `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, and
+  stateless read-only `/mcp`. Account, messaging, posting and write actions are not exposed as
+  agent tools, and public API/MCP responses never include seller contact details.
 - **Visual exploration:** custom ink+tone category illustrations (382 level-1/2 glyphs covering the
   live taxonomy via a generated manifest and semantic level-3/4 mapping), subject glyphs, nine
   car body silhouettes, monochrome brand marks from Simple Icons with monogram fallback, compact home
@@ -76,8 +80,11 @@ bun run db:migrate:local   # apply D1 account-session migrations to local .wrang
   in the id returned by `wrangler d1 create reklama55-accounts` without committing it. The deploy
   workflow injects the real id from the `CLOUDFLARE_D1_DATABASE_ID` secret into a temporary config.
 - **Worker secrets:** `UPSTREAM_PROXY_TOKEN` is passed to the proxy container and also derives the
-  AES-GCM session key when `SESSION_ENCRYPTION_KEY` is absent (rotating it signs everyone out). Set
-  both with `wrangler secret put` for production; never commit them.
+  AES-GCM session key when `SESSION_ENCRYPTION_KEY` is absent (rotating it signs everyone out). The
+  AI assistant uses OpenCode Go with `OPENCODE_API_KEY` (model `deepseek-v4.1-flash`, low
+  reasoning, stable session id per conversation sent as `x-opencode-session`). Set secrets with
+  `wrangler secret put` for production and put local values in ignored `.dev.vars` (see
+  `.dev.vars.example`); never commit them. Set `AGENT_ENABLED=false` to disable chat.
 
 ## Deploying your own copy
 

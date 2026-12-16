@@ -11,11 +11,13 @@ export interface RateLimitBinding {
 export interface RateLimitEnv {
   RATE_LIMITER?: RateLimitBinding
   AUTH_RATE_LIMITER?: RateLimitBinding
+  AGENT_RATE_LIMITER?: RateLimitBinding
 }
 
 export interface RateLimitResult {
   allowed: boolean
   retryAfterSeconds?: number
+  unavailable?: boolean
 }
 
 /**
@@ -98,6 +100,36 @@ export async function checkAuthRateLimit(
     console.error(
       JSON.stringify({
         message: 'auth rate limit check failed',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    )
+    return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS, unavailable: true }
+  }
+}
+
+export function agentRateLimitKey(clientIp: string): string {
+  return `agent:chat:${clientIp}`
+}
+
+/**
+ * Stricter, fail-closed limiter for the AI chat endpoint (`AGENT_RATE_LIMITER`,
+ * 20/60s per IP). Missing binding in local dev/tests allows; binding errors
+ * deny so a limiter outage cannot turn into uncapped model spending.
+ */
+export async function checkAgentRateLimit(
+  env: RateLimitEnv | undefined,
+  clientIp: string,
+): Promise<RateLimitResult> {
+  const limiter = env?.AGENT_RATE_LIMITER
+  if (!limiter || typeof limiter.limit !== 'function') return { allowed: true }
+  try {
+    const { success } = await limiter.limit({ key: agentRateLimitKey(clientIp) })
+    if (success) return { allowed: true }
+    return { allowed: false, retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: 'agent rate limit check failed',
         error: error instanceof Error ? error.message : String(error),
       }),
     )

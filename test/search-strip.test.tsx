@@ -123,4 +123,19 @@ describe('SearchStrip suggestions', () => {
     expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('listbox')).toBeNull()
   })
+
+  test('submits keywords as plain text without parsing price or city hints', async () => {
+    const user = userEvent.setup()
+    const { router } = await renderStrip()
+
+    const input = await screen.findByRole('combobox', { name: /Пребарај/ })
+    await user.type(input, 'bmw pod 10000 evra vo skopje')
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: /Побарај/ }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/mk/search')
+    })
+    expect(router.state.location.search).toEqual({ q: 'bmw pod 10000 evra vo skopje' })
+  })
 })

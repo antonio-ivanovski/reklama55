@@ -14,7 +14,6 @@ import type {
 import type { FilterOption, FilterSchema, SelectFilterControl } from '#/lib/filters'
 import type { SearchUrlState } from '#/lib/search-params'
 import { foldText } from '#/lib/search-text'
-import { parseSmartQuery } from '#/lib/smart-search'
 
 export const SEARCH_ITEMS_PAGE_SIZE = 8
 export const FILTER_OPTION_PAGE_SIZE = 8
@@ -56,7 +55,7 @@ export interface CompareNavigationOptions {
 
 export type CompareNavigate = (options: CompareNavigationOptions) => Promise<unknown> | void
 
-/** Resolves a category name, id, alias, or curated slug against the taxonomy. */
+/** Resolves a category name, id, or curated slug against the taxonomy (no natural-language parsing). */
 export function resolveCategory(raw: string, taxonomy: Taxonomy): Category | null {
   const text = raw.trim()
   if (!text) return null
@@ -80,12 +79,6 @@ export function resolveCategory(raw: string, taxonomy: Taxonomy): Category | nul
   )
   if (exact) return exact
 
-  const smart = parseSmartQuery(text, taxonomy)
-  if (smart.categoryId !== null) {
-    const matched = byId.get(smart.categoryId)
-    if (matched) return matched
-  }
-
   for (const locale of ['en', 'mk'] as const) {
     const index = buildCategoryIndex(taxonomy.categories, locale)
     const hits = searchCategoryIndex(index, text, 5)
@@ -103,7 +96,7 @@ export function resolveCategory(raw: string, taxonomy: Taxonomy): Category | nul
   return null
 }
 
-/** Resolves a city name, bilingual spelling, alias, or id against the taxonomy. */
+/** Resolves a city name, bilingual spelling, or id against the taxonomy (no natural-language parsing). */
 export function resolveCity(raw: string, taxonomy: Taxonomy): City | null {
   const text = raw.trim()
   if (!text) return null
@@ -114,11 +107,6 @@ export function resolveCity(raw: string, taxonomy: Taxonomy): City | null {
   const folded = foldText(text)
   const exact = taxonomy.cities.find((city) => foldText(city.name) === folded)
   if (exact) return exact
-  const smart = parseSmartQuery(text, taxonomy)
-  if (smart.cityId !== null) {
-    const matched = byId.get(smart.cityId)
-    if (matched) return matched
-  }
   return null
 }
 

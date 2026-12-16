@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   X,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -38,10 +39,10 @@ import { t } from '#/lib/i18n'
 import {
   activeFilterCount,
   buildSearchQueryString,
+  cleanSearchState,
   withoutPropertyFilters,
   type SearchUrlState,
 } from '#/lib/search-params'
-import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 import { readStoredView, writeStoredView } from '#/lib/view-preference'
 
 import { RecentSearchRecorder } from './RecentSearchRecorder'
@@ -241,9 +242,7 @@ export function SearchPage({
 
   function categoryState(categoryId: number): SearchUrlState {
     const cleared = withoutPropertyFilters(linkState)
-    return cleanSearchState(
-      applySmartQuery({ ...cleared, cat: categoryId, page: undefined }, taxonomy),
-    )
+    return cleanSearchState({ ...cleared, cat: categoryId, page: undefined })
   }
 
   function changeView(next: 'rows' | 'grid') {
@@ -440,6 +439,17 @@ export function SearchPage({
             <div className="flex flex-wrap items-center gap-2">
               <SortTabs locale={locale} state={linkState} />
               <ViewToggle locale={locale} view={view} onChange={changeView} />
+              <a
+                href={`/${locale}/agent${buildSearchQueryString({
+                  ...(state.q ? { q: state.q } : {}),
+                  ...(state.cat ? { cat: state.cat } : {}),
+                  ...(state.city ? { city: state.city } : {}),
+                })}`}
+                className="border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/60 inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition-colors"
+              >
+                <Sparkles aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+                {locale === 'mk' ? 'Прашај асистент' : 'Ask assistant'}
+              </a>
               <SaveSearchButton locale={locale} search={linkState} label={savedSearchLabel} />
             </div>
           </div>

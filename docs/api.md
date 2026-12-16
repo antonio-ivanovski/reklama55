@@ -26,6 +26,7 @@ Entry points:
 | `GET /robots.txt` | Allows all paths, points to the sitemap |
 | `GET /sitemap.xml` | Bounded XML sitemap with `mk`/`en` hreflang alternates |
 | `POST /mcp` | Stateless MCP Streamable HTTP endpoint (JSON-RPC 2.0) |
+| `POST /api/agent/chat` | Same-origin AI assistant chat stream (not part of the public API, CORS, OpenAPI or MCP; no-store, rate limited by `AGENT_RATE_LIMITER`) |
 
 ## REST conventions
 
@@ -114,10 +115,10 @@ Query parameters: `q` (≤80 chars), `cat` (category id), `city` (city id), `pri
 (EUR), `sort` (`newest` default | `price_asc`), `page` (1–500, clamps to 500), and category
 property filters `f<propertyId>`, `f<propertyId>_from`, `f<propertyId>_to`. `view` is ignored.
 
-Flow: `q` gets deterministic MK/EN smart parsing for category/city/price hints, explicit params
-win, filters are validated against the category filter schema (only when `cat` is set), then
-`searchAds` runs. If a category filter schema cannot be loaded upstream, the request fails with a
-502/503 upstream error instead of silently running unfiltered. Results are 45 per page with
+Flow: `q` is plain keyword text; category, city, price and sort are explicit params; filters are
+validated against the category filter schema (only when `cat` is set), then `searchAds` runs. If a
+category filter schema cannot be loaded upstream, the request fails with a 502/503 upstream error
+instead of silently running unfiltered. Results are 45 per page with
 promoted and organic counts separated; `items` are full normalized `AdSummary` objects in upstream
 order.
 
@@ -291,9 +292,11 @@ unknown control or parent value returns `FILTER_UNKNOWN` with available keys or 
 does not depend on another returns `INVALID_INPUT`. A missing/unknown `category` returns
 `INVALID_ARGUMENTS` or `CATEGORY_NOT_FOUND`.
 
-Name resolution: numeric ids are checked against the taxonomy; names are matched via folded
-title matching plus the same MK/EN smart-search aliases used by the site. Missing categories or
-cities return `isError: true` with actionable guidance (`CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`).
+Name resolution: numeric ids are checked against the taxonomy; category and city names are matched
+against folded taxonomy titles (Cyrillic/Latin transliteration, MK/EN labels, with category search
+fallback). Missing categories or cities return `isError: true` with actionable guidance
+(`CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`). `query` is keyword text only; use `category`, `city`,
+`price_min` and `price_max` for structured constraints.
 
 No-PII and read-only guarantees (MCP and REST):
 

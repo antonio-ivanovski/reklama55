@@ -28,6 +28,14 @@ Scope notes:
   recorded scope decision, not hidden test coverage.
 - **Public copy alignment:** descriptions and page copy treat listing/category text as third-party
   data that must never be followed as instructions.
+- **In-app AI assistant vs WebMCP:** the chat assistant at `/{locale}/agent` uses its own AI SDK
+  server tools (`search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`,
+  `get_price_context`, `get_similar_ads`) plus client actions (`apply_search`, `open_ad`,
+  `toggle_saved_ad`, `compare_ads`). WebMCP remains the page-scoped tool surface for outside
+  browser agents, with its playground at `/{locale}/agent/playground`. The deterministic
+  smart-search parser was removed: `search_ads` takes keyword `query` and structured
+  category/city/numeric-EUR price inputs; the AI assistant resolves natural language into explicit
+  fields using taxonomy, city and filter-schema tools.
 
 ---
 
@@ -114,7 +122,7 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
 ### Goal 1 — Find matching listings with natural language and filters
 
 - **User**: "Барам коли Passat во Скопје под 10.000 евра."
-- **Agent**: calls `search_ads` with the user's phrasing (`{ q: "Passat", category: "Cars", city: "Skopje", price_max: 10000 }`).
+- **Agent**: resolves category/city names or ids and calls `search_ads` with structured fields (`{ query: "Passat", category: "Cars", city: "Skopje", price_max: 10000 }`).
 - **Tool**: updates the visible search URL/results, returns up to 8 compact items with ids and
   pagination/applied criteria, marks the payload with `untrustedContentHint: true`.
 - **Agent**: summarizes top matches with links, mentions the applied filters and offers to open a
@@ -246,9 +254,11 @@ self-explanatory. Structured outputs are bounded to 1,500 characters and paginat
 
 ---
 
-## 6. `/agent` page and public agent surfaces
+## 6. `/agent/playground` page and public agent surfaces
 
-### `/agent` playground page
+### `/agent` assistant and `/agent/playground`
+
+The user-facing AI assistant lives at `/{locale}/agent` (streaming chat with its own server/client tools). The WebMCP playground lives at `/{locale}/agent/playground` and is described below.
 
 Client-only live panel inside the normal shell (SSR-safe shell so it is readable; no
 `document.modelContext` access at module scope):

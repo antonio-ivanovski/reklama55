@@ -1,20 +1,57 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { RouteErrorPanel } from '#/components/StatePanels'
-import { AgentPage } from '#/features/agent/AgentPage'
+import { AgentChatPage } from '#/features/agent/AgentChatPage'
+import type { AgentRequestContext } from '#/lib/agent/chat'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
 import { absoluteUrl, canonicalLinks, localizedAlternateUrls, ogLocale } from '#/lib/seo'
 
+export interface AgentSearchParams {
+  ad?: number
+  q?: string
+  cat?: number
+  city?: number
+}
+
+function parsePositiveInt(value: unknown, max: number): number | undefined {
+  if (value === null || value === undefined || value === '') return undefined
+  const parsed =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value.trim())
+        ? Number(value)
+        : Number.NaN
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > max) return undefined
+  return parsed
+}
+
+function validateAgentSearch(search: Record<string, unknown>): AgentSearchParams {
+  const params: AgentSearchParams = {}
+  const ad = parsePositiveInt(search.ad, 1_000_000_000)
+  if (ad !== undefined) params.ad = ad
+  if (typeof search.q === 'string') {
+    const q = search.q.trim().slice(0, 80)
+    if (q) params.q = q
+  }
+  const cat = parsePositiveInt(search.cat, 1_000_000_000)
+  if (cat !== undefined) params.cat = cat
+  const city = parsePositiveInt(search.city, 1_000_000_000)
+  if (city !== undefined) params.city = city
+  return params
+}
+
 export const Route = createFileRoute('/$locale/agent')({
+  validateSearch: (search: Record<string, unknown>): AgentSearchParams =>
+    validateAgentSearch(search),
   head: ({ params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
     const title =
-      locale === 'mk' ? 'Агентски playground — reklama55' : 'Agent playground — reklama55'
+      locale === 'mk' ? 'AI асистент за огласи — reklama55' : 'AI listings assistant — reklama55'
     const description =
       locale === 'mk'
-        ? 'Прегледај ги алатките на страницата преку WebMCP, нивните шеми и ознаки, и тестирај ги во живо со свои JSON аргументи.'
-        : 'Inspect page-scoped WebMCP tools, their schemas and hints, and test them live with your own JSON arguments.'
+        ? 'Опиши што бараш со свои зборови: асистентот пребарува огласи, проверува цени, споредува и ти помага да избереш.'
+        : 'Describe what you need in your own words: the assistant searches listings, checks prices, compares and helps you shortlist.'
     const canonical = absoluteUrl(`/${locale}/agent`)
     return {
       meta: [
@@ -36,7 +73,28 @@ export const Route = createFileRoute('/$locale/agent')({
 function AgentRoute() {
   const raw = Route.useParams().locale
   const locale: Locale = isLocale(raw) ? raw : 'mk'
-  return <AgentPage locale={locale} />
+  const search = Route.useSearch()
+  const context: AgentRequestContext | undefined =
+    search.ad !== undefined ||
+    search.q !== undefined ||
+    search.cat !== undefined ||
+    search.city !== undefined
+      ? {
+          ...(search.ad !== undefined ? { adId: search.ad } : {}),
+          ...(search.q !== undefined || search.cat !== undefined || search.city !== undefined
+            ? {
+                search: {
+                  ...(search.q !== undefined ? { q: search.q } : {}),
+                  ...(search.cat !== undefined ? { cat: search.cat } : {}),
+                  ...(search.city !== undefined ? { city: search.city } : {}),
+                },
+              }
+            : {}),
+        }
+      : undefined
+  return (
+    <AgentChatPage key={`${locale}-${JSON.stringify(search)}`} locale={locale} context={context} />
+  )
 }
 
 function AgentError() {
@@ -45,11 +103,7 @@ function AgentError() {
   return (
     <RouteErrorPanel
       locale={locale}
-      title={
-        locale === 'mk'
-          ? 'Агентскиот playground не се вчита.'
-          : 'The agent playground failed to load.'
-      }
+      title={locale === 'mk' ? 'Асистентот не се вчита.' : 'The assistant failed to load.'}
       body={
         locale === 'mk'
           ? 'Пробај повторно — страницата не менува податоци и може безбедно да се превчита.'

@@ -16,8 +16,7 @@ import {
   type FilterDraftValues,
   type FilterSchema,
 } from '#/lib/filters'
-import type { SearchUrlState } from '#/lib/search-params'
-import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
+import { cleanSearchState, type SearchUrlState } from '#/lib/search-params'
 
 interface FilterFormProps {
   locale: Locale
@@ -87,7 +86,7 @@ export function FilterForm({
         { includeCategory: false, clearFilters: true },
       )
       if (categoryId) raw.cat = categoryId
-      const effective = cleanSearchState(applySmartQuery(raw, taxonomy))
+      const effective = cleanSearchState(raw)
       await navigate({ to: '/$locale/search', params: { locale }, search: effective })
     } finally {
       setCategoryLoading(false)
@@ -96,7 +95,7 @@ export function FilterForm({
 
   async function submitSearch() {
     const raw = composeFilterState(state, draft, schema)
-    const effective = cleanSearchState(applySmartQuery(raw, taxonomy))
+    const effective = cleanSearchState(raw)
     await navigate({ to: '/$locale/search', params: { locale }, search: effective })
     onApplied?.()
   }

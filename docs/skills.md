@@ -79,7 +79,7 @@ Evaluation cases are included for an external evaluation setup and are not run i
 - No Worker Cron Triggers; background alert jobs and price snapshots are deferred.
 - Focused test files live under `test/` (filters, search params, spec presentation, row components,
   visual assets, local store, saved/compare, PWA, agent registry/tools/page, API, security, SEO,
-  capabilities, shell, normalize, smart search). Keep the suite minimal and add regressions only.
+  capabilities, shell, normalize, filter/search state). Keep the suite minimal and add regressions only.
 
 ### UI review (`web-design-guidelines`)
 

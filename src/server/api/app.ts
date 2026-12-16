@@ -4,13 +4,14 @@ import type { AdDetail, Seller } from '#/lib/domain'
 import { sanitizeFiltersWithSchema } from '#/lib/filters'
 import { orderCategoriesByPrior } from '#/lib/ordering'
 import {
+  cleanSearchState,
   extractFilters,
   parseSearchUrl,
   searchStateToParams,
   withoutPropertyFilters,
   type SearchUrlState,
 } from '#/lib/search-params'
-import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
+import { handleAgentChatRequest } from '#/server/agent/chat.server'
 import {
   checkRateLimit,
   getClientIp,
@@ -133,6 +134,9 @@ apiApp.onError((error, c) => handleApiError(c, error, c.req.path))
 
 apiApp.route('/api/v1/account', accountApp)
 
+// Same-origin AI chat endpoint: not part of the public API, OpenAPI, CORS or MCP.
+apiApp.all('/api/agent/chat', (c) => handleAgentChatRequest(c.req.raw, c.env))
+
 apiApp.notFound((c) => c.json(apiErrorBody('NOT_FOUND', 'Route not found', false), 404))
 
 apiApp.get('/api/v1/meta', (c) =>
@@ -247,8 +251,7 @@ apiApp.get('/api/v1/search', async (c) => {
     const parsed = parseSearchUrl(Object.fromEntries(url.searchParams.entries()))
     delete parsed.view
 
-    const taxonomy = await getTaxonomy()
-    const effective = cleanSearchState(applySmartQuery(parsed, taxonomy))
+    const effective = cleanSearchState(parsed)
     const filterSchema = effective.cat ? await getFilterSchema(effective.cat) : null
     const validFilters = sanitizeFiltersWithSchema(extractFilters(effective), filterSchema)
     const validated = withoutPropertyFilters(effective)

@@ -87,7 +87,7 @@ describe('SiteHeader', () => {
       ['Огласи', '/mk/search'],
       ['Зачувани', '/mk/saved'],
       ['Спореди', '/mk/compare'],
-      ['Агенти', '/mk/agent'],
+      ['Асистент', '/mk/agent'],
       ['Профил', '/mk/account'],
     ]
     for (const [name, href] of expectedLinks) {
@@ -129,7 +129,7 @@ describe('SiteHeader', () => {
     expect(within(mobileNav).getByRole('link', { name: 'Спореди' }).getAttribute('href')).toBe(
       '/mk/compare',
     )
-    expect(within(mobileNav).getByRole('link', { name: 'Агенти' }).getAttribute('href')).toBe(
+    expect(within(mobileNav).getByRole('link', { name: 'Асистент' }).getAttribute('href')).toBe(
       '/mk/agent',
     )
     expect(
@@ -157,7 +157,7 @@ describe('SiteHeader', () => {
     expect(within(mainNav).getByRole('link', { name: 'Listings' }).getAttribute('href')).toBe(
       '/en/search',
     )
-    expect(within(mainNav).getByRole('link', { name: 'Agents' }).getAttribute('href')).toBe(
+    expect(within(mainNav).getByRole('link', { name: 'Assistant' }).getAttribute('href')).toBe(
       '/en/agent',
     )
     expect(screen.getByRole('link', { name: 'Post an ad' }).getAttribute('href')).toBe('/en/post')
@@ -174,7 +174,7 @@ describe('SiteFooter', () => {
       ['Огласи', '/mk/search'],
       ['Зачувани', '/mk/saved'],
       ['Спореди', '/mk/compare'],
-      ['Агенти', '/mk/agent'],
+      ['Асистент', '/mk/agent'],
       ['Профил', '/mk/account'],
     ]
     for (const [name, href] of expectedQuickLinks) {

@@ -223,6 +223,13 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <AdActions ad={summary} locale={locale} variant="detail" />
+              <a
+                href={`/${locale}/agent?ad=${ad.id}`}
+                className="border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/60 inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-bold transition-colors"
+              >
+                <Sparkles aria-hidden="true" className="text-cobalt size-4 shrink-0" />
+                {locale === 'mk' ? 'Прашај асистент' : 'Ask assistant'}
+              </a>
               <ShareButton locale={locale} label={ad.title} />
             </div>
           </div>

@@ -33,7 +33,7 @@ export const API_ENDPOINTS: readonly MetaEndpoint[] = [
     method: 'GET',
     path: '/api/v1/search',
     description:
-      'Search listings with smart query parsing (q, cat, city, price, sort, page, f* filters).',
+      'Search listings with keyword text and explicit structured filters (q, cat, city, price, sort, page, f* filters).',
   },
   {
     method: 'GET',

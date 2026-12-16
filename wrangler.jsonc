@@ -40,6 +40,14 @@
         "period": 60,
       },
     },
+    {
+      "name": "AGENT_RATE_LIMITER",
+      "namespace_id": "1003",
+      "simple": {
+        "limit": 20,
+        "period": 60,
+      },
+    },
   ],
   "d1_databases": [
     {

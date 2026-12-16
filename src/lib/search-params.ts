@@ -74,6 +74,29 @@ export function parseSearchUrl(search: object): SearchUrlState {
   return state
 }
 
+/** Drops empty values and invalid property filter keys/values from search state. */
+export function cleanSearchState(state: SearchUrlState): SearchUrlState {
+  const next: SearchUrlState = { ...state }
+  if (!next.q) delete next.q
+  if (!next.cat) delete next.cat
+  if (!next.city) delete next.city
+  if (!next.priceFrom) delete next.priceFrom
+  if (!next.priceTo) delete next.priceTo
+  if (!next.page) delete next.page
+  if (next.view !== 'grid') delete next.view
+  for (const key of Object.keys(next)) {
+    if (!FILTER_KEY_PATTERN.test(key)) continue
+    const filterKey = key as `f${string}`
+    const value = next[filterKey]
+    if (typeof value === 'string' && value && FILTER_VALUE_PATTERN.test(value)) {
+      next[filterKey] = value
+    } else {
+      delete next[filterKey]
+    }
+  }
+  return next
+}
+
 export function extractFilters(state: SearchUrlState): Record<string, string> {
   const filters: Record<string, string> = {}
   for (const key of Object.keys(state).toSorted()) {

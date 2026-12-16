@@ -1,6 +1,6 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/click-events-have-key-events -- search suggestion listbox uses li options driven by the combobox input keyboard handling */
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown, LayoutGrid, MapPin, Search, type LucideIcon } from 'lucide-react'
+import { ChevronDown, LayoutGrid, MapPin, Search, Sparkles, type LucideIcon } from 'lucide-react'
 import {
   Fragment,
   useEffect,
@@ -17,9 +17,8 @@ import { categoryOptionLabel, rootCities, topLevelCategories } from '#/lib/categ
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import { t } from '#/lib/i18n'
-import type { SearchUrlState } from '#/lib/search-params'
+import { cleanSearchState, type SearchUrlState } from '#/lib/search-params'
 import { getSearchSuggestions, type SearchSuggestion } from '#/lib/search-suggestions'
-import { applySmartQuery, cleanSearchState } from '#/lib/smart-search'
 
 export { categoryOptionLabel, rootCities, topLevelCategories }
 
@@ -150,7 +149,7 @@ export function SearchStrip({
     if (q) raw.q = q
     if (Number.isInteger(cat) && cat > 0) raw.cat = cat
     if (Number.isInteger(city) && city > 0) raw.city = city
-    const effective = cleanSearchState(applySmartQuery(raw, taxonomy))
+    const effective = cleanSearchState(raw)
     closeSuggestions()
     void navigate({ to: '/$locale/search', params: { locale }, search: effective })
   }
@@ -281,6 +280,16 @@ export function SearchStrip({
           </button>
         </div>
       </form>
+
+      <div className="mt-2 flex justify-end">
+        <a
+          href={`/${locale}/agent${query.trim() ? `?q=${encodeURIComponent(query.trim().slice(0, 80))}` : ''}`}
+          className="border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/60 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors"
+        >
+          <Sparkles aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
+          {locale === 'mk' ? 'Прашај го асистентот' : 'Ask the assistant'}
+        </a>
+      </div>
 
       {showPanel && (
         <div className="border-ink/15 bg-surface shadow-lift absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border p-2">

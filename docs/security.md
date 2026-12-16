@@ -15,6 +15,17 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   same-origin account BFF at `/api/v1/account/*`, which is excluded from wildcard CORS, uses
   `Cache-Control: no-store`, and requires the `__Host-r5_session` cookie plus CSRF checks for
   mutations. Visitors can browse, save and compare locally without signing in.
+- **AI assistant chat (same-origin).** `POST /api/agent/chat` is a same-origin streaming endpoint
+  excluded from the public API, wildcard CORS, OpenAPI and MCP. It rejects cross-site
+  `Sec-Fetch-Site` and mismatched `Origin` values, validates the request body (96 KB cap, ≤80
+  messages, history trimmed to 30 messages / 20k text chars), uses `Cache-Control: no-store`, and
+  is limited by `AGENT_RATE_LIMITER` (20 requests / 60 s per IP, fail-closed on binding errors).
+  Model calls go to OpenCode Go with a server-only `OPENCODE_API_KEY` and per-conversation
+  `x-opencode-session` id. Tool steps are bounded (6 steps, 60 s total, per-step/tool timeouts,
+  1,400 output tokens).
+  Server tools are read-only catalog lookups; client tools only update local UI/search/saved/
+  compare state. No account, messaging, posting, payment or seller-contact tools exist, and
+  listing text is passed as untrusted data with prompt-injection instructions.
 - **Third-party listing content is untrusted input.** Reklama5 listing titles, descriptions,
   category names, specs, message text and image URLs are treated as untrusted data:
   - Titles/subtitles are stripped of HTML; descriptions are sanitized to plain text/excerpts.
@@ -35,7 +46,8 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
 - **No crawler / no full-catalog index.** Handlers cap work per request (page ≤500, similar ≤12
   REST / ≤6 MCP, row enrichments ≤8 ids, MCP body ≤64 KB) and only call known Reklama5 endpoints.
   Taxonomy and filter schemas are cached.
-- **Secrets are server-only.** `UPSTREAM_PROXY_TOKEN` (and the container's `PROXY_TOKEN`) are
+- **Secrets are server-only.** `UPSTREAM_PROXY_TOKEN` (and the container's `PROXY_TOKEN`),
+  `OPENCODE_API_KEY` (AI assistant provider key) and any optional `SESSION_ENCRYPTION_KEY` are
   Worker/container secrets, never exposed to the client bundle, API responses, or logs. Error logs
   include only error code/status/path where applicable, never URLs, headers, or tokens.
 - **Upstream transport.** All Reklama5 calls go through `src/server/upstream`. Deployments can use
@@ -170,6 +182,8 @@ Public API surfaces and account routes use Cloudflare Workers Rate Limiting conf
 - **Auth/write routes:** dedicated `AUTH_RATE_LIMITER`, 12 requests / 60 s per IP per scope key
   (`login`, `register`, `password`, `write`), with fail-closed binding errors on auth/write
   mutations. Logout is exempt but CSRF-checked.
+- **AI assistant chat:** dedicated `AGENT_RATE_LIMITER`, 20 requests / 60 s per IP, fail-closed on
+  binding errors so a limiter outage cannot become uncapped model spending.
 
 Limits are approximate and per-colo; they are not a global quota. Exceeding a limit returns HTTP
 429 with `Retry-After: 60` and code `RATE_LIMITED` (MCP returns the HTTP-level error body). The
@@ -182,7 +196,9 @@ and the failure is logged. `OPTIONS` preflight requests are not counted.
   are ignored.
 - Structured logs use `console.error` only for failures and include a request id, route/path and
   safe error fields. Logs never include query strings, form bodies, tokens, passwords, message
-  contents, or raw third-party response bodies.
+  contents, or raw third-party response bodies. The AI chat logs only request id, model, step
+  count, finish reason, token/cost metadata and error names; prompts, listing text and user
+  messages are never logged.
 - API errors (`src/server/api/errors.ts`) return generic messages and structured fields such as
   `{ "message": "api upstream error", "path", "code", "status" }` without upstream URLs or tokens.
 - Unexpected 500s log a sanitized error summary with the request id and respond with a generic
@@ -248,6 +264,9 @@ experiment maintained on a best-effort basis, so no response-time SLA is offered
   allowlist (`POST m.reklama5.mk/PlaceAd/apiUploadFiles`); review before widening.
 - Document new integration findings in `docs/upstream-api.md` and keep public API/MCP read-only (no
   account data or seller contact details).
+- Keep `OPENCODE_API_KEY` server-only; keep AI chat same-origin, rate limited, step/time/token
+  bounded, and limited to read-only catalog tools plus local client actions until approvals are
+  explicitly designed for account writes.
 
 ## Dependency and update notes
 

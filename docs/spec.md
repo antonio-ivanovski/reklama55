@@ -30,7 +30,7 @@ Macedonian is the default UI language; English is secondary.
 
 - Hybrid TanStack Start SSR for public pages, SPA-like navigation, client-only saved/account views.
 - Live public search, filters, categories, cities, home featured ads, ad details and seller info.
-- Smart bilingual search parser (MK/EN, Latin/Cyrillic, aliases, price/category/city intent).
+- Keyword search with explicit category, city, price and schema-driven property filters; natural-language discovery is handled by the AI assistant.
 - Saved ads, saved searches, compare (up to 4), collections with notes; local-first, merged into the
   signed-in account on login.
 - Price context on ad pages from comparable API results.
@@ -38,7 +38,7 @@ Macedonian is the default UI language; English is secondary.
 - Optional account and posting flows through a same-origin server BFF: login, register, forgot
   password (the service emails a generated new password), logout, favorites, saved searches,
   messages, my ads, create/edit/delete ad with photo upload, profile basics and password change.
-- WebMCP tools + `/agent` playground + OpenAPI + `llms.txt` + read-only `/mcp`.
+- AI assistant chat at `/{locale}/agent` (AI SDK 7 streaming with OpenCode Go) + WebMCP playground at `/{locale}/agent/playground` + OpenAPI + `llms.txt` + read-only `/mcp`.
 
 **Out / deferred:**
 
@@ -95,7 +95,7 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
 - Display & local preferences: €/MKD display toggle in header/mobile menu (local-first preference;
   display-only conversion at pegged 61.5 MKD/EUR, converted prices prefixed `≈`); recently viewed
   ads (last 12) and recent searches (last 10) stored locally with clear actions.
-- Agent playground at `/agent`.
+- AI assistant at `/{locale}/agent`: streaming chat with structured server read tools (search, listing detail, filters, categories/cities, price context, similar ads) and client UI actions (apply search, open listing, save locally, compare). Contextual "Ask assistant" entry points on search and listing pages; conversation history persists locally. The WebMCP playground lives at `/{locale}/agent/playground`.
 
 Design direction lives in `docs/design.md`. Public positioning copy appears in the footer, API
 metadata, discovery files and the README/NOTICE.
@@ -108,6 +108,12 @@ metadata, discovery files and the README/NOTICE.
   primitives (cva/clsx/tailwind-merge) and accessible primitives as needed.
 - Zod 4 schemas as boundary and contract source; Hono for `/api/v1`; OpenAPI 3.1 generated from
   schemas; read-only `/mcp`.
+- **AI assistant:** same-origin streaming endpoint `/api/agent/chat` using AI SDK 7 (`streamText`,
+  bounded tool loop, UI message streams) and the OpenCode Go provider (`deepseek-v4.1-flash`, low
+  reasoning, stable conversation session id sent as `x-opencode-session`, server-only
+  `OPENCODE_API_KEY`). Server read tools use existing domain services; client action tools update
+  search/listing/local saved/compare state. No account, write, payment or seller-contact tools.
+  Chat history is persisted locally through the local store drafts.
 - **Type checking:** `tsrs` (`tsrs --noEmit --fast`) primary; official TypeScript as parity check
   `typecheck:official`. Oxlint type-aware via `tsrs-lint`; Oxfmt for formatting.
 - **Storage:** Cache API and D1 for sessions/account-only app state. D1 database ids and deployment
@@ -133,17 +139,18 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 - Client code must never import `src/server/*`. Server-only modules use `.server.ts` where helpful.
 - All Reklama5 access goes through `src/server/upstream`; UI and agent tools call shared domain
   services.
-- No full-catalog index. Better search = deterministic parser + category filters + smart
-  presentation + caching.
+- No full-catalog index. Search combines keyword text, explicit category/city/price/schema-validated
+  filters, upstream sorting/pagination and caching; the AI assistant interprets natural-language
+  requests into those structured fields.
 
 ## Search
 
 - API maps: `q`, `cat`, `city`, `page` (45/page), `priceFrom`, `priceTo`, `SortByPrice=1`,
   `f<id>=<v>`, `f<id>_from/to`.
-- Deterministic parser handles: MK/EN price phrases (`pod 10000 evra`, `under €10,000`,
-  `300-500 evra`, `do 30000 denari`), ranges, city/category aliases, VW→Volkswagen and similar brand
-  aliases, Cyrillic/Latin; ambiguous numbers stay in `q`.
-- Parsed criteria are displayed as removable chips and applied explicitly into URL state.
+- The search box is plain keyword text; category, city, budget and property filters are explicit
+  structured fields displayed as removable chips and applied through URL state. Natural-language
+  requests are handled by the AI assistant, which resolves taxonomy ids and schema-validated filter
+  values with tools before calling structured search.
 - **Dynamic filters** for every category: schema loaded from `GetSearchProperties?catId=` (cached,
   including empty schemas), range pairs combined, placeholder options removed, chips for short option
   sets and searchable comboboxes for longer lists, and option parent values turned into dependent
@@ -213,7 +220,16 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   hosts, no raw HTML injection, and treat agent-visible text as data.
 - See `docs/security.md` for controls, CSP notes and responsible disclosure.
 
-## Agent layer (WebMCP)
+## Agent layer (AI assistant + WebMCP)
+
+### AI assistant
+
+- Same-origin streaming endpoint `POST /api/agent/chat` (not part of the public API, OpenAPI, CORS or MCP) with `Cache-Control: no-store`, same-origin `Origin`/`Sec-Fetch-Site` checks, a 96 KB body cap and `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed).
+- Uses AI SDK 7 (`streamText`, bounded multi-step tool loop, UI message streams) with the OpenCode Go provider: model `deepseek-v4.1-flash`, low reasoning effort, stable per-conversation session id sent as `x-opencode-session`, own User-Agent, and server-only `OPENCODE_API_KEY` env secret. An `AGENT_ENABLED=false` kill switch disables chat.
+- Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; listing content is untrusted data.
+- Chat UI renders typed tool parts as listing cards, price-context cards and action notes; streaming text is rendered with a safe Markdown subset (no raw HTML, allowlisted links).
+
+### WebMCP
 
 Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
 
@@ -231,8 +247,8 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   `run_saved_search`. Account reads and `initiate_*` write tools are not registered; accounts/writes
   live in the same-origin BFF and never in WebMCP/MCP/OpenAPI.
 - Public agent surfaces: SSR HTML, JSON-LD, `/llms.txt`, `/api/openapi.json`, read-only `/mcp`,
-  `/agent` playground using real `getTools`/`executeTool` when supported. Account tools are never
-  exposed cross-origin.
+  `/agent` AI assistant chat, and `/agent/playground` WebMCP playground using real
+  `getTools`/`executeTool` when supported. Account tools are never exposed cross-origin.
 
 ## Caching and performance
 
@@ -249,7 +265,7 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
 1. **Foundation:** scaffold, tooling, docs, design tokens, browsing shell.
 2. **Public browse:** home, search + filters, ad detail, taxonomy hubs, price context.
 3. **Local-first:** saved, compare, collections, PWA/offline, drafts.
-4. **Agent layer:** WebMCP tools, JSON-LD, OpenAPI, `/llms.txt`, `/mcp`, `/agent`.
+4. **Agent layer:** WebMCP tools, JSON-LD, OpenAPI, `/llms.txt`, `/mcp`, AI assistant at `/agent`, WebMCP playground at `/agent/playground`.
 5. **Accounts and writes:** server BFF auth, sync, messaging, my ads/post wizard, profile.
 6. **Hardening:** accessibility/UI guideline review, perf/security/metadata pass, minimal regression
    tests.
@@ -268,11 +284,12 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   lightbox, visual spec tiles/grid and identity lines, SSR-first + lazy card enrichment; local-first
   saved ads/notes, collections, saved searches, compare (max 4) with shared/differing highlighting,
   recent searches, drafts, export/import/clear; PWA manifest/icons/offline shell + service worker
-  (static assets and 200 HTML route shells only; never API/serverFn/cross-origin data); `/agent`
-  playground; page-scoped WebMCP tools; public read-only `/api/v1/*`, OpenAPI 3.1, `/llms.txt`,
-  `/robots.txt`, `/sitemap.xml`, read-only `/mcp`; SEO metadata/canonical/hreflang/JSON-LD on
-  home/search/ad; custom iconography; CSP/security headers/rate limits/request IDs/structured error
-  logs.
+  (static assets and 200 HTML route shells only; never API/serverFn/cross-origin data); AI assistant
+  chat at `/{locale}/agent` with streaming OpenCode Go tool calling; WebMCP playground at
+  `/{locale}/agent/playground`; page-scoped WebMCP tools; public read-only `/api/v1/*`, OpenAPI 3.1,
+  `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only `/mcp`; SEO
+  metadata/canonical/hreflang/JSON-LD on home/search/ad; custom iconography; CSP/security headers/
+  rate limits/request IDs/structured error logs.
 - **Visual exploration:** custom category illustrations covering the observed taxonomy, 99 subject
   glyphs, 9 car body silhouettes, 83 monochrome Simple Icons brand marks, compact home tiles + all-
   categories grid, BrowseRail, hero quick filters, listing facts/cues, price context, category and

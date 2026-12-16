@@ -2,3 +2,5 @@
 # In production, wrangler.jsonc sets UPSTREAM_TRANSPORT=proxy and the token is a Worker secret.
 UPSTREAM_TRANSPORT=direct
 UPSTREAM_PROXY_TOKEN=replace-with-a-random-secret
+# OpenCode API key for the AI assistant (OpenCode Go subscription; secret).
+OPENCODE_API_KEY=replace-with-your-opencode-api-key

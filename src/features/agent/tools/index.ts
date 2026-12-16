@@ -18,7 +18,7 @@ export {
   type CompareAdsToolDeps,
   type ToggleSavedAdToolDeps,
 } from './shortlist-tools'
-export { createSearchAdsTool, parsePriceBound, type SearchAdsToolDeps } from './search-ads'
+export { createSearchAdsTool, type SearchAdsToolDeps } from './search-ads'
 export {
   FILTER_OPTION_PAGE_SIZE,
   MAX_COMPARE_IDS,

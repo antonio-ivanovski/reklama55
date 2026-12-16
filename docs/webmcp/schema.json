@@ -8,23 +8,25 @@
         "properties": {
           "query": {
             "type": "string",
-            "description": "Free-text keywords as the user said them; leave out category, place, and budget when supplied in their own fields."
+            "description": "Keyword text only; put category, city, and numeric EUR budget in their own fields."
           },
           "category": {
             "type": "string",
-            "description": "Listing category name or id as the user said it (e.g. 'cars', 'apartments', '24'); the app resolves aliases and bilingual forms."
+            "description": "Category name from the taxonomy or numeric id (e.g. 'Cars', '24'); resolved against the taxonomy, no natural-language hints."
           },
           "city": {
             "type": "string",
-            "description": "City name or id as the user said it (e.g. 'Skopje', 'Скопје', '1'); the app resolves bilingual spellings."
+            "description": "City name from the taxonomy or numeric id (e.g. 'Skopje', 'Скопје', '1'); resolved against the taxonomy, no natural-language hints."
           },
           "price_min": {
-            "type": "string",
-            "description": "Minimum price as phrased, with currency if given (e.g. 'from 5000 evra', 'над 30000 денари'); the app parses currency."
+            "type": "number",
+            "minimum": 0,
+            "description": "Minimum price in whole euros, e.g. 5000."
           },
           "price_max": {
-            "type": "string",
-            "description": "Maximum price as phrased, with currency if given (e.g. 'under 10000 evra', 'до 30000 денари'); the app parses currency."
+            "type": "number",
+            "minimum": 0,
+            "description": "Maximum price in whole euros, e.g. 10000."
           },
           "filters": {
             "type": "object",

@@ -5,9 +5,8 @@ import { OUTPUT_BUDGET, measureOutput, toolError, truncateText } from '#/lib/age
 import type { Locale } from '#/lib/domain'
 import { formatPrice } from '#/lib/format'
 import type { LocalSnapshot, SavedAd, SavedSearch } from '#/lib/local-store'
-import { buildSearchQueryString, parseSearchUrl } from '#/lib/search-params'
+import { buildSearchQueryString, cleanSearchState, parseSearchUrl } from '#/lib/search-params'
 import { foldText } from '#/lib/search-text'
-import { cleanSearchState } from '#/lib/smart-search'
 import { toPlainLine } from '#/lib/text'
 
 import { SAVED_PAGE_SIZE, type SearchNavigate } from './shared'

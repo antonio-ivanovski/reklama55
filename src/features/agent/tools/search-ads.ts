@@ -24,15 +24,12 @@ import {
   type SelectFilterControl,
 } from '#/lib/filters'
 import { formatPrice } from '#/lib/format'
-import { parseNumericAmount } from '#/lib/money'
-import { buildSearchQueryString, type SearchUrlState } from '#/lib/search-params'
-import { MKD_PER_EUR, applySmartQuery, cleanSearchState, parseSmartQuery } from '#/lib/smart-search'
+import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
 import { toPlainLine } from '#/lib/text'
 
 import {
   SEARCH_ITEMS_PAGE_SIZE,
   adCategoryLabel,
-  clampPriceValue,
   findCategory,
   findCity,
   resolveCategory,
@@ -45,33 +42,31 @@ import {
 const searchAdsInput = z.object({
   query: z
     .string()
-    .describe(
-      'Free-text keywords as the user said them; leave out category, place, and budget when supplied in their own fields.',
-    )
+    .describe('Keyword text only; put category, city, and numeric EUR budget in their own fields.')
     .optional(),
   category: z
     .string()
     .describe(
-      "Listing category name or id as the user said it (e.g. 'cars', 'apartments', '24'); the app resolves aliases and bilingual forms.",
+      "Category name from the taxonomy or numeric id (e.g. 'Cars', '24'); resolved against the taxonomy, no natural-language hints.",
     )
     .optional(),
   city: z
     .string()
     .describe(
-      "City name or id as the user said it (e.g. 'Skopje', 'Скопје', '1'); the app resolves bilingual spellings.",
+      "City name from the taxonomy or numeric id (e.g. 'Skopje', 'Скопје', '1'); resolved against the taxonomy, no natural-language hints.",
     )
     .optional(),
   price_min: z
-    .string()
-    .describe(
-      "Minimum price as phrased, with currency if given (e.g. 'from 5000 evra', 'над 30000 денари'); the app parses currency.",
-    )
+    .number()
+    .min(0)
+    .max(1_000_000_000)
+    .describe('Minimum price in whole euros, e.g. 5000.')
     .optional(),
   price_max: z
-    .string()
-    .describe(
-      "Maximum price as phrased, with currency if given (e.g. 'under 10000 evra', 'до 30000 денари'); the app parses currency.",
-    )
+    .number()
+    .min(0)
+    .max(1_000_000_000)
+    .describe('Maximum price in whole euros, e.g. 10000.')
     .optional(),
   filters: z
     .record(z.string(), z.string())
@@ -141,49 +136,6 @@ export interface SearchAdsToolDeps {
   getTaxonomy: (context: ToolContext) => Promise<Taxonomy>
   getSearchPageData: (state: SearchUrlState, context: ToolContext) => Promise<SearchPageData>
   getFilterSchema: (catId: number, context: ToolContext) => Promise<FilterSchema>
-}
-
-interface PriceParseInput {
-  raw: string
-  kind: 'min' | 'max'
-  taxonomy: Taxonomy
-}
-
-const BARE_PRICE_RE =
-  /^(?:(€|eur(?:o|s)?|evra|евра|евро|mkd|denari|денари|den|ден)\s*)?([+-]?\d[\d\s.,]*(?:\s*[kK])?)(?:\s*(€|eur(?:o|s)?|evra|евра|евро|mkd|denari|денари|den|ден))?$/iu
-
-function currencyTokenIsMkd(token: string | undefined): boolean {
-  if (!token) return false
-  return ['mkd', 'den', 'denari', 'ден', 'денари'].includes(token.trim().toLowerCase())
-}
-
-/**
- * Parses a price bound from raw user phrasing (smart search handles currency and
- * cues); falls back to a plain number in euros, with optional `k` shorthand.
- */
-export function parsePriceBound({ raw, kind, taxonomy }: PriceParseInput): number | null {
-  const text = raw.trim()
-  if (!text) return null
-  const parsed = parseSmartQuery(text, taxonomy)
-  const smartValue = kind === 'min' ? parsed.priceFrom : parsed.priceTo
-  if (smartValue !== null && smartValue > 0) return clampPriceValue(smartValue)
-
-  const bare = BARE_PRICE_RE.exec(text)
-  if (!bare) return null
-  const leadingCurrency = bare[1]
-  const rawNumber = (bare[2] ?? '').trim()
-  const trailingCurrency = bare[3]
-  if (!rawNumber) return null
-  const hasK = /[kK]$/u.test(rawNumber)
-  const numberText = rawNumber.replace(/\s*[kK]$/u, '')
-  const amount = parseNumericAmount(numberText)
-  if (amount === null || amount <= 0) return null
-  const withMultiplier = hasK ? amount * 1000 : amount
-  const currency = leadingCurrency ?? trailingCurrency
-  const euros = currencyTokenIsMkd(currency)
-    ? Math.round(withMultiplier / MKD_PER_EUR)
-    : Math.round(withMultiplier)
-  return euros > 0 ? clampPriceValue(euros) : null
 }
 
 function findFilterControl(schema: FilterSchema, key: string): FilterControl | undefined {
@@ -468,8 +420,6 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
       const query = (input.query ?? '').trim()
       const rawCategory = (input.category ?? '').trim()
       const rawCity = (input.city ?? '').trim()
-      const rawPriceMin = (input.price_min ?? '').trim()
-      const rawPriceMax = (input.price_max ?? '').trim()
       const filterInput = input.filters ?? {}
       const hasFilterInput = Object.keys(filterInput).length > 0
       const sort: SearchSort = input.sort === 'price_asc' ? 'price_asc' : 'newest'
@@ -510,43 +460,25 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
         resolvedCityId = city.id
       }
 
-      let priceFrom: number | undefined
-      if (rawPriceMin) {
-        const parsed = parsePriceBound({ raw: rawPriceMin, kind: 'min', taxonomy })
-        if (parsed === null) {
-          throw toolError(
-            `price_min '${truncateText(rawPriceMin, 60)}' could not be parsed. Try phrasing like 'from 5000 evra' or a number in euros.`,
-            'PRICE_INVALID',
-            false,
-          )
-        }
-        priceFrom = parsed
-      }
-
-      let priceTo: number | undefined
-      if (rawPriceMax) {
-        const parsed = parsePriceBound({ raw: rawPriceMax, kind: 'max', taxonomy })
-        if (parsed === null) {
-          throw toolError(
-            `price_max '${truncateText(rawPriceMax, 60)}' could not be parsed. Try phrasing like 'under 10000 evra' or a number in euros.`,
-            'PRICE_INVALID',
-            false,
-          )
-        }
-        priceTo = parsed
-      }
-
       const baseState: SearchUrlState = {}
       if (query) baseState.q = query
       if (resolvedCategoryId !== undefined) baseState.cat = resolvedCategoryId
       if (resolvedCityId !== undefined) baseState.city = resolvedCityId
-      if (priceFrom !== undefined) baseState.priceFrom = priceFrom
-      if (priceTo !== undefined) baseState.priceTo = priceTo
+      if (input.price_min !== undefined) baseState.priceFrom = Math.round(input.price_min)
+      if (input.price_max !== undefined) baseState.priceTo = Math.round(input.price_max)
+      if (
+        baseState.priceFrom !== undefined &&
+        baseState.priceTo !== undefined &&
+        baseState.priceFrom > baseState.priceTo
+      ) {
+        const swap = baseState.priceFrom
+        baseState.priceFrom = baseState.priceTo
+        baseState.priceTo = swap
+      }
       if (sort === 'price_asc') baseState.sort = 'price_asc'
       if (requestedPage > 1) baseState.page = requestedPage
 
-      const smartBase = applySmartQuery(baseState, taxonomy)
-      const effectiveCategoryId = smartBase.cat
+      const effectiveCategoryId = resolvedCategoryId
       const effectiveCategory =
         effectiveCategoryId !== undefined ? findCategory(taxonomy, effectiveCategoryId) : undefined
       const categoryName = effectiveCategory
@@ -554,11 +486,11 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
         : (resolvedCategoryLabel ?? 'this category')
 
       const hasCriterion =
-        Boolean(smartBase.q) ||
+        Boolean(baseState.q) ||
         effectiveCategoryId !== undefined ||
-        smartBase.city !== undefined ||
-        smartBase.priceFrom !== undefined ||
-        smartBase.priceTo !== undefined ||
+        baseState.city !== undefined ||
+        baseState.priceFrom !== undefined ||
+        baseState.priceTo !== undefined ||
         hasFilterInput
       if (!hasCriterion) {
         throw toolError(
@@ -592,7 +524,7 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
         resolvedFilters = resolveFilters(filterInput, schema, categoryName, locale)
       }
 
-      const requestState: SearchUrlState = { ...smartBase }
+      const requestState: SearchUrlState = { ...baseState }
       for (const [key, value] of Object.entries(resolvedFilters)) {
         Reflect.set(requestState, key, value)
       }
