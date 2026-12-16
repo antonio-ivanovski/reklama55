@@ -1,7 +1,6 @@
 import { tool } from 'ai'
 
 import {
-  AGENT_MAX_SEARCH_ITEMS,
   AGENT_MAX_SIMILAR_ITEMS,
   agentAdIdInputSchema,
   agentApplySearchInputSchema,
@@ -12,7 +11,6 @@ import {
   agentListCitiesInputSchema,
   agentSearchAdsInputSchema,
   agentSimilarAdsInputSchema,
-  isAgentPriceWithinBounds,
   redactAgentContactDetails,
   type AgentAdResult,
   type AgentApplySearchResult,
@@ -29,6 +27,13 @@ import {
   type AgentSimilarResult,
   type AgentToggleSavedResult,
 } from '#/lib/agent/chat'
+import {
+  buildNextSearchCursor,
+  decodeSearchCursor,
+  normalizeAgentPriceBounds,
+  selectSearchWindow,
+  type SearchCursorIssue,
+} from '#/lib/agent/search-window'
 import { CURATED_CATEGORIES, curatedCategoryTitle, getCuratedCategory } from '#/lib/catalog'
 import {
   buildCategoryIndex,
@@ -70,7 +75,6 @@ const MAX_AGENT_CATEGORIES = 30
 const MAX_AGENT_CITIES = 30
 const MAX_AGENT_SPECS = 3
 const MAX_DETAIL_SPECS = 8
-const MAX_ID = 1_000_000_000
 
 export class AgentToolInputError extends Error {
   constructor(message: string) {
@@ -245,6 +249,7 @@ async function resolveSearchState(
   },
   locale: Locale,
   taxonomy: Taxonomy,
+  loadFilterSchema: typeof getFilterSchema,
 ): Promise<{ state: SearchUrlState; filterSchema: FilterSchema }> {
   let categoryLabel = ''
   if (input.categoryId !== undefined) {
@@ -267,23 +272,9 @@ async function resolveSearchState(
   if (query) state.q = query.slice(0, 80)
   if (input.categoryId !== undefined) state.cat = input.categoryId
   if (input.cityId !== undefined) state.city = input.cityId
-  if (input.priceFrom !== undefined) {
-    const value = Math.min(Math.round(input.priceFrom), MAX_ID)
-    if (value > 0) state.priceFrom = value
-  }
-  if (input.priceTo !== undefined) {
-    const value = Math.min(Math.round(input.priceTo), MAX_ID)
-    if (value > 0) state.priceTo = value
-  }
-  if (
-    state.priceFrom !== undefined &&
-    state.priceTo !== undefined &&
-    state.priceFrom > state.priceTo
-  ) {
-    const swap = state.priceFrom
-    state.priceFrom = state.priceTo
-    state.priceTo = swap
-  }
+  const bounds = normalizeAgentPriceBounds(input.priceFrom, input.priceTo)
+  if (bounds.priceFrom !== undefined) state.priceFrom = bounds.priceFrom
+  if (bounds.priceTo !== undefined) state.priceTo = bounds.priceTo
   if (input.sort === 'price_asc') state.sort = 'price_asc'
   if (input.page !== undefined && input.page > 1) state.page = input.page
 
@@ -295,7 +286,7 @@ async function resolveSearchState(
         'Filters require a categoryId. Choose a category with list_categories first or omit filters.',
       )
     }
-    filterSchema = await getFilterSchema(state.cat)
+    filterSchema = await loadFilterSchema(state.cat)
     validateFilterKeys(rawFilters, filterSchema, categoryLabel || 'this category')
     if (filterSchema.controls.length === 0) {
       throw new AgentToolInputError(
@@ -313,10 +304,21 @@ async function resolveSearchState(
       Reflect.set(state, key, value)
     }
   } else if (state.cat !== undefined) {
-    filterSchema = await getFilterSchema(state.cat)
+    filterSchema = await loadFilterSchema(state.cat)
   }
 
   return { state: cleanSearchState(state), filterSchema }
+}
+
+const CURSOR_ERROR_MESSAGES: Record<SearchCursorIssue, string> = {
+  malformed:
+    'Cursor is not valid. Pass nextCursor from a previous search_ads response unchanged, or omit cursor.',
+  'unsupported-version':
+    'Cursor version is no longer supported. Run search_ads again without cursor to get a fresh nextCursor.',
+  'out-of-range':
+    'Cursor points outside the supported result window. Run search_ads again without cursor to get a fresh nextCursor.',
+  'criteria-mismatch':
+    'Cursor does not match these search criteria. Reuse nextCursor with the exact same criteria, or omit cursor to start a new search.',
 }
 
 function safeUpstreamError(message: string): Error {
@@ -332,16 +334,41 @@ async function withSafeToolErrors<T>(run: () => Promise<T>, fallbackMessage: str
   }
 }
 
-export function createAgentTools(locale: Locale) {
+export interface AgentToolDependencies {
+  searchAds?: typeof searchAds
+  getTaxonomy?: typeof getTaxonomy
+  getFilterSchema?: typeof getFilterSchema
+}
+
+export function createAgentTools(locale: Locale, dependencies: AgentToolDependencies = {}) {
+  const runSearchAds = dependencies.searchAds ?? searchAds
+  const loadTaxonomy = dependencies.getTaxonomy ?? getTaxonomy
+  const loadFilterSchema = dependencies.getFilterSchema ?? getFilterSchema
+
   const searchAdsTool = tool({
     description:
-      'Search public classifieds listings by keyword and explicit structured filters. Resolve category/city ids with list_categories/list_cities and filter values with get_filter_options first. Returns compact listings with ids, prices and canonical url. Never invent listings.',
+      'Search public classifieds listings by keyword and explicit structured filters. Resolve category/city ids with list_categories/list_cities and filter values with get_filter_options first. Returns compact listings with ids, prices, canonical url, returnedCount, nextCursor and upstream total fields. To continue results, pass nextCursor back as cursor with the exact same criteria. Never invent listings.',
     inputSchema: agentSearchAdsInputSchema,
     execute: async (input): Promise<AgentSearchResult> =>
       await withSafeToolErrors(async () => {
-        const taxonomy = await getTaxonomy()
-        const { state, filterSchema } = await resolveSearchState(input, locale, taxonomy)
-        const result = await searchAds(searchStateToParams(state))
+        const taxonomy = await loadTaxonomy()
+        const { state, filterSchema } = await resolveSearchState(
+          input,
+          locale,
+          taxonomy,
+          loadFilterSchema,
+        )
+        let offset = 0
+        if (input.cursor !== undefined) {
+          const decoded = decodeSearchCursor(input.cursor, state)
+          if (!decoded.ok) {
+            throw new AgentToolInputError(CURSOR_ERROR_MESSAGES[decoded.reason])
+          }
+          offset = decoded.offset
+          if (decoded.page > 1) state.page = decoded.page
+          else delete state.page
+        }
+        const result = await runSearchAds(searchStateToParams(state))
         const applied: AgentSearchApplied = {
           sort: state.sort === 'price_asc' ? 'price_asc' : 'newest',
         }
@@ -361,23 +388,31 @@ export function createAgentTools(locale: Locale) {
         )
         if (filterLabels.length > 0) applied.filters = filterLabels.slice(0, 6)
 
-        const seenIds = new Set<number>()
-        const matchingItems = result.items.filter((ad) => {
-          if (seenIds.has(ad.id)) return false
-          seenIds.add(ad.id)
-          return isAgentPriceWithinBounds(ad.price, state.priceFrom, state.priceTo)
+        const selection = selectSearchWindow({
+          items: result.items,
+          page: result.page,
+          total: result.total,
+          totalPages: result.totalPages,
+          bounds: { priceFrom: state.priceFrom, priceTo: state.priceTo },
+          offset,
+        })
+        const items = selection.items.map((ad) => toAgentListing(ad, locale))
+        const nextCursor = buildNextSearchCursor({
+          criteria: state,
+          selection,
+          returnedCount: items.length,
         })
         const payload: AgentSearchResult = {
-          total: result.total,
-          page: result.page,
-          totalPages: result.totalPages,
-          items: matchingItems
-            .slice(0, AGENT_MAX_SEARCH_ITEMS)
-            .map((ad) => toAgentListing(ad, locale)),
+          total: selection.sourceTotal,
+          page: selection.sourcePage,
+          totalPages: selection.sourceTotalPages,
+          items,
+          returnedCount: items.length,
+          ...(nextCursor !== null ? { nextCursor } : {}),
           applied,
           url: `/${locale}/search${buildSearchQueryString(state)}`,
         }
-        if (result.total === 0 || payload.items.length === 0) {
+        if (payload.total === 0 || payload.items.length === 0) {
           payload.suggestions = buildSuggestions(applied)
         }
         return payload
@@ -417,7 +452,7 @@ export function createAgentTools(locale: Locale) {
     inputSchema: agentGetFilterOptionsInputSchema,
     execute: async (input): Promise<AgentFilterOptionsResult> =>
       await withSafeToolErrors(async () => {
-        const taxonomy = await getTaxonomy()
+        const taxonomy = await loadTaxonomy()
         const category = findCategory(taxonomy, input.categoryId)
         if (!category) {
           throw new AgentToolInputError(
@@ -425,7 +460,7 @@ export function createAgentTools(locale: Locale) {
           )
         }
         const categoryLabel = categoryOptionLabel(locale, category)
-        const schema = await getFilterSchema(category.id)
+        const schema = await loadFilterSchema(category.id)
 
         if (!input.controlKey) {
           const controls = schema.controls
@@ -539,7 +574,7 @@ export function createAgentTools(locale: Locale) {
     inputSchema: agentListCategoriesInputSchema,
     execute: async (input): Promise<AgentCategoriesResult> =>
       await withSafeToolErrors(async () => {
-        const taxonomy = await getTaxonomy()
+        const taxonomy = await loadTaxonomy()
         if (input.parentId !== undefined) {
           const parent = findCategory(taxonomy, input.parentId)
           if (!parent) {
@@ -605,7 +640,7 @@ export function createAgentTools(locale: Locale) {
     inputSchema: agentListCitiesInputSchema,
     execute: async (input): Promise<AgentCitiesResult> =>
       await withSafeToolErrors(async () => {
-        const taxonomy = await getTaxonomy()
+        const taxonomy = await loadTaxonomy()
         const query = (input.query ?? '').trim()
         let cities = rootCities(taxonomy)
         if (query) {

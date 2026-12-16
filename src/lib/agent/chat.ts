@@ -113,12 +113,23 @@ export const agentSearchAdsInputSchema = z.object({
     )
     .optional(),
   page: z.number().int().min(1).max(500).describe('Result page, starting at 1.').optional(),
+  cursor: z
+    .string()
+    .trim()
+    .max(64)
+    .describe(
+      'Continuation cursor from a previous search_ads nextCursor. Reuse with identical criteria; supersedes page.',
+    )
+    .optional(),
   filters: agentFiltersSchema
     .describe('Property filter values keyed by keys from get_filter_options.')
     .optional(),
 })
 
-export const agentApplySearchInputSchema = agentSearchAdsInputSchema.omit({ page: true })
+export const agentApplySearchInputSchema = agentSearchAdsInputSchema.omit({
+  page: true,
+  cursor: true,
+})
 
 export const agentAdIdInputSchema = z.object({
   adId: z.number().int().positive().max(MAX_ID).describe('Listing id from prior tool results.'),
@@ -219,6 +230,8 @@ export interface AgentSearchResult {
   page: number
   totalPages: number
   items: AgentListing[]
+  returnedCount: number
+  nextCursor?: string
   applied: AgentSearchApplied
   suggestions?: string[]
   url: string
