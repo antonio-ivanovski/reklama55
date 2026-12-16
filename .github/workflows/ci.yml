@@ -48,16 +48,16 @@ jobs:
           bun-version-file: .bun-version
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Apply D1 migrations
-        run: bunx wrangler d1 migrations apply reklama55-accounts --remote
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Prepare deploy config
         run: |
           bun -e "import { readFileSync, writeFileSync } from 'node:fs'; const source = readFileSync('wrangler.jsonc', 'utf8'); const id = process.env.CLOUDFLARE_D1_DATABASE_ID?.trim(); if (!id) throw new Error('CLOUDFLARE_D1_DATABASE_ID secret is required'); const placeholder = '00000000-0000-0000-0000-000000000000'; if (!source.includes(placeholder)) throw new Error('D1 placeholder missing from wrangler.jsonc'); writeFileSync('wrangler.deploy.jsonc', source.replace(placeholder, id));"
         env:
           CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+      - name: Apply D1 migrations
+        run: bunx wrangler d1 migrations apply reklama55-accounts --remote --config wrangler.deploy.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Deploy to Cloudflare Workers
         run: bun run build && bunx wrangler deploy --config wrangler.deploy.jsonc
         env:
