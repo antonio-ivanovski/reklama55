@@ -24,7 +24,11 @@ import {
 import { getAdById, getAdEnrichment, getSimilarAds } from '#/server/services/ads.server'
 import { getFilterSchema } from '#/server/services/filters.server'
 import { getPriceContextForAd } from '#/server/services/price-context.server'
-import { searchAds } from '#/server/services/search.server'
+import {
+  SearchStreamCursorError,
+  searchStream,
+  splitPromoted,
+} from '#/server/services/search.server'
 import { findCategoryById, getTaxonomy } from '#/server/services/taxonomy.server'
 
 import { accountApp } from './account'
@@ -278,6 +282,7 @@ apiApp.get('/api/v1/search', async (c) => {
     const url = new URL(c.req.url)
     const parsed = parseSearchUrl(Object.fromEntries(url.searchParams.entries()))
     delete parsed.view
+    const cursorRaw = url.searchParams.get('cursor')
 
     const effective = cleanSearchState(parsed)
     if (effective.cat) {
@@ -287,30 +292,39 @@ apiApp.get('/api/v1/search', async (c) => {
     const filterSchema = effective.cat ? await getFilterSchema(effective.cat) : null
     const validFilters = sanitizeFiltersWithSchema(extractFilters(effective), filterSchema)
     const validated = withoutPropertyFilters(effective)
-    Object.assign(validated, validFilters)
+    for (const [key, value] of Object.entries(validFilters)) {
+      validated[key as `f${string}`] = value
+    }
 
     const params = searchStateToParams(validated)
-    const result = await searchAds(params)
+    const stream = await searchStream({
+      criteria: validated,
+      cursor: cursorRaw,
+      limit: 45,
+    })
     const state: SearchUrlState = validated
+    const { promoted, organic } = splitPromoted(stream.items)
 
     return c.json(
       {
         query: state,
         sort: params.sort,
-        page: result.page,
-        pageSize: result.pageSize,
-        total: result.total,
-        totalPages: result.totalPages,
+        total: stream.total,
+        nextCursor: stream.nextCursor,
+        windowCapped: stream.windowCapped,
         counts: {
-          promoted: result.promoted.length,
-          organic: result.organic.length,
+          promoted: promoted.length,
+          organic: organic.length,
         },
-        items: result.items,
+        items: stream.items,
       },
       200,
       { 'Cache-Control': 'public, max-age=60' },
     )
   } catch (error) {
+    if (error instanceof SearchStreamCursorError) {
+      return jsonError(c, 400, 'INVALID_CURSOR', error.message)
+    }
     return handleApiError(c, error, '/api/v1/search')
   }
 })

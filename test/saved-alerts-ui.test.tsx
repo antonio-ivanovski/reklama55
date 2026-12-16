@@ -382,7 +382,7 @@ describe('Search alerts without saving', () => {
     const backend = accountBackend(emptyState())
     const user = userEvent.setup()
     renderWithQuery(
-      <SaveSearchButton locale="mk" search={{ q: 'bmw', page: 3, view: 'grid' }} label="„bmw“" />,
+      <SaveSearchButton locale="mk" search={{ q: 'bmw', view: 'grid' }} label="„bmw“" />,
     )
 
     const save = screen.getByRole('button', { name: 'Зачувај пребарување' })
@@ -471,7 +471,7 @@ describe('Saved search alert affordances and return context', () => {
     renderWithQuery(
       <SaveSearchButton
         locale="mk"
-        search={{ page: 3, view: 'grid', sort: 'price_asc' }}
+        search={{ view: 'grid', sort: 'price_asc' }}
         label="all listings"
       />,
     )

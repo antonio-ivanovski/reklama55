@@ -1,4 +1,4 @@
-import type { AdDetail, AdSummary, CurrencyCode, Locale, SearchResult } from './domain'
+import type { AdDetail, AdSummary, CurrencyCode, Locale } from './domain'
 import { t } from './i18n'
 import {
   FILTER_KEY_PATTERN,
@@ -55,6 +55,7 @@ export interface VisibleSearchSource {
   items?: readonly AdSummary[]
   promoted?: readonly AdSummary[]
   organic?: readonly AdSummary[]
+  timeline?: readonly import('./domain').SearchTimelineEntry[]
 }
 
 /** Deduplicates listings by ad id while preserving first-seen order. */
@@ -78,10 +79,23 @@ export function dedupeAdsById<T extends { id: number }>(ads: readonly T[]): T[] 
 export function visibleSearchAds(result: VisibleSearchSource, limit?: number): AdSummary[] {
   const promoted = result.promoted ?? []
   const organic = result.organic ?? []
+  const timelineAds =
+    result.timeline && result.timeline.length > 0
+      ? [
+          ...result.timeline.flatMap((entry) =>
+            entry.kind === 'ad' && entry.ad.badges.promoted ? [entry.ad] : [],
+          ),
+          ...result.timeline.flatMap((entry) =>
+            entry.kind === 'ad' && !entry.ad.badges.promoted ? [entry.ad] : [],
+          ),
+        ]
+      : []
   const source =
     promoted.length > 0 || organic.length > 0
       ? [...promoted, ...organic, ...(result.items ?? [])]
-      : (result.items ?? [])
+      : timelineAds.length > 0
+        ? timelineAds
+        : (result.items ?? [])
   const unique = dedupeAdsById(source)
   if (limit === undefined) return unique
   const capped = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : unique.length
@@ -89,7 +103,10 @@ export function visibleSearchAds(result: VisibleSearchSource, limit?: number): A
 }
 
 /** Deduped promoted/organic split matching the rendered search page order. */
-export function splitVisibleSearchAds(result: Pick<SearchResult, 'promoted' | 'organic'>): {
+export function splitVisibleSearchAds(result: {
+  promoted: readonly AdSummary[]
+  organic: readonly AdSummary[]
+}): {
   promoted: AdSummary[]
   organic: AdSummary[]
 } {
@@ -167,8 +184,7 @@ function isFilterKey(key: string): key is `f${string}` {
 
 /**
  * Canonical search state: drops the presentation-only `view` and `sort`
- * params, keeps query/filters and keeps `page` only when it is not the first
- * page.
+ * params, keeps query/filters.
  */
 export function normalizeCanonicalSearch(state: SearchUrlState): SearchUrlState {
   const next: SearchUrlState = {}
@@ -177,7 +193,6 @@ export function normalizeCanonicalSearch(state: SearchUrlState): SearchUrlState 
   if (state.city) next.city = state.city
   if (state.priceFrom) next.priceFrom = state.priceFrom
   if (state.priceTo) next.priceTo = state.priceTo
-  if (state.page && state.page > 1) next.page = state.page
   for (const [key, value] of Object.entries(state)) {
     if (!isFilterKey(key)) continue
     if (typeof value !== 'string' || !FILTER_VALUE_PATTERN.test(value)) continue
@@ -188,14 +203,13 @@ export function normalizeCanonicalSearch(state: SearchUrlState): SearchUrlState 
 
 /**
  * Search landings are indexable only when they are clean discovery states:
- * no keyword query, price bounds, property filters, non-default sort, page > 1,
- * or combined category + city. The presentation-only `view` param is ignored.
+ * no keyword query, price bounds, property filters, non-default sort, or
+ * combined category + city. The presentation-only `view` param is ignored.
  */
 export function isIndexableSearchState(state: SearchUrlState = {}): boolean {
   if (state.q && state.q.trim()) return false
   if (state.priceFrom || state.priceTo) return false
   if (state.sort && state.sort !== 'newest') return false
-  if (state.page && state.page > 1) return false
   if (state.cat && state.city) return false
   for (const [key, value] of Object.entries(state)) {
     if (!isFilterKey(key)) continue

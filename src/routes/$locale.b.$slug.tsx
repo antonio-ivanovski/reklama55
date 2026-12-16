@@ -13,7 +13,7 @@ import {
   brandHubVisibleItems,
   resolveBrandHub,
 } from '#/lib/brand-hubs'
-import type { Locale, SearchResult } from '#/lib/domain'
+import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
 import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
 import { getBrandHubData } from '#/server/public.functions'
@@ -75,17 +75,14 @@ function BrandHubRoute() {
   const raw = Route.useParams().locale
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   const { seed, result, filterSchema, category } = Route.useLoaderData()
-  // Loader payload omits duplicated flat items; the shared hub component only
-  // reads total + promoted/organic via visibleSearchAds, so satisfy its prop type.
-  const pageResult: SearchResult = { ...result, items: [] }
   return (
     <>
-      <JsonLd data={brandHubJsonLd(locale, seed, brandHubVisibleItems(pageResult))} />
+      <JsonLd data={brandHubJsonLd(locale, seed, brandHubVisibleItems(result))} />
       <BrandHubPage
         locale={locale}
         seed={seed}
         category={category}
-        result={pageResult}
+        result={result}
         filterSchema={filterSchema}
       />
     </>

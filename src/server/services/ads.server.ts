@@ -3,7 +3,7 @@ import type {
   AdSummary,
   Category,
   RowEnrichment,
-  SearchPageResult,
+  SearchHubResult,
   Taxonomy,
 } from '#/lib/domain'
 import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
@@ -17,7 +17,7 @@ import { adDetailResponseSchema } from '#/server/upstream/raw'
 
 import { getFilterSchema } from './filters.server'
 import { priceContextForCategoryPath } from './price-plausibility.server'
-import { searchAds, toSearchPageResult } from './search.server'
+import { searchAds, toHubSearchResult } from './search.server'
 import { getTaxonomy, resolveCategoryPathFromBreadcrumb } from './taxonomy.server'
 
 export const AD_DETAIL_TTL_SECONDS = 600
@@ -187,7 +187,7 @@ export type BrandHubSearchData =
   | { available: false }
   | {
       available: true
-      result: SearchPageResult
+      result: SearchHubResult
       filterSchema: FilterSchema
       category: Category | null
     }
@@ -209,14 +209,14 @@ export async function getBrandHubSearchData(
   const category = taxonomy.categories.find((item) => item.id === input.cat) ?? null
   return {
     available: true,
-    result: toSearchPageResult(result),
+    result: toHubSearchResult(result),
     filterSchema,
     category,
   }
 }
 
 export interface CategoryHubSearchData {
-  result: SearchPageResult
+  result: SearchHubResult
   taxonomy: Taxonomy
   state: SearchUrlState
 }
@@ -232,5 +232,5 @@ export async function getCategoryHubSearchData(categoryId: number): Promise<Cate
     searchAds(searchStateToParams(state)),
     getTaxonomy(),
   ])
-  return { result: toSearchPageResult(result), taxonomy, state }
+  return { result: toHubSearchResult(result), taxonomy, state }
 }

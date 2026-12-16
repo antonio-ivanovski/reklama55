@@ -38,15 +38,9 @@
             "enum": ["newest", "price_asc"],
             "description": "Result order; use price_asc when the user asks for cheapest or lowest price first, otherwise newest."
           },
-          "page": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 500,
-            "description": "Result page to show, starting at 1 (up to 500); each search page holds 45 listings and the tool returns up to 8 compact items."
-          },
           "cursor": {
             "type": "string",
-            "description": "Continuation cursor from a previous search_ads next_cursor; repeat the same search fields and omit page."
+            "description": "Continuation cursor from a previous search_ads next_cursor; repeat the same search fields."
           }
         },
         "anyOf": [
@@ -63,23 +57,11 @@
         "properties": {
           "total_count": {
             "type": "integer",
-            "description": "Total source listings matching the applied search before page bounds filtering"
+            "description": "Unverified upstream source total for the applied search"
           },
           "returned_count": {
             "type": "integer",
-            "description": "Listings actually included in this response after bounds filtering and sizing"
-          },
-          "page": {
-            "type": "integer",
-            "description": "Current source results page, starting at 1 (capped at 500)"
-          },
-          "page_size": {
-            "type": "integer",
-            "description": "Maximum compact listings returned per response"
-          },
-          "total_pages": {
-            "type": "integer",
-            "description": "Total source result pages available for this search"
+            "description": "Eligible listings actually included in this response after price filtering and sizing"
           },
           "items": {
             "type": "array",
@@ -140,9 +122,6 @@
         "required": [
           "total_count",
           "returned_count",
-          "page",
-          "page_size",
-          "total_pages",
           "items",
           "applied",
           "url"

@@ -201,11 +201,10 @@ describe('BrowseRail category navigation', () => {
     expect(screen.queryByRole('searchbox')).toBeNull()
   })
 
-  test('top-level row clears property filters and page while keeping base options', async () => {
+  test('top-level row clears property filters while keeping base options', async () => {
     const state: SearchUrlState = {
       q: 'bmw',
       view: 'grid',
-      page: 2,
       f38: '311',
     }
     await renderRail(<BrowseRail locale="mk" taxonomy={taxonomy} state={state} />, '/mk/search')
@@ -216,7 +215,6 @@ describe('BrowseRail category navigation', () => {
     expect(params.get('q')).toBe('bmw')
     expect(params.get('view')).toBe('grid')
     expect(params.get('f38')).toBeNull()
-    expect(params.get('page')).toBeNull()
     expect(vehicles.querySelector('img')?.getAttribute('aria-hidden')).toBe('true')
 
     const property = screen.getByRole('link', { name: 'Недвижности' })
@@ -225,7 +223,7 @@ describe('BrowseRail category navigation', () => {
 })
 
 describe('toggleSelectFilterState', () => {
-  test('sets a filter, keeps base options and drops page', () => {
+  test('sets a filter and keeps base options', () => {
     const state: SearchUrlState = {
       q: 'bmw',
       cat: 24,
@@ -234,7 +232,6 @@ describe('toggleSelectFilterState', () => {
       priceTo: 15000,
       sort: 'price_asc',
       view: 'grid',
-      page: 3,
       f31: '84',
     }
     expect(toggleSelectFilterState(state, brandModelSchema, 'f38', '311')).toEqual({
@@ -269,7 +266,7 @@ describe('toggleSelectFilterState', () => {
   })
 
   test('changing a brand clears a model tied to the previous brand', () => {
-    const state: SearchUrlState = { cat: 24, f31: '84', f32: '321', page: 2 }
+    const state: SearchUrlState = { cat: 24, f31: '84', f32: '321' }
     expect(toggleSelectFilterState(state, brandModelSchema, 'f31', '85')).toEqual({
       cat: 24,
       f31: '85',

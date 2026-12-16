@@ -147,37 +147,43 @@ afterEach(() => {
 })
 
 describe('light search page payload', () => {
-  test('drops duplicated items and never blocks on SSR ad-detail enrichment', async () => {
+  test('streams lean timeline entries and never blocks on SSR ad-detail enrichment', async () => {
+    totalPages = 1
     searchRows = [row(301), row(302, { isTopAd: true, title: 'Promoted 302' }), row(303)]
     const data = await loadSearchPageViewData({ cat: 24 })
 
     expect('items' in data.result).toBe(false)
     expect(Object.keys(data).toSorted()).toEqual(['filterSchema', 'result', 'state', 'taxonomy'])
     expect(Object.keys(data.result).toSorted()).toEqual([
-      'organic',
-      'page',
-      'pageSize',
-      'promoted',
+      'nextCursor',
+      'timeline',
       'total',
-      'totalPages',
+      'windowCapped',
     ])
-    expect(data.result.promoted.map((item) => item.id)).toEqual([302])
-    expect(data.result.organic.map((item) => item.id)).toEqual([301, 303])
+    const timelineAds = data.result.timeline.flatMap((entry) =>
+      entry.kind === 'ad' ? [entry.ad] : [],
+    )
+    expect(timelineAds.map((item) => item.id)).toEqual([301, 302, 303])
+    expect(timelineAds.find((item) => item.id === 302)?.badges.promoted).toBe(true)
     expect(data.result.total).toBe(45)
-    expect(data.result.totalPages).toBe(2)
+    expect(data.result.nextCursor).toBeNull()
+    expect(data.result.windowCapped).toBe(false)
     expect(JSON.stringify(data.result)).not.toContain('"items"')
 
     expect(withSuffix('/Search')).toHaveLength(1)
     expect(withPath('/GetAdById/')).toHaveLength(0)
   })
 
-  test('full search loader keeps flat items for the WebMCP tool without enrichments', async () => {
+  test('full search loader returns initial batch with per-item cursors for the WebMCP tool', async () => {
     searchRows = [row(311), row(312, { isTopAd: true })]
     const data = await loadSearchPageData({ cat: 24 })
 
-    expect(data.result.items.map((item) => item.id)).toEqual([311, 312])
-    expect(data.result.promoted.map((item) => item.id)).toEqual([312])
-    expect(data.result.organic.map((item) => item.id)).toEqual([311])
+    const timelineAds = data.result.timeline.flatMap((entry) =>
+      entry.kind === 'ad' ? [entry.ad] : [],
+    )
+    expect(timelineAds.map((item) => item.id)).toEqual([311, 312])
+    expect(data.itemCursors).toHaveLength(2)
+    expect(data.itemCursors?.[1]).toBe(data.result.nextCursor)
     expect(withPath('/GetAdById/')).toHaveLength(0)
   })
 })

@@ -9,8 +9,14 @@ import {
   trimAgentMessagesForRequest,
 } from '#/lib/agent/conversations'
 import { measureOutput } from '#/lib/agent/format'
-import type { AdSummary, SearchResult, Taxonomy } from '#/lib/domain'
+import type { AdSummary, Taxonomy } from '#/lib/domain'
 import type { FilterControl, FilterSchema } from '#/lib/filters'
+import type { SearchUrlState } from '#/lib/search-params'
+import {
+  decodeSearchCursor,
+  scanVisibleSearchBatch,
+  type SearchSourcePage,
+} from '#/lib/search-stream'
 import { parseAgentChatRequest } from '#/server/agent/chat.server'
 import { buildAgentSystemPrompt } from '#/server/agent/prompt.server'
 import { AGENT_CHAT_TOOL_OUTPUT_BUDGET, createAgentTools } from '#/server/agent/tools.server'
@@ -25,6 +31,31 @@ async function executeToolResult<T extends object>(
   const resolved = await result
   if (Symbol.asyncIterator in resolved) throw new Error('Expected non-streaming tool output')
   return resolved
+}
+
+function fakeStreamPages(
+  pages: Record<number, SearchSourcePage<AdSummary>>,
+  totalPages: number,
+): (input: {
+  criteria: SearchUrlState
+  cursor?: string | null
+  limit?: number
+}) => Promise<Awaited<ReturnType<typeof scanVisibleSearchBatch<AdSummary>>>> {
+  return async (input) => {
+    let start = { page: 1, offset: 0 }
+    if (input.cursor) {
+      const decoded = decodeSearchCursor(input.cursor, input.criteria, 'visible')
+      if (!decoded.ok) throw new Error(`unexpected cursor ${decoded.reason}`)
+      start = { page: decoded.page, offset: decoded.offset }
+    }
+    return await scanVisibleSearchBatch<AdSummary>({
+      criteria: input.criteria,
+      start,
+      limit: input.limit,
+      getPage: async (page) =>
+        pages[page] ?? { items: [], total: pages[1]?.total ?? 0, totalPages },
+    })
+  }
 }
 
 function userMessage(id: string, text: string): UIMessage {
@@ -351,19 +382,10 @@ describe('server chat tool output budget and label handling', () => {
 
   test('shrinks search_ads output under budget while preserving returnedCount and cursor', async () => {
     const items = Array.from({ length: 10 }, (_, index) => adSummary(700000 + index))
-    const resultSet: SearchResult = {
-      items,
-      total: 100,
-      totalPages: 10,
-      page: 1,
-      pageSize: 45,
-      promoted: [],
-      organic: items,
-    }
     const tools = createAgentTools('en', {
       getTaxonomy: async () => taxonomy,
       getFilterSchema: async () => ({ categoryId: 24, controls: [] }),
-      searchAds: async () => resultSet,
+      searchStream: fakeStreamPages({ 1: { items, total: 100, totalPages: 10 } }, 10),
     })
     const result = await executeToolResult(
       tools.search_ads.execute(
@@ -376,6 +398,21 @@ describe('server chat tool output budget and label handling', () => {
     expect(result.items.length).toBeGreaterThan(0)
     expect(result.items.length).toBeLessThan(8)
     expect(result.nextCursor).toBeTruthy()
+    const resumedCursor = result.nextCursor ?? ''
+    expect(decodeSearchCursor(resumedCursor, { q: 'Passat', cat: 24 }, 'visible')).toEqual({
+      ok: true,
+      mode: 'visible',
+      page: 1,
+      offset: result.items.length,
+    })
+    const resumed = await executeToolResult(
+      tools.search_ads.execute(
+        { query: 'Passat', categoryId: 24, cursor: resumedCursor },
+        { toolCallId: 'test-2', messages: [], context: {} },
+      ),
+    )
+    // Resumption starts at the first listing omitted by the shrink (no skips).
+    expect(resumed.items[0]?.id).toBe(items[result.items.length]?.id)
     const serialized = JSON.stringify(result)
     expect(serialized).not.toContain('marko@example.mk')
     expect(serialized).not.toContain('+389')
@@ -396,15 +433,7 @@ describe('server chat tool output budget and label handling', () => {
     const tools = createAgentTools('en', {
       getTaxonomy: async () => taxonomy,
       getFilterSchema: async () => ({ categoryId: 24, controls: [] }),
-      searchAds: async () => ({
-        items,
-        total: 30,
-        totalPages: 3,
-        page: 1,
-        pageSize: 45,
-        promoted: [],
-        organic: items,
-      }),
+      searchStream: fakeStreamPages({ 1: { items, total: 30, totalPages: 3 } }, 3),
     })
     const result = await executeToolResult(
       tools.search_ads.execute(

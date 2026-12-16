@@ -10,7 +10,7 @@ import {
   categoryHubTitle,
   resolveCategoryHub,
 } from '#/lib/category-hubs'
-import type { Locale, SearchResult } from '#/lib/domain'
+import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
 import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
 import { getCategoryHubData } from '#/server/public.functions'
@@ -63,16 +63,13 @@ function CategoryHubRoute() {
   const raw = Route.useParams().locale
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   const { category, data } = Route.useLoaderData()
-  // Loader payload omits duplicated flat items; the shared hub component only
-  // reads total + promoted/organic via visibleSearchAds, so satisfy its prop type.
-  const result: SearchResult = { ...data.result, items: [] }
   return (
     <>
-      <JsonLd data={categoryHubJsonLd(locale, category, result)} />
+      <JsonLd data={categoryHubJsonLd(locale, category, data.result)} />
       <CategoryHubPage
         locale={locale}
         category={category}
-        result={result}
+        result={data.result}
         taxonomy={data.taxonomy}
         state={data.state}
       />

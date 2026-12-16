@@ -204,7 +204,6 @@ describe('category hub light loader', () => {
     expect(data.result.organic.map((item) => item.id)).toEqual([201, 201])
     expect(data.result.promoted.map((item) => item.id)).toEqual([202])
     expect(data.result.total).toBe(45)
-    expect(data.result.totalPages).toBe(2)
 
     const searchCalls = pathsEndingWith('/Search')
     expect(searchCalls).toHaveLength(1)

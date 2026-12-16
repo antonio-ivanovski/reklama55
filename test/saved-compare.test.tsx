@@ -210,11 +210,7 @@ describe('AdActions', () => {
     const user = userEvent.setup()
     render(
       withQuery(
-        <SaveSearchButton
-          locale="mk"
-          search={{ q: 'bmw', cat: 24, view: 'grid', page: 3 }}
-          label="„bmw“"
-        />,
+        <SaveSearchButton locale="mk" search={{ q: 'bmw', cat: 24, view: 'grid' }} label="„bmw“" />,
       ),
     )
 

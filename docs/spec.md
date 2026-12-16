@@ -71,8 +71,9 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   remaining top-level categories, client-only recent searches / recently viewed section,
   promoted/featured strip (labeled), recently added listings, and live ad count.
 - Search: URL-driven state (`q`, `cat`, `city`, `priceFrom`, `priceTo`, dynamic `f*` property
-  filters, `sort`, `view`, `page`); 45 results/page; **rows view is the default** with optional grid
-  toggle; single filter rail card on desktop, full-height filter sheet on mobile; **BrowseRail** is
+  filters, `sort`, `view`); criteria-bound cursor stream with a Load more button (up to 45 visible
+  items per web batch, no numbered pagination; legacy `?page=` links are ignored/canonicalized);
+  **rows view is the default** with optional grid toggle; single filter rail card on desktop, full-height filter sheet on mobile; **BrowseRail** is
   a category-only rail (top-level tiles, or sibling/child tiles with a leading “Сите/All” parent
   tile) and never duplicates property facets. All property facets live in `FilterForm`: compact
   category picker (branching tree from the active branch with breadcrumb, rich tile visuals and
@@ -84,10 +85,13 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   the mobile sheet batches edits behind a sticky `Прикажи резултати` + Clear footer. Searchable
   filters put the search input first in the options popover; the brand+model combobox searches
   pairs across brands and models and keeps brand drill-down open. One results toolbar holds
-  count/page info, sort, list/grid toggle, save search and compact removable active-filter chips +
-  clear all; promoted and organic sections use calm text labels + hairline separation; organic
-  results paginated; price ascending option; zero-result recovery links (clear
-  price/city/category/query).
+  source total and loaded visible counts, sort, list/grid toggle, save search and compact removable
+  active-filter chips + clear all; Load more appends deduped entries with loading/error retry/end
+  states; promoted and organic sections use calm text labels + hairline separation; when a price
+  range or `price_asc` sort is active, contiguous runs of unusable-price listings render as
+  minimalist full-width hidden-segment dividers („N огласи со невалидна цена“ / “N listings with
+  invalid price”) that expand lazily inline and stay out of eligible results; price ascending
+  option; zero-result recovery links (clear price/city/category/query).
 - Listing rows and grid cards: progressive gallery (low-res first, lazy full-res upgrade, inline
   carousel/lightbox; row cards show one main photo + counter + arrows without a thumbnail strip);
   **`SpecLine`** compact inline metadata row with tiny value visuals (logo, body silhouette,
@@ -168,8 +172,9 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 
 ## Search
 
-- API maps: `q`, `cat`, `city`, `page` (45/page), `priceFrom`, `priceTo`, `SortByPrice=1`,
-  `f<id>=<v>`, `f<id>_from/to`.
+- API maps: `q`, `cat`, `city`, `priceFrom`, `priceTo`, `SortByPrice=1`, `f<id>=<v>`,
+  `f<id>_from/to` (upstream source pages are internal cursor state; public search/API/MCP/AI/WebMCP
+  surfaces use criteria-bound cursors with 45-item web batches and bounded scans).
 - The search box is plain keyword text; category, city, budget and property filters are explicit
   structured fields displayed as removable chips and applied through URL state. Natural-language
   requests are handled by the AI assistant, which resolves taxonomy ids and schema-validated filter
@@ -265,7 +270,7 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 
 - Same-origin streaming endpoint `POST /api/agent/chat` (not part of the public API, OpenAPI, CORS or MCP) with `Cache-Control: no-store`, same-origin `Origin`/`Sec-Fetch-Site` checks, a byte-bounded 96 KB request reader, validated/replayed UI history (bounded to 30 messages / 20k text chars / 40k serialized payload, whole-turn trimming) and `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed).
 - Uses AI SDK 7 (`streamText`, bounded multi-step tool loop, UI message streams) with the OpenCode Go provider: model `deepseek-v4.1-flash`, low reasoning effort, stable per-conversation session id sent as `x-opencode-session`, own User-Agent, and server-only `OPENCODE_API_KEY` env secret. An `AGENT_ENABLED=false` kill switch disables chat. The shared runtime policy caps interactive chat at 8 steps, 12 server tool calls per run (parallel-safe request-local guard), 1,400 output tokens and 60s total with per-step/tool timeouts; the final step is forced text-only so complex lookups still end with a concise answer. Completion logs contain bounded usage and timing aggregates only.
-- Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; contact details in listing text are redacted from tool output and listing content is untrusted data. `search_ads` accepts bilingual category/city names or ids, resolves structured filter names/aliases with dependency validation, applies the shared price-bound/dedupe window and returns criteria-bound `nextCursor` continuation. `get_price_context` and `get_similar_ads` are source-backed reads.
+- Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; contact details in listing text are redacted from tool output and listing content is untrusted data. `search_ads` accepts bilingual category/city names or ids, resolves structured filter names/aliases with dependency validation, applies the shared cursor stream (eligible fixed prices only when a price constraint/sort is active) and returns criteria-bound `nextCursor` continuation. `get_price_context` and `get_similar_ads` are source-backed reads.
 - Client actions are guest-safe: `toggle_saved_ad` saves locally only for explicit guests and otherwise returns a manual listing-page handoff without mutating account state; compare replacement is atomic. Multiple local conversations persist under `agent-chat:v2` with a bound per conversation and total, migration from the v1 single draft, safe switching that stops/waits for in-flight work and invalidates stale navigation/tool outputs.
 - Chat UI renders typed tool parts as listing cards, price-context cards and action notes, plus an accessible conversation list; streaming text is rendered with a safe Markdown subset (no raw HTML, allowlisted links), including compact paragraph-plus-list formatting, and keeps the thinking indicator visible until assistant content appears.
 

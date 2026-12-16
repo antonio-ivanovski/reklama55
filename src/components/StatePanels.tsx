@@ -31,7 +31,7 @@ function recoveryChips(locale: Locale, state: SearchUrlState): RecoveryChip[] {
       id: 'price',
       label: locale === 'mk' ? 'Отстрани цена' : 'Clear price',
       icon: Banknote,
-      search: { ...base, priceFrom: undefined, priceTo: undefined, page: undefined },
+      search: { ...base, priceFrom: undefined, priceTo: undefined },
     })
   }
   if (state.city) {
@@ -39,13 +39,12 @@ function recoveryChips(locale: Locale, state: SearchUrlState): RecoveryChip[] {
       id: 'city',
       label: locale === 'mk' ? 'Отстрани локација' : 'Clear location',
       icon: MapPin,
-      search: { ...base, city: undefined, page: undefined },
+      search: { ...base, city: undefined },
     })
   }
   if (state.cat) {
     const next = withoutPropertyFilters(base)
     delete next.cat
-    delete next.page
     chips.push({
       id: 'cat',
       label: locale === 'mk' ? 'Отстрани категорија и филтри' : 'Clear category & filters',
@@ -58,7 +57,7 @@ function recoveryChips(locale: Locale, state: SearchUrlState): RecoveryChip[] {
       id: 'q',
       label: locale === 'mk' ? 'Отстрани пребарување' : 'Clear search',
       icon: Search,
-      search: { ...base, q: undefined, page: undefined },
+      search: { ...base, q: undefined },
     })
   }
   return chips

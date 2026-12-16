@@ -18,7 +18,12 @@ import {
 } from './services/ads.server'
 import { getFilterSchema } from './services/filters.server'
 import { getHomeData } from './services/home.server'
-import { loadSearchPageData, loadSearchPageViewData } from './services/search.server'
+import {
+  loadHiddenSearchPageData,
+  loadMoreSearchPageData,
+  loadSearchPageData,
+  loadSearchPageViewData,
+} from './services/search.server'
 import { getTaxonomy } from './services/taxonomy.server'
 
 export const getHomePageData = createServerFn({ method: 'GET' }).handler(async () => {
@@ -36,12 +41,49 @@ export const getSearchPageData = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => loadSearchPageData(data))
 
 /**
- * Lightweight search page loader: no blocking SSR row enrichments and no
- * duplicated flat `items` copy (promoted/organic already contain every ad).
+ * Lightweight search page loader: streams the first batch of visible
+ * listings plus collapsed hidden-segment descriptors with no SSR row
+ * enrichments.
  */
 export const getSearchPageViewData = createServerFn({ method: 'GET' })
   .validator((data: SearchUrlState): SearchUrlState => parseSearchUrl(data))
   .handler(async ({ data }) => loadSearchPageViewData(data))
+
+const searchStateRecordSchema = z.record(z.string(), z.unknown())
+
+const loadMoreSearchInputSchema = z.object({
+  state: searchStateRecordSchema,
+  cursor: z.string().trim().min(1).max(200),
+  limit: z.number().int().min(1).max(45).optional(),
+  includeItemCursors: z.boolean().optional(),
+})
+
+/** Continues the criteria-bound visible stream from a cursor. */
+export const loadMoreSearchResults = createServerFn({ method: 'GET' })
+  .validator((data: unknown) => loadMoreSearchInputSchema.parse(data))
+  .handler(async ({ data }) =>
+    loadMoreSearchPageData({
+      state: parseSearchUrl(data.state),
+      cursor: data.cursor,
+      limit: data.limit,
+      includeItemCursors: data.includeItemCursors,
+    }),
+  )
+
+const loadHiddenSearchInputSchema = z.object({
+  state: searchStateRecordSchema,
+  cursor: z.string().trim().min(1).max(200),
+})
+
+/** Lazily expands one contiguous hidden invalid-price segment. */
+export const loadHiddenSearchSegment = createServerFn({ method: 'GET' })
+  .validator((data: unknown) => loadHiddenSearchInputSchema.parse(data))
+  .handler(async ({ data }) =>
+    loadHiddenSearchPageData({
+      state: parseSearchUrl(data.state),
+      cursor: data.cursor,
+    }),
+  )
 
 /**
  * Lightweight category-hub loader: searches the curated category and returns

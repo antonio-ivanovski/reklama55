@@ -133,9 +133,9 @@ describe('alert detection helpers', () => {
       categoryId: 24,
       priceTo: 10000,
       sort: 'newest',
-      page: 1,
       filters: {},
     })
+    expect('page' in (parsed?.params ?? {})).toBe(false)
     expect(parseAlertSearchTarget('page=2&view=grid')).toBeNull()
   })
 

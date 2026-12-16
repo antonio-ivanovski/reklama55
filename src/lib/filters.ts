@@ -603,7 +603,6 @@ export function removeFilterFromState(
   } else {
     deleteKey(key)
   }
-  delete next.page
   return next
 }
 

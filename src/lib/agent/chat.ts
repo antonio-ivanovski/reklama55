@@ -158,13 +158,12 @@ export const agentSearchAdsInputSchema = z.object({
       'Default is newest. Use price_asc only when the user asks for cheapest or lowest price first.',
     )
     .optional(),
-  page: z.number().int().min(1).max(500).describe('Result page, starting at 1.').optional(),
   cursor: z
     .string()
     .trim()
     .max(64)
     .describe(
-      'Continuation cursor from a previous search_ads nextCursor. Reuse with identical criteria; supersedes page.',
+      'Continuation cursor from a previous search_ads nextCursor. Reuse with identical criteria.',
     )
     .optional(),
   filters: agentFiltersSchema
@@ -173,7 +172,6 @@ export const agentSearchAdsInputSchema = z.object({
 })
 
 export const agentApplySearchInputSchema = agentSearchAdsInputSchema.omit({
-  page: true,
   cursor: true,
   category: true,
   city: true,
@@ -277,8 +275,6 @@ export interface AgentSearchApplied {
 
 export interface AgentSearchResult {
   total: number
-  page: number
-  totalPages: number
   items: AgentListing[]
   returnedCount: number
   nextCursor?: string

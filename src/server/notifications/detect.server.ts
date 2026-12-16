@@ -540,7 +540,7 @@ export function parseAlertSearchTarget(target: string): ParsedAlertSearchTarget 
   const state = parseSavedSearchQuery(target)
   const canonical = canonicalSavedSearchQuery(state)
   if (!canonical) return null
-  const normalized: SearchUrlState = { ...state, sort: 'newest', page: 1 }
+  const normalized: SearchUrlState = { ...state, sort: 'newest' }
   delete normalized.view
   const params = searchStateToParams(normalized)
   const budget =
@@ -549,7 +549,7 @@ export function parseAlertSearchTarget(target: string): ParsedAlertSearchTarget 
       : null
   return {
     canonical,
-    params: { ...params, sort: 'newest', page: 1 },
+    params: { ...params, sort: 'newest' },
     budget,
   }
 }

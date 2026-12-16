@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
-import { decodeSearchCursor } from '#/lib/agent/search-window'
 import type { FilterControl, FilterSchema } from '#/lib/filters'
+import { decodeSearchCursor } from '#/lib/search-stream'
 import { SITE_URL } from '#/lib/seo'
 import { buildMcpFilterControls, buildMcpFilterOptions, handleMcpPost } from '#/server/api/mcp'
 import { clearMemoryCache } from '#/server/cache.server'
@@ -508,7 +508,7 @@ describe('MCP privacy and output bounds', () => {
 })
 
 describe('MCP search window cursors and filter validation', () => {
-  test('traverses with next_cursor without gaps and cursor overrides page', async () => {
+  test('traverses with next_cursor without gaps across batches', async () => {
     searchRows = Array.from({ length: 10 }, (_, index) => ({
       id: index + 1,
       title: `Ad ${index + 1}`,
@@ -516,7 +516,9 @@ describe('MCP search window cursors and filter validation', () => {
     const first = await callMcpTool('search_ads', { query: 'traverse' })
     expect(first.isError).toBe(false)
     expect(first.payload.total).toBe(10)
-    expect(first.payload.page).toBe(1)
+    expect('page' in first.payload).toBe(false)
+    expect('page_size' in first.payload).toBe(false)
+    expect('total_pages' in first.payload).toBe(false)
     expect(first.payload.truncated).toBe(true)
     expect(typeof first.payload.next_cursor).toBe('string')
     const firstIds = payloadItemIds(first.payload)
@@ -528,10 +530,9 @@ describe('MCP search window cursors and filter validation', () => {
     const next = await callMcpTool('search_ads', {
       query: 'traverse',
       cursor: first.payload.next_cursor,
-      page: 2,
     })
     expect(next.isError).toBe(false)
-    expect(next.payload.page).toBe(1)
+    expect('page' in next.payload).toBe(false)
     expect(next.payload.returned).toBe(10 - firstIds.length)
     expect(next.payload.truncated).toBe(false)
     expect(next.payload.next_cursor).toBeNull()
@@ -554,8 +555,9 @@ describe('MCP search window cursors and filter validation', () => {
     expect(first.payload.truncated).toBe(true)
     expect(typeof first.payload.next_cursor).toBe('string')
     const firstCursor = String(first.payload.next_cursor)
-    expect(decodeSearchCursor(firstCursor, { q: 'shrink' })).toEqual({
+    expect(decodeSearchCursor(firstCursor, { q: 'shrink' }, 'visible')).toEqual({
       ok: true,
+      mode: 'visible',
       page: 1,
       offset: firstIds.length,
     })
@@ -565,10 +567,10 @@ describe('MCP search window cursors and filter validation', () => {
     while (cursor !== null && guard < 12) {
       guard += 1
       // oxlint-disable-next-line eslint/no-await-in-loop -- cursor traversal is intentionally sequential
-      const next = await callMcpTool('search_ads', { query: 'shrink', cursor, page: 3 })
+      const next = await callMcpTool('search_ads', { query: 'shrink', cursor })
       expect(next.isError).toBe(false)
       expect(next.text.length).toBeLessThanOrEqual(1500)
-      expect(next.payload.page).toBe(1)
+      expect('page' in next.payload).toBe(false)
       seen.push(...payloadItemIds(next.payload))
       cursor = typeof next.payload.next_cursor === 'string' ? next.payload.next_cursor : null
     }
@@ -592,6 +594,7 @@ describe('MCP search window cursors and filter validation', () => {
     })
     expect(changedQuery.isError).toBe(true)
     expect(String(changedQuery.payload.error)).toContain('criteria')
+    expect(String(changedQuery.payload.error)).not.toContain('page 1')
     const changedPrice = await callMcpTool('search_ads', {
       query: 'passat',
       price_max: 9000,
@@ -604,6 +607,7 @@ describe('MCP search window cursors and filter validation', () => {
       cursor: 'not-a-cursor',
     })
     expect(malformed.isError).toBe(true)
+    expect(String(malformed.payload.error)).not.toContain('page 1')
     expect(searchCalls).toBe(callsBefore)
   })
 
@@ -624,9 +628,10 @@ describe('MCP search window cursors and filter validation', () => {
     })
     expect(result.isError).toBe(false)
     expect(result.payload.total).toBe(321)
-    expect(result.payload.total_pages).toBe(12)
-    expect(result.payload.page).toBe(1)
+    expect('total_pages' in result.payload).toBe(false)
+    expect('page' in result.payload).toBe(false)
     expect(payloadItemIds(result.payload)).toEqual([1, 3])
+    expect(typeof result.payload.next_cursor).toBe('string')
   })
 
   test('rejects invalid or silently dropped filters and documents MCP cursor behavior', async () => {

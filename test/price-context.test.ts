@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { AdDetail, AdSpec, AdSummary, Price, SearchParams, SearchResult } from '#/lib/domain'
+import type {
+  AdDetail,
+  AdSpec,
+  AdSummary,
+  Price,
+  SearchResult,
+  SearchSourceParams,
+} from '#/lib/domain'
 import {
   extractComparableFields,
   pickComparablePrices,
@@ -274,7 +281,7 @@ describe('computePriceContext', () => {
 
   test('accepts model-tier comparables from one page and discloses fields', async () => {
     const ad = makeAd({ id: 100, price: eurFixed(5200) })
-    const calls: SearchParams[] = []
+    const calls: SearchSourceParams[] = []
     const pageItems = [
       makeSummary(100, eurFixed(3000)),
       makeSummary(201, eurFixed(4000)),
@@ -284,7 +291,7 @@ describe('computePriceContext', () => {
       makeSummary(205, eurFixed(6000)),
       makeSummary(206, eurFixed(7000)),
     ]
-    const search = async (params: SearchParams): Promise<SearchResult> => {
+    const search = async (params: SearchSourceParams): Promise<SearchResult> => {
       calls.push(params)
       return resultOf(pageItems, { total: 120, totalPages: 3 })
     }
@@ -343,8 +350,8 @@ describe('computePriceContext', () => {
 
   test('fetches page 2 of the same tier only when page 1 is short and dedupes ids', async () => {
     const ad = makeAd({ id: 100, price: eurFixed(4300) })
-    const calls: SearchParams[] = []
-    const search = async (params: SearchParams): Promise<SearchResult> => {
+    const calls: SearchSourceParams[] = []
+    const search = async (params: SearchSourceParams): Promise<SearchResult> => {
       calls.push(params)
       if (params.page === 1) {
         return resultOf([makeSummary(301, eurFixed(3000)), makeSummary(302, eurFixed(3500))], {
@@ -379,8 +386,8 @@ describe('computePriceContext', () => {
 
   test('falls back from model to brand tier and stops when enough', async () => {
     const ad = makeAd({ id: 100, price: eurFixed(5200) })
-    const calls: SearchParams[] = []
-    const search = async (params: SearchParams): Promise<SearchResult> => {
+    const calls: SearchSourceParams[] = []
+    const search = async (params: SearchSourceParams): Promise<SearchResult> => {
       calls.push(params)
       if (params.q === 'BMW 118' && params.page === 1) {
         return resultOf(makeAds(401, [3000, 3500]), { total: 60, totalPages: 2 })
@@ -417,8 +424,8 @@ describe('computePriceContext', () => {
       categoryName: 'Мобилни телефони',
       categoryText: 'Мобилни телефони',
     })
-    const calls: SearchParams[] = []
-    const search = async (params: SearchParams): Promise<SearchResult> => {
+    const calls: SearchSourceParams[] = []
+    const search = async (params: SearchSourceParams): Promise<SearchResult> => {
       calls.push(params)
       return resultOf(makeAds(501, [200, 250, 300, 350]))
     }
@@ -442,8 +449,8 @@ describe('computePriceContext', () => {
       price: eurFixed(8000),
       specs: [{ propertyId: 31, label: 'Марка', value: 'Volkswagen' }],
     })
-    const calls: SearchParams[] = []
-    const search = async (params: SearchParams): Promise<SearchResult> => {
+    const calls: SearchSourceParams[] = []
+    const search = async (params: SearchSourceParams): Promise<SearchResult> => {
       calls.push(params)
       if (params.q === 'Volkswagen') return resultOf(makeAds(601, [6000, 7000]))
       if (params.q === '') return resultOf(makeAds(621, [6500, 7500, 8000, 9000]))
@@ -466,19 +473,20 @@ describe('computePriceContext', () => {
 
   test('samples middle and last pages across a multi-page tier instead of the cheapest prefix', async () => {
     const ad = makeAd({ id: 100, price: eurFixed(6000) })
-    const calls: SearchParams[] = []
+    const calls: SearchSourceParams[] = []
     const pagePrices: Record<number, number[]> = {
       1: [1000, 1500, 2000, 2500],
       5: [5000, 5500, 6000, 6500],
       10: [9000, 9500, 10000, 11000],
     }
-    const search = async (params: SearchParams): Promise<SearchResult> => {
+    const search = async (params: SearchSourceParams): Promise<SearchResult> => {
       calls.push(params)
-      const prices = pagePrices[params.page] ?? []
-      return resultOf(makeAds(params.page * 100 + 1000, prices), {
+      const page = params.page ?? 1
+      const prices = pagePrices[page] ?? []
+      return resultOf(makeAds(page * 100 + 1000, prices), {
         total: 450,
         totalPages: 10,
-        page: params.page,
+        page,
       })
     }
 
@@ -491,10 +499,10 @@ describe('computePriceContext', () => {
 
   test('returns null and spends at most three sampled pages per tier when every tier is short', async () => {
     const ad = makeAd({ id: 100, price: eurFixed(5200) })
-    const calls: SearchParams[] = []
-    const search = async (params: SearchParams): Promise<SearchResult> => {
+    const calls: SearchSourceParams[] = []
+    const search = async (params: SearchSourceParams): Promise<SearchResult> => {
       calls.push(params)
-      return resultOf(makeAds(700 + params.page, [4000]), { total: 200, totalPages: 5 })
+      return resultOf(makeAds(700 + (params.page ?? 1), [4000]), { total: 200, totalPages: 5 })
     }
 
     const context = await computePriceContext(ad, search)

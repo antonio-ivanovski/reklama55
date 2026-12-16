@@ -207,7 +207,6 @@ describe('brand hub registry', () => {
     const visible = brandHubVisibleItems({
       promoted: [promoted],
       organic: [ad(601, 'BMW 320d'), ad(602, 'BMW X5'), ad(603, 'BMW 118')],
-      items: [ad(602, 'BMW X5'), ad(601, 'BMW 320d')],
     })
     expect(visible.map((item) => item.id)).toEqual([601, 602, 603])
   })

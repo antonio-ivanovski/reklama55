@@ -143,7 +143,6 @@ describe('search URL property filters', () => {
       cat: 24,
       view: 'grid',
       priceFrom: 1000,
-      page: 2,
       f31: '84',
       f33_from: '2015',
       f33_to: '2020',
@@ -166,7 +165,6 @@ describe('search URL property filters', () => {
       cat: 24,
       view: 'grid',
       priceFrom: 1000,
-      page: 2,
     })
     expect(
       activeFilterCount({
@@ -469,7 +467,7 @@ describe('filter draft helpers', () => {
 
   test('composeFilterState keeps sort/view, drops junk, swaps prices and orders ranges', () => {
     const schema = carSchema()
-    const base: SearchUrlState = { cat: 24, city: 1, sort: 'price_asc', view: 'grid', page: 3 }
+    const base: SearchUrlState = { cat: 24, city: 1, sort: 'price_asc', view: 'grid' }
     const draft: FilterDraftValues = {
       q: '  bmw  ',
       city: '1',
@@ -496,7 +494,6 @@ describe('filter draft helpers', () => {
     const schema = carSchema()
     const state: SearchUrlState = {
       cat: 24,
-      page: 2,
       q: 'x',
       f31: '84',
       f32: '321',

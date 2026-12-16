@@ -10,7 +10,6 @@ import { buildSearchQueryString, parseSearchUrl, type SearchUrlState } from './s
  */
 export function canonicalSavedSearchQuery(search: SearchUrlState): string {
   const state: SearchUrlState = { ...search }
-  delete state.page
   delete state.view
   return buildSearchQueryString(state).replace(/^\?/, '')
 }

@@ -143,7 +143,7 @@ describe('URL helpers', () => {
 })
 
 describe('search URLs', () => {
-  test('canonical strips view and sort, preserves filters/query/category/page > 1', () => {
+  test('canonical strips view and sort, preserves filters/query/category', () => {
     const url = searchPageUrl('mk', {
       q: 'bmw',
       cat: 24,
@@ -152,20 +152,17 @@ describe('search URLs', () => {
       priceTo: 10000,
       sort: 'price_asc',
       view: 'grid',
-      page: 2,
       f12: '3',
       f13_from: '2015',
     })
     expect(url).toBe(
-      `${SITE_URL}/mk/search?q=bmw&cat=24&city=1&priceFrom=5000&priceTo=10000&f12=3&f13_from=2015&page=2`,
+      `${SITE_URL}/mk/search?q=bmw&cat=24&city=1&priceFrom=5000&priceTo=10000&f12=3&f13_from=2015`,
     )
     expect(searchPageUrl('en', { sort: 'price_asc' })).toBe(`${SITE_URL}/en/search`)
   })
 
-  test('drops view, first page and invalid filters', () => {
-    expect(searchPageUrl('en', { q: 'bmw', view: 'grid', page: 1 })).toBe(
-      `${SITE_URL}/en/search?q=bmw`,
-    )
+  test('drops view and invalid filters', () => {
+    expect(searchPageUrl('en', { q: 'bmw', view: 'grid' })).toBe(`${SITE_URL}/en/search?q=bmw`)
     expect(searchPageUrl('en', { f12: '<script>' })).toBe(`${SITE_URL}/en/search`)
     expect(searchPageUrl('mk')).toBe(`${SITE_URL}/mk/search`)
   })
@@ -189,7 +186,6 @@ describe('search URLs', () => {
     expect(isIndexableSearchState({ priceTo: 500 })).toBe(false)
     expect(isIndexableSearchState({ f31: '84' })).toBe(false)
     expect(isIndexableSearchState({ sort: 'price_asc' })).toBe(false)
-    expect(isIndexableSearchState({ page: 2 })).toBe(false)
     expect(isIndexableSearchState({ cat: 24, city: 1 })).toBe(false)
     expect(isIndexableSearchState({ cat: 24, view: 'grid' })).toBe(true)
   })

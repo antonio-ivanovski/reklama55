@@ -9,7 +9,6 @@ export interface SearchUrlState {
   priceTo?: number
   sort?: SearchSort
   view?: SearchView
-  page?: number
   [filter: `f${string}`]: string | undefined
 }
 
@@ -54,7 +53,6 @@ export function parseSearchUrl(search: object): SearchUrlState {
   const sort = Reflect.get(search, 'sort') === 'price_asc' ? 'price_asc' : undefined
   const viewRaw = Reflect.get(search, 'view')
   const view: SearchView | undefined = viewRaw === 'grid' ? 'grid' : undefined
-  const page = Math.min(parsePositiveInt(Reflect.get(search, 'page')) ?? 1, 500)
 
   const state: SearchUrlState = {}
   if (q) state.q = q
@@ -64,7 +62,6 @@ export function parseSearchUrl(search: object): SearchUrlState {
   if (priceTo && priceTo > 0) state.priceTo = priceTo
   if (sort) state.sort = sort
   if (view) state.view = view
-  if (page > 1) state.page = page
 
   for (const [key, value] of Object.entries(search)) {
     if (!FILTER_KEY_PATTERN.test(key)) continue
@@ -82,7 +79,6 @@ export function cleanSearchState(state: SearchUrlState): SearchUrlState {
   if (!next.city) delete next.city
   if (!next.priceFrom) delete next.priceFrom
   if (!next.priceTo) delete next.priceTo
-  if (!next.page) delete next.page
   if (next.view !== 'grid') delete next.view
   for (const key of Object.keys(next)) {
     if (!FILTER_KEY_PATTERN.test(key)) continue
@@ -123,7 +119,6 @@ export function searchStateToParams(state: SearchUrlState): SearchParams {
     priceFrom: state.priceFrom ?? null,
     priceTo: state.priceTo ?? null,
     sort: state.sort ?? 'newest',
-    page: state.page ?? 1,
     filters: extractFilters(state),
   }
 }
@@ -140,7 +135,6 @@ export function buildSearchQueryString(state: SearchUrlState): string {
   for (const [key, value] of Object.entries(extractFilters(state))) {
     params.set(key, value)
   }
-  if (state.page && state.page > 1) params.set('page', String(state.page))
   const query = params.toString()
   return query ? `?${query}` : ''
 }

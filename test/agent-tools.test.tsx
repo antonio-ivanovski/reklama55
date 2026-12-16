@@ -27,10 +27,17 @@ import type {
 } from '#/features/agent/tools'
 import type { ToolContext } from '#/lib/agent/define-tool'
 import { OUTPUT_BUDGET, ToolError, measureOutput } from '#/lib/agent/format'
-import type { AdDetail, AdSummary, Locale, Seller, Taxonomy } from '#/lib/domain'
+import type { AdDetail, AdSummary, Locale, SearchPageResult, Seller, Taxonomy } from '#/lib/domain'
 import type { FilterControl, FilterSchema } from '#/lib/filters'
 import type { Collection, LocalSnapshot, SavedAd, SavedSearch } from '#/lib/local-store'
 import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
+import {
+  buildVisibleItemCursors,
+  canonicalSearchCriteria,
+  decodeSearchCursor,
+  scanVisibleSearchBatch,
+  type SearchSourcePage,
+} from '#/lib/search-stream'
 
 // ---------------------------------------------------------------------------
 // Docs schemas (validated structurally without adding a dependency)
@@ -385,53 +392,70 @@ function makeSnapshot(overrides: Partial<LocalSnapshot> = {}): LocalSnapshot {
   }
 }
 
-function makeSearchData(
-  request: SearchUrlState,
-  options: {
-    items?: AdSummary[]
-    total?: number
-    totalPages?: number
-    filterSchema?: FilterSchema
-  } = {},
-): SearchPageData {
-  const effective = cleanSearchState(request)
-  const items = options.items ?? [
-    makeAd(482193),
-    makeAd(482194, {
-      title: 'Volkswagen Golf 2.0 TDI',
-      price: { kind: 'fixed', amount: 9800, currency: 'EUR', previousAmount: null },
-      specs: ['2015', '162,000 km', 'Diesel'],
-    }),
-  ]
-  const total = options.total ?? 42
-  const totalPages = options.totalPages ?? (total === 0 ? 0 : Math.ceil(total / 8))
-  return {
-    result: {
-      items,
-      total,
-      totalPages,
-      page: effective.page ?? 1,
-      pageSize: 45,
-      promoted: [],
-      organic: items,
-    },
-    taxonomy,
-    state: effective,
-    filterSchema:
-      options.filterSchema ??
-      (effective.cat === 24 ? carsSchema() : { categoryId: effective.cat ?? 0, controls: [] }),
-  }
+function pageOf(
+  items: AdSummary[],
+  total = items.length,
+  totalPages = items.length > 0 ? 1 : 0,
+): SearchSourcePage<AdSummary> {
+  return { items, total, totalPages }
 }
+
+const defaultSearchItems = [
+  makeAd(482193),
+  makeAd(482194, {
+    title: 'Volkswagen Golf 2.0 TDI',
+    price: { kind: 'fixed', amount: 9800, currency: 'EUR', previousAmount: null },
+    specs: ['2015', '162,000 km', 'Diesel'],
+  }),
+]
+
+type StreamPageSource =
+  | Record<number, SearchSourcePage<AdSummary>>
+  | ((state: SearchUrlState, page: number) => SearchSourcePage<AdSummary>)
 
 function createSearchHarness(
   options: {
     locale?: Locale
-    data?: (request: SearchUrlState) => SearchPageData
+    pages?: StreamPageSource
+    firstData?: (state: SearchUrlState) => Promise<SearchPageData> | SearchPageData
     getFilterSchema?: (catId: number, ctx: ToolContext) => Promise<FilterSchema>
+    appendResult?: boolean
   } = {},
 ) {
   const navCalls: SearchNavigationOptions[] = []
   const requestCalls: SearchUrlState[] = []
+  const loadMoreCalls: Array<{ state: SearchUrlState; cursor: string }> = []
+  const appendedBatches: SearchPageResult[] = []
+  let activeCriteriaKey: string | null = null
+  const pageSource: StreamPageSource = options.pages ?? {
+    1: pageOf(defaultSearchItems, 42, 1),
+  }
+
+  async function scan(state: SearchUrlState, cursor: string | undefined, limit: number) {
+    const effective = cleanSearchState(state)
+    let start = { page: 1, offset: 0 }
+    if (cursor) {
+      const decoded = decodeSearchCursor(cursor, effective, 'visible')
+      if (!decoded.ok) throw new Error(`unexpected cursor ${decoded.reason}`)
+      start = { page: decoded.page, offset: decoded.offset }
+    }
+    return await scanVisibleSearchBatch<AdSummary>({
+      criteria: effective,
+      start,
+      limit,
+      getPage: async (page) => {
+        if (typeof pageSource === 'function') return pageSource(effective, page)
+        return (
+          pageSource[page] ?? {
+            items: [],
+            total: pageSource[1]?.total ?? 0,
+            totalPages: Object.keys(pageSource).length,
+          }
+        )
+      },
+    })
+  }
+
   const tool = createSearchAdsTool({
     locale: options.locale ?? 'en',
     navigate: (call) => {
@@ -440,11 +464,65 @@ function createSearchHarness(
     getTaxonomy: async () => taxonomy,
     getSearchPageData: async (state) => {
       requestCalls.push(state)
-      return options.data ? options.data(state) : makeSearchData(state)
+      if (options.firstData) {
+        const data = await options.firstData(state)
+        activeCriteriaKey = canonicalSearchCriteria(cleanSearchState(data.state))
+        return data
+      }
+      const effective = cleanSearchState(state)
+      const scanResult = await scan(effective, undefined, 8)
+      activeCriteriaKey = canonicalSearchCriteria(effective)
+      return {
+        result: {
+          timeline: scanResult.timeline,
+          nextCursor: scanResult.nextCursor,
+          total: scanResult.total,
+          windowCapped: scanResult.windowCapped,
+        },
+        taxonomy,
+        state: effective,
+        filterSchema:
+          effective.cat === 24 ? carsSchema() : { categoryId: effective.cat ?? 0, controls: [] },
+        itemCursors: buildVisibleItemCursors(effective, scanResult),
+      }
+    },
+    loadMoreSearchResults: async (input) => {
+      loadMoreCalls.push({ state: input.state, cursor: input.cursor })
+      const effective = cleanSearchState(input.state)
+      const scanResult = await scan(effective, input.cursor, input.limit ?? 8)
+      return {
+        ok: true,
+        result: {
+          timeline: scanResult.timeline,
+          nextCursor: scanResult.nextCursor,
+          total: scanResult.total,
+          windowCapped: scanResult.windowCapped,
+        },
+        ...(input.includeItemCursors
+          ? { itemCursors: buildVisibleItemCursors(effective, scanResult) }
+          : {}),
+      }
+    },
+    getActiveSearchCriteriaKey: () => activeCriteriaKey,
+    appendSearchBatch: async (criteriaKey, batch) => {
+      if (options.appendResult === false) return false
+      if (activeCriteriaKey !== criteriaKey) return false
+      appendedBatches.push(batch)
+      return true
     },
     getFilterSchema: options.getFilterSchema ?? (async () => carsSchema()),
   })
-  return { tool, navCalls, requestCalls }
+  const setActiveCriteriaKey = (key: string | null) => {
+    activeCriteriaKey = key
+  }
+  return {
+    tool,
+    navCalls,
+    requestCalls,
+    loadMoreCalls,
+    appendedBatches,
+    setActiveCriteriaKey,
+  }
 }
 
 function createFilterHarness(
@@ -521,9 +599,7 @@ describe('search_ads', () => {
       },
     })
     expect(result.total_count).toBe(42)
-    expect(result.page).toBe(1)
-    expect(result.page_size).toBe(8)
-    expect(result.total_pages).toBe(6)
+    expect(result.returned_count).toBe(2)
     expect(result.items.length).toBe(2)
     expect(result.items[0]).toMatchObject({
       id: 482193,
@@ -550,6 +626,9 @@ describe('search_ads', () => {
     expect(result.url).toContain('priceTo=10000')
     expect(result.url).toContain('f102=2')
     expect(result.url).toContain('sort=price_asc')
+    expect('page' in result).toBe(false)
+    expect('page_size' in result).toBe(false)
+    expect('total_pages' in result).toBe(false)
   })
 
   test('resolves bilingual filter labels, aliases and dependent controls', async () => {
@@ -608,7 +687,7 @@ describe('search_ads', () => {
 
   test('returns zero-result suggestions and valid schema', async () => {
     const harness = createSearchHarness({
-      data: (state) => makeSearchData(state, { items: [], total: 0, totalPages: 0 }),
+      pages: { 1: pageOf([], 0, 0) },
     })
     const result = await harness.tool.execute(
       { query: 'Ferrari', city: 'Tetovo', price_max: 1000 },
@@ -616,7 +695,6 @@ describe('search_ads', () => {
     )
     expectValidOutput('search_ads', result)
     expect(result.total_count).toBe(0)
-    expect(result.total_pages).toBe(0)
     expect(result.items).toEqual([])
     expect(result.suggestions).toContain('Increase the maximum price')
     expect(result.suggestions).toContain('Remove the city filter')
@@ -628,62 +706,52 @@ describe('search_ads', () => {
     })
   })
 
-  test('follows next_cursor across source pages without skipping and cursor supersedes page', async () => {
+  test('follows next_cursor across source pages, appends to the active stream, and does not navigate again', async () => {
     const pageOne = Array.from({ length: 10 }, (_, index) => makeAd(600001 + index))
     const pageTwo = Array.from({ length: 4 }, (_, index) => makeAd(600101 + index))
     const harness = createSearchHarness({
-      data: (state) =>
-        makeSearchData(state, {
-          items: (state.page ?? 1) === 2 ? pageTwo : pageOne,
-          total: 123,
-          totalPages: 2,
-        }),
+      pages: (_, page) => (page === 2 ? pageOf(pageTwo, 123, 2) : pageOf(pageOne, 123, 2)),
     })
 
     const first = await harness.tool.execute({ query: 'Passat', category: 'cars' }, context())
     expectValidOutput('search_ads', first)
     expect(first.total_count).toBe(123)
     expect(first.returned_count).toBe(8)
-    expect(first.page).toBe(1)
-    expect(first.page_size).toBe(8)
-    expect(first.total_pages).toBe(2)
     expect(first.items.map((item) => item.id)).toEqual(pageOne.slice(0, 8).map((ad) => ad.id))
-    expect(first.next_cursor?.startsWith('sw1.1.8.')).toBe(true)
+    expect(first.next_cursor?.startsWith('sw2.v.1.8.')).toBe(true)
     if (!first.next_cursor) throw new Error('Expected next_cursor')
 
     const second = await harness.tool.execute(
-      { query: 'Passat', category: 'Cars', cursor: first.next_cursor, page: 2 },
+      { query: 'Passat', category: 'Cars', cursor: first.next_cursor },
       context(),
     )
     expectValidOutput('search_ads', second)
-    expect(harness.requestCalls[1]?.page).toBeUndefined()
-    expect(second.page).toBe(1)
-    expect(second.items.map((item) => item.id)).toEqual(pageOne.slice(8).map((ad) => ad.id))
-    expect(second.returned_count).toBe(2)
-    expect(second.page_size).toBe(8)
+    expect(harness.loadMoreCalls).toHaveLength(1)
+    expect(harness.appendedBatches).toHaveLength(1)
+    expect(harness.navCalls).toHaveLength(1)
+    expect(second.items.map((item) => item.id)).toEqual([
+      ...pageOne.slice(8).map((ad) => ad.id),
+      ...pageTwo.map((ad) => ad.id),
+    ])
+    expect(second.returned_count).toBe(6)
     expect(second.total_count).toBe(123)
-    expect(second.next_cursor?.startsWith('sw1.2.0.')).toBe(true)
-    if (!second.next_cursor) throw new Error('Expected page 2 cursor')
-
-    const third = await harness.tool.execute(
-      { query: 'Passat', category: '24', cursor: second.next_cursor },
-      context(),
+    expect(second.next_cursor).toBeUndefined()
+    expect('next_cursor' in second).toBe(false)
+    const appendedAds = harness.appendedBatches[0]?.timeline.flatMap((entry) =>
+      entry.kind === 'ad' ? [entry.ad.id] : [],
     )
-    expectValidOutput('search_ads', third)
-    expect(harness.requestCalls[2]?.page).toBe(2)
-    expect(third.page).toBe(2)
-    expect(third.items.map((item) => item.id)).toEqual(pageTwo.map((ad) => ad.id))
-    expect(third.returned_count).toBe(4)
-    expect(third.page_size).toBe(8)
-    expect(third.next_cursor).toBeUndefined()
-    expect('next_cursor' in third).toBe(false)
-    expect(harness.navCalls.length).toBe(3)
+    expect(appendedAds).toHaveLength(6)
+    expect(appendedAds).not.toContain(undefined)
+    expect(appendedAds).toEqual([
+      ...pageOne.slice(8).map((ad) => ad.id),
+      ...pageTwo.map((ad) => ad.id),
+    ])
   })
 
-  test('rejects cursors from changed criteria and malformed cursors before fetching', async () => {
+  test('rejects changed or malformed cursors and inactive pages before fetching or appending', async () => {
     const ads = Array.from({ length: 10 }, (_, index) => makeAd(605001 + index))
     const harness = createSearchHarness({
-      data: (state) => makeSearchData(state, { items: ads, total: 10, totalPages: 1 }),
+      pages: { 1: pageOf(ads, 10, 1) },
     })
     const base = {
       query: 'Passat',
@@ -709,6 +777,17 @@ describe('search_ads', () => {
     }
     expect(harness.requestCalls.length).toBe(requestsBefore)
     expect(harness.navCalls.length).toBe(navBefore)
+    expect(harness.loadMoreCalls).toHaveLength(0)
+    expect(harness.appendedBatches).toHaveLength(0)
+
+    harness.setActiveCriteriaKey('other-criteria')
+    const inactive = await expectToolError(
+      () => harness.tool.execute({ ...base, cursor: first.next_cursor }, context()),
+      'SEARCH_CURSOR_INVALID',
+      'no longer matches this cursor',
+    )
+    expect(inactive.message).not.toContain('page 1')
+    expect(harness.loadMoreCalls).toHaveLength(0)
   })
 
   test('applies shared price bounds and de-duplication while keeping source totals', async () => {
@@ -736,7 +815,7 @@ describe('search_ads', () => {
       }),
     ]
     const harness = createSearchHarness({
-      data: (state) => makeSearchData(state, { items: mixed, total: 45, totalPages: 3 }),
+      pages: { 1: pageOf(mixed, 45, 1) },
     })
     const result = await harness.tool.execute(
       { query: 'Passat', price_min: 4999.6, price_max: 10000 },
@@ -745,12 +824,9 @@ describe('search_ads', () => {
     expectValidOutput('search_ads', result)
     expect(harness.requestCalls[0]?.priceFrom).toBe(5000)
     expect(harness.requestCalls[0]?.priceTo).toBe(10000)
-    expect(result.items.map((item) => item.id)).toEqual([610001, 610003, 610005, 610006])
+    expect(result.items.map((item) => item.id)).toEqual([610001, 610003, 610006])
     expect(result.total_count).toBe(45)
-    expect(result.total_pages).toBe(3)
-    expect(result.returned_count).toBe(4)
-    expect(result.page_size).toBe(8)
-    expect(result.next_cursor?.startsWith('sw1.2.0.')).toBe(true)
+    expect(result.returned_count).toBe(3)
   })
 
   test('redacts contact details, links, and phones before clipping search item text', async () => {
@@ -764,7 +840,7 @@ describe('search_ads', () => {
     })
     const harness = createSearchHarness({
       locale: 'mk',
-      data: (state) => makeSearchData(state, { items: [ad], total: 1, totalPages: 1 }),
+      pages: { 1: pageOf([ad], 1, 1) },
     })
     const result = await harness.tool.execute({ query: 'Passat' }, context())
     expectValidOutput('search_ads', result)
@@ -794,7 +870,7 @@ describe('search_ads', () => {
     )
     const query = 'passat '.repeat(10).trim()
     const harness = createSearchHarness({
-      data: (state) => makeSearchData(state, { items: longAds, total: 8, totalPages: 1 }),
+      pages: { 1: pageOf(longAds, 8, 1) },
     })
     const collected: number[] = []
     let cursor: string | undefined
@@ -814,17 +890,15 @@ describe('search_ads', () => {
       expect(result.returned_count).toBe(result.items.length)
       expect(result.items.length).toBeGreaterThan(0)
       expect(result.total_count).toBe(8)
-      expect(result.total_pages).toBe(1)
-      expect(result.page).toBe(1)
       if (step === 0) {
         expect(result.items.length).toBeLessThan(8)
-        expect(result.page_size).toBe(result.items.length)
       }
       collected.push(...result.items.map((item) => item.id))
       if (!result.next_cursor) break
       cursor = result.next_cursor
     }
     expect(collected).toEqual(longAds.map((ad) => ad.id))
+    expect(harness.appendedBatches.length).toBeGreaterThan(0)
   })
 
   test('fits oversized result sets under the output budget', async () => {
@@ -837,7 +911,7 @@ describe('search_ads', () => {
       }),
     )
     const harness = createSearchHarness({
-      data: (state) => makeSearchData(state, { items: longAds, total: 400, totalPages: 9 }),
+      pages: { 1: pageOf(longAds, 400, 9) },
     })
     const result = await harness.tool.execute(
       {
@@ -850,10 +924,10 @@ describe('search_ads', () => {
     expectValidOutput('search_ads', result)
     expect(result.items.length).toBeLessThanOrEqual(8)
     expect(result.items.length).toBeGreaterThan(0)
-    expect(result.page_size).toBe(result.items.length)
+    expect(result.next_cursor).toBeTruthy()
   })
 
-  test('throws actionable errors for invalid input, constraints, filters, and page range', async () => {
+  test('throws actionable errors for invalid input, constraints, and filters', async () => {
     const harness = createSearchHarness()
     await expectToolError(
       () => harness.tool.execute({}, context()),
@@ -874,11 +948,6 @@ describe('search_ads', () => {
       () => harness.tool.execute({ price_max: 'cheap' }, context()),
       'INVALID_INPUT',
       'price_max',
-    )
-    await expectToolError(
-      () => harness.tool.execute({ query: 'Passat', page: 501 }, context()),
-      'INVALID_INPUT',
-      'page',
     )
     await expectToolError(
       () => harness.tool.execute({ filters: { f102: '2' } }, context()),
@@ -927,21 +996,9 @@ describe('search_ads', () => {
     expect(harness.requestCalls.length).toBe(0)
   })
 
-  test('rejects pages beyond the available result pages', async () => {
-    const harness = createSearchHarness({
-      data: (state) => makeSearchData(state, { total: 12, totalPages: 6 }),
-    })
-    await expectToolError(
-      () => harness.tool.execute({ query: 'Passat', page: 99 }, context()),
-      'SEARCH_PAGE_OUT_OF_RANGE',
-      'Page 99 is beyond the 6 available result pages',
-    )
-    expect(harness.navCalls.length).toBe(0)
-  })
-
-  test('maps upstream and filter-schema failures to actionable errors', async () => {
+  test('maps upstream, filter-schema, and append failures to actionable errors', async () => {
     const upstreamFailure = createSearchHarness({
-      data: () => {
+      firstData: () => {
         throw new Error('boom')
       },
     })
@@ -959,6 +1016,19 @@ describe('search_ads', () => {
       () => filterFailure.tool.execute({ category: 'cars', filters: { f102: '2' } }, context()),
       'FILTERS_UNAVAILABLE',
       'temporarily unavailable',
+    )
+
+    const ads = Array.from({ length: 10 }, (_, index) => makeAd(609001 + index))
+    const appendFailure = createSearchHarness({
+      pages: { 1: pageOf(ads, 10, 1) },
+      appendResult: false,
+    })
+    const first = await appendFailure.tool.execute({ query: 'Passat' }, context())
+    if (!first.next_cursor) throw new Error('Expected next_cursor')
+    await expectToolError(
+      () => appendFailure.tool.execute({ query: 'Passat', cursor: first.next_cursor }, context()),
+      'SEARCH_CURSOR_INVALID',
+      'changed before the next batch could be appended',
     )
   })
 })
@@ -2050,7 +2120,21 @@ function createAllTools() {
       locale: 'en',
       navigate: noNavigate,
       getTaxonomy: async () => taxonomy,
-      getSearchPageData: async (state) => makeSearchData(state),
+      getSearchPageData: async () => ({
+        result: { timeline: [], nextCursor: null, total: 0, windowCapped: false },
+        taxonomy,
+        state: {},
+        filterSchema: { categoryId: 0, controls: [] },
+        itemCursors: [],
+      }),
+      loadMoreSearchResults: async () => ({
+        ok: false,
+        code: 'SEARCH_CURSOR_INVALID',
+        reason: 'malformed',
+        message: 'No active search page.',
+      }),
+      getActiveSearchCriteriaKey: () => null,
+      appendSearchBatch: async () => false,
       getFilterSchema: async () => carsSchema(),
     }),
     createOpenAdTool({ locale: 'en', navigate: noNavigate }),

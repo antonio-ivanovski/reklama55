@@ -1,4 +1,4 @@
-import type { AdDetail, SearchParams, SearchResult } from '#/lib/domain'
+import type { AdDetail, SearchResult, SearchSourceParams } from '#/lib/domain'
 import {
   extractComparableFields,
   pricePosition,
@@ -78,7 +78,7 @@ export function buildComparableTiers(
  */
 export async function computePriceContext(
   ad: AdDetail,
-  search: (params: SearchParams) => Promise<SearchResult>,
+  search: (params: SearchSourceParams) => Promise<SearchResult>,
 ): Promise<AdPriceContext | null> {
   const categoryId = ad.categoryId
   if (categoryId == null) return null

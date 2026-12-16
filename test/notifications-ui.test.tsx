@@ -420,7 +420,7 @@ describe('Notification opt-in controls', () => {
 
   test('saved search control uses the canonical query and toggles subscription off', async () => {
     await ensureLocalStoreHydrated()
-    saveSearch('BMW', { q: 'bmw', cat: 24, view: 'grid', page: 3 })
+    saveSearch('BMW', { q: 'bmw', cat: 24, view: 'grid' })
     const savedSearches = getLocalSnapshot().savedSearches
     const canonical = canonicalSavedSearchQuery({ q: 'bmw', cat: 24 })
     expect(canonical).not.toContain('page')

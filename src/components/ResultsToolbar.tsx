@@ -52,7 +52,6 @@ function SortTabs({ locale, state }: { locale: Locale; state: SearchUrlState }) 
             search={{
               ...state,
               sort: option.value === 'newest' ? undefined : option.value,
-              page: undefined,
             }}
             aria-current={isActive ? 'true' : undefined}
             className={cn(
@@ -119,8 +118,7 @@ interface ResultsToolbarProps {
   view: 'rows' | 'grid'
   onChangeView: (view: 'rows' | 'grid') => void
   total: number
-  page: number
-  totalPages: number
+  loadedCount: number
   chips: ToolbarChip[]
   clearAllSearch: SearchUrlState
   savedSearchLabel: string
@@ -135,8 +133,7 @@ export function ResultsToolbar({
   view,
   onChangeView,
   total,
-  page,
-  totalPages,
+  loadedCount,
   chips,
   clearAllSearch,
   savedSearchLabel,
@@ -148,10 +145,10 @@ export function ResultsToolbar({
         <p className="text-muted text-[12.5px] font-semibold tabular-nums">
           {formatNumber(total, locale)}{' '}
           {total === 1 ? t(locale, 'search.result') : t(locale, 'search.results')}
-          {page > 1 && (
+          {loadedCount !== total && (
             <span className="text-muted/80">
               {' '}
-              · {t(locale, 'search.page')} {page} {t(locale, 'search.of')} {totalPages}
+              · {formatNumber(loadedCount, locale)} {t(locale, 'search.loaded')}
             </span>
           )}
         </p>

@@ -729,6 +729,39 @@ describe('MCP endpoint', () => {
     expect((await readJson<RpcResponse>(response)).error?.code).toBe(-32600)
   })
 
+  test('search_ads schema exposes cursor continuation without page fields', async () => {
+    const response = await postMcp({ jsonrpc: '2.0', id: 'search-schema', method: 'tools/list' })
+    const body = await readJson<RpcResponse>(response)
+    const tool = body.result?.tools?.find((item) => item.name === 'search_ads')
+    expect(tool).toBeDefined()
+    expect(tool?.description.length).toBeLessThanOrEqual(500)
+    const inputProperties = tool?.inputSchema.properties as Record<string, { description?: string }>
+    expect(Object.keys(inputProperties).toSorted()).toEqual([
+      'category',
+      'city',
+      'cursor',
+      'filters',
+      'price_max',
+      'price_min',
+      'query',
+      'sort',
+    ])
+    expect('page' in inputProperties).toBe(false)
+    for (const property of Object.values(inputProperties)) {
+      expect((property.description ?? '').length).toBeLessThanOrEqual(150)
+    }
+    const outputSchema = tool?.outputSchema as {
+      properties?: Record<string, unknown>
+      required?: string[]
+    }
+    const outputProperties = Object.keys(outputSchema.properties ?? {})
+    expect(outputProperties).not.toContain('page')
+    expect(outputProperties).not.toContain('page_size')
+    expect(outputProperties).not.toContain('total_pages')
+    expect(outputProperties).toContain('next_cursor')
+    expect(outputSchema.required).not.toContain('page')
+  })
+
   test('get_filter_options schema declares the paginated control inputs', async () => {
     const response = await postMcp({ jsonrpc: '2.0', id: 'schema', method: 'tools/list' })
     const body = await readJson<RpcResponse>(response)

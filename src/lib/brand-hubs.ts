@@ -1,5 +1,5 @@
 import { curatedCategoryTitle, getCuratedCategoryBySlug } from './catalog'
-import type { AdSummary, Locale, SearchResult } from './domain'
+import type { AdSummary, Locale, SearchHubResult } from './domain'
 import type { FilterSchema } from './filters'
 import { formatNumber } from './format'
 import { localeTag, t } from './i18n'
@@ -851,7 +851,7 @@ export const BRAND_HUB_MAX_LISTINGS = 12
  * the rendered grid and JSON-LD so structured data matches what is shown.
  */
 export function brandHubVisibleItems(
-  result: Pick<SearchResult, 'items' | 'promoted' | 'organic'>,
+  result: Pick<SearchHubResult, 'promoted' | 'organic'>,
   limit = BRAND_HUB_MAX_LISTINGS,
 ): AdSummary[] {
   return visibleSearchAds(result, limit)

@@ -173,8 +173,7 @@ function stringifyData(data: LocalData): string | null {
 
 function finalizeSearch(parsed: SearchUrlState): { search: SearchUrlState; key: string } {
   const search: SearchUrlState = { ...parsed }
-  // Saved/recent searches always reset paging and drop the display view.
-  delete search.page
+  // Saved/recent searches drop the presentation-only display view.
   delete search.view
   return { search, key: buildSearchQueryString(search) }
 }

@@ -12,7 +12,7 @@ import type {
   City,
   Locale,
   RowEnrichment,
-  SearchResult,
+  SearchPageResult,
   Taxonomy,
 } from '#/lib/domain'
 import type { FilterOption, FilterSchema, SelectFilterControl } from '#/lib/filters'
@@ -20,15 +20,17 @@ import type { SearchUrlState } from '#/lib/search-params'
 import { foldText } from '#/lib/search-text'
 
 export const SEARCH_ITEMS_PAGE_SIZE = 8
+export const SEARCH_ITEMS_BATCH_SIZE = SEARCH_ITEMS_PAGE_SIZE
 export const FILTER_OPTION_PAGE_SIZE = 8
 export const SAVED_PAGE_SIZE = 8
 export const MAX_COMPARE_IDS = 4
 
 export interface SearchPageData {
-  result: SearchResult
+  result: SearchPageResult
   taxonomy: Taxonomy
   state: SearchUrlState
   filterSchema: FilterSchema
+  itemCursors?: Array<string | null>
   enrichments?: Record<string, RowEnrichment>
 }
 

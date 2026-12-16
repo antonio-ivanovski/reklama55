@@ -19,7 +19,6 @@ describe('parseSearchUrl', () => {
         priceFrom: '5000',
         priceTo: '10.000',
         sort: 'price_asc',
-        page: '3',
         evil: 'ignored',
       }),
     ).toEqual({
@@ -29,26 +28,26 @@ describe('parseSearchUrl', () => {
       priceFrom: 5000,
       priceTo: 10000,
       sort: 'price_asc',
-      page: 3,
     })
 
     expect(parseSearchUrl({ cat: -5, page: 'abc', sort: 'hacked', q: { nested: true } })).toEqual(
       {},
     )
-    expect(parseSearchUrl({ page: 9999 }).page).toBe(500)
+    // Legacy ?page= links are ignored and canonicalized away.
+    expect(parseSearchUrl({ page: '3', q: 'bmw' })).toEqual({ q: 'bmw' })
   })
 
   test('round-trips clean query strings', () => {
     const state = parseSearchUrl({ q: 'bmw', cat: 24, priceTo: 10000, sort: 'price_asc', page: 2 })
-    expect(buildSearchQueryString(state)).toBe('?q=bmw&cat=24&priceTo=10000&sort=price_asc&page=2')
+    expect(buildSearchQueryString(state)).toBe('?q=bmw&cat=24&priceTo=10000&sort=price_asc')
     expect(searchStateToParams(state)).toMatchObject({
       q: 'bmw',
       categoryId: 24,
       cityId: null,
       priceTo: 10000,
       sort: 'price_asc',
-      page: 2,
     })
+    expect('page' in searchStateToParams(state)).toBe(false)
   })
 
   test('counts active filters without free text or sort', () => {

@@ -157,7 +157,7 @@ export const openapiDocument = {
         operationId: 'searchAds',
         summary: 'Search listings',
         description:
-          'Accepts the web search URL parameters. q is plain keyword text; supply cat, city, priceFrom, priceTo and property filters explicitly. Unknown or malformed params and invalid property filters are dropped silently; use the response query object for the canonical applied state. An unknown numeric cat id returns 404 CATEGORY_NOT_FOUND. Category changes drop property filters that are not valid for the category schema.',
+          'Accepts the web search URL parameters plus cursor. q is plain keyword text; supply cat, city, priceFrom, priceTo, sort and property filters explicitly. Returns a bounded batch of up to 45 eligible listings with nextCursor; pass nextCursor back as cursor with the exact same criteria to continue. Listings with unusable/non-fixed prices are omitted when a price bound or price_asc sort is active. total is the unverified upstream source total. Unknown or malformed params and invalid property filters are dropped silently; use the response query object for the canonical applied state. An unknown numeric cat id returns 404 CATEGORY_NOT_FOUND; an invalid or mismatched cursor returns 400 INVALID_CURSOR.',
         parameters: [
           {
             name: 'q',
@@ -203,11 +203,12 @@ export const openapiDocument = {
             schema: { type: 'string', enum: ['newest', 'price_asc'] },
           },
           {
-            name: 'page',
+            name: 'cursor',
             in: 'query',
             required: false,
-            description: 'Result page (1-500); results are 45 per page.',
-            schema: { type: 'integer', minimum: 1, maximum: 500, default: 1 },
+            description:
+              'Opaque continuation cursor from nextCursor. Reuse with the exact same search criteria; invalid or mismatched cursors return 400 INVALID_CURSOR.',
+            schema: { type: 'string', maxLength: 200 },
           },
           {
             name: 'f{propertyId}',
@@ -219,7 +220,7 @@ export const openapiDocument = {
           },
         ],
         responses: {
-          ...successfulResponse('Search result page', 'SearchResponse'),
+          ...successfulResponse('Search result batch', 'SearchResponse'),
           ...commonErrorResponses,
         },
       },
@@ -678,7 +679,6 @@ export const openapiDocument = {
           priceFrom: { type: 'number' },
           priceTo: { type: 'number' },
           sort: { type: 'string', enum: ['price_asc'] },
-          page: { type: 'integer', minimum: 2, maximum: 500 },
         },
         patternProperties: {
           '^f\\d{1,6}(?:_from|_to)?$': { type: 'string' },
@@ -686,14 +686,23 @@ export const openapiDocument = {
       },
       SearchResponse: {
         type: 'object',
-        required: ['query', 'sort', 'page', 'pageSize', 'total', 'totalPages', 'counts', 'items'],
+        required: ['query', 'sort', 'total', 'nextCursor', 'windowCapped', 'counts', 'items'],
         properties: {
           query: { $ref: '#/components/schemas/SearchUrlState' },
           sort: { type: 'string', enum: ['newest', 'price_asc'] },
-          page: { type: 'integer', minimum: 1, maximum: 500 },
-          pageSize: { type: 'integer', const: 45 },
-          total: { type: 'integer', minimum: 0 },
-          totalPages: { type: 'integer', minimum: 0 },
+          total: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Unverified upstream source total for the applied search.',
+          },
+          nextCursor: {
+            type: ['string', 'null'],
+            description: 'Opaque continuation cursor for the next batch, or null when exhausted.',
+          },
+          windowCapped: {
+            type: 'boolean',
+            description: 'True when the 500 source page cap prevents full continuation.',
+          },
           counts: {
             type: 'object',
             required: ['promoted', 'organic'],

@@ -29,13 +29,6 @@ import {
 } from '#/lib/agent/chat'
 import { measureOutput } from '#/lib/agent/format'
 import { resolveFilterValues } from '#/lib/agent/resolve-filters'
-import {
-  buildNextSearchCursor,
-  decodeSearchCursor,
-  normalizeAgentPriceBounds,
-  selectSearchWindow,
-  type SearchCursorIssue,
-} from '#/lib/agent/search-window'
 import { findCityCandidates, resolveCategoryResult, resolveCityResult } from '#/lib/agent/taxonomy'
 import { CURATED_CATEGORIES, curatedCategoryTitle, getCuratedCategory } from '#/lib/catalog'
 import {
@@ -57,18 +50,25 @@ import {
   type SelectFilterControl,
 } from '#/lib/filters'
 import { formatPrice } from '#/lib/format'
+import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
 import {
-  buildSearchQueryString,
-  cleanSearchState,
-  searchStateToParams,
-  type SearchUrlState,
-} from '#/lib/search-params'
+  SEARCH_CURSOR_ERROR_MESSAGES,
+  SEARCH_STREAM_AGENT_BATCH_SIZE,
+  cursorAfterVisibleItems,
+  decodeSearchCursor,
+  normalizeAgentPriceBounds,
+} from '#/lib/search-stream'
 import { foldText } from '#/lib/search-text'
 import { toExcerpt, toPlainLine } from '#/lib/text'
 import { getAdById, getSimilarAds } from '#/server/services/ads.server'
 import { getFilterSchema } from '#/server/services/filters.server'
 import { getPriceContextForAd } from '#/server/services/price-context.server'
-import { searchAds } from '#/server/services/search.server'
+import {
+  SearchStreamCursorError,
+  searchStream,
+  type SearchStreamInput,
+  type SearchStreamServiceResult,
+} from '#/server/services/search.server'
 import { getTaxonomy } from '#/server/services/taxonomy.server'
 
 const MAX_FILTER_OPTIONS_PAGE_SIZE = 20
@@ -344,7 +344,6 @@ async function resolveSearchState(
     priceFrom?: number
     priceTo?: number
     sort?: 'newest' | 'price_asc'
-    page?: number
     filters?: Record<string, string | number>
   },
   locale: Locale,
@@ -364,7 +363,6 @@ async function resolveSearchState(
   if (bounds.priceFrom !== undefined) state.priceFrom = bounds.priceFrom
   if (bounds.priceTo !== undefined) state.priceTo = bounds.priceTo
   if (input.sort === 'price_asc') state.sort = 'price_asc'
-  if (input.page !== undefined && input.page > 1) state.page = input.page
 
   let filterSchema: FilterSchema = { categoryId: state.cat ?? 0, controls: [] }
   const rawFilters = input.filters ?? {}
@@ -389,17 +387,6 @@ async function resolveSearchState(
   }
 
   return { state: cleanSearchState(state), filterSchema }
-}
-
-const CURSOR_ERROR_MESSAGES: Record<SearchCursorIssue, string> = {
-  malformed:
-    'Cursor is not valid. Pass nextCursor from a previous search_ads response unchanged, or omit cursor.',
-  'unsupported-version':
-    'Cursor version is no longer supported. Run search_ads again without cursor to get a fresh nextCursor.',
-  'out-of-range':
-    'Cursor points outside the supported result window. Run search_ads again without cursor to get a fresh nextCursor.',
-  'criteria-mismatch':
-    'Cursor does not match these search criteria. Reuse nextCursor with the exact same criteria, or omit cursor to start a new search.',
 }
 
 function safeUpstreamError(message: string): Error {
@@ -461,13 +448,13 @@ function fitCityItems(all: AgentCitiesResult['items'], total: number): AgentCiti
 }
 
 export interface AgentToolDependencies {
-  searchAds?: typeof searchAds
+  searchStream?: (input: SearchStreamInput) => Promise<SearchStreamServiceResult>
   getTaxonomy?: typeof getTaxonomy
   getFilterSchema?: typeof getFilterSchema
 }
 
 export function createAgentTools(locale: Locale, dependencies: AgentToolDependencies = {}) {
-  const runSearchAds = dependencies.searchAds ?? searchAds
+  const runSearchStream = dependencies.searchStream ?? searchStream
   const loadTaxonomy = dependencies.getTaxonomy ?? getTaxonomy
   const loadFilterSchema = dependencies.getFilterSchema ?? getFilterSchema
 
@@ -484,17 +471,25 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
           taxonomy,
           loadFilterSchema,
         )
-        let offset = 0
         if (input.cursor !== undefined) {
-          const decoded = decodeSearchCursor(input.cursor, state)
+          const decoded = decodeSearchCursor(input.cursor, state, 'visible')
           if (!decoded.ok) {
-            throw new AgentToolInputError(CURSOR_ERROR_MESSAGES[decoded.reason])
+            throw new AgentToolInputError(SEARCH_CURSOR_ERROR_MESSAGES[decoded.reason])
           }
-          offset = decoded.offset
-          if (decoded.page > 1) state.page = decoded.page
-          else delete state.page
         }
-        const result = await runSearchAds(searchStateToParams(state))
+        let stream: SearchStreamServiceResult
+        try {
+          stream = await runSearchStream({
+            criteria: state,
+            cursor: input.cursor,
+            limit: SEARCH_STREAM_AGENT_BATCH_SIZE,
+          })
+        } catch (error) {
+          if (error instanceof SearchStreamCursorError) {
+            throw new AgentToolInputError(SEARCH_CURSOR_ERROR_MESSAGES[error.reason])
+          }
+          throw error
+        }
         const applied: AgentSearchApplied = {
           sort: state.sort === 'price_asc' ? 'price_asc' : 'newest',
         }
@@ -520,25 +515,11 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
         )
         if (filterLabels.length > 0) applied.filters = filterLabels.slice(0, 6)
 
-        const selection = selectSearchWindow({
-          items: result.items,
-          page: result.page,
-          total: result.total,
-          totalPages: result.totalPages,
-          bounds: { priceFrom: state.priceFrom, priceTo: state.priceTo },
-          offset,
-        })
-        const allItems = selection.items.map((ad) => toAgentListing(ad, locale))
+        const allItems = stream.items.map((ad) => toAgentListing(ad, locale))
         const buildPayload = (items: AgentListing[]): AgentSearchResult => {
-          const nextCursor = buildNextSearchCursor({
-            criteria: state,
-            selection,
-            returnedCount: items.length,
-          })
+          const nextCursor = cursorAfterVisibleItems(state, stream, items.length)
           const payload: AgentSearchResult = {
-            total: selection.sourceTotal,
-            page: selection.sourcePage,
-            totalPages: selection.sourceTotalPages,
+            total: stream.total,
             items,
             returnedCount: items.length,
             ...(nextCursor !== null ? { nextCursor } : {}),

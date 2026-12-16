@@ -124,19 +124,10 @@ function SearchResultsView({
     locale === 'mk'
       ? `${formatNumber(result.total, locale)} ${result.total === 1 ? 'оглас' : 'огласи'}`
       : `${formatNumber(result.total, locale)} ${result.total === 1 ? 'listing' : 'listings'}`
-  const pageLabel =
-    result.totalPages > 1
-      ? locale === 'mk'
-        ? ` · страница ${result.page} од ${result.totalPages}`
-        : ` · page ${result.page} of ${result.totalPages}`
-      : ''
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-ink text-xs font-extrabold tracking-[0.04em] uppercase">
-          {countLabel}
-          {pageLabel}
-        </p>
+        <p className="text-ink text-xs font-extrabold tracking-[0.04em] uppercase">{countLabel}</p>
         {result.items.length > 0 && safeLocalUrl(result.url, locale) ? (
           <a
             href={safeLocalUrl(result.url, locale) ?? undefined}

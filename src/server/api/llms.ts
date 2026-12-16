@@ -56,7 +56,7 @@ export function buildLlmsTxt(env?: McpEnv): string {
     '',
     '## Data & limits',
     '',
-    '- Search returns up to 45 normalized listings per page (page 1-500); use `total` and `totalPages` to paginate.',
+    '- Search returns a bounded batch of up to 45 eligible normalized listings with `nextCursor`; pass `nextCursor` back as `cursor` with the exact same criteria to continue (invalid or mismatched cursors return 400 `INVALID_CURSOR`). `total` is the unverified upstream source total; listings with unusable prices are omitted when a price bound or `price_asc` sort is active.',
     '- Search accepts plain keyword text plus explicit category, city, price and filter parameters; category property filters are validated against the category schema from `/api/v1/filters`.',
     '- Batch row enrichments accept at most 8 ad ids; similar ads are capped at 12 (default 6). MCP `get_ads` accepts 1-4 ids, `compare_listings` 2-4 distinct ids, and every MCP output is bounded to 1500 characters without account or seller contact fields.',
     '- MCP tools declare `outputSchema` and successful `tools/call` results include `structuredContent` matching the JSON text; `isError` results omit it. `server/discover` reports supported protocol versions and capabilities; modern 2026-07-28 requests require matching `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers, legacy versions negotiate via `initialize`, requests require `Content-Type: application/json` (HTTP 415 otherwise), cross-site browser requests are rejected (HTTP 403), and request bodies are byte-bounded to 65,536 bytes (HTTP 413 above).',

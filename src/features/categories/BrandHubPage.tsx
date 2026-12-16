@@ -32,7 +32,7 @@ import {
   getCuratedCategoryBySlug,
 } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
-import type { Category, Locale, SearchResult } from '#/lib/domain'
+import type { Category, Locale, SearchHubResult } from '#/lib/domain'
 import { filterOptionLabel, type FilterSchema, type SelectFilterControl } from '#/lib/filters'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
@@ -42,7 +42,7 @@ interface BrandHubPageProps {
   locale: Locale
   seed: BrandHubSeed
   category: Category | null
-  result: SearchResult
+  result: SearchHubResult
   filterSchema: FilterSchema
 }
 

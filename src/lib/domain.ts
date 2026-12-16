@@ -107,22 +107,47 @@ export interface Taxonomy {
   cities: City[]
 }
 
+export interface SearchHiddenSegment {
+  kind: 'hidden'
+  count: number
+  cursor: string
+}
+
+export interface SearchTimelineAdEntry {
+  kind: 'ad'
+  ad: AdSummary
+}
+
+export type SearchTimelineEntry = SearchTimelineAdEntry | SearchHiddenSegment
+
 /**
- * Search result page payload without the flat `items` copy. Page/SSR payloads
- * send the same split lists once (`promoted` + `organic`); full REST/MCP
- * responses keep `items` in {@link SearchResult}.
+ * Bounded cursor stream payload for the search page: source-ordered timeline
+ * entries (visible ads plus collapsed hidden invalid-price descriptors) and an
+ * opaque next cursor. `total` is the unverified upstream source total.
  */
 export interface SearchPageResult {
+  timeline: SearchTimelineEntry[]
+  nextCursor: string | null
   total: number
-  totalPages: number
-  page: number
-  pageSize: number
+  windowCapped: boolean
+}
+
+/** Lean split result for category/brand hub grids (no flat items or paging). */
+export interface SearchHubResult {
+  total: number
   promoted: AdSummary[]
   organic: AdSummary[]
 }
 
-export interface SearchResult extends SearchPageResult {
+/**
+ * Internal paginated source result kept for non-stream server callers such as
+ * price-context comparison sampling; public search surfaces use cursor streams.
+ */
+export interface SearchResult extends SearchHubResult {
   items: AdSummary[]
+  totalPages: number
+  page: number
+  pageSize: number
 }
 
 export type SearchSort = 'newest' | 'price_asc'
@@ -136,9 +161,11 @@ export interface SearchParams {
   priceFrom: number | null
   priceTo: number | null
   sort: SearchSort
-  page: number
   filters: Record<string, string>
 }
+
+/** Internal paginated upstream request parameters (never part of public URL state). */
+export type SearchSourceParams = SearchParams & { page?: number }
 
 export interface HomeData {
   totalAds: number | null

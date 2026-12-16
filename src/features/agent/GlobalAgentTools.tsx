@@ -4,6 +4,10 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 
 import { adDetailToSummary } from '#/components/AdActions'
+import {
+  appendToActiveSearchStream,
+  getActiveSearchCriteriaKey,
+} from '#/features/search/search-stream-controller'
 import type { AccountSessionState } from '#/lib/account'
 import { accountKeys } from '#/lib/account-client'
 import type { ToolContext } from '#/lib/agent/define-tool'
@@ -25,6 +29,7 @@ import {
   getFilterSchemaData,
   getSearchPageData,
   getTaxonomyData,
+  loadMoreSearchResults as fetchLoadMoreSearchResults,
 } from '#/server/public.functions'
 
 import {
@@ -142,6 +147,13 @@ export function GlobalAgentTools({ locale }: { locale: Locale }) {
         },
         getTaxonomy: fetchTaxonomy,
         getSearchPageData: fetchSearchPageData,
+        loadMoreSearchResults: async (input, context) =>
+          await fetchLoadMoreSearchResults({ data: input, signal: context.signal }),
+        getActiveSearchCriteriaKey: () => {
+          if (router.state.location.pathname !== `/${locale}/search`) return null
+          return getActiveSearchCriteriaKey()
+        },
+        appendSearchBatch: (criteriaKey, batch) => appendToActiveSearchStream(criteriaKey, batch),
         getFilterSchema: fetchFilterSchema,
       }),
       openAd: createOpenAdTool({
@@ -192,7 +204,7 @@ export function GlobalAgentTools({ locale }: { locale: Locale }) {
         syncUi: flushReactUi,
       }),
     }),
-    [assertActionAllowed, locale, navigate],
+    [assertActionAllowed, locale, navigate, router],
   )
 
   const availability = globalAgentToolAvailability({

@@ -506,7 +506,6 @@ describe('alert monitor', () => {
       q: 'bmw',
       categoryId: 24,
       sort: 'newest',
-      page: 1,
       priceTo: null,
     })
     expect(countRows(sqlite, 'alert_events')).toBe(0)
@@ -609,8 +608,8 @@ describe('alert monitor', () => {
 
     await monitorAlertsWithDeps(env, T0, deps)
     expect(calls).toHaveLength(2)
-    expect(calls[0]).toMatchObject({ priceTo: 10_000, sort: 'newest', page: 1 })
-    expect(calls[1]).toMatchObject({ priceTo: null, sort: 'newest', page: 1, q: 'bmw' })
+    expect(calls[0]).toMatchObject({ priceTo: 10_000, sort: 'newest' })
+    expect(calls[1]).toMatchObject({ priceTo: null, sort: 'newest', q: 'bmw' })
     expect(countRows(sqlite, 'alert_events')).toBe(0)
     expect(countRows(sqlite, 'alert_observations')).toBe(2)
     expect(readSubscription(sqlite, 'budget-sub-1')).toMatchObject({ initialized: 1, misses: 0 })

@@ -12,9 +12,8 @@ import {
 } from '#/lib/search-params'
 import { useLocalStore } from '#/lib/use-local-store'
 
-function stripPaging(state: SearchUrlState): SearchUrlState {
+function stripView(state: SearchUrlState): SearchUrlState {
   const next: SearchUrlState = { ...state }
-  delete next.page
   delete next.view
   return next
 }
@@ -66,7 +65,7 @@ export function RecentSearchRecorder({
 }) {
   const store = useLocalStore()
   const hydrated = store.hydrated
-  const canonical = stripPaging(state)
+  const canonical = stripView(state)
   const searchKey = buildSearchQueryString(canonical)
   const meaningful = hasActiveFilters(canonical)
   const label = buildRecentSearchLabel(locale, canonical, taxonomy)

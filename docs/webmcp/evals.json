@@ -12,7 +12,9 @@
       {
         "functionName": "search_ads",
         "arguments": {
-          "query": { "$pattern": "(?i)iphone 15 pro" }
+          "query": {
+            "$pattern": "(?i)iphone 15 pro"
+          }
         }
       }
     ]
@@ -30,8 +32,12 @@
       {
         "functionName": "search_ads",
         "arguments": {
-          "category": { "$pattern": "(?i)apart|157" },
-          "city": { "$pattern": "(?i)skopje|1" },
+          "category": {
+            "$pattern": "(?i)apart|157"
+          },
+          "city": {
+            "$pattern": "(?i)skopje|1"
+          },
           "price_max": 80000
         }
       }
@@ -61,7 +67,9 @@
       {
         "functionName": "get_filter_options",
         "arguments": {
-          "category": { "$pattern": "(?i)cars|24" }
+          "category": {
+            "$pattern": "(?i)cars|24"
+          }
         }
       }
     ]
@@ -85,8 +93,18 @@
           "category": "Cars",
           "category_id": 24,
           "controls": [
-            { "key": "f101", "label": "Brand", "kind": "select", "options_count": 48 },
-            { "key": "f102", "label": "Fuel", "kind": "select", "options_count": 5 },
+            {
+              "key": "f101",
+              "label": "Brand",
+              "kind": "select",
+              "options_count": 48
+            },
+            {
+              "key": "f102",
+              "label": "Fuel",
+              "kind": "select",
+              "options_count": 5
+            },
             {
               "key": "f103",
               "label": "Model",
@@ -99,7 +117,10 @@
               "to_key": "f104_to",
               "label": "Year",
               "kind": "range",
-              "presets": ["2016+", "2019+"]
+              "presets": [
+                "2016+",
+                "2019+"
+              ]
             }
           ],
           "total_controls": 4,
@@ -119,11 +140,26 @@
             "label": "Fuel",
             "kind": "select",
             "options": [
-              { "value": "1", "label": "Petrol" },
-              { "value": "2", "label": "Diesel" },
-              { "value": "3", "label": "Hybrid" },
-              { "value": "4", "label": "Electric" },
-              { "value": "5", "label": "LPG" }
+              {
+                "value": "1",
+                "label": "Petrol"
+              },
+              {
+                "value": "2",
+                "label": "Diesel"
+              },
+              {
+                "value": "3",
+                "label": "Hybrid"
+              },
+              {
+                "value": "4",
+                "label": "Electric"
+              },
+              {
+                "value": "5",
+                "label": "LPG"
+              }
             ]
           },
           "page": 1,
@@ -138,7 +174,9 @@
           "category": "Cars",
           "city": "Skopje",
           "price_max": 10000,
-          "filters": { "f102": "2" },
+          "filters": {
+            "f102": "2"
+          },
           "sort": "price_asc"
         }
       }
@@ -157,15 +195,14 @@
       {
         "functionName": "search_ads",
         "arguments": {
-          "query": { "$pattern": "(?i)passat" },
+          "query": {
+            "$pattern": "(?i)passat"
+          },
           "price_max": 10000
         },
         "mockOutput": {
           "total_count": 42,
           "returned_count": 2,
-          "page": 1,
-          "page_size": 8,
-          "total_pages": 6,
           "items": [
             {
               "id": 482193,
@@ -221,16 +258,17 @@
       {
         "functionName": "search_ads",
         "arguments": {
-          "query": { "$pattern": "(?i)diesel" },
-          "category": { "$pattern": "(?i)car|24" },
+          "query": {
+            "$pattern": "(?i)diesel"
+          },
+          "category": {
+            "$pattern": "(?i)car|24"
+          },
           "price_max": 10000
         },
         "mockOutput": {
           "total_count": 42,
           "returned_count": 2,
-          "page": 1,
-          "page_size": 8,
-          "total_pages": 6,
           "items": [
             {
               "id": 482193,
@@ -261,7 +299,10 @@
       {
         "functionName": "compare_ads",
         "arguments": {
-          "ad_ids": [482193, 482194]
+          "ad_ids": [
+            482193,
+            482194
+          ]
         }
       }
     ]
@@ -273,7 +314,11 @@
         "role": "model",
         "type": "functioncall",
         "name": "search_ads",
-        "arguments": { "query": "cars", "category": "Cars", "price_max": 10000 }
+        "arguments": {
+          "query": "cars",
+          "category": "Cars",
+          "price_max": 10000
+        }
       },
       {
         "role": "user",
@@ -283,9 +328,6 @@
           "result": {
             "total_count": 42,
             "returned_count": 3,
-            "page": 1,
-            "page_size": 8,
-            "total_pages": 6,
             "items": [
               {
                 "id": 482193,
@@ -309,7 +351,11 @@
                 "category": "Cars"
               }
             ],
-            "applied": { "category": "Cars", "price_to": 10000, "sort": "newest" },
+            "applied": {
+              "category": "Cars",
+              "price_to": 10000,
+              "sort": "newest"
+            },
             "url": "/mk/search?q=cars&cat=24&priceTo=10000"
           }
         }
@@ -324,7 +370,10 @@
       {
         "functionName": "compare_ads",
         "arguments": {
-          "ad_ids": [482193, 482195]
+          "ad_ids": [
+            482193,
+            482195
+          ]
         }
       }
     ]
@@ -355,9 +404,6 @@
           "result": {
             "total_count": 0,
             "returned_count": 0,
-            "page": 1,
-            "page_size": 8,
-            "total_pages": 0,
             "items": [],
             "applied": {
               "query": "Ferrari",
@@ -385,8 +431,12 @@
       {
         "functionName": "search_ads",
         "arguments": {
-          "query": { "$pattern": "(?i)ferrari" },
-          "city": { "$pattern": "(?i)tetovo" }
+          "query": {
+            "$pattern": "(?i)ferrari"
+          },
+          "city": {
+            "$pattern": "(?i)tetovo"
+          }
         }
       }
     ]
@@ -425,8 +475,12 @@
       {
         "functionName": "get_filter_options",
         "arguments": {
-          "category": { "$pattern": "(?i)cars|24" },
-          "control": { "$pattern": "(?i)brand|f101" }
+          "category": {
+            "$pattern": "(?i)cars|24"
+          },
+          "control": {
+            "$pattern": "(?i)brand|f101"
+          }
         }
       }
     ]
@@ -453,10 +507,22 @@
           "category": "Cars",
           "posted_at": "2026-12-10T09:30:00Z",
           "specs": [
-            { "label": "Year", "value": "2016" },
-            { "label": "Mileage", "value": "145,000 km" },
-            { "label": "Fuel", "value": "Diesel" },
-            { "label": "Transmission", "value": "Automatic" }
+            {
+              "label": "Year",
+              "value": "2016"
+            },
+            {
+              "label": "Mileage",
+              "value": "145,000 km"
+            },
+            {
+              "label": "Fuel",
+              "value": "Diesel"
+            },
+            {
+              "label": "Transmission",
+              "value": "Automatic"
+            }
           ],
           "description": "Well maintained Passat, serviced regularly, new timing belt and tyres. Registered until next year.",
           "seller_name": "Marko Petrović",
@@ -496,8 +562,14 @@
           "category": "Cars",
           "posted_at": "2026-12-10T09:30:00Z",
           "specs": [
-            { "label": "Year", "value": "2016" },
-            { "label": "Mileage", "value": "145,000 km" }
+            {
+              "label": "Year",
+              "value": "2016"
+            },
+            {
+              "label": "Mileage",
+              "value": "145,000 km"
+            }
           ],
           "description": "Well maintained Passat, serviced regularly, new timing belt and tyres.",
           "seller_name": "Marko Petrović",
@@ -539,21 +611,27 @@
               "price": "€9,200",
               "location": "Skopje",
               "note": "Check service book",
-              "collections": ["Cars"]
+              "collections": [
+                "Cars"
+              ]
             },
             {
               "id": 511002,
               "title": "Škoda Octavia 1.6 TDI",
               "price": "€8,400",
               "location": "Bitola",
-              "collections": ["Cars"]
+              "collections": [
+                "Cars"
+              ]
             },
             {
               "id": 509871,
               "title": "iPhone 15 Pro 256GB",
               "price": "€780",
               "location": "Skopje",
-              "collections": ["Phones"]
+              "collections": [
+                "Phones"
+              ]
             }
           ],
           "url": "/mk/saved"
@@ -580,7 +658,9 @@
       {
         "functionName": "run_saved_search",
         "arguments": {
-          "saved_search": { "$pattern": "(?i)bmw" }
+          "saved_search": {
+            "$pattern": "(?i)bmw"
+          }
         }
       }
     ]
@@ -598,15 +678,14 @@
       {
         "functionName": "search_ads",
         "arguments": {
-          "query": { "$pattern": "(?i)passat" },
+          "query": {
+            "$pattern": "(?i)passat"
+          },
           "price_max": 10000
         },
         "mockOutput": {
           "total_count": 4,
           "returned_count": 2,
-          "page": 1,
-          "page_size": 8,
-          "total_pages": 1,
           "items": [
             {
               "id": 482193,
@@ -630,23 +709,22 @@
             "price_to": 10000,
             "sort": "newest"
           },
-          "next_cursor": "sw1.1.2.c7421845561b56f9",
+          "next_cursor": "sw2.v.1.2.c7421845561b56f9",
           "url": "/mk/search?q=Passat&priceTo=10000"
         }
       },
       {
         "functionName": "search_ads",
         "arguments": {
-          "query": { "$pattern": "(?i)passat" },
+          "query": {
+            "$pattern": "(?i)passat"
+          },
           "price_max": 10000,
-          "cursor": "sw1.1.2.c7421845561b56f9"
+          "cursor": "sw2.v.1.2.c7421845561b56f9"
         },
         "mockOutput": {
           "total_count": 4,
           "returned_count": 2,
-          "page": 1,
-          "page_size": 8,
-          "total_pages": 1,
           "items": [
             {
               "id": 482195,

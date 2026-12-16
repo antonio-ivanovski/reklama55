@@ -1,17 +1,16 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
-  ArrowLeft,
-  ArrowRight,
   ChevronRight,
   Flame,
   House,
   Info,
   Leaf,
+  LoaderCircle,
   Search,
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { AdActions } from '#/components/AdActions'
 import { BodyTypeRow, BrowseRail } from '#/components/BrowseRail'
@@ -26,8 +25,15 @@ import { SubjectVisual } from '#/components/SubjectVisual'
 import { SearchAgentTools } from '#/features/agent/SearchAgentTools'
 import { SavedSearchStrip } from '#/features/saved/SavedSearchStrip'
 import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
-import { cn } from '#/lib/cn'
-import type { AdSummary, Locale, RowEnrichment, SearchPageResult, Taxonomy } from '#/lib/domain'
+import type {
+  AdSummary,
+  Locale,
+  RowEnrichment,
+  SearchHiddenSegment,
+  SearchPageResult,
+  SearchTimelineEntry,
+  Taxonomy,
+} from '#/lib/domain'
 import { describeActiveFilters, removeFilterFromState, type FilterSchema } from '#/lib/filters'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
@@ -38,13 +44,37 @@ import {
   withoutPropertyFilters,
   type SearchUrlState,
 } from '#/lib/search-params'
-import { splitVisibleSearchAds } from '#/lib/seo'
+import {
+  canonicalSearchCriteria,
+  type LoadHiddenSearchResponse,
+  type LoadMoreSearchResponse,
+} from '#/lib/search-stream'
+import {
+  mergeSearchTimelineEntries,
+  searchTimelineSlotKey,
+  splitSearchTimeline,
+  type SearchTimelineSlot,
+} from '#/lib/search-timeline'
 import { readStoredView, writeStoredView } from '#/lib/view-preference'
+import { loadHiddenSearchSegment, loadMoreSearchResults } from '#/server/public.functions'
 
+import { HiddenSegment } from './HiddenSegment'
 import { RecentSearchRecorder } from './RecentSearchRecorder'
 import { ResultCard } from './ResultCard'
 import { ResultRow } from './ResultRow'
 import { RowEnrichmentProvider } from './row-enrichment-provider'
+import { registerActiveSearchStream } from './search-stream-controller'
+
+type LoadMoreInput = { state: SearchUrlState; cursor: string }
+type LoadHiddenInput = { state: SearchUrlState; cursor: string }
+
+function defaultLoadMore(input: LoadMoreInput): Promise<LoadMoreSearchResponse> {
+  return loadMoreSearchResults({ data: input })
+}
+
+function defaultLoadHidden(input: LoadHiddenInput): Promise<LoadHiddenSearchResponse> {
+  return loadHiddenSearchSegment({ data: input })
+}
 
 interface SearchPageProps {
   locale: Locale
@@ -54,6 +84,10 @@ interface SearchPageProps {
   filterSchema: FilterSchema
   enrichments?: Record<string, RowEnrichment>
   urlView?: 'grid'
+  /** Test/integration seam; production uses the load-more server function. */
+  loadMore?: (input: LoadMoreInput) => Promise<LoadMoreSearchResponse>
+  /** Test/integration seam; production uses the hidden-segment server function. */
+  loadHidden?: (input: LoadHiddenInput) => Promise<LoadHiddenSearchResponse>
 }
 
 const EMPTY_ENRICHMENTS: Record<string, RowEnrichment> = {}
@@ -66,19 +100,26 @@ interface ChipLink {
   icon: ReactNode
 }
 
-type PageItem = { kind: 'page'; page: number } | { kind: 'gap'; after: number }
+interface SearchStreamState {
+  criteriaKey: string
+  sourceResult: SearchPageResult
+  entries: SearchTimelineEntry[]
+  nextCursor: string | null
+  windowCapped: boolean
+  loadingMore: boolean
+  loadMoreError: boolean
+}
 
-function pageItems(current: number, total: number): PageItem[] {
-  const wanted = new Set<number>([1, total, current - 1, current, current + 1])
-  const pages = [...wanted].filter((page) => page >= 1 && page <= total).toSorted((a, b) => a - b)
-  const items: PageItem[] = []
-  let previous = 0
-  for (const page of pages) {
-    if (previous && page - previous > 1) items.push({ kind: 'gap', after: previous })
-    items.push({ kind: 'page', page })
-    previous = page
+function createStreamState(criteriaKey: string, result: SearchPageResult): SearchStreamState {
+  return {
+    criteriaKey,
+    sourceResult: result,
+    entries: result.timeline,
+    nextCursor: result.nextCursor,
+    windowCapped: result.windowCapped,
+    loadingMore: false,
+    loadMoreError: false,
   }
-  return items
 }
 
 export function SearchPage({
@@ -89,10 +130,35 @@ export function SearchPage({
   filterSchema,
   enrichments = EMPTY_ENRICHMENTS,
   urlView,
+  loadMore,
+  loadHidden,
 }: SearchPageProps) {
   const navigate = useNavigate()
   const view: 'rows' | 'grid' = urlView === 'grid' ? 'grid' : 'rows'
   const [sheetOpen, setSheetOpen] = useState(false)
+  const requestLoadMore = loadMore ?? defaultLoadMore
+  const requestLoadHidden = loadHidden ?? defaultLoadHidden
+  const criteriaKey = canonicalSearchCriteria(state)
+  const [stream, setStream] = useState<SearchStreamState>(() =>
+    createStreamState(criteriaKey, result),
+  )
+  const updateStream = useCallback(
+    (updater: (previous: SearchStreamState) => SearchStreamState) => {
+      setStream((previous) => {
+        const base =
+          previous.criteriaKey === criteriaKey && previous.sourceResult === result
+            ? previous
+            : createStreamState(criteriaKey, result)
+        return updater(base)
+      })
+    },
+    [criteriaKey, result],
+  )
+
+  const activeStream =
+    stream.criteriaKey === criteriaKey && stream.sourceResult === result
+      ? stream
+      : createStreamState(criteriaKey, result)
 
   useEffect(() => {
     if (urlView === 'grid') return
@@ -106,15 +172,69 @@ export function SearchPage({
     }
   }, [locale, navigate, urlView])
 
+  const appendBatchFromController = useCallback(
+    async (batch: SearchPageResult): Promise<void> => {
+      updateStream((previous) => ({
+        ...previous,
+        entries: mergeSearchTimelineEntries(previous.entries, batch.timeline),
+        nextCursor: batch.nextCursor,
+        windowCapped: previous.windowCapped || batch.windowCapped,
+        loadMoreError: false,
+      }))
+    },
+    [updateStream],
+  )
+
+  useEffect(
+    () =>
+      registerActiveSearchStream({
+        criteriaKey,
+        appendBatch: appendBatchFromController,
+      }),
+    [appendBatchFromController, criteriaKey],
+  )
+
+  async function handleLoadMore(): Promise<void> {
+    if (activeStream.loadingMore || activeStream.nextCursor === null) return
+    const cursor = activeStream.nextCursor
+    const requestKey = criteriaKey
+    const requestResult = result
+    updateStream((previous) => ({ ...previous, loadingMore: true, loadMoreError: false }))
+    const updateIfCurrent = (updater: (previous: SearchStreamState) => SearchStreamState): void => {
+      setStream((previous) =>
+        previous.criteriaKey === requestKey && previous.sourceResult === requestResult
+          ? updater(previous)
+          : previous,
+      )
+    }
+    let response: LoadMoreSearchResponse
+    try {
+      response = await requestLoadMore({ state, cursor })
+    } catch {
+      updateIfCurrent((previous) => ({ ...previous, loadingMore: false, loadMoreError: true }))
+      return
+    }
+    if (!response.ok) {
+      updateIfCurrent((previous) => ({ ...previous, loadingMore: false, loadMoreError: true }))
+      return
+    }
+    const loaded = response.result
+    updateIfCurrent((previous) => ({
+      ...previous,
+      entries: mergeSearchTimelineEntries(previous.entries, loaded.timeline),
+      nextCursor: loaded.nextCursor,
+      windowCapped: previous.windowCapped || loaded.windowCapped,
+      loadingMore: false,
+      loadMoreError: false,
+    }))
+  }
+
   const linkState: SearchUrlState = view === 'grid' ? { ...state, view: 'grid' } : { ...state }
   const breadcrumb = categoryBreadcrumb(taxonomy.categories, state.cat ?? null)
   const category = breadcrumb[breadcrumb.length - 1] ?? null
   const filterCount = activeFilterCount(linkState)
-  // Render each ad once, and never re-list a promoted ad as an organic result.
-  const { promoted: promotedItems, organic: organicItems } = splitVisibleSearchAds(result)
-  const hasAnyResults = promotedItems.length > 0 || organicItems.length > 0
-  const page = state.page ?? 1
-  const pages = pageItems(page, result.totalPages)
+  const sections = useMemo(() => splitSearchTimeline(activeStream.entries), [activeStream.entries])
+  const hasStreamContent = activeStream.entries.length > 0 || activeStream.nextCursor !== null
   const heading = state.q
     ? locale === 'mk'
       ? `Огласи за „${state.q}“`
@@ -139,7 +259,7 @@ export function SearchPage({
 
   function categoryState(categoryId: number): SearchUrlState {
     const cleared = withoutPropertyFilters(linkState)
-    return cleanSearchState({ ...cleared, cat: categoryId, page: undefined })
+    return cleanSearchState({ ...cleared, cat: categoryId })
   }
 
   function changeView(next: 'rows' | 'grid') {
@@ -156,7 +276,7 @@ export function SearchPage({
     chips.push({
       id: 'q',
       label: `„${state.q}“`,
-      search: { ...linkState, q: undefined, page: undefined },
+      search: { ...linkState, q: undefined },
       icon: <SubjectVisual slug="search" size="2xs" className="shrink-0" />,
     })
   }
@@ -167,7 +287,6 @@ export function SearchPage({
       search: cleanSearchState({
         ...withoutPropertyFilters(linkState),
         cat: undefined,
-        page: undefined,
       }),
       icon: (
         <CategoryVisual
@@ -184,7 +303,7 @@ export function SearchPage({
     chips.push({
       id: 'city',
       label: city?.name ?? `#${state.city}`,
-      search: { ...linkState, city: undefined, page: undefined },
+      search: { ...linkState, city: undefined },
       icon: <SubjectVisual slug="map-pin" size="2xs" className="shrink-0" />,
     })
   }
@@ -192,7 +311,7 @@ export function SearchPage({
     chips.push({
       id: 'priceFrom',
       label: `${t(locale, 'search.priceFrom')}: €${formatNumber(state.priceFrom, locale)}`,
-      search: { ...linkState, priceFrom: undefined, page: undefined },
+      search: { ...linkState, priceFrom: undefined },
       icon: <SubjectVisual slug="price" size="2xs" className="shrink-0" />,
     })
   }
@@ -200,7 +319,7 @@ export function SearchPage({
     chips.push({
       id: 'priceTo',
       label: `${t(locale, 'search.priceTo')}: €${formatNumber(state.priceTo, locale)}`,
-      search: { ...linkState, priceTo: undefined, page: undefined },
+      search: { ...linkState, priceTo: undefined },
       icon: <SubjectVisual slug="price" size="2xs" className="shrink-0" />,
     })
   }
@@ -228,28 +347,57 @@ export function SearchPage({
       ? 'grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 xl:grid-cols-3'
       : 'flex w-full max-w-[980px] flex-col gap-3.5'
 
-  function renderResults(items: AdSummary[], basePriority: number) {
+  function renderAd(ad: AdSummary, priority: boolean): ReactNode {
     if (view === 'grid') {
-      return items.map((ad, index) => (
+      return (
         <ResultCard
           key={ad.id}
           ad={ad}
           locale={locale}
-          priority={index < basePriority}
+          priority={priority}
           initialEnrichment={enrichments[String(ad.id)]}
         />
-      ))
+      )
     }
-    return items.map((ad, index) => (
+    return (
       <ResultRow
         key={ad.id}
         ad={ad}
         locale={locale}
-        priority={index < basePriority}
+        priority={priority}
         initialEnrichment={enrichments[String(ad.id)]}
         actions={<AdActions ad={ad} locale={locale} variant="row" />}
       />
-    ))
+    )
+  }
+
+  function renderHiddenItems(items: AdSummary[]): ReactNode {
+    return <div className={listClass}>{items.map((ad) => renderAd(ad, false))}</div>
+  }
+
+  function renderHiddenSlot(segment: SearchHiddenSegment): ReactNode {
+    return (
+      <HiddenSegment
+        key={`hidden-${segment.cursor}`}
+        locale={locale}
+        state={state}
+        segment={segment}
+        loadHidden={requestLoadHidden}
+        renderItems={renderHiddenItems}
+      />
+    )
+  }
+
+  function renderSlots(slots: SearchTimelineSlot[], basePriority: number): ReactNode[] {
+    return slots.map((slot, index) =>
+      slot.kind === 'hidden' ? (
+        renderHiddenSlot(slot.segment)
+      ) : (
+        <span key={searchTimelineSlotKey(slot)} className="contents">
+          {renderAd(slot.ad, index < basePriority)}
+        </span>
+      ),
+    )
   }
 
   const assistantLink = (
@@ -392,19 +540,18 @@ export function SearchPage({
               view={view}
               onChangeView={changeView}
               total={result.total}
-              page={page}
-              totalPages={result.totalPages}
+              loadedCount={sections.visibleCount}
               chips={chips}
               clearAllSearch={clearAllSearch}
               savedSearchLabel={savedSearchLabel}
               extraActions={assistantLink}
             />
 
-            {!hasAnyResults ? (
+            {!hasStreamContent ? (
               <SearchEmpty locale={locale} state={linkState} />
             ) : (
               <div className="flex flex-col gap-8">
-                {promotedItems.length > 0 && (
+                {sections.promoted.length > 0 && (
                   <section aria-label={t(locale, 'search.promoted')}>
                     <div className="mb-3.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                       <h2 className="text-ink inline-flex items-center gap-1.5 text-[13px] font-extrabold tracking-[-0.01em]">
@@ -415,13 +562,13 @@ export function SearchPage({
                         {t(locale, 'search.promotedNote')}
                       </p>
                     </div>
-                    <div className={listClass}>{renderResults(promotedItems, 2)}</div>
+                    <div className={listClass}>{renderSlots(sections.promoted, 2)}</div>
                   </section>
                 )}
 
-                {organicItems.length > 0 && (
+                {sections.organic.length > 0 && (
                   <section aria-label={t(locale, 'search.organic')}>
-                    {promotedItems.length > 0 && (
+                    {sections.promotedAds.length > 0 && (
                       <div className="mb-3.5 flex items-center gap-3">
                         <h2 className="text-muted inline-flex shrink-0 items-center gap-1.5 text-xs font-bold">
                           <Leaf aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
@@ -431,94 +578,71 @@ export function SearchPage({
                       </div>
                     )}
                     <div className={listClass}>
-                      {renderResults(organicItems, promotedItems.length === 0 ? 2 : 0)}
+                      {renderSlots(sections.organic, sections.promotedAds.length === 0 ? 2 : 0)}
                     </div>
                   </section>
                 )}
 
-                {organicItems.length === 0 && promotedItems.length > 0 && (
+                {sections.orphanHidden.length > 0 && (
+                  <section aria-label={t(locale, 'search.results')}>
+                    <div className={listClass}>
+                      {sections.orphanHidden.map((segment) => renderHiddenSlot(segment))}
+                    </div>
+                  </section>
+                )}
+
+                {sections.organicAds.length === 0 && sections.promotedAds.length > 0 && (
                   <p className="rounded-card border-line text-muted flex items-start gap-2 border border-dashed px-5 py-4 text-sm">
                     <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                     <span>
-                      {locale === 'mk'
-                        ? 'На оваа страница се прикажани само промотивни огласи. Отвори следна страница за органски резултати.'
-                        : 'This page only has promoted listings. Open the next page for organic results.'}
+                      {activeStream.nextCursor !== null
+                        ? locale === 'mk'
+                          ? 'Досега се прикажани само промотивни огласи. Вчитај повеќе за органски резултати.'
+                          : 'Only promoted listings are shown so far. Load more for organic results.'
+                        : locale === 'mk'
+                          ? 'Прикажани се само промотивни огласи што одговараат на филтрите.'
+                          : 'Only promoted listings match these filters.'}
                     </span>
                   </p>
                 )}
 
-                {result.totalPages > 1 && (
-                  <nav
-                    aria-label={locale === 'mk' ? 'Страници со резултати' : 'Result pages'}
-                    className="border-line flex flex-wrap items-center justify-between gap-4 border-t pt-6"
-                  >
-                    {page > 1 ? (
-                      <Link
-                        to="/$locale/search"
-                        params={{ locale }}
-                        search={{ ...linkState, page: page - 1 === 1 ? undefined : page - 1 }}
-                        rel="prev"
-                        className="border-line bg-surface text-ink hover:border-ink inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-bold transition-colors"
-                      >
-                        <ArrowLeft aria-hidden="true" className="size-4" />
-                        {t(locale, 'search.prev')}
-                      </Link>
-                    ) : (
-                      <span className="border-line/60 text-muted/50 inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-bold">
-                        <ArrowLeft aria-hidden="true" className="size-4" />
-                        {t(locale, 'search.prev')}
-                      </span>
+                {activeStream.nextCursor !== null && (
+                  <div className="flex flex-col items-center gap-2 pt-1">
+                    {activeStream.loadMoreError && (
+                      <p role="alert" className="text-sm font-semibold text-red-700">
+                        {t(locale, 'search.loadMoreError')}
+                      </p>
                     )}
-
-                    <div className="flex flex-wrap items-center justify-center gap-1">
-                      {pages.map((item) =>
-                        item.kind === 'gap' ? (
-                          <span
-                            key={`gap-${item.after}`}
-                            className="text-muted px-1 text-sm"
-                            aria-hidden="true"
-                          >
-                            …
-                          </span>
-                        ) : (
-                          <Link
-                            key={item.page}
-                            to="/$locale/search"
-                            params={{ locale }}
-                            search={{ ...linkState, page: item.page === 1 ? undefined : item.page }}
-                            aria-label={`${t(locale, 'search.page')} ${item.page}`}
-                            aria-current={item.page === page ? 'page' : undefined}
-                            className={cn(
-                              'grid size-9 place-items-center rounded-lg text-[13px] font-bold transition-colors',
-                              item.page === page
-                                ? 'bg-ink text-surface'
-                                : 'border-line bg-surface text-ink hover:border-ink border',
-                            )}
-                          >
-                            {item.page}
-                          </Link>
-                        ),
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleLoadMore()
+                      }}
+                      disabled={activeStream.loadingMore}
+                      className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors disabled:cursor-wait disabled:opacity-70"
+                    >
+                      {activeStream.loadingMore && (
+                        <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
                       )}
-                    </div>
+                      {activeStream.loadingMore
+                        ? t(locale, 'search.loadingMore')
+                        : activeStream.loadMoreError
+                          ? t(locale, 'common.retry')
+                          : t(locale, 'search.loadMore')}
+                    </button>
+                  </div>
+                )}
 
-                    {page < result.totalPages ? (
-                      <Link
-                        to="/$locale/search"
-                        params={{ locale }}
-                        search={{ ...linkState, page: page + 1 }}
-                        rel="next"
-                        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-extrabold transition-colors"
-                      >
-                        {t(locale, 'search.next')}
-                        <ArrowRight aria-hidden="true" className="size-4" />
-                      </Link>
-                    ) : (
-                      <span className="border-line/60 text-muted/50 inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-bold">
-                        {t(locale, 'search.next')}
-                        <ArrowRight aria-hidden="true" className="size-4" />
-                      </span>
-                    )}
-                  </nav>
+                {activeStream.nextCursor === null && (
+                  <output className="text-muted block text-center text-xs font-semibold">
+                    {t(locale, 'search.allLoaded')}
+                  </output>
+                )}
+
+                {activeStream.windowCapped && (
+                  <p className="text-muted/80 text-center text-xs font-semibold">
+                    {t(locale, 'search.windowCapped')}
+                  </p>
                 )}
               </div>
             )}

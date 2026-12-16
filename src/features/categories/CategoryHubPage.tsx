@@ -26,7 +26,7 @@ import {
 } from '#/lib/catalog'
 import { categoryChildren, categoryOptionLabel } from '#/lib/categories'
 import { cn } from '#/lib/cn'
-import type { Locale, SearchResult, Taxonomy } from '#/lib/domain'
+import type { Locale, SearchHubResult, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import type { SearchUrlState } from '#/lib/search-params'
@@ -35,7 +35,7 @@ import { visibleSearchAds } from '#/lib/seo'
 interface CategoryHubPageProps {
   locale: Locale
   category: CuratedCategory
-  result: SearchResult
+  result: SearchHubResult
   taxonomy: Taxonomy
   state: SearchUrlState
 }

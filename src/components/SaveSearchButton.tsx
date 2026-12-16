@@ -18,7 +18,7 @@ import { useLocalStore } from '#/lib/use-local-store'
 
 /** Canonical key matching how the local store dedupes saved searches. */
 export function savedSearchKey(search: SearchUrlState): string {
-  return buildSearchQueryString(parseSearchUrl({ ...search, page: undefined, view: undefined }))
+  return buildSearchQueryString(parseSearchUrl({ ...search, view: undefined }))
 }
 
 export function SaveSearchButton({

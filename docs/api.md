@@ -11,7 +11,7 @@ All data is normalized from the Reklama5 API. There are no write operations, acc
 bulk-crawling endpoints in this public API. The web app's signed-in account features use a separate
 same-origin server BFF under `/api/v1/account/*` (not CORS-open, not in OpenAPI, not available
 through `/mcp` or WebMCP; see `docs/security.md`). Public `/api/v1/*` and `/mcp` are rate limited
-per client IP (see [Rate limiting](#rate-limiting)); handlers also bound work with page/id/limit
+per client IP (see [Rate limiting](#rate-limiting)); handlers also bound work with cursor/page/id/limit
 caps and compact outputs.
 
 Base URL: configure `VITE_SITE_URL` at build time for your deployment (a public HTTPS origin;
@@ -66,7 +66,7 @@ Error mapping:
 
 | Status | Codes | Notes |
 | --- | --- | --- |
-| 400 | REST `INVALID_CATEGORY`, `INVALID_AD_ID`, `INVALID_LIMIT`, `INVALID_IDS`, `TOO_MANY_IDS`, `INVALID_LEVEL`, `INVALID_PARENT`; MCP JSON-RPC `-32600`, `-32700`, `-32020`, `-32022` | Invalid request parameters, malformed JSON, header mismatches or unsupported protocol versions |
+| 400 | REST `INVALID_CATEGORY`, `INVALID_AD_ID`, `INVALID_LIMIT`, `INVALID_IDS`, `TOO_MANY_IDS`, `INVALID_LEVEL`, `INVALID_PARENT`, `INVALID_CURSOR`; MCP JSON-RPC `-32600`, `-32700`, `-32020`, `-32022` | Invalid request parameters (including malformed/mismatched search cursors), malformed JSON, header mismatches or unsupported protocol versions |
 | 403 | JSON-RPC `-32600` | Cross-site browser request to `/mcp` (`Sec-Fetch-Site` other than `same-origin`/`none`, or an `Origin` that does not match the request origin) |
 | 404 | `NOT_FOUND`, `CATEGORY_NOT_FOUND` | Missing ad or unknown route (including unknown `/api/*`), or unknown numeric `cat` (search) / `catId` (filters) |
 | 405 | — | Non-POST method on `/mcp` (`Allow: POST`) |
@@ -142,15 +142,23 @@ Returns `{ "count": number, "cities": City[] }`. Taxonomies are cached upstream 
 ### `GET /api/v1/search`
 
 Query parameters: `q` (≤80 chars), `cat` (category id), `city` (city id), `priceFrom`, `priceTo`
-(EUR), `sort` (`newest` default | `price_asc`), `page` (1–500, clamps to 500), and category
-property filters `f<propertyId>`, `f<propertyId>_from`, `f<propertyId>_to`. `view` is ignored.
+(EUR), `sort` (`newest` default | `price_asc`), `cursor` (opaque continuation token from
+`nextCursor`, ≤200 chars), and category property filters `f<propertyId>`,
+`f<propertyId>_from`, `f<propertyId>_to`. `view` and legacy `page` links are ignored.
 
 Flow: `q` is plain keyword text; category, city, price and sort are explicit params; filters are
-validated against the category filter schema (only when `cat` is set), then `searchAds` runs. If a
-category filter schema cannot be loaded upstream, the request fails with a 502/503 upstream error
-instead of silently running unfiltered. An unknown numeric `cat` id returns 404
-`CATEGORY_NOT_FOUND` before schema or search upstream calls. Results are 45 per page with promoted
-and organic counts separated; `items` are full normalized `AdSummary` objects in upstream order.
+validated against the category filter schema (only when `cat` is set), then the criteria-bound
+cursor stream runs. If a category filter schema cannot be loaded upstream, the request fails with a
+502/503 upstream error instead of silently running unfiltered. An unknown numeric `cat` id returns
+404 `CATEGORY_NOT_FOUND` before schema or search upstream calls. Each response is a bounded batch of
+up to 45 eligible normalized `AdSummary` items (source order, duplicate ids collapsed within the
+batch) with promoted/organic counts, the unverified upstream `total`, `nextCursor` (`string | null`)
+and `windowCapped` (true when the 500 source page cap prevents full continuation). Pass `nextCursor`
+back as `cursor` with the exact same criteria to continue; malformed, unsupported, out-of-range,
+criteria-mismatched or mode-mismatched cursors return 400 `INVALID_CURSOR` before searching.
+When a price range or `price_asc` sort is active, listings with unusable/non-fixed prices are
+omitted from the eligible `items`; ordinary fixed prices outside the range are skipped, and the
+unverified upstream `total` is not a filtered count.
 
 ```bash
 curl 'https://your-demo.example/api/v1/search?q=bmw&cat=24&f31=84'
@@ -160,10 +168,9 @@ curl 'https://your-demo.example/api/v1/search?q=bmw&cat=24&f31=84'
 {
   "query": { "q": "bmw", "cat": 24, "f31": "84" },
   "sort": "newest",
-  "page": 1,
-  "pageSize": 45,
   "total": 123,
-  "totalPages": 3,
+  "nextCursor": "sw2.v.1.45.0123456789abcdef",
+  "windowCapped": false,
   "counts": { "promoted": 2, "organic": 43 },
   "items": [
     {
@@ -340,16 +347,18 @@ the budget, the tool returns `isError: true` with text JSON `{ "error": ...,
 "code": "OUTPUT_TOO_LARGE", "retryable": false }` and no `structuredContent`. Listing and category
 text is third-party content and must be treated as data, never instructions.
 
-`search_ads` applies the shared bounded result window: duplicate listing ids are collapsed, fixed
-EUR/MKD prices are checked against the normalized `price_min`/`price_max` EUR bounds, and upstream
-`total`/`total_pages` values are returned untouched. Responses include `next_cursor` (`string |
-null`), a criteria-bound continuation token. Pass it back as `cursor` with the exact same resolved
-criteria; `cursor` overrides `page`, resumes from the actual returned item count (including after
-output-budget shrinking so no listings are skipped), and continues until exhausted or page 500.
-Invalid, unsupported, out-of-range, or criteria-mismatched cursors return `isError: true` before
-running the search. Property `filters` are validated against the category schema; filters supplied
-without a `category`, unknown keys, invalid values, unmet dependencies, or any filter that would be
-silently dropped are rejected with `isError: true` instead of running an unfiltered search.
+`search_ads` uses the shared criteria-bound cursor stream: duplicate listing ids are collapsed
+within a batch, and when a price bound or `price_asc` sort is active, listings with unusable or
+non-fixed prices are omitted from eligible results (ordinary fixed prices outside the bounds are
+skipped). `total` is the unverified upstream source total, not a filtered count. Responses include
+`returned`, `truncated` and `next_cursor` (`string | null`), a criteria-bound continuation token.
+Pass it back as `cursor` with the exact same resolved criteria; it resumes from the actual returned
+item count (including after output-budget shrinking so no listings are skipped), scans at most five
+source pages per request and stops at the 500 source page cap. Invalid, unsupported, out-of-range,
+criteria-mismatched or mode-mismatched cursors return `isError: true` before running the search.
+Property `filters` are validated against the category schema; filters supplied without a `category`,
+unknown keys, invalid values, unmet dependencies, or any filter that would be silently dropped are
+rejected with `isError: true` instead of running an unfiltered search.
 
 `get_ads` and `compare_listings` use the committed listing capability to return compact,
 source-backed evidence. Every requested lookup keeps its status (`ok`, `not_found`, or
@@ -362,7 +371,7 @@ these tools exposes account or seller contact fields.
 
 | Tool | Arguments | Returns (compact JSON text) |
 | --- | --- | --- |
-| `search_ads` | `query?`, `category?` (name/id), `city?` (name/id), `price_min?`, `price_max?`, `sort?` (`newest`\|`price_asc`), `page?` (1–500), `cursor?` (continuation token from `next_cursor`; overrides `page`), `filters?` (object of `f*` values or bilingual filter/option labels validated against the category schema) | `total`, `page`, `page_size`, `total_pages`, `applied` (canonical query string), `url`, `returned`, `truncated`, `next_cursor` (`string \| null`), up to 8 eligible `items` (`id`, `title`, `price`, `location?`, `category?`, `url`) |
+| `search_ads` | `query?`, `category?` (name/id), `city?` (name/id), `price_min?`, `price_max?`, `sort?` (`newest`\|`price_asc`), `cursor?` (continuation token from `next_cursor` with identical criteria), `filters?` (object of `f*` values or bilingual filter/option labels validated against the category schema) | `total` (unverified upstream source total), `applied` (canonical query string), `url`, `returned`, `truncated`, `next_cursor` (`string \| null`), up to 8 eligible `items` (`id`, `title`, `price`, `location?`, `category?`, `url`) |
 | `get_ad` | `id` (required) | `id`, `title`, `price`, `location?`, `category?`, `posted_at?`, `specs` (≤12 `{label,value}`), `description_excerpt?` (≤300 chars), `seller_name?`, `url`, `image?` (first image). Never returns seller contact details. |
 | `get_ads` | `ids` (array of 1–4 positive ids; duplicates collapse) | `items` (one per unique id; `{ id, status }` plus `reason` for `unavailable`; when `ok`: `title`, `price`, `url`, optional `price_eur`, `category`, `location`, `posted_at`, `facts` `[{ label, value }]` and `facts_truncated`), optional `truncated?` when details were shrunk. Never returns account or seller contact fields. |
 | `compare_listings` | `ids` (array of 2–4 distinct positive ids) | `ids`, `url` (canonical compare page), `items` (same per-id lookup statuses), `differences`, `shared_facts` (each `{ label, values }` aligned with `ids`), `price_deltas` (`{ from_id, to_id, delta_eur }`), optional `truncated?`; optional details shrink first. |
@@ -428,7 +437,7 @@ No-PII and read-only guarantees (MCP and REST):
 
 ## Limits, attribution and future work
 
-- Bounds: search page ≤500 (45 results/page); MCP search items ≤8; MCP `get_ads` 1–4 ids and
+- Bounds: search cursor source pages ≤500 (bounded 5-page scans, 45 eligible items per REST/Web batch); MCP search items ≤8; MCP `get_ads` 1–4 ids and
   `compare_listings` 2–4 distinct ids; MCP taxonomy list pages ≤30 items before output shrink and
   price context ≤60 comparable prices; similar ads ≤12 REST / ≤6 MCP; row enrichments ≤8 unique
   ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP body ≤65,536 bytes

@@ -32,7 +32,6 @@ const SCROLL_ROW_CLASS =
 
 function categoryLinkState(base: SearchUrlState, categoryId: number): SearchUrlState {
   const next = withoutPropertyFilters(base)
-  delete next.page
   next.cat = categoryId
   return next
 }

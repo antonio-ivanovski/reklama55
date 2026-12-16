@@ -38,16 +38,16 @@ function makeAd(id: number, title = `BMW ${id}`): AdSummary {
 }
 
 describe('saved search sync helpers', () => {
-  test('canonical query strips view/page and keeps filters', () => {
+  test('canonical query strips view and ignores legacy page, keeping filters', () => {
     const query = canonicalSavedSearchQuery({
       q: 'bmw',
       cat: 24,
-      page: 3,
       view: 'grid',
       f31: '77',
     })
     expect(query).toBe('q=bmw&cat=24&f31=77')
     expect(parseSavedSearchQuery(`?${query}`)).toEqual({ q: 'bmw', cat: 24, f31: '77' })
+    expect(parseSavedSearchQuery('?q=bmw&cat=24&page=3')).toEqual({ q: 'bmw', cat: 24 })
     expect(localSavedSearchQuery(saved('a', { q: 'bmw', view: 'grid' }))).toBe('q=bmw')
   })
 

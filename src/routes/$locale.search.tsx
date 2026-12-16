@@ -9,6 +9,7 @@ import { formatNumber } from '#/lib/format'
 import { isLocale, t } from '#/lib/i18n'
 import { buildPageHead } from '#/lib/page-head'
 import { parseSearchUrl, type SearchUrlState } from '#/lib/search-params'
+import { visibleTimelineAds } from '#/lib/search-timeline'
 import {
   breadcrumbJsonLd,
   isIndexableSearchState,
@@ -106,7 +107,10 @@ function SearchRoute() {
   return (
     <>
       <JsonLd
-        data={[breadcrumbJsonLd(breadcrumbItems), searchItemListJsonLd(locale, data.result)]}
+        data={[
+          breadcrumbJsonLd(breadcrumbItems),
+          searchItemListJsonLd(locale, { items: visibleTimelineAds(data.result.timeline) }),
+        ]}
       />
       <SearchPage
         locale={locale}

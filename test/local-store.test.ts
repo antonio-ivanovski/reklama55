@@ -165,13 +165,13 @@ describe('collections', () => {
 })
 
 describe('saved searches and recent searches', () => {
-  test('saveSearch dedupes by canonical query without page or view', async () => {
+  test('saveSearch dedupes by canonical query without view', async () => {
     await ensureLocalStoreHydrated()
-    const first = saveSearch('BMW', { q: 'bmw', cat: 24, page: 3, view: 'grid' })
+    const first = saveSearch('BMW', { q: 'bmw', cat: 24, view: 'grid' })
     expect(first.search).toEqual({ q: 'bmw', cat: 24 })
     expect(first.label).toBe('BMW')
 
-    const second = saveSearch('BMW cars', { q: 'bmw', cat: 24, page: 1 })
+    const second = saveSearch('BMW cars', { q: 'bmw', cat: 24 })
     expect(second.id).toBe(first.id)
     expect(second.label).toBe('BMW cars')
     expect(Object.keys(getLocalSnapshot().savedSearches)).toEqual([first.id])
@@ -191,7 +191,7 @@ describe('saved searches and recent searches', () => {
         old: {
           id: 'old',
           label: 'Old',
-          search: { q: 'bmw', cat: 24, page: 3, view: 'grid' },
+          search: { q: 'bmw', cat: 24, view: 'grid' },
           createdAt: '2026-01-01T00:00:00.000Z',
         },
         tie: {
@@ -203,7 +203,7 @@ describe('saved searches and recent searches', () => {
         tie2: {
           id: 'tie2',
           label: 'Tie 2',
-          search: { q: 'audi', page: 2 },
+          search: { q: 'audi', view: 'grid' },
           createdAt: '2026-02-01T00:00:00.000Z',
         },
         newest: {
@@ -244,7 +244,7 @@ describe('saved searches and recent searches', () => {
         },
       }),
     )
-    saveSearch('Local BMW', { q: 'bmw', cat: 24, page: 4, view: 'grid' })
+    saveSearch('Local BMW', { q: 'bmw', cat: 24, view: 'grid' })
     await ensureLocalStoreHydrated()
     const searches = Object.values(getLocalSnapshot().savedSearches)
     expect(searches).toHaveLength(2)
@@ -256,7 +256,7 @@ describe('saved searches and recent searches', () => {
 
   test('addRecentSearch dedupes, moves to front and caps at 10', async () => {
     await ensureLocalStoreHydrated()
-    const first = addRecentSearch('one', { q: 'one', page: 2 })
+    const first = addRecentSearch('one', { q: 'one', view: 'grid' })
     expect(first.search).toEqual({ q: 'one' })
     addRecentSearch('two', { q: 'two' })
     addRecentSearch('one again', { q: 'one', view: 'grid' })

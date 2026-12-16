@@ -73,11 +73,11 @@ describe('RecentSearchRecorder', () => {
     expect(first?.label).toBe('„bmw“ · Автомобили · Скопје · ≤ €15.000')
     expect(first?.search).toEqual({ q: 'bmw', cat: 24, city: 1, priceTo: 15000 })
 
-    // Paging/view changes share the same canonical key and must not re-record.
+    // View-only changes share the same canonical key and must not re-record.
     rerender(
       <RecentSearchRecorder
         locale="mk"
-        state={{ q: 'bmw', cat: 24, city: 1, priceTo: 15000, page: 3, view: 'grid' }}
+        state={{ q: 'bmw', cat: 24, city: 1, priceTo: 15000, view: 'grid' }}
         taxonomy={taxonomy}
       />,
     )
