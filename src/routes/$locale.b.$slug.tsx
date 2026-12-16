@@ -5,17 +5,18 @@ import { JsonLd } from '#/components/JsonLd'
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { BrandHubPage } from '#/features/categories/BrandHubPage'
 import {
-  brandHubDescription,
   brandHubFilterApplied,
   brandHubJsonLd,
   brandHubSearchState,
-  brandHubTitle,
   brandHubVisibleItems,
+  buildBrandHubSummary,
   resolveBrandHub,
 } from '#/lib/brand-hubs'
 import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
 import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
+import { summaryAdsFrom } from '#/lib/page-summary'
+import { visibleSearchAds } from '#/lib/seo'
 import { getBrandHubData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/b/$slug')({
@@ -56,14 +57,19 @@ export const Route = createFileRoute('/$locale/b/$slug')({
         urlPath: `/${locale}/b/${encodeURIComponent(params.slug)}`,
       })
     }
-    const title = brandHubTitle(locale, seed, loaderData?.result.total)
-    const description = brandHubDescription(locale, seed)
+    const result = loaderData?.result
+    const summary = buildBrandHubSummary(locale, seed, {
+      total: result?.total,
+      ads: result ? summaryAdsFrom(visibleSearchAds(result), 3) : [],
+    })
     return buildPageHead({
       locale,
-      title,
-      description,
+      title: summary.title,
+      shareTitle: summary.shareTitle,
+      description: summary.description,
       path: `/b/${seed.slug}`,
       card: { kind: 'brand', slug: seed.slug },
+      imageAlt: summary.imageAlt,
     })
   },
   component: BrandHubRoute,

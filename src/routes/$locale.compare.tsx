@@ -5,7 +5,10 @@ import { ComparePage } from '#/features/compare/ComparePage'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
 import { MAX_COMPARE } from '#/lib/local-store'
+import { compareCardForIds } from '#/lib/og-card'
 import { buildPageHead } from '#/lib/page-head'
+import { buildCompareSummary } from '#/lib/page-summary'
+import { getCompareCardData } from '#/server/public.functions'
 
 export interface CompareSearchParams {
   ids?: string
@@ -34,19 +37,21 @@ function validateCompareSearch(search: Record<string, unknown>): CompareSearchPa
 export const Route = createFileRoute('/$locale/compare')({
   validateSearch: (search: Record<string, unknown>): CompareSearchParams =>
     validateCompareSearch(search),
-  head: ({ params }) => {
+  loaderDeps: ({ search }) => ({ ids: parseCompareIds(search.ids) }),
+  loader: ({ deps }) =>
+    deps.ids.length > 0 ? getCompareCardData({ data: { ids: deps.ids } }) : { ads: [] },
+  head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
-    const title = locale === 'mk' ? 'Спореди огласи — reklama55' : 'Compare listings — reklama55'
-    const description =
-      locale === 'mk'
-        ? 'Спореди до четири огласи еден до друг: цена, локација, категорија и спецификации со јасно означени разлики.'
-        : 'Compare up to four listings side by side: price, location, category and specs with differences clearly marked.'
+    const ads = loaderData?.ads ?? []
+    const summary = buildCompareSummary(locale, ads)
     return buildPageHead({
       locale,
-      title,
-      description,
+      title: summary.title,
+      shareTitle: summary.shareTitle,
+      description: summary.description,
+      imageAlt: summary.imageAlt,
       path: '/compare',
-      card: { kind: 'compare' },
+      card: compareCardForIds(ads.map((ad) => ad.id)),
       robots: 'noindex-follow',
     })
   },

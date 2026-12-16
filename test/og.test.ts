@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { AdDetail } from '#/lib/domain'
-import { createOgRequestHandler } from '#/server/og/handler.server'
+import type { SummaryCardModel } from '#/lib/page-summary'
+import type { SearchUrlState } from '#/lib/search-params'
+import { createOgRequestHandler, type OgHandlerDeps } from '#/server/og/handler.server'
 import {
   fetchOgPhoto,
   normalizePhotoMime,
@@ -14,6 +16,7 @@ import {
 import { initOgRenderer, renderOgPng, type OgRendererFont } from '#/server/og/renderer.server'
 import {
   OG_AD_CACHE_CONTROL,
+  OG_DYNAMIC_CACHE_CONTROL,
   OG_FALLBACK_CACHE_CONTROL,
   OG_STATIC_CACHE_CONTROL,
   OG_STATIC_KINDS,
@@ -28,6 +31,7 @@ import {
   OG_WIDTH,
   buildAdCardElement,
   buildStaticCardElement,
+  buildSummaryCardElement,
 } from '#/server/og/templates'
 import {
   buildSecurityHeaders,
@@ -92,8 +96,32 @@ function adFixture(overrides: Partial<AdDetail> = {}): AdDetail {
   }
 }
 
+function summaryFixture(overrides: Partial<SummaryCardModel> = {}): SummaryCardModel {
+  return {
+    kind: 'search',
+    locale: 'en',
+    eyebrow: 'Search',
+    title: 'Listings for “bmw”',
+    tone: 'sky',
+    count: { value: '24', label: 'results' },
+    chips: ['Category: Cars', 'Location: Skopje'],
+    listings: [
+      {
+        id: 123,
+        title: 'BMW 320d',
+        priceText: '€12,500',
+        location: 'Skopje',
+        promoted: false,
+      },
+    ],
+    emptyTitle: 'No results for this combination.',
+    emptyBody: 'Try adjusting the filters.',
+    ...overrides,
+  }
+}
+
 describe('OG route parsing', () => {
-  test('parses static, category, brand and ad card URLs', () => {
+  test('parses static, stateful search/compare, hub and ad card URLs', () => {
     expect(parseOgRoute('/og/mk/home.png')).toMatchObject({
       type: 'page',
       locale: 'mk',
@@ -104,8 +132,15 @@ describe('OG route parsing', () => {
       locale: 'en',
       page: 'default',
     })
+    expect(parseOgRoute('/og/mk/search.png')).toEqual({
+      type: 'search',
+      locale: 'mk',
+      state: {},
+      query: '',
+    })
     for (const locale of ['mk', 'en'] as const) {
       for (const kind of OG_STATIC_KINDS) {
+        if (kind === 'search') continue
         expect(parseOgRoute(`/og/${locale}/${kind}.png`)).toEqual({
           type: 'page',
           locale,
@@ -113,6 +148,31 @@ describe('OG route parsing', () => {
         })
       }
     }
+    expect(
+      parseOgRoute(
+        '/og/en/search.png',
+        '?cat=24&city=1&f31=84&priceFrom=5000&priceTo=20000&sort=price_asc&q=bmw+320',
+      ),
+    ).toEqual({
+      type: 'search',
+      locale: 'en',
+      state: {
+        q: 'bmw 320',
+        cat: 24,
+        city: 1,
+        priceFrom: 5000,
+        priceTo: 20000,
+        sort: 'price_asc',
+        f31: '84',
+      },
+      query: 'q=bmw+320&cat=24&city=1&priceFrom=5000&priceTo=20000&sort=price_asc&f31=84',
+    })
+    expect(parseOgRoute('/og/mk/compare.png', '?ids=42,43')).toEqual({
+      type: 'compare',
+      locale: 'mk',
+      ids: [42, 43],
+      query: 'ids=42,43',
+    })
     const category = parseOgRoute('/og/mk/c/vozila.png')
     expect(category).toMatchObject({ type: 'category', locale: 'mk', slug: 'vozila' })
     if (category?.type === 'category') expect(category.category.id).toBe(1)
@@ -126,7 +186,7 @@ describe('OG route parsing', () => {
     })
   })
 
-  test('rejects invalid locales, kinds, slugs and ids strictly', () => {
+  test('rejects invalid paths, stateful queries and methods strictly', () => {
     const invalid = [
       '/og',
       '/og/',
@@ -157,6 +217,44 @@ describe('OG route parsing', () => {
     for (const pathname of invalid) {
       expect(parseOgRoute(pathname)).toBeNull()
     }
+    for (const base of [
+      '/og/mk/home.png',
+      '/og/mk/c/vozila.png',
+      '/og/mk/b/bmw.png',
+      '/og/mk/ad/123456.png',
+    ]) {
+      expect(parseOgRoute(base, '?x=1')).toBeNull()
+    }
+    const invalidSearch = [
+      '?view=grid',
+      '?q=',
+      `?q=${'a'.repeat(81)}`,
+      '?cat=0',
+      '?cat=abc',
+      '?city=-1',
+      '?priceFrom=-1',
+      '?priceFrom=1000000001',
+      '?sort=oldest',
+      '?f31=abc',
+      '?unknown=1',
+      '?q=a&q=b',
+      '?f31=84&f31=85',
+      `?${Array.from({ length: 17 }, (_, index) => `f${index + 1}=1`).join('&')}`,
+      `?q=${'a'.repeat(1025)}`,
+    ]
+    for (const query of invalidSearch) {
+      expect(parseOgRoute('/og/en/search.png', query)).toBeNull()
+    }
+    for (const query of [
+      '?ids=0',
+      '?ids=1,1',
+      '?ids=1,2,3,4,5',
+      '?ids=abc',
+      '?foo=1',
+      '?ids=1&ids=2',
+    ]) {
+      expect(parseOgRoute('/og/en/compare.png', query)).toBeNull()
+    }
     expect(isOgPath('/og')).toBe(true)
     expect(isOgPath('/og/mk/home.png')).toBe(true)
     expect(isOgPath('/ogs')).toBe(false)
@@ -164,24 +262,48 @@ describe('OG route parsing', () => {
     expect(getRateLimitBucket('/og/mk/home.png')).toBeNull()
   })
 
-  test('selects cache-control policy per route kind', () => {
-    const staticRoute = parseOgRoute('/og/mk/home.png')
+  test('selects cache-control policy and canonical cache keys per route kind', () => {
+    const staticRoute = parseOgRoute('/og/mk/agent.png')
+    const homeRoute = parseOgRoute('/og/mk/home.png')
     const categoryRoute = parseOgRoute('/og/mk/c/vozila.png')
     const brandRoute = parseOgRoute('/og/en/b/bmw.png')
     const adRoute = parseOgRoute('/og/mk/ad/123456.png')
-    if (!staticRoute || !categoryRoute || !brandRoute || !adRoute) throw new Error('fixture')
+    const searchRoute = parseOgRoute('/og/en/search.png', '?cat=24&q=bmw')
+    const compareRoute = parseOgRoute('/og/en/compare.png', '?ids=42,43')
+    if (
+      !staticRoute ||
+      !homeRoute ||
+      !categoryRoute ||
+      !brandRoute ||
+      !adRoute ||
+      !searchRoute ||
+      !compareRoute
+    ) {
+      throw new Error('fixture')
+    }
     expect(cacheControlForRoute(staticRoute)).toBe(OG_STATIC_CACHE_CONTROL)
-    expect(cacheControlForRoute(categoryRoute)).toBe(OG_STATIC_CACHE_CONTROL)
-    expect(cacheControlForRoute(brandRoute)).toBe(OG_STATIC_CACHE_CONTROL)
+    expect(cacheControlForRoute(homeRoute)).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(cacheControlForRoute(categoryRoute)).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(cacheControlForRoute(brandRoute)).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(cacheControlForRoute(searchRoute)).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(cacheControlForRoute(compareRoute)).toBe(OG_DYNAMIC_CACHE_CONTROL)
     expect(cacheControlForRoute(adRoute)).toBe(OG_AD_CACHE_CONTROL)
     expect(OG_FALLBACK_CACHE_CONTROL).toBe('public, max-age=300')
     expect(ogRoutePath(adRoute)).toBe('/og/mk/ad/123456.png')
-    expect(ogCacheKey(staticRoute)).toBe('https://cache.reklama55.internal/og-v2/og/mk/home.png')
+    expect(ogRoutePath(searchRoute)).toBe('/og/en/search.png?q=bmw&cat=24')
+    expect(ogRoutePath(compareRoute)).toBe('/og/en/compare.png?ids=42,43')
+    expect(ogCacheKey(staticRoute)).toBe('https://cache.reklama55.internal/og-v3/og/mk/agent.png')
     expect(ogCacheKey(categoryRoute)).toBe(
-      'https://cache.reklama55.internal/og-v2/og/mk/c/vozila.png',
+      'https://cache.reklama55.internal/og-v3/og/mk/c/vozila.png',
     )
     expect(ogCacheKey(categoryRoute)).not.toBe(ogCacheKey(staticRoute))
     expect(ogCacheKey(adRoute)).not.toBe(ogCacheKey(staticRoute))
+    const reordered = parseOgRoute('/og/en/search.png', '?q=bmw&cat=24')
+    if (!reordered) throw new Error('fixture')
+    expect(ogCacheKey(reordered)).toBe(ogCacheKey(searchRoute))
+    const otherSearch = parseOgRoute('/og/en/search.png', '?q=audi')
+    if (!otherSearch) throw new Error('fixture')
+    expect(ogCacheKey(otherSearch)).not.toBe(ogCacheKey(searchRoute))
   })
 })
 
@@ -340,6 +462,10 @@ describe('OG renderer', () => {
       price: { kind: 'fixed', amount: 1234567890, currency: 'MKD', previousAmount: null },
       categoryName: 'Моторни возила / Автомобили / Комби и теренски возила',
       locationText: 'Скопје › Центар › Карпош',
+      specs: [
+        { propertyId: 1, label: 'Година', value: '2019' },
+        { propertyId: 2, label: 'Километража', value: '145.000 км' },
+      ],
     })
     const adCard = await renderOgPng(buildAdCardElement(longAd, 'mk', null))
     expect(pngSignature(adCard)).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -349,54 +475,208 @@ describe('OG renderer', () => {
     const photoDataUri = `data:image/png;base64,${Buffer.from(photoBytes).toString('base64')}`
     const photoCard = await renderOgPng(buildAdCardElement(adFixture(), 'en', photoDataUri))
     expect(pngDimensions(photoCard)).toEqual({ width: OG_WIDTH, height: OG_HEIGHT })
+
+    const summaryCard = await renderOgPng(
+      buildSummaryCardElement(
+        summaryFixture({
+          locale: 'mk',
+          eyebrow: 'Пребарување',
+          title: 'Огласи за „bmw“ во Скопје со долг опис на критериуми',
+          tone: 'butter',
+          count: { value: '1.234', label: 'резултати' },
+          chips: [
+            'Категорија: Моторни возила / Автомобили',
+            'Локација: Скопје',
+            'Цена: €5.000–€20.000',
+            'Марка: BMW',
+            'Гориво: Дизел',
+          ],
+          listings: [
+            {
+              id: 101,
+              title: 'BMW 320d автомат, одлично зачуван со целосна сервисна историја',
+              priceText: '12.500 €',
+              location: 'Скопје › Центар',
+              promoted: true,
+            },
+            {
+              id: 102,
+              title: 'BMW X5 xDrive40d',
+              priceText: '45.000 €',
+              location: 'Битола',
+              promoted: false,
+            },
+            {
+              id: 103,
+              title: 'BMW 118i',
+              priceText: 'По договор',
+              location: 'Куманово',
+              promoted: false,
+            },
+          ],
+        }),
+      ),
+    )
+    expect(pngSignature(summaryCard)).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    expect(pngDimensions(summaryCard)).toEqual({ width: OG_WIDTH, height: OG_HEIGHT })
+
+    const emptySummaryCard = await renderOgPng(
+      buildSummaryCardElement(
+        summaryFixture({
+          locale: 'en',
+          kind: 'home',
+          tone: 'peach',
+          count: { value: '0', label: 'results' },
+          listings: [],
+          emptyTitle: 'No results for this combination.',
+          emptyBody:
+            'Try removing the upper price, widening the location or choosing a broader category.',
+        }),
+      ),
+    )
+    expect(pngDimensions(emptySummaryCard)).toEqual({ width: OG_WIDTH, height: OG_HEIGHT })
   })
 })
 
 describe('OG request handler', () => {
-  interface HandlerHarness {
-    adIds: number[]
-    renderCount: number
-    logs: Record<string, unknown>[]
-    handle: ReturnType<typeof createOgRequestHandler>
+  class MemoryCache implements Cache {
+    private readonly store = new Map<string, Response>()
+
+    private urlOf(request: RequestInfo | URL): string {
+      if (typeof request === 'string') return request
+      if (request instanceof URL) return request.href
+      return request.url
+    }
+
+    async add(request: RequestInfo | URL): Promise<void> {
+      const response = await fetch(request)
+      await this.put(request, response)
+    }
+
+    async addAll(requests: RequestInfo[]): Promise<void> {
+      await Promise.all(requests.map((request) => this.add(request)))
+    }
+
+    async delete(request: RequestInfo | URL): Promise<boolean> {
+      return this.store.delete(this.urlOf(request))
+    }
+
+    async keys(request?: RequestInfo | URL): Promise<readonly Request[]> {
+      const urls = request ? [this.urlOf(request)] : [...this.store.keys()]
+      return urls.filter((url) => this.store.has(url)).map((url) => new Request(url))
+    }
+
+    async match(request: RequestInfo | URL): Promise<Response | undefined> {
+      return this.store.get(this.urlOf(request))?.clone()
+    }
+
+    async matchAll(request?: RequestInfo | URL): Promise<readonly Response[]> {
+      const requests = await this.keys(request)
+      return requests.flatMap((item) => {
+        const hit = this.store.get(item.url)
+        return hit ? [hit.clone()] : []
+      })
+    }
+
+    async put(request: RequestInfo | URL, response: Response): Promise<void> {
+      this.store.set(this.urlOf(request), response.clone())
+    }
   }
 
-  function makeHandler(
-    overrides: Partial<Parameters<typeof createOgRequestHandler>[0]> = {},
-  ): HandlerHarness {
-    const state: HandlerHarness = {
-      adIds: [],
+  function makeHandler(overrides: Partial<OgHandlerDeps> = {}) {
+    const state = {
+      adIds: [] as number[],
+      searchStates: [] as SearchUrlState[],
+      homeCalls: 0,
+      categoryIds: [] as number[],
+      brandSlugs: [] as string[],
       renderCount: 0,
-      logs: [],
-      handle: createOgRequestHandler({
-        getAdById: (id) => {
+      logs: [] as Record<string, unknown>[],
+    }
+    const deps: OgHandlerDeps = {
+      getAdById:
+        overrides.getAdById ??
+        ((id) => {
           state.adIds.push(id)
           return Promise.resolve(adFixture({ id }))
-        },
-        renderCard: () => {
+        }),
+      loadSearchCard:
+        overrides.loadSearchCard ??
+        ((searchState, locale) => {
+          state.searchStates.push(searchState)
+          return Promise.resolve(
+            summaryFixture({
+              locale,
+              title: locale === 'mk' ? 'Огласи за „bmw“' : 'Listings for “bmw”',
+            }),
+          )
+        }),
+      loadHomeCard:
+        overrides.loadHomeCard ??
+        ((locale) => {
+          state.homeCalls += 1
+          return Promise.resolve(
+            summaryFixture({
+              kind: 'home',
+              locale,
+              title:
+                locale === 'mk' ? 'Огласи низ Македонија' : 'Classifieds across North Macedonia',
+              tone: 'butter',
+            }),
+          )
+        }),
+      loadCategoryCard:
+        overrides.loadCategoryCard ??
+        ((category, locale) => {
+          state.categoryIds.push(category.id)
+          return Promise.resolve(
+            summaryFixture({ kind: 'category', locale, title: category.en, tone: category.tone }),
+          )
+        }),
+      loadBrandCard:
+        overrides.loadBrandCard ??
+        ((brand, locale) => {
+          state.brandSlugs.push(brand.slug)
+          return Promise.resolve(
+            summaryFixture({
+              kind: 'brand',
+              locale,
+              title: `${brand.displayName} listings — Vehicles`,
+              tone: 'butter',
+            }),
+          )
+        }),
+      renderCard:
+        overrides.renderCard ??
+        (() => {
           state.renderCount += 1
           return Promise.resolve(FALLBACK_EN)
-        },
-        fallbackPng: (locale) => (locale === 'mk' ? FALLBACK_MK : FALLBACK_EN),
-        fetchPhoto: () => Promise.resolve(null),
-        logError: (entry) => {
+        }),
+      fallbackPng:
+        overrides.fallbackPng ?? ((locale) => (locale === 'mk' ? FALLBACK_MK : FALLBACK_EN)),
+      fetchPhoto: overrides.fetchPhoto ?? (() => Promise.resolve(null)),
+      logError:
+        overrides.logError ??
+        ((entry) => {
           state.logs.push(entry)
-        },
-        getCache: () => null,
-        ...overrides,
-      }),
+        }),
+      getCache: overrides.getCache ?? (() => null),
+      ...(overrides.checkRateLimit ? { checkRateLimit: overrides.checkRateLimit } : {}),
     }
-    return state
+    return Object.assign(state, { handle: createOgRequestHandler(deps) })
   }
 
   test('returns cacheable PNGs and supports HEAD for static cards', async () => {
     const harness = makeHandler()
-    const url = new URL('https://reklama55.example/og/mk/home.png')
+    const url = new URL('https://reklama55.example/og/mk/agent.png')
     const response = await harness.handle(new Request(url), url)
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toBe('image/png')
     expect(response.headers.get('Cache-Control')).toBe(OG_STATIC_CACHE_CONTROL)
     expect(response.headers.get('Content-Length')).toBe(String(FALLBACK_EN.byteLength))
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(FALLBACK_EN)
+    expect(harness.homeCalls).toBe(0)
+    expect(harness.renderCount).toBe(1)
 
     const head = await harness.handle(new Request(url, { method: 'HEAD' }), url)
     expect(head.status).toBe(200)
@@ -411,18 +691,21 @@ describe('OG request handler', () => {
       '/og/mk/unknown.png',
       '/og/mk/c/nope.png',
       '/og/mk/ad/0.png',
+      '/og/mk/search.png?view=grid',
     ]) {
       const url = new URL(`https://reklama55.example${path}`)
       const response = await harness.handle(new Request(url), url)
       expect(response.status).toBe(404)
       expect(response.headers.get('Cache-Control')).toBe('no-store')
     }
-    const url = new URL('https://reklama55.example/og/mk/home.png')
+    const url = new URL('https://reklama55.example/og/mk/agent.png')
     const post = await harness.handle(new Request(url, { method: 'POST' }), url)
     expect(post.status).toBe(405)
     expect(post.headers.get('Allow')).toBe('GET, HEAD')
     expect(post.headers.get('Cache-Control')).toBe('no-store')
     expect(harness.adIds).toEqual([])
+    expect(harness.searchStates).toEqual([])
+    expect(harness.homeCalls).toBe(0)
     expect(harness.renderCount).toBe(0)
   })
 
@@ -470,6 +753,142 @@ describe('OG request handler', () => {
     expect(harness.adIds).toEqual([123456])
     expect(harness.renderCount).toBe(1)
     expect(harness.logs).toEqual([])
+  })
+
+  test('renders dynamic search, home, category and brand cards from live models', async () => {
+    const harness = makeHandler()
+    const searchUrl = new URL('https://reklama55.example/og/en/search.png?cat=24&q=bmw&f31=84')
+    const search = await harness.handle(new Request(searchUrl), searchUrl)
+    expect(search.status).toBe(200)
+    expect(search.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(harness.searchStates).toEqual([{ q: 'bmw', cat: 24, f31: '84' }])
+
+    const homeUrl = new URL('https://reklama55.example/og/mk/home.png')
+    const home = await harness.handle(new Request(homeUrl), homeUrl)
+    expect(home.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
+
+    const categoryUrl = new URL('https://reklama55.example/og/en/c/vozila.png')
+    const category = await harness.handle(new Request(categoryUrl), categoryUrl)
+    expect(category.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(harness.categoryIds).toEqual([1])
+
+    const brandUrl = new URL('https://reklama55.example/og/en/b/bmw.png')
+    const brand = await harness.handle(new Request(brandUrl), brandUrl)
+    expect(brand.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(harness.brandSlugs).toEqual(['bmw'])
+    expect(harness.homeCalls).toBe(1)
+    expect(harness.renderCount).toBe(4)
+    expect(harness.logs).toEqual([])
+  })
+
+  test('serves cache hits without reloading data for equivalent normalized search URLs', async () => {
+    const cache = new MemoryCache()
+    const harness = makeHandler({ getCache: () => cache })
+    const firstUrl = new URL('https://reklama55.example/og/en/search.png?cat=24&q=bmw')
+    const first = await harness.handle(new Request(firstUrl), firstUrl)
+    expect(first.status).toBe(200)
+    expect(harness.searchStates).toHaveLength(1)
+    expect(harness.renderCount).toBe(1)
+
+    const secondUrl = new URL('https://reklama55.example/og/en/search.png?q=bmw&cat=24')
+    const second = await harness.handle(new Request(secondUrl), secondUrl)
+    expect(second.status).toBe(200)
+    expect(second.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(new Uint8Array(await second.arrayBuffer())).toEqual(FALLBACK_EN)
+    expect(harness.searchStates).toHaveLength(1)
+    expect(harness.renderCount).toBe(1)
+  })
+
+  test('falls back safely when a dynamic loader is unavailable or fails', async () => {
+    const unavailable = makeHandler({ loadBrandCard: () => Promise.resolve(null) })
+    const brandUrl = new URL('https://reklama55.example/og/en/b/bmw.png')
+    const brand = await unavailable.handle(new Request(brandUrl), brandUrl)
+    expect(brand.status).toBe(200)
+    expect(brand.headers.get('Cache-Control')).toBe(OG_FALLBACK_CACHE_CONTROL)
+    expect(new Uint8Array(await brand.arrayBuffer())).toEqual(FALLBACK_EN)
+    expect(unavailable.logs[0]).toMatchObject({
+      message: 'og card fallback',
+      reason: 'brand_unavailable',
+      cardKind: 'brand',
+      slug: 'bmw',
+    })
+    expect(unavailable.renderCount).toBe(0)
+
+    const failed = makeHandler({
+      loadSearchCard: () => Promise.reject(new Error('upstream offline')),
+    })
+    const searchUrl = new URL('https://reklama55.example/og/mk/search.png?q=bmw&city=1')
+    const search = await failed.handle(new Request(searchUrl), searchUrl)
+    expect(search.status).toBe(200)
+    expect(new Uint8Array(await search.arrayBuffer())).toEqual(FALLBACK_MK)
+    expect(failed.logs[0]).toMatchObject({
+      message: 'og card fallback',
+      reason: 'search_lookup_failed',
+      cardKind: 'search',
+      locale: 'mk',
+      error: 'Error',
+    })
+    expect(JSON.stringify(failed.logs)).not.toContain('bmw')
+  })
+
+  test('renders URL-shared compare cards and handles missing or failed ads', async () => {
+    const harness = makeHandler()
+    const url = new URL('https://reklama55.example/og/en/compare.png?ids=42,43')
+    const response = await harness.handle(new Request(url), url)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(harness.adIds).toEqual([42, 43])
+    expect(harness.renderCount).toBe(1)
+    expect(harness.logs).toEqual([])
+
+    const missing = makeHandler({ getAdById: () => Promise.resolve(null) })
+    const missingUrl = new URL('https://reklama55.example/og/en/compare.png?ids=999')
+    const missingResponse = await missing.handle(new Request(missingUrl), missingUrl)
+    expect(missingResponse.status).toBe(200)
+    expect(missingResponse.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(missing.renderCount).toBe(1)
+    expect(missing.logs).toEqual([])
+
+    const failed = makeHandler({ getAdById: () => Promise.reject(new Error('offline')) })
+    const failedUrl = new URL('https://reklama55.example/og/mk/compare.png?ids=999')
+    const failedResponse = await failed.handle(new Request(failedUrl), failedUrl)
+    expect(failedResponse.status).toBe(200)
+    expect(failedResponse.headers.get('Cache-Control')).toBe(OG_FALLBACK_CACHE_CONTROL)
+    expect(failed.logs[0]).toMatchObject({
+      reason: 'compare_lookup_failed',
+      cardKind: 'compare',
+      locale: 'mk',
+    })
+  })
+
+  test('rate-limits only uncached data-backed cards and skips static cards', async () => {
+    let limited = false
+    let limitCalls = 0
+    const harness = makeHandler({
+      checkRateLimit: () => {
+        limitCalls += 1
+        return Promise.resolve(
+          limited ? { allowed: false, retryAfterSeconds: 30 } : { allowed: true },
+        )
+      },
+    })
+    const homeUrl = new URL('https://reklama55.example/og/mk/home.png')
+    const allowed = await harness.handle(new Request(homeUrl), homeUrl)
+    expect(allowed.status).toBe(200)
+    expect(harness.homeCalls).toBe(1)
+    expect(limitCalls).toBe(1)
+
+    limited = true
+    const blocked = await harness.handle(new Request(homeUrl), homeUrl)
+    expect(blocked.status).toBe(429)
+    expect(blocked.headers.get('Cache-Control')).toBe('no-store')
+    expect(blocked.headers.get('Retry-After')).toBe('30')
+    expect(harness.homeCalls).toBe(1)
+
+    const staticUrl = new URL('https://reklama55.example/og/mk/agent.png')
+    const staticResponse = await harness.handle(new Request(staticUrl), staticUrl)
+    expect(staticResponse.status).toBe(200)
+    expect(limitCalls).toBe(2)
   })
 })
 

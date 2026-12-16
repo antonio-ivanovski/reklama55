@@ -1,7 +1,15 @@
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm?module'
 import layoutWasm from 'satori/layout.wasm?module'
 
+import type { BrandHubSeed } from '#/lib/brand-hubs'
+import type { CuratedCategory } from '#/lib/category-hubs'
 import type { Locale } from '#/lib/domain'
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitKey,
+  type RateLimitEnv,
+} from '#/server/security.server'
 import { getAdById } from '#/server/services/ads.server'
 
 import fallbackEnUrl from './fallbacks/fallback-en.png?inline'
@@ -13,6 +21,12 @@ import unbounded700Url from './fonts/unbounded-700.woff2?inline'
 import unbounded800Url from './fonts/unbounded-800.woff2?inline'
 import { createOgRequestHandler } from './handler.server'
 import { initOgRenderer, renderOgPng, type OgRendererFont } from './renderer.server'
+import {
+  loadBrandCardModel,
+  loadCategoryCardModel,
+  loadHomeCardModel,
+  loadSearchCardModel,
+} from './summary.server'
 
 function decodeInlineAsset(dataUrl: string): Uint8Array {
   const comma = dataUrl.indexOf(',')
@@ -82,10 +96,15 @@ function fallbackPng(locale: Locale): Uint8Array {
 
 const handler = createOgRequestHandler({
   getAdById,
+  loadSearchCard: (state, locale) => loadSearchCardModel(state, locale),
+  loadHomeCard: (locale) => loadHomeCardModel(locale),
+  loadCategoryCard: (category: CuratedCategory, locale) => loadCategoryCardModel(category, locale),
+  loadBrandCard: (brand: BrandHubSeed, locale) => loadBrandCardModel(brand, locale),
+  checkRateLimit: (env, request) => checkRateLimit(env, rateLimitKey('og', getClientIp(request))),
   renderCard,
   fallbackPng,
 })
 
-export function handleOgRequest(request: Request, url: URL): Promise<Response> {
-  return handler(request, url)
+export function handleOgRequest(request: Request, url: URL, env?: RateLimitEnv): Promise<Response> {
+  return handler(request, url, env)
 }

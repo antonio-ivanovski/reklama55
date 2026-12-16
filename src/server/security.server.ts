@@ -50,7 +50,7 @@ export function getRequestId(request?: Request): string {
   return crypto.randomUUID()
 }
 
-export type RateLimitBucket = 'api' | 'mcp' | 'account'
+export type RateLimitBucket = 'api' | 'mcp' | 'account' | 'og'
 export type AuthRateLimitScope = 'login' | 'register' | 'password' | 'write'
 export type AgentRateLimitScope = 'chat' | 'delegation'
 

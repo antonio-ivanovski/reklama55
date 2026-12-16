@@ -160,3 +160,28 @@ export const getCompareData = createServerFn({ method: 'GET' })
     const ads = await Promise.all(data.ids.map((id) => getAdById(id)))
     return { ads: ads.filter((ad) => ad !== null) }
   })
+
+/** Minimal public ad fields for URL-shared compare metadata and OG cards. */
+export const getCompareCardData = createServerFn({ method: 'GET' })
+  .validator((data: unknown) =>
+    z.object({ ids: z.array(z.coerce.number().int().positive()).min(1).max(4) }).parse(data),
+  )
+  .handler(async ({ data }) => {
+    const ads = await Promise.all(data.ids.map((id) => getAdById(id)))
+    return {
+      ads: ads.flatMap((ad) =>
+        ad
+          ? [
+              {
+                id: ad.id,
+                title: ad.title,
+                price: ad.price,
+                cityName: ad.cityName,
+                promoted: ad.badges.promoted,
+                categoryId: ad.categoryId,
+              },
+            ]
+          : [],
+      ),
+    }
+  })

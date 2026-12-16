@@ -92,6 +92,22 @@ describe('OG card paths', () => {
     expect(ogCardPath('mk', { kind: 'brand', slug: 'bmw' })).toBe('/og/mk/b/bmw.png')
     expect(ogCardPath('mk', { kind: 'ad', id: 42 })).toBe('/og/mk/ad/42.png')
   })
+
+  test('includes normalized search state and bounded compare ids in card URLs', () => {
+    expect(
+      ogCardPath('en', {
+        kind: 'search',
+        state: { q: 'bmw 320', cat: 24, city: 1, priceFrom: 5000, f31: '84', view: 'grid' },
+      }),
+    ).toBe('/og/en/search.png?q=bmw+320&cat=24&city=1&priceFrom=5000&f31=84')
+    expect(
+      ogCardPath('mk', { kind: 'search', state: { cat: 24, sort: 'price_asc', f4: '1' } }),
+    ).toBe('/og/mk/search.png?cat=24&sort=price_asc&f4=1')
+    expect(ogCardPath('mk', { kind: 'compare', ids: [42, 43, 42] })).toBe(
+      '/og/mk/compare.png?ids=42,43',
+    )
+    expect(ogCardPath('mk', { kind: 'compare', ids: [] })).toBe('/og/mk/compare.png')
+  })
 })
 
 describe('buildPageHead', () => {
@@ -149,6 +165,26 @@ describe('buildPageHead', () => {
     expect(meta['og:image:alt']).toBe('BMW огласи')
     // Noindex pages keep only a self canonical and no hreflang alternates.
     expect(head.links).toEqual([{ rel: 'canonical', href: `${SITE_URL}/mk/search?cat=24` }])
+  })
+
+  test('emits stateful search and compare OG image URLs with queries intact', () => {
+    const search = buildPageHead({
+      locale: 'en',
+      title: 'Listings for “bmw” — 24 results | reklama55',
+      description: '24 results · Keyword: “bmw”.',
+      canonicalUrl: `${SITE_URL}/en/search?q=bmw&cat=24`,
+      card: { kind: 'search', state: { q: 'bmw', cat: 24 } },
+    })
+    expect(metaRecord(search)['og:image']).toBe(`${SITE_URL}/og/en/search.png?q=bmw&cat=24`)
+    const compare = buildPageHead({
+      locale: 'mk',
+      title: 'Спореди: BMW 320d · Audi A4 | reklama55',
+      description: 'Споредба: BMW 320d · Audi A4.',
+      path: '/compare',
+      card: { kind: 'compare', ids: [42, 43] },
+      robots: 'noindex-follow',
+    })
+    expect(metaRecord(compare)['og:image']).toBe(`${SITE_URL}/og/mk/compare.png?ids=42,43`)
   })
 
   test('noindex-nofollow routes omit hreflang and use the noindex directive', () => {

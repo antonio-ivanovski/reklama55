@@ -5,11 +5,10 @@ import { JsonLd } from '#/components/JsonLd'
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { AdPage } from '#/features/ads/AdPage'
 import type { AdSummary, Locale } from '#/lib/domain'
-import { formatPrice } from '#/lib/format'
 import { isLocale, t } from '#/lib/i18n'
 import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
+import { buildAdHeadCopy } from '#/lib/page-summary'
 import { adBreadcrumbJsonLd, adJsonLd } from '#/lib/seo'
-import { stripHtml, toExcerpt, toPlainLine } from '#/lib/text'
 import { getAdPageData, getSimilarAdsData } from '#/server/public.functions'
 
 const EMPTY_SIMILAR: AdSummary[] = []
@@ -35,12 +34,7 @@ export const Route = createFileRoute('/$locale/ad/$adId')({
         urlPath: `/${locale}/ad/${encodeURIComponent(params.adId)}`,
       })
     }
-    const listingTitle = toPlainLine(ad.title) || t(locale, 'nav.search')
-    const price = formatPrice(ad.price, locale)
-    const location = ad.locationText ? toPlainLine(ad.locationText) : ''
-    const title = `${listingTitle} — ${price}${location ? ` · ${location}` : ''} | reklama55`
-    const shareTitle = `${listingTitle} — ${price}`
-    const description = toExcerpt(stripHtml(ad.description), 160) ?? shareTitle
+    const copy = buildAdHeadCopy(locale, ad)
     const product =
       ad.price.kind === 'fixed' &&
       ad.price.amount !== null &&
@@ -50,9 +44,10 @@ export const Route = createFileRoute('/$locale/ad/$adId')({
         : undefined
     return buildPageHead({
       locale,
-      title,
-      description,
-      shareTitle,
+      title: copy.title,
+      shareTitle: copy.shareTitle,
+      description: copy.description,
+      imageAlt: copy.imageAlt,
       path: `/ad/${ad.id}`,
       card: { kind: 'ad', id: ad.id },
       ogType: 'product',

@@ -1,4 +1,5 @@
 import type { Locale } from './domain'
+import { ogCardPath, type OgCard, type OgCardKind } from './og-card'
 import {
   absoluteUrl,
   canonicalLinks,
@@ -9,30 +10,14 @@ import {
 } from './seo'
 import { toExcerpt, toPlainLine } from './text'
 
+export { ogCardPath, type OgCard, type OgCardKind }
+
 const SITE_NAME = 'reklama55'
 const TITLE_MAX = 160
 const DESCRIPTION_MAX = 300
 const IMAGE_ALT_MAX = 200
 
 export type PageRobots = 'index' | 'noindex-follow' | 'noindex-nofollow'
-
-export type OgCardKind =
-  | 'home'
-  | 'search'
-  | 'agent'
-  | 'playground'
-  | 'saved'
-  | 'compare'
-  | 'account'
-  | 'post'
-  | 'edit'
-  | 'default'
-
-export type OgCard =
-  | { kind: OgCardKind }
-  | { kind: 'category'; slug: string }
-  | { kind: 'brand'; slug: string }
-  | { kind: 'ad'; id: number }
 
 export interface PageImage {
   /** Site-relative path or absolute URL. */
@@ -116,19 +101,6 @@ const BRAND_SUFFIX_PATTERN = /\s*(?:\||—)\s*reklama55\s*$/iu
 export function stripBrandSuffix(title: string): string {
   const stripped = title.replace(BRAND_SUFFIX_PATTERN, '').trim()
   return stripped || title.trim()
-}
-
-export function ogCardPath(locale: Locale, card: OgCard): string {
-  switch (card.kind) {
-    case 'category':
-      return `/og/${locale}/c/${encodeURIComponent(card.slug)}.png`
-    case 'brand':
-      return `/og/${locale}/b/${encodeURIComponent(card.slug)}.png`
-    case 'ad':
-      return `/og/${locale}/ad/${card.id}.png`
-    default:
-      return `/og/${locale}/${card.kind}.png`
-  }
 }
 
 function normalizeSuffix(path: string): string {

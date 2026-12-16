@@ -1,6 +1,15 @@
 import type { ReactNode } from 'react'
 
+import type { BrandHubSeed } from '#/lib/brand-hubs'
+import type { CuratedCategory } from '#/lib/category-hubs'
 import type { AdDetail, Locale } from '#/lib/domain'
+import { buildCompareSummary, toSummaryAd, type SummaryCardModel } from '#/lib/page-summary'
+import type { SearchUrlState } from '#/lib/search-params'
+import {
+  RATE_LIMIT_WINDOW_SECONDS,
+  type RateLimitEnv,
+  type RateLimitResult,
+} from '#/server/security.server'
 
 import { fetchOgPhoto, pickAdPhotoUrl, type OgPhotoAsset } from './photo.server'
 import {
@@ -11,21 +20,23 @@ import {
   parseOgRoute,
   type OgRoute,
 } from './routes'
-import {
-  buildAdCardElement,
-  buildBrandCardElement,
-  buildCategoryCardElement,
-  buildStaticCardElement,
-} from './templates'
+import { buildAdCardElement, buildStaticCardElement, buildSummaryCardElement } from './templates'
 
 export interface OgHandlerDeps {
   getAdById: (id: number) => Promise<AdDetail | null>
+  loadSearchCard: (state: SearchUrlState, locale: Locale) => Promise<SummaryCardModel>
+  loadHomeCard: (locale: Locale) => Promise<SummaryCardModel>
+  loadCategoryCard: (category: CuratedCategory, locale: Locale) => Promise<SummaryCardModel | null>
+  loadBrandCard: (brand: BrandHubSeed, locale: Locale) => Promise<SummaryCardModel | null>
   renderCard: (element: ReactNode) => Promise<Uint8Array>
   fallbackPng: (locale: Locale) => Uint8Array
   fetchPhoto?: (url: string) => Promise<OgPhotoAsset | null>
+  checkRateLimit?: (env: RateLimitEnv | undefined, request: Request) => Promise<RateLimitResult>
   logError?: (entry: Record<string, unknown>) => void
   getCache?: () => Cache | null
 }
+
+export type OgRequestHandler = (request: Request, url: URL, env?: RateLimitEnv) => Promise<Response>
 
 type CacheStorageWithDefault = CacheStorage & { default?: Cache }
 
@@ -60,12 +71,29 @@ function routeLogContext(route: OgRoute): Record<string, unknown> {
   switch (route.type) {
     case 'page':
       return { cardKind: route.page, locale: route.locale }
+    case 'search':
+      return { cardKind: 'search', locale: route.locale }
+    case 'compare':
+      return { cardKind: 'compare', locale: route.locale }
     case 'category':
       return { cardKind: 'category', locale: route.locale, slug: route.slug }
     case 'brand':
       return { cardKind: 'brand', locale: route.locale, slug: route.slug }
     case 'ad':
       return { cardKind: 'ad', locale: route.locale, adId: route.adId }
+  }
+}
+
+function routeNeedsData(route: OgRoute): boolean {
+  switch (route.type) {
+    case 'search':
+    case 'compare':
+    case 'category':
+    case 'brand':
+    case 'ad':
+      return true
+    case 'page':
+      return route.page === 'home'
   }
 }
 
@@ -117,11 +145,10 @@ async function readCachedCard(cache: Cache | null, cacheKey: string): Promise<Ui
 
 /**
  * Creates the `/og/*` request handler with injectable rendering/upstream/photo
- * dependencies so unit tests can exercise fallbacks without WASM or network.
+ * dependencies so unit tests can exercise dynamic summaries and fallbacks
+ * without WASM or network.
  */
-export function createOgRequestHandler(
-  deps: OgHandlerDeps,
-): (request: Request, url: URL) => Promise<Response> {
+export function createOgRequestHandler(deps: OgHandlerDeps): OgRequestHandler {
   const logError = deps.logError ?? defaultLogError
   const fetchPhoto = deps.fetchPhoto ?? ((url: string) => fetchOgPhoto(url))
   const getCache = deps.getCache ?? defaultEdgeCache
@@ -157,7 +184,39 @@ export function createOgRequestHandler(
     }
   }
 
-  return async function handleOgRequest(request: Request, url: URL): Promise<Response> {
+  async function renderRouteCard(
+    route: OgRoute,
+    context: Record<string, unknown>,
+    buildElement: () => ReactNode,
+    isHead: boolean,
+    cache: Cache | null,
+    cacheKey: string,
+  ): Promise<Response> {
+    const cacheControl = cacheControlForRoute(route)
+    let bytes: Uint8Array
+    try {
+      bytes = await deps.renderCard(buildElement())
+    } catch (error) {
+      return serveFallback(route.locale, isHead, 'render_failed', context, errorName(error))
+    }
+    if (!isPngBytes(bytes)) {
+      return serveFallback(route.locale, isHead, 'render_invalid', context)
+    }
+    if (!isHead && cache) {
+      try {
+        await cache.put(new Request(cacheKey), imageResponse(bytes, cacheControl, false))
+      } catch {
+        // Caching is best-effort.
+      }
+    }
+    return imageResponse(bytes, cacheControl, isHead)
+  }
+
+  return async function handleOgRequest(
+    request: Request,
+    url: URL,
+    env?: RateLimitEnv,
+  ): Promise<Response> {
     const method = request.method.toUpperCase()
     const isHead = method === 'HEAD'
     if (method !== 'GET' && method !== 'HEAD') {
@@ -167,7 +226,7 @@ export function createOgRequestHandler(
       })
     }
 
-    const route = parseOgRoute(url.pathname)
+    const route = parseOgRoute(url.pathname, url.search)
     if (!route) {
       return textResponse(404, 'Not Found', { isHead, cacheControl: OG_ERROR_CACHE_CONTROL })
     }
@@ -181,6 +240,24 @@ export function createOgRequestHandler(
 
     const context = routeLogContext(route)
 
+    if (routeNeedsData(route) && deps.checkRateLimit) {
+      let limit: RateLimitResult
+      try {
+        limit = await deps.checkRateLimit(env, request)
+      } catch {
+        limit = { allowed: true }
+      }
+      if (!limit.allowed) {
+        return textResponse(429, 'Too Many Requests', {
+          isHead,
+          cacheControl: OG_ERROR_CACHE_CONTROL,
+          extraHeaders: {
+            'Retry-After': String(limit.retryAfterSeconds ?? RATE_LIMIT_WINDOW_SECONDS),
+          },
+        })
+      }
+    }
+
     if (route.type === 'ad') {
       let ad: AdDetail | null
       try {
@@ -191,9 +268,10 @@ export function createOgRequestHandler(
       if (!ad) {
         return serveFallback(route.locale, isHead, 'ad_not_found', context)
       }
+      const foundAd = ad
 
       let photo: OgPhotoAsset | null = null
-      const photoUrl = pickAdPhotoUrl(ad)
+      const photoUrl = pickAdPhotoUrl(foundAd)
       if (photoUrl) {
         try {
           photo = await fetchPhoto(photoUrl)
@@ -202,55 +280,132 @@ export function createOgRequestHandler(
         }
       }
 
-      let bytes: Uint8Array
+      return renderRouteCard(
+        route,
+        context,
+        () => buildAdCardElement(foundAd, route.locale, photo?.dataUri ?? null),
+        isHead,
+        cache,
+        cacheKey,
+      )
+    }
+
+    if (route.type === 'search') {
+      let model: SummaryCardModel
       try {
-        const element = buildAdCardElement(ad, route.locale, photo?.dataUri ?? null)
-        bytes = await deps.renderCard(element)
+        model = await deps.loadSearchCard(route.state, route.locale)
       } catch (error) {
-        return serveFallback(route.locale, isHead, 'render_failed', context, errorName(error))
+        return serveFallback(
+          route.locale,
+          isHead,
+          'search_lookup_failed',
+          context,
+          errorName(error),
+        )
       }
-      if (!isPngBytes(bytes)) {
-        return serveFallback(route.locale, isHead, 'render_invalid', context)
+      return renderRouteCard(
+        route,
+        context,
+        () => buildSummaryCardElement(model),
+        isHead,
+        cache,
+        cacheKey,
+      )
+    }
+
+    if (route.type === 'compare') {
+      const settled = await Promise.allSettled(route.ids.map((id) => deps.getAdById(id)))
+      const ads = settled.flatMap((result) =>
+        result.status === 'fulfilled' && result.value ? [toSummaryAd(result.value)] : [],
+      )
+      if (ads.length === 0 && settled.every((result) => result.status === 'rejected')) {
+        return serveFallback(route.locale, isHead, 'compare_lookup_failed', context)
       }
-
-      const cacheControl = cacheControlForRoute(route)
-      if (method === 'GET' && cache) {
-        try {
-          await cache.put(new Request(cacheKey), imageResponse(bytes, cacheControl, false))
-        } catch {
-          // Caching is best-effort.
-        }
-      }
-      return imageResponse(bytes, cacheControl, isHead)
+      return renderRouteCard(
+        route,
+        context,
+        () =>
+          ads.length > 0
+            ? buildSummaryCardElement(buildCompareSummary(route.locale, ads).card)
+            : buildStaticCardElement('compare', route.locale),
+        isHead,
+        cache,
+        cacheKey,
+      )
     }
 
-    let element: ReactNode
-    if (route.type === 'page') {
-      element = buildStaticCardElement(route.page, route.locale)
-    } else if (route.type === 'category') {
-      element = buildCategoryCardElement(route.category, route.locale)
-    } else {
-      element = buildBrandCardElement(route.brand, route.locale)
-    }
-
-    let bytes: Uint8Array
-    try {
-      bytes = await deps.renderCard(element)
-    } catch (error) {
-      return serveFallback(route.locale, isHead, 'render_failed', context, errorName(error))
-    }
-    if (!isPngBytes(bytes)) {
-      return serveFallback(route.locale, isHead, 'render_invalid', context)
-    }
-
-    const cacheControl = cacheControlForRoute(route)
-    if (method === 'GET' && cache) {
+    if (route.type === 'category') {
+      let model: SummaryCardModel | null
       try {
-        await cache.put(new Request(cacheKey), imageResponse(bytes, cacheControl, false))
-      } catch {
-        // Caching is best-effort.
+        model = await deps.loadCategoryCard(route.category, route.locale)
+      } catch (error) {
+        return serveFallback(
+          route.locale,
+          isHead,
+          'category_lookup_failed',
+          context,
+          errorName(error),
+        )
       }
+      if (!model) {
+        return serveFallback(route.locale, isHead, 'category_unavailable', context)
+      }
+      const foundModel = model
+      return renderRouteCard(
+        route,
+        context,
+        () => buildSummaryCardElement(foundModel),
+        isHead,
+        cache,
+        cacheKey,
+      )
     }
-    return imageResponse(bytes, cacheControl, isHead)
+
+    if (route.type === 'brand') {
+      let model: SummaryCardModel | null
+      try {
+        model = await deps.loadBrandCard(route.brand, route.locale)
+      } catch (error) {
+        return serveFallback(route.locale, isHead, 'brand_lookup_failed', context, errorName(error))
+      }
+      if (!model) {
+        return serveFallback(route.locale, isHead, 'brand_unavailable', context)
+      }
+      const foundModel = model
+      return renderRouteCard(
+        route,
+        context,
+        () => buildSummaryCardElement(foundModel),
+        isHead,
+        cache,
+        cacheKey,
+      )
+    }
+
+    if (route.page === 'home') {
+      let model: SummaryCardModel
+      try {
+        model = await deps.loadHomeCard(route.locale)
+      } catch (error) {
+        return serveFallback(route.locale, isHead, 'home_lookup_failed', context, errorName(error))
+      }
+      return renderRouteCard(
+        route,
+        context,
+        () => buildSummaryCardElement(model),
+        isHead,
+        cache,
+        cacheKey,
+      )
+    }
+
+    return renderRouteCard(
+      route,
+      context,
+      () => buildStaticCardElement(route.page, route.locale),
+      isHead,
+      cache,
+      cacheKey,
+    )
   }
 }

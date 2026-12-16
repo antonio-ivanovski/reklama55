@@ -8,6 +8,8 @@ import {
 import type { Locale } from './domain'
 import { formatNumber } from './format'
 import { localeTag, t } from './i18n'
+import { activeListingsPhrase, resultCountPhrase } from './page-copy'
+import { cardListings, type PageSummary, type SummaryAd } from './page-summary'
 import {
   SITE_URL,
   absoluteUrl,
@@ -85,11 +87,69 @@ export function listCategoryHubPairs(
   }))
 }
 
-export function categoryHubDescription(locale: Locale, category: CuratedCategory): string {
+export function categoryHubDescription(
+  locale: Locale,
+  category: CuratedCategory,
+  total?: number | null,
+): string {
   const title = curatedCategoryTitle(category, locale)
-  return locale === 'mk'
-    ? `Активни огласи во категоријата ${title} на reklama55: најнови понуди, цени и локации низ Македонија.`
-    : `Browse active ${title} listings on reklama55: the latest offers, prices and locations across North Macedonia.`
+  const hasCount = typeof total === 'number' && Number.isFinite(total)
+  if (locale === 'mk') {
+    const intro = hasCount
+      ? `${activeListingsPhrase(locale, total)} во категоријата ${title} на reklama55`
+      : `Активни огласи во категоријата ${title} на reklama55`
+    return `${intro}: најнови понуди, цени и локации низ Македонија.`
+  }
+  const intro = hasCount
+    ? `${activeListingsPhrase(locale, total)} in ${title} on reklama55`
+    : `Browse active ${title} listings on reklama55`
+  return `${intro}: the latest offers, prices and locations across North Macedonia.`
+}
+
+export interface CategoryHubSummaryInput {
+  total?: number | null
+  ads?: readonly SummaryAd[]
+}
+
+/** Page-specific copy and card model for a category hub with live data. */
+export function buildCategoryHubSummary(
+  locale: Locale,
+  category: CuratedCategory,
+  input: CategoryHubSummaryInput = {},
+): PageSummary {
+  const mk = locale === 'mk'
+  const heading = curatedCategoryTitle(category, locale)
+  const total = typeof input.total === 'number' && Number.isFinite(input.total) ? input.total : null
+  const countPhrase = total !== null ? resultCountPhrase(locale, total) : ''
+  const shareTitle = `${heading}${countPhrase ? ` — ${countPhrase}` : ''}`
+  return {
+    title: categoryHubTitle(locale, category, total),
+    shareTitle,
+    description: categoryHubDescription(locale, category, total),
+    imageAlt: `${shareTitle} · reklama55`,
+    card: {
+      kind: 'category',
+      locale,
+      eyebrow: mk ? 'Категорија' : 'Category',
+      title: heading,
+      tone: category.tone,
+      count:
+        total !== null
+          ? {
+              value: formatNumber(total, locale),
+              label: t(locale, total === 1 ? 'search.result' : 'search.results'),
+            }
+          : null,
+      chips: [mk ? 'Локација: Цела Македонија' : 'Location: All of North Macedonia'],
+      listings: cardListings(locale, input.ads ?? [], 3),
+      emptyTitle: mk
+        ? 'Нема активни огласи во оваа категорија.'
+        : 'No active listings in this category.',
+      emptyBody: mk
+        ? 'Пробај поширока категорија или исчисти ги филтрите.'
+        : 'Try a broader category or clear the filters.',
+    },
+  }
 }
 
 export function categoryHubTitle(
@@ -98,8 +158,11 @@ export function categoryHubTitle(
   total?: number | null,
 ): string {
   const title = curatedCategoryTitle(category, locale)
-  const count = typeof total === 'number' ? formatNumber(total, locale) : ''
-  return `${title}${count ? ` — ${count} ${t(locale, 'search.results')}` : ''} | reklama55`
+  const count =
+    typeof total === 'number' && Number.isFinite(total)
+      ? `${formatNumber(total, locale)} ${t(locale, total === 1 ? 'search.result' : 'search.results')}`
+      : ''
+  return `${title}${count ? ` — ${count}` : ''} | reklama55`
 }
 
 export function categoryHubBreadcrumbItems(

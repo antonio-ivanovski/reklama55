@@ -18,12 +18,18 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   compare locally without signing in.
 - **Open Graph card rendering.** `/og/*` cards are generated server-side with Satori and
   `@resvg/resvg-wasm` using bundled static font subsets, typed templates and plain-text listing
-  data (no raw HTML or seller contact details). Ad photos are fetched server-side only after HTTPS
-  + `reklama5.mk`/`r5.mk` allowlist validation, with `redirect: 'manual'`, a 1.5 s timeout, a 3 MB
-  cap and JPEG/PNG magic-byte checks; failures render the category-tone no-photo layout or a
-  prebuilt fallback PNG. Invalid routes are closed by strict locale/kind/slug/id parsing before
-  any upstream lookup; generated images are edge-cached and excluded from API rate-limit buckets
-  and service-worker precache.
+  data (no raw HTML or seller contact details). Search/compare query cards strictly allowlist and
+  bound `q`/`cat`/`city`/price/sort/filter params and `ids` (max 4); malformed, duplicate, unknown,
+  presentation or oversized params return 404 `no-store` before any upstream lookup. Search/hub/
+  home cards read the same public cached services as pages (never account/session data or
+  device-local saved state), log no query strings, and apply a bounded cache-miss `RATE_LIMITER`
+  bucket (`og`) while cached images bypass the limiter; fallback/render failures serve a prebuilt
+  PNG with short cache. Ad photos are fetched server-side only after HTTPS + `reklama5.mk`/`r5.mk`
+  allowlist validation, with `redirect: 'manual'`, a 1.5 s timeout, a 3 MB cap and JPEG/PNG
+  magic-byte checks; failures render the category-tone no-photo layout or a prebuilt fallback PNG.
+  Invalid routes are closed by strict locale/kind/slug/id parsing before any upstream lookup;
+  generated images are edge-cached and excluded from API/OpenAPI/MCP paths and service-worker
+  precache.
 - **AI assistant chat (same-origin).** `POST /api/agent/chat` is a same-origin streaming endpoint
   excluded from the public API, wildcard CORS, OpenAPI and MCP. It rejects cross-site
   `Sec-Fetch-Site` and mismatched `Origin` values, validates the request body under a 96,000
@@ -253,8 +259,11 @@ Public API surfaces and account routes use Cloudflare Workers Rate Limiting conf
   mutations. Logout is exempt but CSRF-checked.
 - **AI assistant chat:** dedicated `AGENT_RATE_LIMITER`, 20 requests / 60 s per IP, fail-closed on
   binding errors so a limiter outage cannot become uncapped model spending. Public `/og/*` PNG
-  cards are not in an API bucket; they validate routes strictly, edge-cache successful cards and
-  fall back to prebuilt images on render failure.
+  cards are not in an API bucket; cache hits bypass the limiter, while cache-miss data-backed
+  cards (search/hubs/home/compare/ads) use `RATE_LIMITER` under the separate `og` bucket
+  (120/60 s per IP, fail-open without binding; 429 + `Retry-After` + `no-store`). Routes are
+  validated strictly, successful cards edge-cache and render failures fall back to prebuilt
+  images.
 - **MCP `ask_reklama55` delegation (opt-in):** when enabled with `MCP_ASK_ENABLED=true|1`, calls
   use a separate fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20 requests /
   60 s per IP), independent of chat `agent:chat:<ip>` and the general `/mcp` bucket; permission or

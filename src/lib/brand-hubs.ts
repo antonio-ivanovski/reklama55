@@ -1,8 +1,10 @@
-import { curatedCategoryTitle, getCuratedCategoryBySlug } from './catalog'
+import { categoryIconFor, curatedCategoryTitle, getCuratedCategoryBySlug } from './catalog'
 import type { AdSummary, Locale, SearchHubResult } from './domain'
 import type { FilterSchema } from './filters'
 import { formatNumber } from './format'
 import { localeTag, t } from './i18n'
+import { activeListingsPhrase, resultCountPhrase } from './page-copy'
+import { cardListings, type PageSummary, type SummaryAd } from './page-summary'
 import type { SearchUrlState } from './search-params'
 import {
   SITE_URL,
@@ -895,6 +897,11 @@ function brandCategoryTitle(seed: BrandHubSeed, locale: Locale): string {
   return parent ? curatedCategoryTitle(parent, locale) : seed.categoryHubSlug
 }
 
+/** Curated category label this brand belongs to, for page copy and cards. */
+export function brandHubCategoryTitle(seed: BrandHubSeed, locale: Locale): string {
+  return brandCategoryTitle(seed, locale)
+}
+
 /** Visible page heading, e.g. „BMW огласи — Моторни возила“. */
 export function brandHubHeading(locale: Locale, seed: BrandHubSeed): string {
   const categoryTitle = brandCategoryTitle(seed, locale)
@@ -903,17 +910,82 @@ export function brandHubHeading(locale: Locale, seed: BrandHubSeed): string {
     : `${seed.displayName} listings — ${categoryTitle}`
 }
 
-export function brandHubDescription(locale: Locale, seed: BrandHubSeed): string {
+export function brandHubDescription(
+  locale: Locale,
+  seed: BrandHubSeed,
+  total?: number | null,
+): string {
   const categoryTitle = brandCategoryTitle(seed, locale)
-  return locale === 'mk'
-    ? `Активни огласи за ${seed.displayName} во категоријата ${categoryTitle} на reklama55: најнови понуди, цени и локации низ Македонија.`
-    : `Browse active ${seed.displayName} listings in ${categoryTitle} on reklama55: the latest offers, prices and locations across North Macedonia.`
+  const hasCount = typeof total === 'number' && Number.isFinite(total)
+  if (locale === 'mk') {
+    const intro = hasCount
+      ? `${activeListingsPhrase(locale, total)} за ${seed.displayName} во категоријата ${categoryTitle} на reklama55`
+      : `Активни огласи за ${seed.displayName} во категоријата ${categoryTitle} на reklama55`
+    return `${intro}: најнови понуди, цени и локации низ Македонија.`
+  }
+  const intro = hasCount
+    ? `${activeListingsPhrase(locale, total)} for ${seed.displayName} in ${categoryTitle} on reklama55`
+    : `Browse active ${seed.displayName} listings in ${categoryTitle} on reklama55`
+  return `${intro}: the latest offers, prices and locations across North Macedonia.`
+}
+
+export interface BrandHubSummaryInput {
+  total?: number | null
+  ads?: readonly SummaryAd[]
+}
+
+/** Page-specific copy and card model for a brand hub with live data. */
+export function buildBrandHubSummary(
+  locale: Locale,
+  seed: BrandHubSeed,
+  input: BrandHubSummaryInput = {},
+): PageSummary {
+  const mk = locale === 'mk'
+  const heading = brandHubHeading(locale, seed)
+  const categoryTitle = brandCategoryTitle(seed, locale)
+  const parent = getCuratedCategoryBySlug(seed.categoryHubSlug)
+  const tone = parent?.tone ?? categoryIconFor(seed.categoryId).tone
+  const total = typeof input.total === 'number' && Number.isFinite(input.total) ? input.total : null
+  const countPhrase = total !== null ? resultCountPhrase(locale, total) : ''
+  const shareTitle = `${heading}${countPhrase ? ` — ${countPhrase}` : ''}`
+  return {
+    title: brandHubTitle(locale, seed, total),
+    shareTitle,
+    description: brandHubDescription(locale, seed, total),
+    imageAlt: `${shareTitle} · reklama55`,
+    card: {
+      kind: 'brand',
+      locale,
+      eyebrow: mk ? 'Бренд' : 'Brand',
+      title: heading,
+      tone,
+      count:
+        total !== null
+          ? {
+              value: formatNumber(total, locale),
+              label: t(locale, total === 1 ? 'search.result' : 'search.results'),
+            }
+          : null,
+      chips: [
+        mk ? `Категорија: ${categoryTitle}` : `Category: ${categoryTitle}`,
+        mk ? 'Локација: Цела Македонија' : 'Location: All of North Macedonia',
+      ],
+      listings: cardListings(locale, input.ads ?? [], 3),
+      emptyTitle: mk ? 'Нема активни огласи за овој бренд.' : 'No active listings for this brand.',
+      emptyBody: mk
+        ? 'Пробај друга категорија или исчисти ги филтрите.'
+        : 'Try another category or clear the filters.',
+    },
+  }
 }
 
 export function brandHubTitle(locale: Locale, seed: BrandHubSeed, total?: number | null): string {
   const heading = brandHubHeading(locale, seed)
-  const count = typeof total === 'number' ? formatNumber(total, locale) : ''
-  return `${heading}${count ? ` — ${count} ${t(locale, 'search.results')}` : ''} | reklama55`
+  const count =
+    typeof total === 'number' && Number.isFinite(total)
+      ? `${formatNumber(total, locale)} ${t(locale, total === 1 ? 'search.result' : 'search.results')}`
+      : ''
+  return `${heading}${count ? ` — ${count}` : ''} | reklama55`
 }
 
 export function brandHubBreadcrumbItems(locale: Locale, seed: BrandHubSeed): BreadcrumbItem[] {

@@ -3,31 +3,30 @@ import { resolveBrandHub } from '#/lib/brand-hubs'
 import { resolveCategoryHub, type CuratedCategory } from '#/lib/category-hubs'
 import type { Locale } from '#/lib/domain'
 import { LOCALES } from '#/lib/domain'
+import {
+  OG_STATIC_KINDS,
+  buildOgSearchQuery,
+  ogCardPath,
+  parseOgCompareQuery,
+  parseOgSearchQuery,
+  type OgStaticKind,
+} from '#/lib/og-card'
+import type { SearchUrlState } from '#/lib/search-params'
 
-/** Closed set of static page-card kinds served at `/og/{locale}/{kind}.png`. */
-export const OG_STATIC_KINDS = [
-  'home',
-  'search',
-  'agent',
-  'playground',
-  'saved',
-  'compare',
-  'account',
-  'post',
-  'edit',
-  'default',
-] as const
-
-export type OgStaticKind = (typeof OG_STATIC_KINDS)[number]
+export { OG_STATIC_KINDS, type OgStaticKind }
 
 export type OgRoute =
   | { type: 'page'; locale: Locale; page: OgStaticKind }
+  | { type: 'search'; locale: Locale; state: SearchUrlState; query: string }
+  | { type: 'compare'; locale: Locale; ids: number[]; query: string }
   | { type: 'category'; locale: Locale; slug: string; category: CuratedCategory }
   | { type: 'brand'; locale: Locale; slug: string; brand: BrandHubSeed }
   | { type: 'ad'; locale: Locale; adId: number }
 
 export const OG_STATIC_CACHE_CONTROL =
   'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
+export const OG_DYNAMIC_CACHE_CONTROL =
+  'public, max-age=300, s-maxage=900, stale-while-revalidate=86400'
 export const OG_AD_CACHE_CONTROL =
   'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400'
 export const OG_FALLBACK_CACHE_CONTROL = 'public, max-age=300'
@@ -67,17 +66,21 @@ function parseAdId(stem: string): number | null {
 
 /**
  * Strictly parses the public OG image URL contract:
- * - `/og/{locale}/{kind}.png`
+ * - `/og/{locale}/{kind}.png` (search becomes a stateful route below)
+ * - `/og/{locale}/search.png?{normalized search state}`
+ * - `/og/{locale}/compare.png?ids={1,2}`
  * - `/og/{locale}/c/{slug}.png`
  * - `/og/{locale}/b/{slug}.png`
  * - `/og/{locale}/ad/{id}.png`
  *
- * Unknown slugs are rejected here so callers never invoke upstream for an
- * invalid hub card.
+ * Unknown slugs or malformed/unsupported query params are rejected here so
+ * callers never invoke upstream for an invalid card.
  */
-export function parseOgRoute(pathname: string): OgRoute | null {
+export function parseOgRoute(pathname: string, rawSearch = ''): OgRoute | null {
   if (!pathname.startsWith('/og/')) return null
   if (pathname.includes('?') || pathname.includes('#') || pathname.includes('%')) return null
+  const query = rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch
+  if (query.includes('#')) return null
 
   const rest = pathname.slice('/og/'.length)
   if (!rest || rest.endsWith('/')) return null
@@ -89,12 +92,34 @@ export function parseOgRoute(pathname: string): OgRoute | null {
     if (!localeSegment || !file || !isLocale(localeSegment)) return null
     const kind = parsePngStem(file)
     if (!kind || !isStaticKind(kind)) return null
+
+    if (kind === 'search') {
+      const state = parseOgSearchQuery(query)
+      if (!state) return null
+      const canonicalQuery = buildOgSearchQuery(state).replace(/^\?/, '')
+      return { type: 'search', locale: localeSegment, state, query: canonicalQuery }
+    }
+
+    if (kind === 'compare') {
+      if (!query) return { type: 'page', locale: localeSegment, page: kind }
+      const ids = parseOgCompareQuery(query)
+      if (!ids || ids.length === 0) return null
+      return {
+        type: 'compare',
+        locale: localeSegment,
+        ids,
+        query: `ids=${ids.join(',')}`,
+      }
+    }
+
+    if (query) return null
     return { type: 'page', locale: localeSegment, page: kind }
   }
 
   if (segments.length === 3) {
     const [localeSegment, marker, file] = segments
     if (!localeSegment || !marker || !file || !isLocale(localeSegment)) return null
+    if (query) return null
     const stem = parsePngStem(file)
     if (!stem) return null
 
@@ -132,21 +157,35 @@ export function isOgPath(pathname: string): boolean {
 export function ogRoutePath(route: OgRoute): string {
   switch (route.type) {
     case 'page':
-      return `/og/${route.locale}/${route.page}.png`
+      return ogCardPath(route.locale, { kind: route.page })
+    case 'search':
+      return ogCardPath(route.locale, { kind: 'search', state: route.state })
+    case 'compare':
+      return ogCardPath(route.locale, { kind: 'compare', ids: route.ids })
     case 'category':
-      return `/og/${route.locale}/c/${route.slug}.png`
+      return ogCardPath(route.locale, { kind: 'category', slug: route.slug })
     case 'brand':
-      return `/og/${route.locale}/b/${route.slug}.png`
+      return ogCardPath(route.locale, { kind: 'brand', slug: route.slug })
     case 'ad':
-      return `/og/${route.locale}/ad/${route.adId}.png`
+      return ogCardPath(route.locale, { kind: 'ad', id: route.adId })
   }
 }
 
 /** Internal Cache API key; never used as canonical or social metadata. */
 export function ogCacheKey(route: OgRoute): string {
-  return `https://cache.reklama55.internal/og-v2${ogRoutePath(route)}`
+  return `https://cache.reklama55.internal/og-v3${ogRoutePath(route)}`
 }
 
 export function cacheControlForRoute(route: OgRoute): string {
-  return route.type === 'ad' ? OG_AD_CACHE_CONTROL : OG_STATIC_CACHE_CONTROL
+  switch (route.type) {
+    case 'ad':
+      return OG_AD_CACHE_CONTROL
+    case 'search':
+    case 'compare':
+    case 'category':
+    case 'brand':
+      return OG_DYNAMIC_CACHE_CONTROL
+    case 'page':
+      return route.page === 'home' ? OG_DYNAMIC_CACHE_CONTROL : OG_STATIC_CACHE_CONTROL
+  }
 }

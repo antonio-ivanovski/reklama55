@@ -6,31 +6,23 @@ import { HomePage } from '#/features/home/HomePage'
 import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
 import { buildPageHead } from '#/lib/page-head'
+import { buildHomeSummary, homeSummaryInputFrom } from '#/lib/page-summary'
 import { websiteJsonLd } from '#/lib/seo'
 import { getHomePageData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/')({
   loader: () => getHomePageData(),
-  head: ({ params }) => {
+  head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
-    const title =
-      locale === 'mk'
-        ? 'reklama55 — огласи низ Македонија: возила, недвижности и техника'
-        : 'reklama55 — classifieds across North Macedonia: vehicles, property and tech'
-    const description =
-      locale === 'mk'
-        ? 'Независен, некомерцијален експеримент: пребарај автомобили, станови, телефони и други огласи низ Македонија преку чист интерфејс со јасно означени промоции.'
-        : 'Independent, non-commercial experiment: search cars, apartments, phones and other listings across North Macedonia through a clean interface with clearly labelled promotions.'
+    const summary = buildHomeSummary(locale, homeSummaryInputFrom(loaderData?.home))
     return buildPageHead({
       locale,
-      title,
-      description,
+      title: summary.title,
+      shareTitle: summary.shareTitle,
+      description: summary.description,
       path: '',
       card: { kind: 'home' },
-      imageAlt:
-        locale === 'mk'
-          ? 'reklama55 — огласи низ Македонија'
-          : 'reklama55 — classifieds across North Macedonia',
+      imageAlt: summary.imageAlt,
     })
   },
   component: HomeRoute,

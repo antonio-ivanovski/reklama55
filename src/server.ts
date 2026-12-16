@@ -61,7 +61,7 @@ export default {
     let errorMessage: string | null = null
     try {
       response = await runWithRequestId(requestId, async () => {
-        if (isOg) return handleOgRequest(trustedRequest, url)
+        if (isOg) return handleOgRequest(trustedRequest, url, env)
         if (isApi) return apiApp.fetch(trustedRequest, env, ctx)
         return handler.fetch(trustedRequest)
       })

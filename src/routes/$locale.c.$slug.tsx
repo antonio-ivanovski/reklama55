@@ -4,15 +4,12 @@ import { House, Search } from 'lucide-react'
 import { JsonLd } from '#/components/JsonLd'
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { CategoryHubPage } from '#/features/categories/CategoryHubPage'
-import {
-  categoryHubDescription,
-  categoryHubJsonLd,
-  categoryHubTitle,
-  resolveCategoryHub,
-} from '#/lib/category-hubs'
+import { buildCategoryHubSummary, categoryHubJsonLd, resolveCategoryHub } from '#/lib/category-hubs'
 import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
 import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
+import { summaryAdsFrom } from '#/lib/page-summary'
+import { visibleSearchAds } from '#/lib/seo'
 import { getCategoryHubData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/c/$slug')({
@@ -44,14 +41,19 @@ export const Route = createFileRoute('/$locale/c/$slug')({
         urlPath: `/${locale}/c/${encodeURIComponent(params.slug)}`,
       })
     }
-    const title = categoryHubTitle(locale, category, loaderData?.data.result.total)
-    const description = categoryHubDescription(locale, category)
+    const result = loaderData?.data.result
+    const summary = buildCategoryHubSummary(locale, category, {
+      total: result?.total,
+      ads: result ? summaryAdsFrom(visibleSearchAds(result), 3) : [],
+    })
     return buildPageHead({
       locale,
-      title,
-      description,
+      title: summary.title,
+      shareTitle: summary.shareTitle,
+      description: summary.description,
       path: `/c/${category.slug}`,
       card: { kind: 'category', slug: category.slug },
+      imageAlt: summary.imageAlt,
     })
   },
   component: CategoryHubRoute,
