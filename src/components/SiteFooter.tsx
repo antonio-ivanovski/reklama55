@@ -13,6 +13,7 @@ import {
   UserRound,
 } from 'lucide-react'
 
+import { BrandLogo } from '#/components/BrandLogo'
 import { BrandGlyph, BrandMark } from '#/components/BrandMark'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import type { Locale } from '#/lib/domain'
@@ -36,14 +37,6 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             <Database aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>{t(locale, 'footer.data')}</span>
           </p>
-          <Link
-            to="/$locale/notice"
-            params={{ locale }}
-            className="text-cobalt hover:text-cobalt-deep inline-flex w-fit items-center gap-1.5 text-sm font-extrabold underline underline-offset-2"
-          >
-            <FileText aria-hidden="true" className="size-4 shrink-0" />
-            {t(locale, 'footer.notice')}
-          </Link>
         </div>
 
         <div className="flex flex-col gap-2 text-sm">
@@ -71,6 +64,19 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             <UserRound aria-hidden="true" className="text-muted size-4 shrink-0" />
             {t(locale, 'nav.account')}
           </Link>
+          <Link to="/$locale/notice" params={{ locale }} className={footerLinkClass}>
+            <FileText aria-hidden="true" className="text-muted size-4 shrink-0" />
+            {t(locale, 'footer.notice')}
+          </Link>
+          <a
+            href="https://github.com/antonio-ivanovski/reklama55"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={footerLinkClass}
+          >
+            <BrandLogo name="GitHub" size="xs" className="text-muted shrink-0" />
+            {t(locale, 'footer.source')}
+          </a>
         </div>
 
         <div className="flex flex-col gap-2 text-sm">

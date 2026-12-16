@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/antonio-ivanovski/reklama55.git"
+  },
   "type": "module",
   "imports": {
     "#/*": "./src/*"

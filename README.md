@@ -231,5 +231,6 @@ Reklama5 client and is not intended for commercial use.
 - Scheduled work is limited to opted-in listing and saved-search alerts, delivery and cleanup.
   There is no price history or Web Push.
 
+The source code is available on [GitHub](https://github.com/antonio-ivanovski/reklama55).
 Original code and documentation in this repository are available under the [MIT License](./LICENSE).
 Reklama5 listings, content and trademarks are not covered by that license; see [NOTICE.md](./NOTICE.md).

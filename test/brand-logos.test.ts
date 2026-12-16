@@ -55,6 +55,7 @@ describe('brand logo resolution', () => {
     expect(brandLogoSlug('Alfa')).toBe('alfaromeo')
     expect(brandLogoSlug('Yamaha Motor')).toBe('yamahamotorcorporation')
     expect(brandLogoSlug('Hewlett-Packard')).toBe('hp')
+    expect(brandLogoSlug('GitHub')).toBe('github')
   })
 
   test('falls back to monogram for unknown and uncovered brands', () => {

@@ -27,3 +27,8 @@ promotion.
 The MIT license in [`LICENSE`](./LICENSE) applies to the original source code and original
 project assets in this repository. Third-party packages, fonts, brand marks, and other assets
 remain under their own licenses; see [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
+
+## Source code
+
+The source code is open source and available on GitHub at
+<https://github.com/antonio-ivanovski/reklama55>.

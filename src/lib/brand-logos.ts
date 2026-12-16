@@ -129,6 +129,9 @@ const BRAND_ALIASES: Record<string, string> = {
   Fujifilm: 'fujifilm',
   Kodak: 'kodak',
   Nikon: 'nikon',
+
+  // Project links
+  GitHub: 'github',
 }
 
 const NORMALIZED_TO_SLUG = new Map<string, string>()

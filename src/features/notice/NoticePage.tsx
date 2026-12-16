@@ -7,6 +7,7 @@ interface NoticeSection {
   paragraphs: readonly string[]
   href?: string
   linkLabel?: string
+  rel?: string
 }
 
 interface NoticeCopy {
@@ -45,6 +46,15 @@ const NOTICE_COPY: Record<Locale, NoticeCopy> = {
         ],
       },
       {
+        heading: 'Отворен код',
+        paragraphs: [
+          'reklama55 е отворен код. Изворниот код е достапен на GitHub под лиценца MIT.',
+        ],
+        href: 'https://github.com/antonio-ivanovski/reklama55',
+        linkLabel: 'github.com/antonio-ivanovski/reklama55',
+        rel: 'noopener noreferrer',
+      },
+      {
         heading: 'Официјален сајт на Reklama5',
         paragraphs: [
           'За авторитативни огласи, управување со сметка, објавување огласи, плаќања и платени услуги, користи го официјалниот сајт на Reklama5.',
@@ -80,6 +90,15 @@ const NOTICE_COPY: Record<Locale, NoticeCopy> = {
           "The Reklama5 name, service, API, listings, listing content, and related trademarks belong to Reklama5 and their respective owners. They are not covered by this repository's MIT license and are not relicensed by it.",
           'The MIT license applies to the original source code and original project assets in this repository. Third-party packages, fonts, brand marks, and other assets remain under their own licenses (see THIRD_PARTY_NOTICES.md).',
         ],
+      },
+      {
+        heading: 'Open source',
+        paragraphs: [
+          'reklama55 is open source. The source code is available on GitHub under the MIT license.',
+        ],
+        href: 'https://github.com/antonio-ivanovski/reklama55',
+        linkLabel: 'github.com/antonio-ivanovski/reklama55',
+        rel: 'noopener noreferrer',
       },
       {
         heading: 'Official Reklama5 site',
@@ -125,7 +144,7 @@ export function NoticePage({ locale }: { locale: Locale }) {
               <a
                 href={section.href}
                 target="_blank"
-                rel="noopener noreferrer nofollow"
+                rel={section.rel ?? 'noopener noreferrer nofollow'}
                 className="text-cobalt hover:text-cobalt-deep mt-3 inline-flex items-center gap-1.5 text-sm font-extrabold underline underline-offset-2"
               >
                 {section.linkLabel}
