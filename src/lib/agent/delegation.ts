@@ -180,9 +180,14 @@ export interface AgentDelegationEvidence {
  * results. Malformed results are ignored; listings and price contexts keep
  * first-encounter order, deduplicate by id and stop at their caps.
  */
-export function extractAgentDelegationEvidence(
+const MAX_LISTING_CANDIDATES = 24
+const MAX_PRICE_CONTEXT_CANDIDATES = 8
+
+function collectAgentDelegationEvidence(
   toolResults: readonly unknown[],
-  locale: Locale = 'mk',
+  locale: Locale,
+  maxListings: number,
+  maxPriceContexts: number,
 ): AgentDelegationEvidence {
   const listings: AgentDelegationListing[] = []
   const priceContexts: AgentDelegationPriceContext[] = []
@@ -190,7 +195,7 @@ export function extractAgentDelegationEvidence(
   const seenContextIds = new Set<number>()
 
   const addListing = (value: unknown) => {
-    if (listings.length >= AGENT_DELEGATION_MAX_LISTINGS) return
+    if (listings.length >= maxListings) return
     const parsed = rawListingSchema.safeParse(value)
     if (!parsed.success) return
     const raw = parsed.data
@@ -212,7 +217,7 @@ export function extractAgentDelegationEvidence(
   }
 
   const addPriceContext = (adId: number, rawContext: unknown) => {
-    if (priceContexts.length >= AGENT_DELEGATION_MAX_PRICE_CONTEXTS) return
+    if (priceContexts.length >= maxPriceContexts) return
     if (seenContextIds.has(adId)) return
     const parsed = rawPriceContextSchema.safeParse(rawContext)
     if (!parsed.success) return
@@ -257,6 +262,63 @@ export function extractAgentDelegationEvidence(
     }
   }
 
+  return { listings, priceContexts }
+}
+
+/**
+ * Projects bounded, contact-redacted evidence strictly from executed read-tool
+ * results. Malformed results are ignored; listings and price contexts keep
+ * first-encounter order, deduplicate by id and stop at their caps.
+ */
+export function extractAgentDelegationEvidence(
+  toolResults: readonly unknown[],
+  locale: Locale = 'mk',
+): AgentDelegationEvidence {
+  return collectAgentDelegationEvidence(
+    toolResults,
+    locale,
+    AGENT_DELEGATION_MAX_LISTINGS,
+    AGENT_DELEGATION_MAX_PRICE_CONTEXTS,
+  )
+}
+
+/**
+ * Prefers evidence explicitly cited by numeric id in the answer, then fills
+ * remaining slots in encounter order so the structured evidence matches the
+ * prose without ever inventing listings.
+ */
+function prioritizeCitedEvidence(
+  evidence: AgentDelegationEvidence,
+  answer: string,
+): AgentDelegationEvidence {
+  const candidates = new Map(evidence.listings.map((listing) => [listing.id, listing]))
+  const citedIds: number[] = []
+  for (const match of answer.matchAll(/(?<!\d)(\d{4,10})(?!\d)/g)) {
+    const id = Number(match[1])
+    if (!candidates.has(id) || citedIds.includes(id)) continue
+    citedIds.push(id)
+  }
+  if (citedIds.length === 0) return evidence
+  const cited = citedIds.flatMap((id) => {
+    const listing = candidates.get(id)
+    return listing ? [listing] : []
+  })
+  const citedSet = new Set(citedIds)
+  const listings = [
+    ...cited,
+    ...evidence.listings.filter((listing) => !citedSet.has(listing.id)),
+  ].slice(0, AGENT_DELEGATION_MAX_LISTINGS)
+  const selected = new Map(listings.map((listing, index) => [listing.id, index]))
+  const priceContexts = evidence.priceContexts
+    .toSorted((a, b) => {
+      const aIndex = selected.get(a.id)
+      const bIndex = selected.get(b.id)
+      if (aIndex === undefined && bIndex === undefined) return 0
+      if (aIndex === undefined) return 1
+      if (bIndex === undefined) return -1
+      return aIndex - bIndex
+    })
+    .slice(0, AGENT_DELEGATION_MAX_PRICE_CONTEXTS)
   return { listings, priceContexts }
 }
 
@@ -364,7 +426,15 @@ export function buildAgentDelegationResult(
 ): AgentDelegationResult {
   const answer = sanitizeAgentDelegationAnswer(options.answer)
   if (!answer) return createAgentDelegationError('AGENT_EMPTY_OUTPUT')
-  const evidence = extractAgentDelegationEvidence(options.toolResults ?? [], options.locale ?? 'mk')
+  const evidence = prioritizeCitedEvidence(
+    collectAgentDelegationEvidence(
+      options.toolResults ?? [],
+      options.locale ?? 'mk',
+      MAX_LISTING_CANDIDATES,
+      MAX_PRICE_CONTEXT_CANDIDATES,
+    ),
+    answer,
+  )
   return fitAgentDelegationSuccess({
     answer,
     listings: evidence.listings,

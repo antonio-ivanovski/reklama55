@@ -228,6 +228,23 @@ test('engine runs delegated read-only policy with abort signal and tool-backed e
   ])
 })
 
+test('prioritizes listings and price contexts cited in the answer', () => {
+  const result = buildAgentDelegationResult({
+    answer: 'Best options: **1005** at €6,500 or **1003** for comparison.',
+    locale: 'en',
+    toolResults: [
+      toolResult('search_ads', {
+        items: [1001, 1002, 1003, 1004, 1005, 1006].map((id) => listing(id)),
+      }),
+      contextResult(1004, 'below', 5, 5000, 4000, 6000),
+      contextResult(1005, 'around', 8, 6500, 5500, 7500),
+    ],
+  })
+  if (isAgentDelegationFailure(result)) throw new Error('expected success')
+  expect(result.listings.map((item) => item.id)).toEqual([1005, 1003, 1001, 1002])
+  expect(result.priceContexts.map((context) => context.id)).toEqual([1005, 1004])
+})
+
 test('engine uses random session ids and safe error mapping without logging', async () => {
   const sessionIds: string[] = []
   const fake = asGenerateText(async (options) => {
