@@ -424,7 +424,7 @@ function SubcategoryDirectory({ locale, items }: { locale: Locale; items: Catego
         </p>
         <h2
           id="category-hub-subcategories"
-          className="font-display mt-2 flex flex-wrap items-center gap-3 text-[clamp(1.45rem,2.5vw,2rem)] leading-tight font-extrabold tracking-[-0.04em]"
+          className="font-display mt-2 flex scroll-mt-24 flex-wrap items-center gap-3 text-[clamp(1.45rem,2.5vw,2rem)] leading-tight font-extrabold tracking-[-0.04em]"
         >
           {locale === 'mk' ? 'Поткатегории' : 'Subcategories'}
           <span className="border-ink/15 bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">

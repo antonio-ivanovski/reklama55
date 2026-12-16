@@ -19,7 +19,7 @@ import type { Category, Taxonomy } from '#/lib/domain'
 const categories: Category[] = [
   { id: 1, parentId: null, title: 'Моторни возила', rank: 2, level: 1, hasChildren: true },
   { id: 24, parentId: 1, title: 'Автомобили', rank: 2, level: 2, hasChildren: false },
-  { id: 23, parentId: 1, title: 'Мотоцикли', rank: 1, level: 2, hasChildren: false },
+  { id: 23, parentId: 1, title: 'Мотори (над 50 cc)', rank: 1, level: 2, hasChildren: false },
   { id: 20, parentId: 1, title: 'Товарни возила', rank: 3, level: 2, hasChildren: false },
   { id: 27, parentId: 1, title: 'Приколки', rank: 4, level: 2, hasChildren: false },
   { id: 157, parentId: null, title: 'Недвижности', rank: 1, level: 1, hasChildren: true },
@@ -76,11 +76,19 @@ describe('AllCategoriesGrid', () => {
       '/mk/search?cat=24',
       '/mk/search?cat=23',
       '/mk/search?cat=20',
+      '/mk/c/vozila#category-hub-subcategories',
     ])
     expect(vehicleLinks[0]?.querySelector('img')?.getAttribute('src')).toBe(
       '/illustrations/categories/vehicles.svg',
     )
     expect(within(vehicles).queryByRole('link', { name: 'Приколки' })).toBeNull()
+    expect(within(vehicles).getByText('Сите 4 поткатегории')).toBeTruthy()
+    expect(
+      within(vehicles)
+        .getByRole('link', { name: 'Мотори над 50 cc' })
+        .querySelector('img')
+        ?.getAttribute('src'),
+    ).toContain('/illustrations/categories/')
     const thirdShortcutItem = vehicleLinks[3]?.closest('li')
     expect(thirdShortcutItem?.className).toContain('hidden')
     expect(thirdShortcutItem?.className).toContain('sm:block')
@@ -121,6 +129,11 @@ describe('AllCategoriesGrid', () => {
       name: 'Музички инструменти — сите огласи',
     })
     expect(musicLink.getAttribute('href')).toBe('/mk/search?cat=753')
+    expect(
+      within(music)
+        .getByRole('link', { name: /1 поткатегорија/ })
+        .getAttribute('href'),
+    ).toBe('/mk/search?cat=753')
     expect(within(music).getByRole('link', { name: 'Гитари' }).getAttribute('href')).toBe(
       '/mk/search?cat=7531',
     )
