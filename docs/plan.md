@@ -338,30 +338,45 @@ Search responses do not return descriptions or full `adProperties`. Implementati
    validate ids (integer, dedupe, cap 8 for a batch); reuse cached ad-detail service (TTL ~10 min);
    concurrency limit 4 per batch; tolerate partial failure; excerpt = sanitized plain text,
    collapsed whitespace, trimmed around ~220 chars on word boundary + ellipsis.
-2. **SSR first paint:** search page loader enriches the first **6** results (promoted + top
-   organic combined order) in parallel via the service. These rows arrive with description + full
-   specs for SEO/agents and LCP content; remaining rows render immediately from search summaries.
+2. **SSR first paint = summaries only:** `SSR_ENRICHMENT_COUNT = 0`; page loaders render summary
+   rows (promoted + organic) with no blocking ad-detail calls. Page/SSR payloads drop the
+   duplicated flat `items` copy (`SearchPageResult` carries `promoted` + `organic` once); category
+   and brand hub loaders stay lean and the ad page shell loads its detail/taxonomy with similar ads
+   as a separate query. The full search loader keeps `SearchResult.items` for the global WebMCP
+   `search_ads` tool.
 3. **Client lazy enrichment:** visibility-driven provider watches cards without enrichment; when
    near viewport, collect a bounded batch of IDs and call the server function, merge into Query
    cache keyed by ad ID. Deduplicate in-flight IDs; do not refetch already enriched IDs when
    navigating back (staleTime ~5 min). On error, keep summary state without error spam.
-4. **No-JS:** SSR-enriched first 6 rows still show specs + excerpt; later rows show summary specs
-   only.
-5. **Source load:** bounded detail calls on SSR and on scroll; cached; cap concurrency and timeout;
+4. **No-JS:** pages render summary specs from `subTitle` only; description excerpts and full specs
+   appear after client hydration/enrichment.
+5. **Source load:** bounded detail calls on scroll only; cached; cap concurrency and timeout;
    failures degrade silently to summary rows.
 
 ### 2.6 Performance and accessibility
 
 - `content-visibility: auto` + `contain-intrinsic-size` on rows; avoid layout thrash from images
   via aspect-ratio wrappers.
-- Images: low-res immediate, lazy big, low fetch priority for upgrades, abort preloads on unmount,
-  no big images in DOM before upgrade; `alt` meaningful; lightbox focus trap/restore; 44px hit
-  targets.
+- Images: responsive `srcset` (`small`/`medium`/`big` width descriptors via `imageSrcSet`), low-res
+  immediate, lazy big, low fetch priority for upgrades, abort preloads on unmount, no big images in
+  DOM before upgrade; gallery thumbnail strips defer image sources until near the viewport; `alt`
+  meaningful; lightbox focus trap/restore; 44px hit targets.
+- Deferred work and payloads: `PriceContextCard` fetches only near the viewport (300px margin, plus
+  an explicit show-estimate fallback); similar ads load separately from the ad shell; hub/search
+  page loaders skip SSR row enrichment and duplicated `items`; heavy routes (`search`, `ad`,
+  category/brand hubs) set `preload: false` while intent preloads keep a 30 s stale time; the global
+  WebMCP tool bundle is lazy-loaded only after feature detection succeeds; preload only the Onest
+  and Unbounded Cyrillic+Latin variable font subsets.
+- Local-store subscriptions are narrowed (`useIsAdSaved`, `useIsAdInCompare`, `useCompareEntries`,
+  `useLocalDisplayCurrency`, `useLocalPersistenceStatus`) and spec rendering is memoized so
+  unrelated store updates do not rerender list items.
 - Keyboard: row title link, gallery arrows, save/compare buttons reachable in logical order; no
   focusable nested inside links; active filters and sheet controls labelled.
 - Row data payload: limit image sets to first 12 as `small` + `big` pairs to limit dehydration.
 - RTL tests (minimal): row gallery next-image + low-res→full-res upgrade path (mock Image), lightbox
-  open/close, spec pill fallback, description excerpt truncation, scroll enrichment happy path.
+  open/close, spec pill fallback, description excerpt truncation, scroll enrichment happy path,
+  responsive image srcsets, deferred thumbnails/price-context, route preload policy and narrow
+  store subscriptions.
   Filter tests: schema normalization (range pairing, dependency, placeholder removal), URL
   sanitize, brand→model reset, apply/reset happy path.
 
@@ -371,24 +386,47 @@ Search responses do not return descriptions or full `adProperties`. Implementati
 
 ### 3.1 Saved, compare, collections + PWA/offline
 
-- IndexedDB store (`src/lib/local-store.ts`) for `savedAds` (snapshot of AdSummary + detail when
-  available), `collections` (named lists with notes), `savedSearches` (canonical `SearchUrlState`
-  + label), `compare` (ordered ids, max 4), `drafts`, `recentSearches`, `recentlyViewed`,
-  `displayCurrency`.
+- IndexedDB store (`src/lib/local-store.ts`, localStorage fallback) for `savedAds` (snapshot of
+  AdSummary + detail when available), `collections` (named lists with notes), `savedSearches`
+  (canonical `SearchUrlState` + label), `compare` (ordered ids, max 4), `drafts`,
+  `recentSearches`, `recentlyViewed`, `displayCurrency`. `STORAGE_VERSION = 3`: payloads carry a
+  `__localStore` envelope (`at`, per-tab `writer`, per-key revision stamps plus bounded tombstones
+  pruned after 30 days); legacy v3 payloads without the envelope stay readable with initial stamps.
 - Store hydration client-only; SSR renders guest/skeleton states without hydration mismatch.
-  Cross-tab sync via `BroadcastChannel`/storage events.
+  Initialization picks the newest durable candidate by stored timestamp (IndexedDB wins ties),
+  repairs the other backend, and merges cross-tab changes per key/scalar with stamp comparison
+  (not whole-blob last-write-wins); pending markers, tombstones and queued local mutations survive
+  stale remote broadcasts. Cross-tab sync via `BroadcastChannel`/storage events.
+- Writes are queued and expose persistence status (`idle`/`saving`/`saved`/`error`, pending flag,
+  backend, revision); `flushLocalStoreWrites()` waits for pending writes. On quota failure
+  ephemeral history (`recentlyViewed`/`recentSearches`/`compare`) is pruned and retried while saved
+  items stay intact; durable write failures show a global localized `LocalStoreNotice` with retry
+  (`retryLocalStorePersistence`) instead of silently losing changes, and save/draft status waits
+  for persistence success.
 - Actions on rows, ad page, search: Save, Compare. Compare tray and `/compare?ids=…` table with
   sticky first column, shared/differing spec highlighting, remove, add-more link. Collections UI
   on `/{locale}/saved` tabs: Ads / Searches / Collections; create/rename/delete collection, add
   note per saved ad, export/import JSON, clear all.
 - Saved searches reopen canonical URLs. Signed-in users can separately opt into alerts.
 - PWA: manifest (`name`, icons 192/512/maskable, theme/background colors, standalone, start_url
-  `/{locale}`), service worker (`public/sw.template.js` built by `scripts/build-sw.mjs`) caching
-  static assets + route shells on 200 HTML only, never authenticated or API responses blindly;
-  offline banner, offline saved view; eager service worker updates activate immediately and
-  reload once when a new version takes control (no approval prompt).
-- Tests: RTL for save/unsave, compare count/limit, collection add/note, IDB wrapper happy path and
-  PWA manifest/store regressions; no E2E.
+  `/{locale}`), service worker (`public/sw.template.js` built by `scripts/build-sw.mjs`, which
+  injects critical precache URLs, optional icon/manifest/favicon URLs and a content-hash
+  `BUILD_REVISION`). Caches are revisioned
+  `reklama55-{shell,assets,pages,visuals}-v3-<revision>`; activate purges only other `reklama55-*`
+  caches. Critical entry/CSS/offline precache failures fail install; optional icon/manifest/favicon
+  failures are tolerated. Never caches `/api/*`, `/_serverFn*`, `/cdn-cgi/*`, `/__*` or
+  cross-origin responses; dynamic routes are network-only and only allowlisted queryless route
+  shells (`/{locale}`, `/{locale}/saved`, `/{locale}/compare`) are stored as 200 HTML in `pages`
+  with best-effort install shells in `shell`. Navigations time out after 4 s and fall back to the
+  route shell, locale shell, or cached `offline.html`. `/illustrations/` and `/logos/` are not
+  precached; they use a runtime `visuals` cache capped at 160 entries. The SW never calls
+  `skipWaiting()` automatically: `PwaControls` offers an update prompt, and only a user-confirmed
+  refresh flushes local-store writes, posts `SKIP_WAITING`, and reloads once on `controllerchange`
+  (another tab's activation only offers refresh; active work is never force-reloaded). Offline
+  banner and offline saved view remain.
+- Tests: RTL for save/unsave, compare count/limit, collection add/note, IDB wrapper happy path,
+  persistence failure/quota/merge regressions, and PWA manifest/SW lifecycle/update regressions;
+  no E2E.
 
 ### 3.2 Agent layer (WebMCP + agent surfaces)
 
@@ -413,6 +451,14 @@ Per `docs/skills.md` and `build-webmcp-tools`; design tools before code.
   taxonomy, search, filters, ads, similar, price context, row enrichments), OpenAPI 3.1 at
   `/api/openapi.json`, `/llms.txt`, read-only `/mcp`, JSON-LD, sitemap for taxonomy/brand hubs,
   canonical/hreflang.
+- **AI chat hardening:** `POST /api/agent/chat` enforces a 96,000 UTF-8 byte request budget
+  (checked by chars and UTF-8 bytes; client history trims oldest whole turns; the UI maps
+  413/conversation-too-long to a localized "start a new chat" message), caps automatic client
+  continuations at 6, dedupes repeated per-turn client tool calls in a 64-entry result cache,
+  sanitizes/JSON-encodes keyword context in the system prompt, redacts emails, URLs, bare domains,
+  labeled/bare social handles and phone numbers from tool text and labels, and caps server chat
+  tool outputs at 4,000 characters. WebMCP `get_filter_options` surfaces
+  `FILTER_PAGE_OUT_OF_RANGE` for out-of-range option pages.
 - **Tests:** unit/RTL tests with a fake `document.modelContext`; no browser E2E dependency.
 
 ### 3.3 Accounts, sync and writes
@@ -465,12 +511,25 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 - Accessibility pass (keyboard, focus, labels, live regions, contrast, reduced motion, 320px no
   overflow); run `web-design-guidelines` checklist on UI files.
 - Performance budgets: p75 mobile LCP <2.5s, INP <200ms, CLS <0.1; initial route JS target ≤200KB
-  gzip; font subsets; image lazy/upgrade; cache TTLs reviewed.
+  gzip; font subsets (Onest/Unbounded Cyrillic+Latin only, preloaded); responsive `srcset` images +
+  lazy upgrade; viewport-gated price context; delayed gallery thumbnails; lazy global WebMCP bundle;
+  route preload tuning (`defaultPreloadStaleTime` 30 s; search/ad/hub routes `preload: false`);
+  summaries-only SSR without blocking enrichments and lean page payloads (`SearchPageResult`
+  without duplicated `items`); narrow local-store subscriptions; cache TTLs reviewed.
 - Security: CSP, HSTS, frame/referrer/permissions headers; sanitize listing content at boundary;
   allowlist image hosts; rate limits on API/MCP/auth; proxy allowlist reviewed; no secrets in
-  repo/logs (`.dev.vars` ignored; config placeholders only).
-- Observability: structured logs with request IDs; Workers Logs/Traces enabled; error reporting
-  for server fn failures; event logging for proxy errors.
+  repo/logs (`.dev.vars` ignored; config placeholders only); client bundle secret scan
+  (`check:client-secrets`) and post-deploy smoke gate (`smoke:deploy`).
+- Observability: request-scoped logs use a single Worker-generated request id per request
+  (internal `x-r5-request-id` header + `AsyncLocalStorage`; client-supplied ids stripped/ignored;
+  response `X-Request-Id` set server-side; Worker entry, REST API errors, account BFF, rate
+  limiters, upstream client and agent chat include it); safe error classification
+  (`errorName`/`errorCode`) on monitor/agent failure logs; Workers Logs/Traces enabled; error
+  reporting for server fn failures; event logging for proxy errors.
+- CI/CD: `verify` runs `bun run check`, `bun run typecheck:official`, `bun test` (including release
+  script tests and Python proxy allowlist tests), `bun run build` and `bun run check:client-secrets`;
+  deploy validates `SITE_URL`, builds/scans, injects the D1 id, applies D1 migrations, deploys and
+  runs the bounded post-deploy `smoke:deploy` checks.
 - i18n/SEO: metadata, canonical, hreflang mk/en, Open Graph, sitemap, category hub pages.
 - Contract smoke checks with fixtures + live checks; graceful 503 state when Reklama5 is
   unavailable.
@@ -500,7 +559,9 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 - [x] **A8 Rich spec presentation:** visual spec tiles/identity lines and reusable spec grid on ad
   detail; fallback for unknown specs; RTL tests.
 - [x] **A9 Row enrichment service + server fn:** `getRowEnrichments` (≤8 IDs, concurrency 4,
-  excerpt ~220 chars, detail cache, partial failures); SSR enrich first 6 rows; unit tests.
+  excerpt ~220 chars, detail cache, partial failures); SSR renders summaries only
+  (`SSR_ENRICHMENT_COUNT = 0`), client lazy enrichment, page payload drops flat `items`; unit
+  tests.
 - [x] **A10 ListingRow + view toggle:** desktop/mobile rows; description excerpt + lazy
   enrichment via visibility/IntersectionObserver + TanStack Query cache; rows default, grid toggle
   in header/URL/localStorage.
@@ -508,15 +569,19 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 
 ### Milestone B — Saved, compare, collections, PWA (implemented)
 
-- [x] **B1 Local store:** IndexedDB wrappers, typed entities, cross-tab sync, sanitize/migrate
-  version, client hydration hook; unit tests.
+- [x] **B1 Local store:** IndexedDB wrappers, typed entities, v3 `__localStore` merge envelope
+  (per-key stamps/tombstones), newest-durable-candidate selection with cross-tab hybrid merge,
+  queued persistence status/quota pruning/retry (`LocalStoreNotice`), sanitize/migrate version,
+  client hydration hook and narrow subscription hooks; unit tests.
 - [x] **B2 Save/compare actions:** wire buttons in rows/ad page/saved; compare tray; `/compare`
   table with shared/different highlighting; max-4 rule; collection picker + notes.
 - [x] **B3 Saved page:** Ads / Searches / Collections tabs, empty states, search rerun,
   export/import/clear; guest state; account sync hooks.
-- [x] **B4 PWA:** manifest + icons + theme, hand-written service worker caching static assets +
-  route shells only, never `/api/*`, `/_serverFn*`, or cross-origin data; offline saved view,
-  automatic eager updates, install UI; minimal tests for manifest/SW/store.
+- [x] **B4 PWA:** manifest + icons + theme, hand-written service worker with revisioned
+  `reklama55-*` v3 caches, critical vs optional precache and build-revision hashing, allowlisted
+  200 HTML route shells, bounded 160-entry visual cache, 4 s navigation timeout fallback; never
+  caches `/api/*`, `/_serverFn*`, or cross-origin data; offline saved view, user-confirmed updates
+  (no automatic `skipWaiting`), install UI; minimal tests for manifest/SW/update/store.
 
 ### Milestone C — Agent layer (implemented)
 
@@ -567,7 +632,8 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   headers; rate limits; structured logs; error reporting. CSP currently allows `'unsafe-inline'`
   scripts/styles (inline hydration + JSON-LD/React style); nonce/hash migration is future
   hardening.
-- [x] **E3 Final verification:** `bun run check`, `bun test`, `bun run build`; live checks;
+- [x] **E3 Final verification:** `bun run check`, `bun run typecheck:official`, `bun test`,
+  `bun run build`, `bun run check:client-secrets`; live checks incl. bounded post-deploy smoke;
   README/docs/AGENTS/NOTICE alignment.
 
 ---
@@ -645,10 +711,11 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   semantic option orders, popular brand tiers followed by alphabetical order, "other/not
   important" demoted, suggestions keep match score then curated order; API/MCP share prior order.
   No counts/facet claims, no personalization, no extra API calls.
-- **Notes:** new illustration/logo assets are not added to the service-worker precache; they load
-  on demand. Semantic hero filter options always come from the live schema; categories with empty
-  schemas show category tiles only. `STORAGE_VERSION` stays 1 because new local-store fields are
-  additive and sanitized with defaults.
+- **Notes:** illustration/logo assets are not added to the service-worker precache; they load on
+  demand and are cached at runtime in the bounded `visuals` cache (160 entries). Semantic hero
+  filter options always come from the live schema; categories with empty schemas show category
+  tiles only. The local store is at `STORAGE_VERSION = 3` with the `__localStore` merge envelope
+  (legacy v3 payloads without it remain readable); bump the version and sanitize on shape changes.
 
 ---
 

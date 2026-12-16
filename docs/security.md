@@ -26,15 +26,22 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   and service-worker precache.
 - **AI assistant chat (same-origin).** `POST /api/agent/chat` is a same-origin streaming endpoint
   excluded from the public API, wildcard CORS, OpenAPI and MCP. It rejects cross-site
-  `Sec-Fetch-Site` and mismatched `Origin` values, validates the request body (96 KB cap, ≤80
-  messages, history trimmed to 30 messages / 20k text chars), uses `Cache-Control: no-store`, and
-  is limited by `AGENT_RATE_LIMITER` (20 requests / 60 s per IP, fail-closed on binding errors).
-  Model calls go to OpenCode Go with a server-only `OPENCODE_API_KEY` and per-conversation
-  `x-opencode-session` id. Tool steps are bounded (8 steps with the final step forced text-only,
-  60 s total, per-step/tool timeouts, 1,400 output tokens).
-  Server tools are read-only catalog lookups; client tools only update local UI/search/saved/
-  compare state. No account, messaging, posting, payment or seller-contact tools exist, and
-  listing text is passed as untrusted data with prompt-injection instructions.
+  `Sec-Fetch-Site` and mismatched `Origin` values, validates the request body under a 96,000
+  UTF-8 byte budget (raw body and trimmed conversation; ≤80 messages; history sanitized to 30
+  messages / 20k text chars and 40k payload chars by dropping oldest whole turns), uses
+  `Cache-Control: no-store`, and is limited by `AGENT_RATE_LIMITER` (20 requests / 60 s per IP,
+  fail-closed on binding errors). Model calls go to OpenCode Go with a server-only
+  `OPENCODE_API_KEY` and per-conversation `x-opencode-session` id. Tool steps are bounded (8
+  steps with the final step forced text-only, 60 s total, per-step/tool timeouts, 1,400 output
+  tokens), and server chat tools compact outputs to a 4,000-character budget with per-field
+  clamping and contact redaction. Server tools are read-only catalog lookups; client tools only
+  update local UI/search/saved/compare state, repeated per-turn client tool results are deduped in
+  a 64-entry cache, and automatic client continuations stop after 6. No account, messaging,
+  posting, payment or seller-contact tools exist. Page keyword context is stripped of control
+  characters and JSON-encoded in the prompt; listing text is passed as untrusted data with
+  prompt-injection instructions, and contact redaction strips emails, URLs, bare domains, social
+  handles and phone numbers. The UI maps 413/conversation-too-long responses to a localized
+  "start a new chat" message.
 - **Public MCP (`POST /mcp`).** Stateless read-only JSON-RPC surface exposing nine public read-only
   tools by default. The `ask_reklama55` delegation tool is opt-in through server-only
   `MCP_ASK_ENABLED=true|1` (absent/false keeps it out of `tools/list`, instructions,
@@ -260,56 +267,98 @@ and the failure is logged. `OPTIONS` preflight requests are not counted.
 
 ## Request IDs and structured logging
 
-- Every response gets an `X-Request-Id` generated server-side. Incoming client-supplied request ids
-  are ignored.
-- Structured logs use `console.error` only for failures and include a request id, route/path and
-  safe error fields. Logs never include query strings, form bodies, tokens, passwords, message
-  contents, or raw third-party response bodies. The AI chat logs only request id, model, step
-  count, finish reason, token/cost metadata and error names; prompts, listing text and user
-  messages are never logged.
+- Every request gets a single Worker-generated UUID (`crypto.randomUUID()` in `src/server.ts`);
+  incoming client `X-Request-Id` and `x-r5-request-id` headers are stripped or overwritten. The id
+  is injected as the internal `x-r5-request-id` header (`TRUSTED_REQUEST_ID_HEADER`) and propagated
+  through `AsyncLocalStorage` (`runWithRequestId`); `getRequestId()` never trusts client-supplied
+  headers and falls back to a fresh UUID outside a request. Every response echoes the id in
+  `X-Request-Id`.
+- Structured logs are JSON on `console.error`/`console.log`. Request-scoped logs in the Worker
+  entry, REST API error handler, account BFF, rate limiters, upstream client and AI chat include
+  `requestId`. Logs never include query strings, form bodies, tokens, passwords, message contents,
+  or raw third-party response bodies. The AI chat logs only request id, model, step count, finish
+  reason, token/cost metadata and error names; prompts, listing text and user messages are never
+  logged.
+  The scheduled alert monitor logs only safe error classification (`errorName`, optional
+  `errorCode`) and run metadata.
 - API errors (`src/server/api/errors.ts`) return generic messages and structured fields such as
   `{ "message": "api upstream error", "path", "code", "status" }` without upstream URLs or tokens.
-- Unexpected 500s log a sanitized error summary with the request id and respond with a generic
-  message (JSON for API paths, plain text for pages) with `Cache-Control: no-store`.
+- Unexpected 500s log a bounded error summary with the request id, method, path, status and
+  duration, and respond with a generic message (JSON for API paths, plain text for pages) with
+  `Cache-Control: no-store`.
 
 ## Service worker caching boundaries
 
-`public/sw.template.js` (built into `dist/client/sw.js`) explicitly skips caching for `/api`,
-`/_serverFn*`, `/cdn-cgi/*`, and `/__*` URLs, and only caches same-origin static assets and 200 HTML
-route shells. API responses, MCP, discovery docs, and server-function RPCs are never stored in Cache
-Storage. Navigation requests fall back to the offline shell only when the network is unavailable.
+`public/sw.template.js` (built into `dist/client/sw.js` by `scripts/build-sw.mjs`, which injects
+critical/optional precache lists and a content-hash `BUILD_REVISION`) uses revisioned caches
+`reklama55-{shell,assets,pages,visuals}-v3-<BUILD_REVISION>` and explicitly skips caching for
+`/api`, `/_serverFn*`, `/cdn-cgi/*`, `/__*` URLs and all cross-origin requests. API responses, MCP,
+discovery docs, server-function RPCs and cross-origin data are never stored in Cache Storage.
+
+- **Install:** critical precache assets (entry JS, CSS, `/offline.html`) must all succeed or install
+  fails; optional icons/manifest/favicon failures are tolerated. Locale route shells are cached
+  best-effort.
+- **Routing:** only exact queryless allowlisted shells (`/{locale}`, `/{locale}/saved`,
+  `/{locale}/compare`) are cached from 200 HTML navigations; dynamic routes (ads, search, account,
+  agent, etc.) stay network-only. Navigations time out after 4 s and fall back to the cached route
+  shell (query strings included for allowlisted shells), locale root shell, or cached
+  `offline.html`.
+- **Visual assets:** `/illustrations/` and `/logos/` are not precached; same-origin requests are
+  served cache-first into the `visuals` cache, trimmed to at most 160 entries.
+- **Activation/updates:** `activate` deletes only other `reklama55-*` caches, claims clients and
+  retries route shells. The worker never calls `skipWaiting()` on install; it only handles a
+  `SKIP_WAITING` message, which `PwaControls` posts after a user-confirmed refresh flushed
+  local-store writes. `controllerchange` reloads once for the confirming tab; updates activated by
+  another tab only offer a refresh and never force-reload active work.
 
 ## Secret and bundle checks
 
-Before release, verify the client bundle contains no server secrets or internal upstream URLs:
+Before release, scan the built client bundle for server-only secrets and internal upstream
+endpoints:
 
 ```bash
 bun run build
-grep -R -n -E "UPSTREAM_PROXY_TOKEN|PROXY_TOKEN|SESSION_ENCRYPTION_KEY|local-dev-proxy-token|reklama5\.mk/apiWeb|REKLAMA5_PROXY" dist/client || echo "clean"
+bun run check:client-secrets
 ```
 
-Expected: no matches. Also keep `UPSTREAM_PROXY_TOKEN` / `PROXY_TOKEN` out of `wrangler.jsonc`
-`vars` (use Wrangler secrets), never log request headers, and never embed secrets in Vite
-`VITE_*` env vars. `src/server/*.server.ts` modules and `src/server/api/*` are server-only and must
-not be imported from client code. Committed configuration uses placeholders for deployment-specific
-site URLs and D1 database ids.
+`scripts/check-client-secrets.mjs` scans every file under `dist/client` (all asset types) for 10
+patterns: `UPSTREAM_PROXY_TOKEN`, `PROXY_TOKEN`, `SESSION_ENCRYPTION_KEY`, `OPENCODE_API_KEY`,
+`REKLAMA5_PROXY`, `local-dev-proxy-token`, `reklama5.mk/apiWeb`, `apiUploadFiles`,
+`proxy.internal` and `x-proxy-token`. Findings report only file, line and pattern name — never the
+matched text — so values are not echoed into CI logs; a missing `dist/client` fails. The scan runs
+in CI verify, in the deploy job and inside `bun run deploy`.
+
+Also keep `UPSTREAM_PROXY_TOKEN` / `PROXY_TOKEN` out of `wrangler.jsonc` `vars` (use Wrangler
+secrets), never log request headers, and never embed secrets in Vite `VITE_*` env vars.
+`src/server/*.server.ts` modules and `src/server/api/*` are server-only and must not be imported
+from client code. Committed configuration uses placeholders for deployment-specific site URLs and
+D1 database ids.
 
 ## CI/CD
 
-`.github/workflows/ci.yml` runs `verify` (`bun run check`, `bun test`, `bun run build`) on pull
-requests and pushes. On `main` (push or manual dispatch) it validates that repository variable
-`SITE_URL` is a public HTTPS origin with `scripts/check-site-url.mjs`, builds the Worker with
-`VITE_SITE_URL` from that variable, injects the real D1 database id from repository secret
-`CLOUDFLARE_D1_DATABASE_ID` into the generated `dist/server/wrangler.json`, applies remote D1
-migrations (`wrangler d1 migrations apply reklama55-accounts --remote`) and deploys with
-`wrangler deploy --config dist/server/wrangler.json` using repository secrets
-`CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, Containers: Edit, D1: Edit, Account Settings: Read)
-and `CLOUDFLARE_ACCOUNT_ID`. `/sitemap.xml` and the `Sitemap:` line in `/robots.txt` derive their
-origin from the incoming request host, so sitemap entries always match the sitemap location even
-if `VITE_SITE_URL` differs; canonical/hreflang/OG metadata still depends on the build-time
-`VITE_SITE_URL`, which is why missing or placeholder deploy origins are rejected.
-Local dev needs no Docker (`dev.enable_containers: false`); only deploy builds the container image.
-Apply local migrations with `bun run db:migrate:local` before local account testing.
+`.github/workflows/ci.yml` runs `verify` on pull requests and pushes: `bun run check`,
+`bun run typecheck:official`, `bun test` (including release-script tests and the Python proxy
+allowlist tests via `python3 -m unittest discover`), `bun run build` and
+`bun run check:client-secrets`.
+
+On `main` (push or manual dispatch) the deploy job validates that repository variable `SITE_URL` is
+a public HTTPS origin with `scripts/check-site-url.mjs`, builds the Worker with `VITE_SITE_URL`
+from that variable, rescans the client bundle for secrets, injects the real D1 database id from
+repository secret `CLOUDFLARE_D1_DATABASE_ID` into the generated `dist/server/wrangler.json`,
+applies remote D1 migrations (`wrangler d1 migrations apply reklama55-accounts --remote --config
+dist/server/wrangler.json`) and deploys with `wrangler deploy --config dist/server/wrangler.json`
+using repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, Containers: Edit, D1: Edit,
+Account Settings: Read) and `CLOUDFLARE_ACCOUNT_ID`. A final bounded `bun run smoke:deploy` check
+against `SITE_URL` retries across cold starts and verifies `GET /api/v1/meta`, `POST /mcp` ping,
+`/llms.txt` and `/sitemap.xml`, logging only endpoint names/status/diagnostics (never bodies).
+`scripts/smoke-deploy.mjs` also rejects placeholder/non-HTTPS non-loopback origins.
+
+`/sitemap.xml` and the `Sitemap:` line in `/robots.txt` derive their origin from the incoming
+request host, so sitemap entries always match the sitemap location even if `VITE_SITE_URL` differs;
+canonical/hreflang/OG metadata still depends on the build-time `VITE_SITE_URL`, which is why
+missing or placeholder deploy origins are rejected. Local dev needs no Docker
+(`dev.enable_containers: false`); only deploy builds the container image. Apply local migrations
+with `bun run db:migrate:local` before local account testing.
 
 ## Responsible disclosure
 
@@ -340,9 +389,20 @@ experiment maintained on a best-effort basis, so no response-time SLA is offered
   allowlist (`POST m.reklama5.mk/PlaceAd/apiUploadFiles`); review before widening.
 - Document new integration findings in `docs/upstream-api.md` and keep public API/MCP read-only (no
   account data or seller contact details).
-- Keep `OPENCODE_API_KEY` server-only; keep AI chat same-origin, rate limited, step/time/token
-  bounded, and limited to read-only catalog tools plus local client actions until approvals are
-  explicitly designed for account writes.
+- Keep `OPENCODE_API_KEY` server-only; keep AI chat same-origin, rate limited, bounded (96,000
+  UTF-8 byte request budget with whole-turn trimming, 4,000-char tool outputs, step/time/token
+  limits, 6 automatic client continuations, per-turn client tool dedupe) and limited to read-only
+  catalog tools plus local client actions until approvals are explicitly designed for account
+  writes. Keep contact redaction (emails, URLs, bare domains, social handles, phones) before
+  clipping.
+- Keep request ids Worker-generated (client-supplied `X-Request-Id`/`x-r5-request-id` ignored) and
+  keep request-scoped logs correlated via `x-r5-request-id`/`AsyncLocalStorage` without bodies,
+  tokens or message contents.
+- Keep service worker cache names revisioned (`reklama55-*`), purge only app caches on activate,
+  never cache `/api/*`, `/_serverFn*`, data requests or cross-origin responses, and keep SW updates
+  user-confirmed (no automatic `skipWaiting`/forced reload).
+- Run `bun run check:client-secrets` on built output and keep the bounded post-deploy smoke check
+  green before considering a release done.
 
 ## Dependency and update notes
 

@@ -25,15 +25,29 @@ break, or be unavailable at any time, and has no SLA.
 - **Filters & listing rows:** schema-driven per-category filters with 4-level category cascade,
   searchable picker, range pairs, comboboxes and brand → model dependencies; rows are the default
   result view (`view=grid` optional), with progressive low-res → full-res galleries, lightbox,
-  semantic spec presentation and SSR-first plus lazy row enrichment.
-- **Local-first saved & compare:** IndexedDB store with localStorage fallback and cross-tab sync for
-  saved ads/notes, collections, saved searches, recent searches, drafts, import/export, and compare
-  of up to four listings at `/{locale}/compare?ids=…`. Signed-in saved items stay in step with the
+  semantic spec presentation and summaries-only SSR with lazy row enrichment.
+- **Local-first saved & compare:** IndexedDB store with localStorage fallback, a v3 `__localStore`
+  merge envelope (per-key revision stamps/tombstones, bounded pruning), newest-candidate recovery
+  and per-key cross-tab merging for saved ads/notes, collections, saved searches, recent searches,
+  drafts, import/export, and compare of up to four listings at `/{locale}/compare?ids=…`. Quota
+  failures prune ephemeral history before failing, and durable write failures surface a global
+  notice with retry instead of silently losing changes. Signed-in saved items stay in step with the
   Reklama5 account automatically on page open and periodic background refresh, with pending local
   additions preserved, state ownership detached on sign-out/account switch, and sync status/retry
   shown on the saved page.
-- **PWA:** manifest, app icons, offline shell and a hand-written service worker that caches static
-  assets and 200 HTML route shells only (never `/api/*`, server functions, or cross-origin data).
+- **PWA:** manifest, app icons, offline shell and a hand-written service worker with revisioned
+  caches (`reklama55-*` v3 plus a content-hash build revision) that precache critical shell assets
+  and optionally icons/manifest, cache allowlisted 200 HTML route shells only (never `/api/*`,
+  server functions, or cross-origin data), keep illustrations/logos in a bounded 160-entry runtime
+  cache, and fall back to cached shells/offline page after a 4 s navigation timeout. Updates wait
+  for a user-confirmed refresh that flushes local writes before activating the waiting worker (no
+  automatic `skipWaiting` or forced reload).
+- **Performance:** summaries-only SSR with lazy client row enrichment, lean search/ad/hub page
+  payloads (no duplicated `items`; similar ads load separately), responsive `srcset` images,
+  viewport-gated price context, delayed gallery thumbnails, memoized specs and narrow local-store
+  subscriptions, lazy-loaded global WebMCP tools only when supported, preloaded Cyrillic/Latin font
+  subsets, and 30 s intent-preload stale time with heavy search/ad/hub routes opting out of loader
+  preload.
 - **Agent layer:** AI assistant chat at `/{locale}/agent` (streaming responses, structured tool
   calls, listing cards, save/compare actions, local history) with contextual "Ask assistant" entry
   points on search and listing pages; page-scoped WebMCP tools and playground at
@@ -73,9 +87,11 @@ upstream proxy container. Docker is only used when deploying the proxy container
 ```bash
 bun run check      # oxfmt --check + oxlint type-aware (tsrs-lint) + tsrs --noEmit --fast
 bun run typecheck:official  # official TypeScript parity check
-bun test           # Bun test + React Testing Library + happy-dom
-bun run build      # Vite production build + scripts/build-sw.mjs (injects precache into dist/client/sw.js)
+bun test           # Bun test + React Testing Library + happy-dom (+ Python proxy allowlist tests)
+bun run build      # Vite production build + scripts/build-sw.mjs (injects precache + revision into dist/client/sw.js)
+bun run check:client-secrets  # scan dist/client for server secrets/internal upstream endpoints
 bun run preview    # preview the built Worker
+bun run smoke:deploy          # post-deploy smoke checks (SITE_URL=https://your-demo.example)
 bun run db:migrate:local   # apply D1 account-session migrations to local .wrangler state
 ```
 
@@ -103,16 +119,22 @@ bun run db:migrate:local   # apply D1 account-session migrations to local .wrang
 
 CI/CD lives in `.github/workflows/ci.yml`:
 
-- **Pull requests** run `verify`: `bun run check`, `bun test`, `bun run build`.
-- **Pushes to `main`** (and manual `workflow_dispatch` runs on `main`) run `verify`, build, inject the
-  D1 database id into the generated `dist/server/wrangler.json`, apply pending D1 migrations, then
-  deploy with `wrangler deploy --config dist/server/wrangler.json`.
+- **Pull requests** run `verify`: `bun run check`, `bun run typecheck:official`, `bun test`,
+  `bun run build`, and `bun run check:client-secrets` (scans `dist/client` for server secrets and
+  internal upstream URLs without echoing matches).
+- **Pushes to `main`** (and manual `workflow_dispatch` runs on `main`) run `verify`, build with
+  `VITE_SITE_URL`, rescan the client bundle, inject the D1 database id into the generated
+  `dist/server/wrangler.json`, apply pending D1 migrations, deploy with
+  `wrangler deploy --config dist/server/wrangler.json`, then run the bounded post-deploy
+  `bun run smoke:deploy` check against `SITE_URL` (`/api/v1/meta`, `POST /mcp` ping, `/llms.txt`,
+  `/sitemap.xml`; retries across cold starts, logs only endpoint names/status).
 
 Repository secrets used by the deploy job: `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit,
 Containers: Edit, D1: Edit, Account Settings: Read), `CLOUDFLARE_ACCOUNT_ID`, and
 `CLOUDFLARE_D1_DATABASE_ID`. A repository variable `SITE_URL` supplies `VITE_SITE_URL` for the
 build; the deploy job validates it with `scripts/check-site-url.mjs` and fails rather than shipping
-placeholder `.example` canonical/Open Graph URLs.
+placeholder `.example` canonical/Open Graph URLs. `bun run deploy` also runs the site-URL guard,
+build, and client-secret scan before deploying.
 
 For a manual local deploy (requires Docker for the container image), create the D1 database, put its
 id in `wrangler.jsonc` locally, set the Worker secrets and run `bun run deploy`:
@@ -202,9 +224,10 @@ Reklama5 client and is not intended for commercial use.
   locks the title), clearing an optional profile field may not clear the stored value at Reklama5,
   forgot-password emails a newly generated password rather than a link, and tiny or invalid images
   are rejected by upload.
-- PWA offline support is limited to cached static assets/shells plus local saved/compare data;
-  illustration and logo SVGs are not precached. CSP still allows `'unsafe-inline'` scripts/styles for
-  Start hydration, JSON-LD and React inline styles.
+- PWA offline support is limited to cached static assets/allowlisted route shells plus local
+  saved/compare data; illustration and logo SVGs are not precached and are cached on demand up to
+  160 entries. Service worker updates wait for a user-confirmed refresh. CSP still allows
+  `'unsafe-inline'` scripts/styles for Start hydration, JSON-LD and React inline styles.
 - Scheduled work is limited to opted-in listing and saved-search alerts, delivery and cleanup.
   There is no price history or Web Push.
 

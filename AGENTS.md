@@ -20,26 +20,30 @@ design, security or agent tooling.
 ```bash
 bun install
 bun run dev            # Vite + workerd on :3000 (next free port if busy), no Docker
-bun run build          # vite build + scripts/build-sw.mjs (injects precache list into dist/client/sw.js)
+bun run build          # vite build + scripts/build-sw.mjs (injects precache + revision into dist/client/sw.js)
+bun run check:client-secrets  # scan dist/client for server secrets/internal upstream endpoints
 bun run preview        # preview built Worker (no Docker)
+bun run smoke:deploy   # bounded post-deploy smoke checks (SITE_URL=https://...)
 bun run lint           # oxlint --type-aware --type-check (tsrs-lint)
 bun run typecheck      # tsrs --noEmit --fast
 bun run typecheck:official  # official tsc parity check
 bun run format         # oxfmt write
 bun run format:check   # oxfmt check
 bun run check          # format:check + lint + typecheck
-bun test               # Bun test + RTL (minimal, happy-path + regressions)
+bun test               # Bun test + RTL (minimal, happy-path + regressions) + Python proxy tests
 bun run cf-typegen     # wrangler types -> worker-configuration.d.ts (rerun after binding/config changes)
-bun run deploy         # build + wrangler deploy (Docker builds the proxy image; only when explicitly asked)
+bun run deploy         # site-url guard + build + client-secret scan + wrangler deploy (Docker builds proxy image; only when explicitly asked)
 ```
 
-CI/CD (`.github/workflows/ci.yml`): PRs run `verify` (`bun run check`, `bun test`, `bun run build`);
-pushes to `main` and manual dispatch on `main` build the Worker, inject the D1 database id from
-`CLOUDFLARE_D1_DATABASE_ID` into the generated `dist/server/wrangler.json`, apply D1 migrations,
-then deploy with repository secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` and
-repository variable `SITE_URL` (supplies `VITE_SITE_URL` at build time). Committed config uses
-placeholders only. Local dev/preview need no
-Docker (`dev.enable_containers: false` in `wrangler.jsonc`).
+CI/CD (`.github/workflows/ci.yml`): PRs run `verify` (`bun run check`, `bun run typecheck:official`,
+`bun test` including release-script tests and Python proxy allowlist tests via `python3`,
+`bun run build`, `bun run check:client-secrets`); pushes to `main` and manual dispatch on `main`
+validate `SITE_URL`, build with `VITE_SITE_URL`, rescan the client bundle, inject the D1 database
+id from `CLOUDFLARE_D1_DATABASE_ID` into the generated `dist/server/wrangler.json`, apply D1
+migrations, deploy with repository secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, then
+run `bun run smoke:deploy` against `SITE_URL` (bounded retries; `/api/v1/meta`, `POST /mcp` ping,
+`/llms.txt`, `/sitemap.xml`; logs endpoint names/status only). Committed config uses placeholders
+only. Local dev/preview need no Docker (`dev.enable_containers: false` in `wrangler.jsonc`).
 
 Use Bun for all package operations. Do not add Playwright or browser E2E suites. Scheduled work is
 limited to bounded opt-in listing and saved-search alerts, delivery and related cleanup. Never
@@ -54,8 +58,8 @@ crawl the catalog, poll private accounts, or build a price history.
 - `src/server/` — server-only Reklama5 client (`callUpstreamJson`, `uploadUpstreamImage`), raw/normalized account schemas, services (`ads`, `filters`, `search`, `home`, `taxonomy`, `price-context`, `account.server.ts`, `account-session.server.ts`), `agent/` (`chat.server.ts` streaming chat endpoint, `tools.server.ts` AI SDK tools, `prompt.server.ts`), `og/` (Satori + resvg WASM Open Graph card routes, templates, static font subsets, safe photo fetch, fallbacks), `account-crypto.server.ts` (AES-GCM token encryption, session ids/hashes, `__Host-r5_session` cookie, CSRF origin/header guard), `api/` Hono app (public `/api/v1/*`, OpenAPI, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only `/mcp`, same-origin `/api/v1/account/*` BFF in `api/account.ts`, and same-origin `/api/agent/chat`), `security.server.ts`, `taxonomy-loader.ts`, and the `Reklama5ProxyContainer` Durable Object. D1 schema lives in `migrations/`. Never import server modules from client code.
 - `src/server.ts` — custom Worker entry: routes `/og/*` to the OG image handler, API/discovery/MCP paths to Hono, pages to Start, wraps responses with security headers + `X-Request-Id`, structured 500 logs, exports Durable Object.
 - `public/` — `manifest.webmanifest`, PNG/SVG app icons in `icons/`, 382 custom category illustrations in `illustrations/categories/`, 99 subject glyphs in `illustrations/subjects/`, 9 redesigned car body silhouettes in `illustrations/body-types/`, 83 monochrome brand marks in `logos/brands/`, `og/` prebuilt fallback cards, `offline.html`, `sw.template.js`; `scripts/build-sw.mjs` generates `dist/client/sw.js`; `scripts/build-og-fallbacks.ts` regenerates `src/server/og/fallbacks/` and `public/og/` fallbacks.
-- `scripts/` — `build-sw.mjs` (precache list injection), `check-site-url.mjs` (deploy origin guard), `build-og-fallbacks.ts` (OG fallback regeneration), `agent-bench.ts`.
-- `containers/upstream-proxy/` — Python HTTP/1.1 allowlisted upstream proxy container (no third-party deps).
+- `scripts/` — `build-sw.mjs` (precache list + build-revision injection), `check-site-url.mjs` (deploy origin guard), `check-client-secrets.mjs` (`dist/client` secret/internal-endpoint scan without echoing matches), `smoke-deploy.mjs` (bounded post-deploy checks), `build-og-fallbacks.ts` (OG fallback regeneration), `agent-bench.ts`.
+- `containers/upstream-proxy/` — Python HTTP/1.1 allowlisted upstream proxy container (no third-party deps; `test_server.py` run by `bun test`).
 - `src/styles.css` — Tailwind v4 entry and design tokens.
 - `docs/` — `plan.md` (engineering plan and notes), `spec.md`, `design.md`, `skills.md`, `upstream-api.md` (Reklama5 API integration notes), `api.md`, `security.md`, `agent-tools.md`, `webmcp/` (`schema.json`, `evals.json`).
 - `.agents/skills/` — project-local skills; start with `docs/skills.md`.
@@ -96,7 +100,13 @@ crawl the catalog, poll private accounts, or build a price history.
   payments; this experiment does not process payments. See `docs/security.md`.
 - **Workers:** keep compatibility date current, use platform bindings rather than REST calls, use
   WebCrypto randomness, no module-level mutable request state, await or `ctx.waitUntil()` background
-  work, structured logs. Observability logs + traces are enabled in `wrangler.jsonc`. Public rate
+  work, structured logs. One Worker-generated request id per request: `withTrustedRequestId` strips
+  or overwrites client `X-Request-Id`/`x-r5-request-id` and injects internal `x-r5-request-id`;
+  `runWithRequestId` propagates it via `AsyncLocalStorage` (`getRequestId()` never trusts client
+  headers). Request-scoped logs (Worker entry, REST API errors, account BFF, rate limiters,
+  upstream client, agent chat) include `requestId`; monitor/agent failure logs keep safe error
+  fields (`errorName`/`errorCode`), never query strings, form bodies, tokens, passwords or message
+  text. Observability logs + traces are enabled in `wrangler.jsonc`. Public rate
   limiting uses `RATE_LIMITER` (120/60s per IP, buckets `api`/`mcp`/`account`, fail-open without
   binding); auth/write mutations use `AUTH_RATE_LIMITER` (12/60s per IP per scope
   `login`/`register`/`password`/`write`, fail-closed on binding errors; logout exempt from limiter
@@ -146,8 +156,13 @@ crawl the catalog, poll private accounts, or build a price history.
   reasoning), server read tools in `src/server/agent/tools.server.ts`, client actions for local UI/
   search/saved/compare state, and local history via local-store drafts. `POST /api/agent/chat` is
   same-origin only, excluded from public API/OpenAPI/CORS/MCP, no-store, rate limited, bounded
-  (steps/time/tokens/history), and server tools never expose account data, writes or seller
-  contact. Listing text is untrusted prompt-injection data. Keep `OPENCODE_API_KEY` server-only.
+  (steps/time/tokens/history, 96,000 UTF-8 byte request budget with whole-turn trimming, 4,000-char
+  server tool outputs, 6 automatic client continuations, 64-entry per-turn client tool result
+  dedupe), and server tools never expose account data, writes or seller contact. Page keyword
+  context is sanitized/JSON-encoded; contact redaction strips emails, URLs, bare domains, social
+  handles and phone numbers before clipping; 413/conversation-too-long maps to a localized
+  new-chat message in the UI. Listing text is untrusted prompt-injection data. Keep
+  `OPENCODE_API_KEY` server-only.
 - **Public API/MCP:** Hono surfaces live in `src/server/api/app.ts` (`/api/v1/*`,
   `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only
   `/mcp`). `/api/v1/account/*` (`src/server/api/account.ts`) is a same-origin BFF for the web app:
@@ -160,16 +175,29 @@ crawl the catalog, poll private accounts, or build a price history.
   `CATEGORY_NOT_FOUND`. Never expose PII/seller contact, account data, or writes in public API or
   `/mcp`. Update `docs/api.md` + `src/server/api/openapi.ts` when public endpoints/shapes change.
 - **Local store:** all client persistence goes through `src/lib/local-store.ts` (IndexedDB +
-  localStorage fallback, versioned/sanitized, cross-tab sync) and `useLocalStore`. Hydration must
-  stay SSR-safe (server snapshot on SSR, hydrate client-only). Bump `STORAGE_VERSION` and sanitize
-  on shape changes. Saved-sync ownership is epoch/generation guarded: detach account-linked saved
-  state on explicit guest state, logout, session expiry or account switch; preserve guest saves and
-  explicitly pending local additions; surface sync status/retry in `SavedPage`.
-- **PWA:** `bun run build` runs `scripts/build-sw.mjs` to inject the precache list into
-  `dist/client/sw.js` from `public/sw.template.js`; update the template for caching changes and
-  bump cache versions when changing cache semantics. Never cache `/api/*`, `/_serverFn*`,
-  serverFn/data requests, or cross-origin responses; only cache 200 HTML route shells and
-  same-origin static assets.
+  localStorage fallback, `STORAGE_VERSION = 3` `__localStore` envelope with per-key stamps and
+  bounded tombstones, newest-durable-candidate recovery, per-key cross-tab merging, queued writes
+  with persistence status/quota pruning of ephemeral history, legacy v3 without envelope readable)
+  and narrow hooks in `src/lib/use-local-store.ts` (`useLocalStore` only when a whole snapshot is
+  needed; prefer `useIsAdSaved`, `useIsAdInCompare`, `useCompareEntries`,
+  `useLocalDisplayCurrency`, `useLocalPersistenceStatus`). Hydration must stay SSR-safe (server
+  snapshot on SSR, hydrate client-only); durable write failures surface through `LocalStoreNotice`
+  with retry (`flushLocalStoreWrites` before SW reload, `retryLocalStorePersistence`). Bump
+  `STORAGE_VERSION` and sanitize on shape changes. Saved-sync ownership is epoch/generation
+  guarded: detach account-linked saved state on explicit guest state, logout, session expiry or
+  account switch; preserve guest saves and explicitly pending local additions; surface sync
+  status/retry in `SavedPage`.
+- **PWA:** `bun run build` runs `scripts/build-sw.mjs` to inject critical/optional precache lists
+  and a content-hash `BUILD_REVISION` into `dist/client/sw.js` from `public/sw.template.js`; cache
+  names are `reklama55-{shell,assets,pages,visuals}-v3-<revision>` and `activate` purges only other
+  `reklama55-*` caches. Update the template for caching changes and bump `CACHE_VERSION` when
+  cache semantics change. Never cache `/api/*`, `/_serverFn*`, serverFn/data requests, `/cdn-cgi/*`,
+  `/__*` or cross-origin responses; only cache 200 HTML route shells (allowlisted queryless
+  home/saved/compare shells; dynamic routes network-only) and same-origin static assets.
+  `/illustrations/` and `/logos/` are runtime-cached with a 160-entry cap, not precached. Keep
+  updates user-confirmed: no automatic `skipWaiting()`; `PwaControls` flushes local writes and
+  posts `SKIP_WAITING` only on confirmed refresh (other tabs only get a refresh offer, never a
+  forced reload).
 - **SEO/JSON-LD:** build metadata/JSON-LD with `src/lib/page-head.ts` and `src/lib/seo.ts`, and render via
   `src/components/JsonLd.tsx` (escaped serialization). Keep canonical/hreflang pairs valid
   (`VITE_SITE_URL` for deployments; placeholder `.example` fallback only), structured data
@@ -187,8 +215,10 @@ crawl the catalog, poll private accounts, or build a price history.
   before finishing.
 - **Search rows & filters:** full notes in `docs/plan.md` sections 1–2. Rows are the default view
   (`view=rows`, optional `view=grid`, remembered in localStorage `reklama55:view`); rows include
-  progressive galleries, lightbox, visual spec tiles and description excerpt (SSR first 6, lazy
-  batches through `RowEnrichmentProvider`). Filters are schema-driven per category with 4-level
+  progressive galleries, lightbox, visual spec tiles and description excerpt (summaries-only SSR
+  with `SSR_ENRICHMENT_COUNT = 0`; lazy batches through `RowEnrichmentProvider`; page/SSR payloads
+  drop duplicated `items` via `SearchPageResult` while the global WebMCP `search_ads` keeps full
+  `SearchResult.items`). Filters are schema-driven per category with 4-level
   category cascade, range pairs, searchable comboboxes, and parent-value dependencies (brand →
   model); category changes clear `f*` filters; never invent facet counts or merge unrelated child
   schemas. Multi-select degrades to single-select; empty schemas are cached as empty. The
@@ -201,10 +231,12 @@ crawl the catalog, poll private accounts, or build a price history.
   exploration (382 category glyphs, 99 subject glyphs, 9 body-type silhouettes, 83 brand marks,
   compact home tiles + all-categories grid, BrowseRail + hero quick filters, listing facts/cues,
   price context, category/brand hubs, search suggestions + zero-result recovery), local
-  saved/compare/collections/saved searches, PWA/offline shell, AI assistant chat at `/agent` +
+  saved/compare/collections/saved searches with v3 persistence/merge status, PWA/offline shell
+  (revisioned caches, deferred updates), AI assistant chat at `/agent` +
   page-scoped WebMCP tools + `/agent/playground` + `/api/v1` + `/mcp`, optional accounts/writes +
-  account UI + posting wizard + messages + sync, SEO/JSON-LD, security/rate limits, D1/account
-  hardening, minimal tests.
+  account UI + posting wizard + messages + sync, SEO/JSON-LD, security/rate limits, request-ID
+  logging, client-secret scan + post-deploy smoke, SSR payload trimming/frontend performance,
+  D1/account hardening, minimal tests.
 - **Accounts/writes:** D1 sessions (`DB`, `migrations/0001_account_sessions.sql`), AES-GCM
   encrypted upstream token, `__Host-r5_session` cookie (7-day sliding, 30-day absolute cap,
   refreshed renewal cookie), CSRF checks, streaming bounded bodies (32 KB JSON / 7 MB upload),
@@ -234,6 +266,10 @@ crawl the catalog, poll private accounts, or build a price history.
   `src/lib` with focused tests; server services orchestrate upstream + normalization. Keep upstream
   raw schemas separate from domain models; UI consumes normalized models only. Query keys use
   factories and include every variable; use TanStack Query for client-side server state and loaders
-  for SSR-critical data. Update `docs/upstream-api.md` for new integration findings; update
-  `docs/api.md` + OpenAPI for public API changes. Never commit secrets, personal deployment URLs or
-  account/resource ids. Never commit or deploy unless explicitly asked.
+  for SSR-critical data. Keep loaders lean (summaries-only; search/ad/category/brand routes set
+  `preload: false` with 30 s intent-preload stale time; lazy global WebMCP tools only when
+  supported; responsive `imageSrcSet`; viewport-gated `PriceContextCard`; delayed gallery
+  thumbnails; Onest/Unbounded Cyrillic+Latin font subsets only). Update `docs/upstream-api.md` for
+  new integration findings; update `docs/api.md` + OpenAPI for public API changes. Never commit
+  secrets, personal deployment URLs or account/resource ids. Never commit or deploy unless
+  explicitly asked.

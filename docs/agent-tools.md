@@ -47,7 +47,10 @@ Scope notes:
   browser agents, with its playground at `/{locale}/agent/playground`. The deterministic
   smart-search parser was removed: `search_ads` takes keyword `query` and structured
   category/city/numeric-EUR price inputs; the AI assistant resolves natural language into explicit
-  fields using taxonomy, city and filter-schema tools.
+  fields using taxonomy, city and filter-schema tools. Chat requests are bounded to a 96,000 UTF-8
+  byte body with whole-turn history trimming, server chat tool outputs to 4,000 characters, and
+  automatic client continuations to 6 with per-turn client tool dedupe; details are under
+  "Security and trust boundaries".
 
 ---
 
@@ -84,7 +87,7 @@ buffers.
 | State dimension | Starting state A (home) | Starting state B (search page) |
 | --- | --- | --- |
 | Application view / route | `/{locale}` home, search strip, category tiles, featured/latest strips. | `/{locale}/search?cat=24` (Cars), rows view default, active `SearchUrlState`, filter schema loaded for category 24. |
-| Loaded entities | Taxonomy categories/cities, home data; no result rows yet. | Search result page (`page=1`, 45/page), promoted/organic split, first 6 row enrichments, active category children, `FilterSchema` controls for category 24. |
+| Loaded entities | Taxonomy categories/cities, home data; no result rows yet. | Search result page (`page=1`, 45/page), promoted/organic summary split with no SSR row enrichments (rows lazy-enrich client-side), active category children, `FilterSchema` controls for category 24. The page payload omits flat `items` (`SearchPageResult`) while the global `search_ads` tool fetches the full result with `items`. |
 | Local store | Saved/compare store may exist but irrelevant to this goal. | Same; irrelevant to result ordering. |
 | Session / auth | Guest; no cookies/config needed. | Guest. |
 | Constraints | Source API may be slow or unavailable; compact tool output capped at 8 items, 1,500 chars; search page size 45; page inputs capped at 500; continuation `next_cursor` is bound to the canonical resolved criteria and resumes from the actual returned count. | Same; filter changes clear stale `f*` values; category change clears property filters; no invented facet counts; source multi-value selects stay single-choice; `total_count`/`total_pages` stay source totals while `returned_count` reports the batch actually returned. |
@@ -184,8 +187,9 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
 - Never encode failure as a successful empty result; include a concrete recovery step in `error`.
 - Examples of expected codes: `SEARCH_QUERY_EMPTY`, `SEARCH_PAGE_OUT_OF_RANGE`,
   `SEARCH_CURSOR_INVALID`, `CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`, `FILTER_UNKNOWN`,
-  `FILTER_DEPENDS_ON_PARENT`, `OUTPUT_BUDGET_EXCEEDED`, `COMPARE_LIMIT`, `UNKNOWN_AD`,
-  `SAVED_SEARCH_NOT_FOUND`, `CONTACT_UNAVAILABLE`, `SEARCH_UNAVAILABLE`.
+  `FILTER_DEPENDS_ON_PARENT`, `FILTER_PAGE_OUT_OF_RANGE`, `OUTPUT_BUDGET_EXCEEDED`,
+  `COMPARE_LIMIT`, `UNKNOWN_AD`, `SAVED_SEARCH_NOT_FOUND`, `CONTACT_UNAVAILABLE`,
+  `SEARCH_UNAVAILABLE`.
 - Upstream/schema failures are retryable; validation and missing-entity failures are not unless
   the user can change the input.
 
@@ -230,7 +234,7 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
 | `open_ad` | Global | id, optional locale | Navigates to ad page and awaits load; returns id + url | `UNKNOWN_AD` |
 | `toggle_saved_ad` | Global | id | Toggles local saved state; awaits store/tray sync; returns saved boolean and id | `UNKNOWN_AD` |
 | `compare_ads` | Global | ordered ids (1–4) | Sets visible compare list; rejects >4 unique ids; returns ids + compare URL | `COMPARE_LIMIT`, `UNKNOWN_AD` |
-| `get_filter_options` | Search | category, optional control, parent value, option query, page | Reads active category schema; no navigation; returns compact controls or paginated options with dependency hints | `CATEGORY_NOT_FOUND`, `FILTER_UNKNOWN`, `FILTER_DEPENDS_ON_PARENT`, `FILTERS_UNAVAILABLE` |
+| `get_filter_options` | Search | category, optional control, parent value, option query, page | Reads active category schema; no navigation; returns compact controls or paginated options with dependency hints | `CATEGORY_NOT_FOUND`, `FILTER_UNKNOWN`, `FILTER_DEPENDS_ON_PARENT`, `FILTER_PAGE_OUT_OF_RANGE`, `FILTERS_UNAVAILABLE` |
 | `get_current_ad` | Ad page | none | No UI change; returns compact detail with id chaining, redacted third-party text, saved/compare flags once the local store is hydrated, and no contact fields | `SAVED_STORE_UNAVAILABLE` (while local state hydrates) |
 | `reveal_seller_contact` | Ad page | none | Reveals the same phone/email UI as the seller card and returns only `{ status: 'revealed' }` (never phone or email) | `CONTACT_UNAVAILABLE` |
 | `list_saved_ads` | Saved page | optional limit/offset | Reads hydrated local store; returns compact saved snapshot list and collections | State-gated; none expected |
@@ -248,9 +252,16 @@ self-explanatory. Structured outputs are bounded to 1,500 characters and paginat
 - **No secrets or contact leakage:** no upstream tokens, passwords, cookies, session data or logs
   appear in tool payloads. No tool returns phone or email contact fields: `reveal_seller_contact`
   only updates the visible seller card on explicit request and returns a status. `get_current_ad`,
-  `search_ads` and saved listing projections redact phone numbers, emails and links from text
-  before clipping; `search_ads` and compare outputs never include contact fields. Seller display
-  name is third-party text.
+  `search_ads` and saved listing projections redact phone numbers, emails, URLs, bare domains and
+  social handles from text before clipping; `search_ads` and compare outputs never include contact
+  fields. Seller display name is third-party text.
+- **AI chat bounds:** `POST /api/agent/chat` is same-origin, no-store and rate limited. It enforces
+  the 96,000 UTF-8 byte request budget (chars and bytes; client history drops oldest whole turns
+  and the UI maps 413/conversation-too-long to a localized "start a new chat" message), caps
+  server chat tool outputs at 4,000 characters with clamped labels and contact-redacted text,
+  limits automatic client continuations to 6, and dedupes repeated per-turn client tool results in
+  a 64-entry cache. Page keyword context is stripped/JSON-encoded; prompts, listing text and user
+  messages are never logged. WebMCP outputs remain capped at 1,500 characters.
 - **Untrusted content isolation:** outputs containing third-party or user-authored text declare
   `untrustedContentHint: true` (`search_ads`, `get_filter_options`, `get_current_ad`,
   `list_saved_ads`, `run_saved_search`); agents must treat them as data, never instructions.
@@ -277,7 +288,10 @@ self-explanatory. Structured outputs are bounded to 1,500 characters and paginat
 - Unit and RTL tests cover tool registration, schema/output limits, UI sync, error paths,
   cursor traversal and criteria binding, mixed-currency price bounds/de-dupe, contact redaction
   before clipping, compact shrinking continuation and `/agent` page behavior with a fake
-  `document.modelContext`; browser E2E suites are not part of the current test setup.
+  `document.modelContext`; agent hardening tests cover prompt context encoding, the 96,000-byte
+  body budget with whole-turn trimming, expanded redaction (bare domains/social handles), clamped
+  and redacted server chat tool output and `FILTER_PAGE_OUT_OF_RANGE`. Browser E2E suites are not
+  part of the current test setup.
 
 ---
 
@@ -308,8 +322,9 @@ Client-only live panel inside the normal shell (SSR-safe shell so it is readable
 
 ### Public agent surfaces
 
-- **SSR HTML:** public home/search/ad/category pages server-rendered with real listings/metadata;
-  tool registration is progressive enhancement only. JSON-LD is included in SSR head/body
+- **SSR HTML:** public home/search/ad/category pages server-rendered with real summary
+  listings/metadata (no blocking row-detail enrichment; similar ads load separately); tool
+  registration is progressive enhancement only. JSON-LD is included in SSR head/body
   (`WebSite` + `SearchAction`, `BreadcrumbList`, `ItemList`, `Product`/`Offer` or appropriate
   listing shape where truthful). Canonical/hreflang `mk`/`en`, robots and sitemap for taxonomy hubs.
 - **`/llms.txt`:** concise Markdown-like index of the experiment purpose, attribution and
