@@ -2,14 +2,13 @@ import { createOpenCode } from '@opencode/ai-sdk-provider'
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
-  safeValidateUIMessages,
   stepCountIs,
   streamText,
   toUIMessageStream,
   type UIMessage,
 } from 'ai'
 
-import { AGENT_MAX_MESSAGES, agentChatBodySchema, type AgentRequestContext } from '#/lib/agent/chat'
+import { agentChatBodySchema, type AgentRequestContext } from '#/lib/agent/chat'
 import type { Locale } from '#/lib/domain'
 import {
   checkAgentRateLimit,
@@ -17,6 +16,7 @@ import {
   rateLimitExceededResponse,
 } from '#/server/security.server'
 
+import { prepareAgentHistory } from './history.server'
 import { buildAgentSystemPrompt } from './prompt.server'
 import { createAgentTools } from './tools.server'
 
@@ -24,7 +24,6 @@ export const AGENT_MODEL = 'deepseek-v4.1-flash'
 export const AGENT_REASONING = 'low' as const
 const AGENT_USER_AGENT = 'reklama55-agent/1.0'
 const MAX_BODY_CHARS = 96_000
-const MAX_HISTORY_TEXT_CHARS = 20_000
 const MAX_OUTPUT_TOKENS = 1_400
 export const AGENT_MAX_TOOL_STEPS = 8
 
@@ -58,27 +57,6 @@ function isSameOriginRequest(request: Request): boolean {
   } catch {
     return false
   }
-}
-
-function messageTextLength(messages: UIMessage[]): number {
-  let total = 0
-  for (const message of messages) {
-    if (!Array.isArray(message.parts)) continue
-    for (const part of message.parts) {
-      if (isRecord(part) && part.type === 'text' && typeof part.text === 'string') {
-        total += part.text.length
-      }
-    }
-  }
-  return total
-}
-
-function trimHistory(messages: UIMessage[]): UIMessage[] {
-  let trimmed = messages.slice(-AGENT_MAX_MESSAGES)
-  while (trimmed.length > 1 && messageTextLength(trimmed) > MAX_HISTORY_TEXT_CHARS) {
-    trimmed = trimmed.slice(1)
-  }
-  return trimmed
 }
 
 export interface ParsedAgentChatRequest {
@@ -122,25 +100,16 @@ export async function parseAgentChatRequest(
       message: 'Request body does not match the chat schema.',
     }
   }
-  const validation = await safeValidateUIMessages({ messages: bodyResult.data.messages })
-  if (!validation.success) {
+  const history = await prepareAgentHistory(
+    bodyResult.data.messages,
+    createAgentTools(bodyResult.data.locale),
+  )
+  if (!history.ok) {
     return {
       ok: false,
-      status: 400,
-      code: 'INVALID_MESSAGES',
-      message: 'Conversation messages are invalid.',
-    }
-  }
-  const messages = trimHistory(validation.data)
-  if (messages.length === 0) {
-    return { ok: false, status: 400, code: 'INVALID_MESSAGES', message: 'Conversation is empty.' }
-  }
-  if (messageTextLength(messages) > MAX_HISTORY_TEXT_CHARS) {
-    return {
-      ok: false,
-      status: 413,
-      code: 'CONVERSATION_TOO_LONG',
-      message: 'Conversation is too long. Start a new chat.',
+      status: history.status,
+      code: history.code,
+      message: history.message,
     }
   }
   return {
@@ -149,7 +118,7 @@ export async function parseAgentChatRequest(
       conversationId: bodyResult.data.conversationId,
       locale: bodyResult.data.locale,
       ...(bodyResult.data.context ? { context: bodyResult.data.context } : {}),
-      messages,
+      messages: history.messages,
     },
   }
 }
@@ -223,7 +192,10 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
   const tools = createAgentTools(locale)
   let modelMessages
   try {
-    modelMessages = await convertToModelMessages(messages, { tools })
+    modelMessages = await convertToModelMessages(messages, {
+      tools,
+      ignoreIncompleteToolCalls: true,
+    })
   } catch {
     return errorResponse(400, 'INVALID_MESSAGES', 'Conversation messages could not be converted.')
   }
