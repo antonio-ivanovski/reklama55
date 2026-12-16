@@ -20,15 +20,25 @@ const NAMED_ENTITIES: Record<string, string> = {
   trade: '™',
 }
 
+function decodeNumericEntity(code: number, fallback: string): string {
+  if (
+    !Number.isInteger(code) ||
+    code <= 0 ||
+    code > 0x10ffff ||
+    (code >= 0xd800 && code <= 0xdfff)
+  ) {
+    return fallback
+  }
+  return String.fromCodePoint(code)
+}
+
 export function decodeEntities(input: string): string {
   return input.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity: string) => {
     if (entity.startsWith('#x') || entity.startsWith('#X')) {
-      const code = Number.parseInt(entity.slice(2), 16)
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : match
+      return decodeNumericEntity(Number.parseInt(entity.slice(2), 16), match)
     }
     if (entity.startsWith('#')) {
-      const code = Number.parseInt(entity.slice(1), 10)
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : match
+      return decodeNumericEntity(Number.parseInt(entity.slice(1), 10), match)
     }
     return NAMED_ENTITIES[entity.toLowerCase()] ?? match
   })

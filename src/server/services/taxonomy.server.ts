@@ -36,7 +36,10 @@ export function buildTaxonomyLookup(taxonomy: Taxonomy): NormalizeLookup {
 }
 
 function normalizeTitle(value: string): string {
-  return toPlainLine(value).toLocaleLowerCase('mk-MK')
+  return toPlainLine(value)
+    .toLocaleLowerCase('mk-MK')
+    .replace(/\s*\/\s*/g, ' / ')
+    .trim()
 }
 
 /**
@@ -48,11 +51,8 @@ export function resolveCategoryPathFromBreadcrumb(
   breadcrumb: string | null | undefined,
 ): Category[] {
   if (!breadcrumb) return []
-  const parts = toPlainLine(breadcrumb)
-    .split('/')
-    .map((part) => normalizeTitle(part))
-    .filter(Boolean)
-  if (parts.length === 0) return []
+  const normalizedBreadcrumb = normalizeTitle(breadcrumb)
+  if (!normalizedBreadcrumb) return []
 
   const childrenByParent = new Map<number | null, Category[]>()
   for (const category of categories) {
@@ -64,18 +64,27 @@ export function resolveCategoryPathFromBreadcrumb(
     siblings.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'))
   }
 
-  const path: Category[] = []
-  let currentParent: number | null = null
-  for (const part of parts) {
-    const siblings: Category[] = childrenByParent.get(currentParent) ?? []
-    const next: Category | undefined = siblings.find(
-      (category: Category) => normalizeTitle(category.title) === part,
-    )
-    if (!next) break
-    path.push(next)
-    currentParent = next.id
+  let bestPath: Category[] = []
+  let bestLength = -1
+  const visit = (siblings: Category[], parentPath: string, parentCategories: Category[]): void => {
+    for (const category of siblings) {
+      const title = normalizeTitle(category.title)
+      if (!title) continue
+      const nodePath = parentPath ? `${parentPath} / ${title}` : title
+      if (normalizedBreadcrumb !== nodePath && !normalizedBreadcrumb.startsWith(`${nodePath} / `)) {
+        continue
+      }
+      const nextPath = [...parentCategories, category]
+      if (nodePath.length > bestLength) {
+        bestLength = nodePath.length
+        bestPath = nextPath
+      }
+      const children = childrenByParent.get(category.id)
+      if (children) visit(children, nodePath, nextPath)
+    }
   }
-  return path
+  visit(childrenByParent.get(null) ?? [], '', [])
+  return bestPath
 }
 
 export function resolveCategoryIdFromBreadcrumb(
