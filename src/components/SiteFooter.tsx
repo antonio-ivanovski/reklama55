@@ -33,10 +33,6 @@ export function SiteFooter({ locale }: { locale: Locale }) {
           <p className="border-ink/30 w-fit border-t-2 border-dashed pt-2 text-sm font-bold">
             {mk ? 'Се бара. Се наоѓа.' : 'Wanted. Found.'}
           </p>
-          <p className="text-muted flex max-w-md items-start gap-2 text-sm leading-relaxed">
-            <Database aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span>{t(locale, 'footer.data')}</span>
-          </p>
         </div>
 
         <div className="flex flex-col gap-2 text-sm">
@@ -148,10 +144,13 @@ export function SiteFooter({ locale }: { locale: Locale }) {
           <p className="inline-flex items-center gap-1.5">
             <BrandGlyph className="w-6" />© 2026 reklama55
           </p>
-          <p className="inline-flex items-center gap-1.5">
-            <Database aria-hidden="true" className="size-3.5 shrink-0" />
-            {t(locale, 'home.trust.source')}
-          </p>
+          <details className="max-w-md">
+            <summary className="hover:text-ink cursor-pointer sm:text-right">
+              <Database aria-hidden="true" className="mx-1 inline size-3.5" />
+              {t(locale, 'home.trust.source')}
+            </summary>
+            <p className="mt-2 leading-relaxed">{t(locale, 'footer.data')}</p>
+          </details>
         </div>
       </div>
     </footer>

@@ -1,17 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import {
-  ArrowRight,
-  Banknote,
-  Building2,
-  Car,
-  Clock,
-  Database,
-  LayoutGrid,
-  MapPin,
-  Smartphone,
-  Sparkles,
-  TrendingUp,
-} from 'lucide-react'
+import { ArrowRight, Clock, Database, LayoutGrid, MapPin, Sparkles } from 'lucide-react'
 
 import { AllCategoriesGrid } from '#/components/AllCategoriesGrid'
 import { CompareTray } from '#/components/CompareTray'
@@ -29,25 +17,6 @@ interface HomePageProps {
   home: HomeData
   taxonomy: Taxonomy
 }
-
-const QUICK_SEARCHES = [
-  {
-    key: 'bmw',
-    mk: 'BMW под 10.000 €',
-    en: 'BMW under €10,000',
-    search: { q: 'bmw', priceTo: 10000 },
-    icon: Car,
-  },
-  {
-    key: 'stan',
-    mk: 'Станови во Скопје',
-    en: 'Apartments in Skopje',
-    search: { cat: 159, city: 1 },
-    icon: Building2,
-  },
-  { key: 'iphone', mk: 'iPhone', en: 'iPhone', search: { q: 'iphone' }, icon: Smartphone },
-  { key: 'under', mk: 'До 5.000 €', en: 'Under €5,000', search: { priceTo: 5000 }, icon: Banknote },
-] as const
 
 export function HomePage({ locale, home, taxonomy }: HomePageProps) {
   const totalAds = home.totalAds
@@ -150,28 +119,6 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
 
             <div className="mt-8 sm:mt-10">
               <SearchStrip locale={locale} taxonomy={taxonomy} />
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-muted mr-1 inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.1em] uppercase">
-                <TrendingUp aria-hidden="true" className="text-signal size-3.5" />
-                {locale === 'mk' ? 'Често барано' : 'Popular now'}
-              </span>
-              {QUICK_SEARCHES.map((item) => {
-                const Icon = item.icon
-                return (
-                  <Link
-                    key={item.key}
-                    to="/$locale/search"
-                    params={{ locale }}
-                    search={item.search}
-                    className="border-line bg-surface/80 text-ink/80 hover:border-ink hover:bg-surface hover:text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors"
-                  >
-                    <Icon aria-hidden="true" className="text-muted size-3.5 shrink-0" />
-                    {locale === 'mk' ? item.mk : item.en}
-                  </Link>
-                )
-              })}
             </div>
           </div>
         </section>
