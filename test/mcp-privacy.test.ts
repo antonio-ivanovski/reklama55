@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 
+import { decodeSearchCursor } from '#/lib/agent/search-window'
 import type { FilterControl, FilterSchema } from '#/lib/filters'
 import { SITE_URL } from '#/lib/seo'
 import { buildMcpFilterControls, buildMcpFilterOptions, handleMcpPost } from '#/server/api/mcp'
@@ -23,10 +25,15 @@ interface DetailFixture {
 interface SearchRowFixture {
   id: number
   title: string
+  price?: string
+  currency?: string
 }
 
 let detailFixture: DetailFixture
 let searchRows: SearchRowFixture[]
+let searchTotal: number | null
+let searchTotalPages: number
+let searchCalls: number
 
 function defaultDetailFixture(): DetailFixture {
   return {
@@ -92,6 +99,33 @@ function stubUpstream(): void {
           ],
         })
       }
+      if (url.includes('/apiWeb/GetSearchProperties')) {
+        return jsonResponse({
+          status: true,
+          values: [
+            {
+              id: 1,
+              controlID: 'f31',
+              categoryId: 24,
+              title: 'Brand',
+              searchControlType: 1,
+              multiple: false,
+              rank: 1,
+              items: [
+                {
+                  id: 1,
+                  propertyId: 31,
+                  title: 'Volkswagen',
+                  value: '84',
+                  rank: 1,
+                  parentId: null,
+                  isToList: true,
+                },
+              ],
+            },
+          ],
+        })
+      }
       if (url.includes('/apiWeb/GetAdById/')) {
         return jsonResponse({
           status: true,
@@ -133,15 +167,16 @@ function stubUpstream(): void {
         })
       }
       if (url.includes('/apiWeb/Search')) {
+        searchCalls += 1
         return jsonResponse({
           status: true,
-          totalAds: searchRows.length,
-          totalPages: 1,
+          totalAds: searchTotal ?? searchRows.length,
+          totalPages: searchTotalPages,
           values: searchRows.map((row) => ({
             id: row.id,
             title: row.title,
-            price: '8500',
-            currency: '€',
+            price: row.price ?? '8500',
+            currency: row.currency ?? '€',
             mainImage: 'https://reklama5.mk/photos/big/car.jpg',
             images: [],
             date: '15.12.2026',
@@ -192,9 +227,18 @@ async function callMcpTool(
   return { text, payload, isError: body.result?.isError === true }
 }
 
+function payloadItemIds(payload: Record<string, unknown>): number[] {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test helper reads MCP JSON items
+  const items = (payload.items as Array<Record<string, unknown>>) ?? []
+  return items.map((item) => Number(item.id))
+}
+
 beforeEach(() => {
   clearMemoryCache()
   detailFixture = defaultDetailFixture()
+  searchTotal = null
+  searchTotalPages = 1
+  searchCalls = 0
   searchRows = [
     { id: 42, title: 'Source 070 123 456 seller@example.com' },
     { id: 43, title: 'Golf 070 123 456 https://evil.example/golf' },
@@ -422,5 +466,158 @@ describe('MCP privacy and output bounds', () => {
     expect(payload.retryable).toBe(false)
     expect(typeof payload.error).toBe('string')
     expect((payload.error ?? '').length).toBeGreaterThan(0)
+  })
+})
+
+describe('MCP search window cursors and filter validation', () => {
+  test('traverses with next_cursor without gaps and cursor overrides page', async () => {
+    searchRows = Array.from({ length: 10 }, (_, index) => ({
+      id: index + 1,
+      title: `Ad ${index + 1}`,
+    }))
+    const first = await callMcpTool('search_ads', { query: 'traverse' })
+    expect(first.isError).toBe(false)
+    expect(first.payload.total).toBe(10)
+    expect(first.payload.page).toBe(1)
+    expect(first.payload.truncated).toBe(true)
+    expect(typeof first.payload.next_cursor).toBe('string')
+    const firstIds = payloadItemIds(first.payload)
+    expect(firstIds.length).toBeGreaterThan(0)
+    expect(firstIds.length).toBeLessThan(10)
+    expect(first.payload.returned).toBe(firstIds.length)
+    expect(firstIds).toEqual(Array.from({ length: firstIds.length }, (_, index) => index + 1))
+
+    const next = await callMcpTool('search_ads', {
+      query: 'traverse',
+      cursor: first.payload.next_cursor,
+      page: 2,
+    })
+    expect(next.isError).toBe(false)
+    expect(next.payload.page).toBe(1)
+    expect(next.payload.returned).toBe(10 - firstIds.length)
+    expect(next.payload.truncated).toBe(false)
+    expect(next.payload.next_cursor).toBeNull()
+    const nextIds = payloadItemIds(next.payload)
+    expect(nextIds).toEqual(
+      Array.from({ length: 10 - firstIds.length }, (_, index) => firstIds.length + index + 1),
+    )
+  })
+
+  test('recomputes next_cursor after budget shrinking without skipping listings', async () => {
+    searchRows = Array.from({ length: 10 }, (_, index) => ({
+      id: 100 + index,
+      title: `${'Long listing title '.repeat(12)} ${index}`,
+    }))
+    const first = await callMcpTool('search_ads', { query: 'shrink' })
+    expect(first.isError).toBe(false)
+    const firstIds = payloadItemIds(first.payload)
+    expect(firstIds.length).toBeGreaterThan(0)
+    expect(firstIds.length).toBeLessThan(8)
+    expect(first.payload.truncated).toBe(true)
+    expect(typeof first.payload.next_cursor).toBe('string')
+    const firstCursor = String(first.payload.next_cursor)
+    expect(decodeSearchCursor(firstCursor, { q: 'shrink' })).toEqual({
+      ok: true,
+      page: 1,
+      offset: firstIds.length,
+    })
+    const seen = [...firstIds]
+    let cursor: string | null = firstCursor
+    let guard = 0
+    while (cursor !== null && guard < 12) {
+      guard += 1
+      // oxlint-disable-next-line eslint/no-await-in-loop -- cursor traversal is intentionally sequential
+      const next = await callMcpTool('search_ads', { query: 'shrink', cursor, page: 3 })
+      expect(next.isError).toBe(false)
+      expect(next.text.length).toBeLessThanOrEqual(1500)
+      expect(next.payload.page).toBe(1)
+      seen.push(...payloadItemIds(next.payload))
+      cursor = typeof next.payload.next_cursor === 'string' ? next.payload.next_cursor : null
+    }
+    expect(guard).toBeLessThan(12)
+    expect(seen).toEqual(Array.from({ length: 10 }, (_, index) => 100 + index))
+  })
+
+  test('rejects changed criteria and invalid cursors before searching', async () => {
+    searchRows = Array.from({ length: 10 }, (_, index) => ({
+      id: index + 1,
+      title: `Ad ${index + 1}`,
+    }))
+    const first = await callMcpTool('search_ads', { query: 'passat', price_max: 10000 })
+    expect(typeof first.payload.next_cursor).toBe('string')
+    const cursor = String(first.payload.next_cursor)
+    const callsBefore = searchCalls
+    const changedQuery = await callMcpTool('search_ads', {
+      query: 'golf',
+      price_max: 10000,
+      cursor,
+    })
+    expect(changedQuery.isError).toBe(true)
+    expect(String(changedQuery.payload.error)).toContain('criteria')
+    const changedPrice = await callMcpTool('search_ads', {
+      query: 'passat',
+      price_max: 9000,
+      cursor,
+    })
+    expect(changedPrice.isError).toBe(true)
+    const malformed = await callMcpTool('search_ads', {
+      query: 'passat',
+      price_max: 10000,
+      cursor: 'not-a-cursor',
+    })
+    expect(malformed.isError).toBe(true)
+    expect(searchCalls).toBe(callsBefore)
+  })
+
+  test('filters EUR/MKD bounds with deduped items while preserving upstream totals', async () => {
+    searchTotal = 321
+    searchTotalPages = 12
+    searchRows = [
+      { id: 1, title: 'EUR in range', price: '9000', currency: 'EUR' },
+      { id: 1, title: 'Duplicate id', price: '1', currency: 'EUR' },
+      { id: 2, title: 'EUR too high', price: '15000', currency: 'EUR' },
+      { id: 3, title: 'MKD in range', price: '615000', currency: 'MKD' },
+      { id: 4, title: 'MKD too low', price: '100000', currency: 'MKD' },
+    ]
+    const result = await callMcpTool('search_ads', {
+      query: 'money',
+      price_min: 5000,
+      price_max: 10000,
+    })
+    expect(result.isError).toBe(false)
+    expect(result.payload.total).toBe(321)
+    expect(result.payload.total_pages).toBe(12)
+    expect(result.payload.page).toBe(1)
+    expect(payloadItemIds(result.payload)).toEqual([1, 3])
+  })
+
+  test('rejects invalid or silently dropped filters and documents MCP cursor behavior', async () => {
+    const noCategory = await callMcpTool('search_ads', { filters: { f31: '84' } })
+    expect(noCategory.isError).toBe(true)
+    expect(String(noCategory.payload.error)).toContain('category')
+    const unknown = await callMcpTool('search_ads', {
+      query: 'filters',
+      category: 24,
+      filters: { f999: '1' },
+    })
+    expect(unknown.isError).toBe(true)
+    expect(String(unknown.payload.error)).toContain('f999')
+    const invalidValue = await callMcpTool('search_ads', {
+      query: 'filters',
+      category: 24,
+      filters: { f31: '999' },
+    })
+    expect(invalidValue.isError).toBe(true)
+    expect(String(invalidValue.payload.error)).toContain('f31')
+    expect(searchCalls).toBe(0)
+
+    const docs = readFileSync(new URL('../docs/api.md', import.meta.url), 'utf8')
+    const mcpStart = docs.indexOf('## MCP endpoint')
+    expect(mcpStart).toBeGreaterThanOrEqual(0)
+    const mcpSection = docs.slice(mcpStart)
+    expect(mcpSection).toContain('next_cursor')
+    expect(mcpSection).toContain('`cursor?`')
+    expect(mcpSection).toContain('without a `category`')
+    expect(mcpSection).toContain('output-budget shrinking')
   })
 })
