@@ -7,8 +7,8 @@ import { t } from '#/lib/i18n'
 import { discountPercent } from '#/lib/listing-facts'
 
 /**
- * Signature rotated market price tag. `photo` is the tilted sticker pinned to
- * grid photos; `rail` is the straight, consistent price block in row rails.
+ * Signature rotated market price tag. `photo` is the compact tilted sticker
+ * pinned to grid photos; `rail` is the straight, consistent price block in row rails.
  */
 export function AdPriceTag({
   price,
@@ -29,18 +29,25 @@ export function AdPriceTag({
   return (
     <span
       className={cn(
-        'rounded-tag border-ink text-ink shadow-tag inline-flex w-fit max-w-full items-center gap-1.5 border-2 text-center leading-tight font-extrabold tabular-nums',
+        'border-ink text-ink rounded-tag inline-flex w-fit max-w-full items-center border-2 text-center leading-tight font-extrabold tabular-nums',
         currency === 'MKD' ? 'bg-mintblock' : 'bg-butter',
         variant === 'photo'
-          ? 'origin-left -rotate-2 px-3 py-1.5 text-[17px]'
-          : 'rotate-0 px-3 py-2 text-[19px]',
+          ? 'shadow-tag-sm origin-left -rotate-1 gap-1 px-2.5 py-1 text-[15px]'
+          : 'shadow-tag rotate-0 gap-1.5 px-3 py-2 text-[19px]',
         variant === 'rail' && length >= 12 && 'px-2 text-base',
         variant === 'rail' && length >= 15 && 'px-1.5 text-sm',
+        variant === 'photo' && length >= 12 && 'px-2 text-[13.5px]',
+        variant === 'photo' && length >= 16 && 'px-1.5 text-xs',
         negotiable && 'border-dashed',
         className,
       )}
     >
-      {negotiable && <HandCoins aria-hidden="true" className="size-4 shrink-0" />}
+      {negotiable && (
+        <HandCoins
+          aria-hidden="true"
+          className={cn('shrink-0', variant === 'photo' ? 'size-3.5' : 'size-4')}
+        />
+      )}
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {text}
         {suffix && <span className="text-[0.8em]">{suffix}</span>}
@@ -54,11 +61,11 @@ export function AdPromoStamp({ locale, className }: { locale: Locale; className?
   return (
     <span
       className={cn(
-        'border-ink bg-surface/95 text-ink shadow-card pointer-events-none inline-flex -rotate-2 items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[10.5px] font-extrabold tracking-wide uppercase',
+        'border-ink bg-surface/95 text-ink shadow-card pointer-events-none inline-flex -rotate-1 items-center gap-1 rounded-full border-2 px-2 py-0.5 text-[10px] font-extrabold tracking-wide uppercase',
         className,
       )}
     >
-      <Sparkles aria-hidden="true" className="text-signal size-3 shrink-0" />
+      <Sparkles aria-hidden="true" className="text-signal size-2.5 shrink-0" />
       {t(locale, 'ad.promoted')}
     </span>
   )
@@ -68,24 +75,36 @@ export function AdPromoStamp({ locale, className }: { locale: Locale; className?
 export function AdDiscountBadge({
   price,
   locale,
+  compact = false,
   className,
 }: {
   price: Price
   locale: Locale
+  compact?: boolean
   className?: string
 }) {
   const percent = discountPercent(price)
   if (percent === null || percent <= 0) return null
+  const mk = locale === 'mk'
   return (
     <span
-      title={locale === 'mk' ? 'Намалена цена' : 'Price drop'}
+      title={mk ? 'Намалена цена' : 'Price drop'}
       className={cn(
         'text-success border-line bg-surface inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-extrabold tabular-nums',
+        compact && 'px-1.5',
         className,
       )}
     >
       <TrendingDown aria-hidden="true" className="size-3 shrink-0" />
-      {locale === 'mk' ? `Намалена −${percent}%` : `Drop −${percent}%`}
+      {compact ? (
+        <>
+          <span className="sr-only">{mk ? 'Намалена ' : 'Drop '}</span>−{percent}%
+        </>
+      ) : mk ? (
+        `Намалена −${percent}%`
+      ) : (
+        `Drop −${percent}%`
+      )}
     </span>
   )
 }

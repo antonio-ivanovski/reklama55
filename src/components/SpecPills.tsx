@@ -316,6 +316,7 @@ export function SpecLine({
   locale,
   title,
   max,
+  singleLine = false,
   className,
 }: {
   identity: SpecIdentity | null
@@ -324,6 +325,8 @@ export function SpecLine({
   /** Listing title, used to skip repeating an identity already stated there. */
   title?: string | null
   max?: number
+  /** Keeps grid cards to one stable line height instead of wrapping tokens. */
+  singleLine?: boolean
   className?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -357,6 +360,7 @@ export function SpecLine({
   const visible = max ? tokens.slice(0, max) : tokens
   const hidden = max ? tokens.slice(max) : []
   const mk = locale === 'mk'
+  const nowrap = singleLine
 
   const pieces: Array<{ key: string; node: ReactNode }> = []
   if (identity && showIdentityText) {
@@ -369,7 +373,12 @@ export function SpecLine({
           ) : (
             <SubjectVisual slug={identity.slug} size="sm" className="size-3.5" />
           )}
-          <span className="text-ink/85 min-w-0 leading-snug font-bold break-words">
+          <span
+            className={cn(
+              'text-ink/85 min-w-0 leading-snug font-bold',
+              nowrap ? 'truncate whitespace-nowrap' : 'break-words',
+            )}
+          >
             {identity.text}
           </span>
         </span>
@@ -403,8 +412,15 @@ export function SpecLine({
           lang={token.fallback && locale === 'en' ? 'mk' : undefined}
           className="inline-flex min-w-0 items-center gap-1.5"
         >
-          <SpecVisualSlot visual={token.visual} size="inline" />
-          <span className="min-w-0 leading-snug break-words">
+          <span aria-hidden="true" className="inline-flex shrink-0 items-center">
+            <SpecVisualSlot visual={token.visual} size="inline" />
+          </span>
+          <span
+            className={cn(
+              'min-w-0 leading-snug',
+              nowrap ? 'truncate whitespace-nowrap' : 'break-words',
+            )}
+          >
             <span className="sr-only">{token.label}: </span>
             {token.text}
           </span>
@@ -417,12 +433,16 @@ export function SpecLine({
     <div ref={rootRef} className={cn('relative min-w-0', className)}>
       <div
         data-spec-line
-        className="text-ink/85 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] leading-snug font-semibold"
+        data-single-line={nowrap ? 'true' : undefined}
+        className={cn(
+          'text-ink/85 flex min-w-0 items-center gap-x-2 text-[12.5px] leading-snug font-semibold',
+          nowrap ? 'min-h-6 flex-nowrap overflow-hidden' : 'flex-wrap gap-y-1',
+        )}
       >
         {pieces.map((piece, index) => (
           <span key={piece.key} className="inline-flex min-w-0 items-center gap-x-2">
             {index > 0 && (
-              <span aria-hidden="true" className="text-ink/25 select-none">
+              <span aria-hidden="true" className="text-ink/25 shrink-0 select-none">
                 ·
               </span>
             )}

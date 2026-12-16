@@ -154,6 +154,19 @@ describe('AdCard', () => {
     ).not.toBeNull()
   })
 
+  test('keeps card actions grouped and the spec line on a single slot', async () => {
+    await renderAdCard(
+      makeAd({
+        specs: ['2020', '200,000 km', 'Бензин', 'Автоматски', 'Црна'],
+      }),
+    )
+
+    expect(screen.getByRole('button', { name: 'Зачувај оглас: BMW 320d' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Додај во споредба: BMW 320d' })).toBeTruthy()
+    expect(document.querySelector('[data-spec-line][data-single-line="true"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: '+3' })).toBeTruthy()
+  })
+
   test('shows a category illustration fallback when a card has no photo', async () => {
     await renderAdCard(
       makeAd({

@@ -12,7 +12,7 @@ import { cn } from '#/lib/cn'
 import { useDisplayCurrency } from '#/lib/currency'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 import { formatAdAge } from '#/lib/format'
-import { formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
+import { discountPercent, formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
 import { presentAdSpecs } from '#/lib/spec-presentation'
 import { buildSpecView } from '#/lib/spec-visuals'
 
@@ -39,6 +39,9 @@ export function AdCard({
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
   const age = formatAdAge(ad, locale)
+  const discount = discountPercent(ad.price)
+  const hasDiscount = discount !== null && discount > 0
+  const hasStatusCues = ad.badges.company || ad.badges.isNew || ad.badges.urgent
   const pricePerSqm = listingPricePerSqm(ad, enrichment?.specs)
   const pills = presentAdSpecs({ specs: ad.specs }, enrichment, locale)
   const specView = buildSpecView(pills, {
@@ -58,9 +61,10 @@ export function AdCard({
             locale={locale}
             priority={priority}
             adId={ad.id}
+            arrowVariant="card"
             className="size-full"
             frameClassName="size-full"
-            counterClassName="bottom-3 left-3"
+            counterClassName="bottom-2.5 left-2.5"
           />
         ) : (
           <Link
@@ -90,16 +94,16 @@ export function AdCard({
           </Link>
         )}
 
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
+        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-20 flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             {ad.badges.promoted && <AdPromoStamp locale={locale} />}
           </div>
-          <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
+          <div className="pointer-events-auto shrink-0">
             <AdActions ad={ad} locale={locale} variant="card" />
           </div>
         </div>
 
-        <div className="absolute right-3 bottom-3 z-20 max-w-[calc(100%-1.5rem)] origin-bottom-right transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:rotate-0">
+        <div className="absolute right-2.5 bottom-2.5 z-20 max-w-[calc(100%-4.75rem)]">
           <AdPriceTag price={ad.price} locale={locale} displayCurrency={displayCurrency} />
         </div>
       </div>
@@ -127,7 +131,7 @@ export function AdCard({
           </span>
         </div>
 
-        <h3 className="text-ink group-hover:text-cobalt text-[15.5px] leading-snug font-bold tracking-[-0.01em] transition-colors">
+        <h3 className="text-ink group-hover:text-cobalt min-h-[2.75em] text-[15.5px] leading-snug font-bold tracking-[-0.01em] transition-colors">
           <Link
             to="/$locale/ad/$adId"
             params={{ locale, adId: String(ad.id) }}
@@ -142,7 +146,8 @@ export function AdCard({
           tokens={specView.tokens}
           locale={locale}
           title={ad.title}
-          max={3}
+          max={2}
+          singleLine
           className="-mt-0.5"
         />
 
@@ -159,15 +164,19 @@ export function AdCard({
           </p>
         )}
 
-        <div className="text-muted mt-auto flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-1 text-[12px]">
+        <div className="text-muted mt-auto flex min-w-0 flex-nowrap items-center gap-x-2.5 pt-1 text-[12px]">
           {ad.cityName && (
             <span className="inline-flex min-w-0 items-center gap-1">
               <MapPin aria-hidden="true" className="text-cobalt size-3 shrink-0" />
               <span className="truncate">{ad.cityName}</span>
             </span>
           )}
-          <AdDiscountBadge price={ad.price} locale={locale} />
-          <AdStatusStamps badges={ad.badges} locale={locale} />
+          {(hasDiscount || hasStatusCues) && (
+            <span className="ml-auto inline-flex shrink-0 flex-nowrap items-center gap-x-1.5">
+              <AdDiscountBadge price={ad.price} locale={locale} compact />
+              <AdStatusStamps badges={ad.badges} locale={locale} className="flex-nowrap gap-1" />
+            </span>
+          )}
         </div>
       </div>
     </article>

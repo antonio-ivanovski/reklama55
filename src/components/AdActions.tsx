@@ -70,6 +70,7 @@ export function SaveButton({
   const [offerOpen, setOfferOpen] = useState(false)
   const saved = Boolean(store.savedAds[String(ad.id)])
   const withText = showLabel ?? variant === 'detail'
+  const isCard = variant === 'card' && !withText
   const text = saved ? t(locale, 'ad.saved') : t(locale, 'ad.save')
   const removeLabel = locale === 'mk' ? 'Отстрани од зачувани' : 'Remove from saved'
   const addLabel = locale === 'mk' ? 'Зачувај оглас' : 'Save listing'
@@ -120,18 +121,32 @@ export function SaveButton({
           void handleClick()
         }}
         className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
-          withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
-          saved
-            ? 'border-ink bg-butter text-ink'
-            : 'border-line bg-surface/95 text-ink hover:border-ink hover:bg-canvas',
+          'inline-flex shrink-0 items-center justify-center rounded-full font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+          isCard
+            ? cn(
+                'size-11 [@media(hover:hover)]:size-8',
+                saved ? 'bg-butter text-ink' : 'hover:bg-canvas bg-transparent text-ink',
+              )
+            : cn(
+                'border',
+                withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
+                saved
+                  ? 'border-ink bg-butter text-ink'
+                  : 'border-line bg-surface/95 text-ink hover:border-ink hover:bg-canvas',
+              ),
           className,
         )}
       >
         {saved ? (
-          <BookmarkCheck aria-hidden="true" className="size-4 shrink-0" />
+          <BookmarkCheck
+            aria-hidden="true"
+            className={cn('shrink-0', isCard ? 'size-[15px]' : 'size-4')}
+          />
         ) : (
-          <Bookmark aria-hidden="true" className="size-4 shrink-0" />
+          <Bookmark
+            aria-hidden="true"
+            className={cn('shrink-0', isCard ? 'size-[15px]' : 'size-4')}
+          />
         )}
         {withText && <span>{text}</span>}
       </button>
@@ -176,6 +191,7 @@ export function CompareButton({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inCompare = store.compare.some((entry) => entry.id === ad.id)
   const withText = showLabel ?? variant === 'detail'
+  const isCard = variant === 'card' && !withText
   const text = inCompare
     ? locale === 'mk'
       ? 'Во споредба'
@@ -219,15 +235,26 @@ export function CompareButton({
         disabled={!store.hydrated}
         onClick={handleClick}
         className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-full border font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
-          withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
-          inCompare
-            ? 'border-ink bg-ink text-surface'
-            : 'border-line bg-surface/95 text-ink hover:border-ink hover:bg-canvas',
+          'inline-flex shrink-0 items-center justify-center rounded-full font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+          isCard
+            ? cn(
+                'size-11 [@media(hover:hover)]:size-8',
+                inCompare ? 'bg-ink text-surface' : 'hover:bg-canvas bg-transparent text-ink',
+              )
+            : cn(
+                'border',
+                withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
+                inCompare
+                  ? 'border-ink bg-ink text-surface'
+                  : 'border-line bg-surface/95 text-ink hover:border-ink hover:bg-canvas',
+              ),
           className,
         )}
       >
-        <GitCompareArrows aria-hidden="true" className="size-4 shrink-0" />
+        <GitCompareArrows
+          aria-hidden="true"
+          className={cn('shrink-0', isCard ? 'size-[15px]' : 'size-4')}
+        />
         {withText && <span>{text}</span>}
       </button>
       {limitHit && (
@@ -257,8 +284,16 @@ export function AdActions({
   className?: string
 }) {
   const showLabel = variant === 'detail'
+  const isCard = variant === 'card'
   return (
-    <div className={cn('inline-flex items-center gap-1.5', className)}>
+    <div
+      className={cn(
+        isCard
+          ? 'border-ink/10 bg-surface/90 shadow-card inline-flex items-center rounded-full border p-0.5 backdrop-blur-sm'
+          : 'inline-flex items-center gap-1.5',
+        className,
+      )}
+    >
       <SaveButton ad={ad} locale={locale} variant={variant} showLabel={showLabel} />
       {variant !== 'detail' && (
         <AdPriceAlertBell

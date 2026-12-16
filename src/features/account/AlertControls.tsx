@@ -428,19 +428,32 @@ export function AdPriceAlertBell({
           setOpen((current) => !current)
         }}
         className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
-          variant === 'card' ? 'size-10' : 'size-9',
-          active
-            ? 'border-ink bg-butter text-ink shadow-tag'
-            : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
+          'inline-flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+          variant === 'card'
+            ? cn(
+                'size-11 [@media(hover:hover)]:size-8',
+                active ? 'bg-butter text-ink' : 'hover:bg-canvas bg-transparent text-ink',
+              )
+            : cn(
+                'size-9 border',
+                active
+                  ? 'border-ink bg-butter text-ink shadow-tag'
+                  : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
+              ),
         )}
       >
         {loading ? (
           <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
         ) : active ? (
-          <BellRing aria-hidden="true" className="size-4 shrink-0" />
+          <BellRing
+            aria-hidden="true"
+            className={cn('shrink-0', variant === 'card' ? 'size-[15px]' : 'size-4')}
+          />
         ) : (
-          <Bell aria-hidden="true" className="size-4 shrink-0" />
+          <Bell
+            aria-hidden="true"
+            className={cn('shrink-0', variant === 'card' ? 'size-[15px]' : 'size-4')}
+          />
         )}
       </button>
       {open && (

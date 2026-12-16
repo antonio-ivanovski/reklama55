@@ -25,6 +25,7 @@
   --radius-card: 0.875rem;
   --radius-tag: 0.75rem;
   --shadow-tag: 3px 3px 0 0 #101417;
+  --shadow-tag-sm: 2px 2px 0 0 #101417;
   --shadow-card: 0 1px 0 0 rgba(16, 20, 23, 0.03), 0 12px 28px -24px rgba(16, 20, 23, 0.22);
   --shadow-lift: 0 2px 0 0 rgba(16, 20, 23, 0.04), 0 20px 42px -28px rgba(16, 20, 23, 0.34);
 

@@ -35,6 +35,7 @@ export function GalleryCarousel({
   thumbnails = false,
   thumbnailSize = 'sm',
   thumbnailsClassName,
+  arrowVariant = 'default',
   arrowClassName,
   counterClassName,
   imageClassName,
@@ -55,6 +56,7 @@ export function GalleryCarousel({
   thumbnails?: boolean
   thumbnailSize?: 'sm' | 'md'
   thumbnailsClassName?: string
+  arrowVariant?: 'default' | 'card'
   arrowClassName?: string
   counterClassName?: string
   imageClassName?: string
@@ -126,7 +128,7 @@ export function GalleryCarousel({
       aria-roledescription="carousel"
       aria-label={title}
       onKeyDown={onRootKeyDown}
-      className={cn('group flex min-w-0 flex-col', className)}
+      className={cn('group group/gallery flex min-w-0 flex-col', className)}
     >
       <div
         className={cn('relative w-full overflow-hidden', frameClassName)}
@@ -191,12 +193,14 @@ export function GalleryCarousel({
               direction="prev"
               onClick={() => step(-1)}
               label={prevLabel}
+              variant={arrowVariant}
               className={arrowClassName}
             />
             <GalleryArrow
               direction="next"
               onClick={() => step(1)}
               label={nextLabel}
+              variant={arrowVariant}
               className={arrowClassName}
             />
           </>
