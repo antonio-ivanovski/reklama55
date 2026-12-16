@@ -1,4 +1,3 @@
-import { createOpenCode } from '@opencode/ai-sdk-provider'
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -19,15 +18,24 @@ import {
 import { prepareAgentHistory } from './history.server'
 import { buildAgentSystemPrompt } from './prompt.server'
 import { readBoundedText } from './request-body.server'
+import {
+  AGENT_MAX_TOOL_STEPS,
+  AGENT_MODEL,
+  AGENT_REASONING,
+  buildAgentRuntimeTelemetry,
+  createAgentProvider,
+  createAgentToolCallGuard,
+  extractOpenCodeUsage,
+  getAgentRuntimePolicy,
+  guardAgentTools,
+  planAgentRuntimeStep,
+} from './runtime.server'
 import { createAgentTools } from './tools.server'
 
-export const AGENT_MODEL = 'deepseek-v4.1-flash'
-export const AGENT_REASONING = 'low' as const
-const AGENT_USER_AGENT = 'reklama55-agent/1.0'
+export { AGENT_MAX_TOOL_STEPS, AGENT_MODEL, AGENT_REASONING }
+
 const MAX_BODY_CHARS = 96_000
 const MAX_BODY_BYTES = 96_000
-const MAX_OUTPUT_TOKENS = 1_400
-export const AGENT_MAX_TOOL_STEPS = 8
 
 function jsonResponse(body: unknown, status: number, headers?: HeadersInit): Response {
   const merged = new Headers(headers)
@@ -44,10 +52,6 @@ function errorResponse(
   headers?: HeadersInit,
 ): Response {
   return jsonResponse({ error: { code, message, retryable } }, status, headers)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isSameOriginRequest(request: Request): boolean {
@@ -130,28 +134,6 @@ function safeErrorName(error: unknown): string {
   return typeof error === 'string' ? error.slice(0, 60) : 'unknown'
 }
 
-function extractOpenCodeUsage(providerMetadata: unknown): Record<string, unknown> | undefined {
-  if (!isRecord(providerMetadata)) return undefined
-  const opencode = providerMetadata.opencode
-  if (!isRecord(opencode)) return undefined
-  const usage = opencode.usage
-  if (!isRecord(usage)) return undefined
-  return {
-    ...(typeof usage.cost === 'number' ? { cost: usage.cost } : {}),
-    ...(typeof usage.listCost === 'number' ? { listCost: usage.listCost } : {}),
-    ...(typeof usage.billingSource === 'string' ? { billingSource: usage.billingSource } : {}),
-    ...(typeof usage.allowance === 'number' ? { allowance: usage.allowance } : {}),
-    ...(isRecord(usage.tokens)
-      ? {
-          tokens: {
-            ...(typeof usage.tokens.input === 'number' ? { input: usage.tokens.input } : {}),
-            ...(typeof usage.tokens.output === 'number' ? { output: usage.tokens.output } : {}),
-          },
-        }
-      : {}),
-  }
-}
-
 export async function handleAgentChatRequest(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'POST') {
     return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use POST.', false, { Allow: 'POST' })
@@ -190,7 +172,9 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
   }
   const { conversationId, locale, context, messages } = parsed.value
   const requestId = request.headers.get('x-request-id')?.slice(0, 80) ?? crypto.randomUUID()
-  const tools = createAgentTools(locale)
+  const policy = getAgentRuntimePolicy('interactive')
+  const toolCallGuard = createAgentToolCallGuard(policy.maxServerToolCalls)
+  const tools = guardAgentTools(createAgentTools(locale), toolCallGuard)
   let modelMessages
   try {
     modelMessages = await convertToModelMessages(messages, {
@@ -201,39 +185,31 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
     return errorResponse(400, 'INVALID_MESSAGES', 'Conversation messages could not be converted.')
   }
 
-  const opencode = createOpenCode({
-    apiKey,
-    headers: { 'User-Agent': AGENT_USER_AGENT },
-  })
+  const opencode = createAgentProvider(apiKey)
   const streamErrorMessage =
     locale === 'mk'
       ? 'Асистентот е привремено недостапен. Обиди се повторно.'
       : 'The assistant is temporarily unavailable. Try again.'
+  const startedAt = Date.now()
 
   try {
     const result = streamText({
-      model: opencode.go(AGENT_MODEL),
+      model: opencode.go(policy.model),
       instructions: buildAgentSystemPrompt({ locale, context }),
       messages: modelMessages,
       tools,
-      stopWhen: stepCountIs(AGENT_MAX_TOOL_STEPS),
+      stopWhen: stepCountIs(policy.maxSteps),
       // Reserve the last step for a final text answer even if the model still
       // wants another tool call (for example after a complex filter lookup).
       prepareStep: ({ stepNumber }) =>
-        stepNumber >= AGENT_MAX_TOOL_STEPS - 1 ? { toolChoice: 'none' } : {},
-      reasoning: AGENT_REASONING,
+        planAgentRuntimeStep({ policy, guard: toolCallGuard, stepNumber }),
+      reasoning: policy.reasoning,
       providerOptions: { opencode: { sessionId: conversationId } },
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
-      toolCallConcurrency: 2,
-      maxRetries: 1,
+      maxOutputTokens: policy.maxOutputTokens,
+      toolCallConcurrency: policy.toolCallConcurrency,
+      maxRetries: policy.maxRetries,
       abortSignal: request.signal,
-      timeout: {
-        totalMs: 60_000,
-        stepMs: 30_000,
-        firstChunkMs: 20_000,
-        chunkMs: 15_000,
-        toolMs: 20_000,
-      },
+      timeout: policy.timeout,
       onError: ({ error }) => {
         console.error(
           JSON.stringify({
@@ -248,8 +224,8 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
           JSON.stringify({
             message: 'agent chat finished',
             requestId,
-            model: AGENT_MODEL,
-            reasoning: AGENT_REASONING,
+            model: policy.model,
+            reasoning: policy.reasoning,
             steps: event.stepNumber + 1,
             finishReason: event.finishReason,
             usage: {
@@ -258,6 +234,11 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
               totalTokens: event.usage.totalTokens ?? null,
             },
             opencodeUsage: extractOpenCodeUsage(event.providerMetadata) ?? null,
+            ...buildAgentRuntimeTelemetry({
+              toolCalls: event.toolCalls.length,
+              guard: toolCallGuard,
+              elapsedMs: Date.now() - startedAt,
+            }),
           }),
         )
       },
