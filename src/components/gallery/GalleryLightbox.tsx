@@ -4,15 +4,24 @@ import { useRef, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
 import { GalleryArrow } from '#/components/gallery/GalleryParts'
+import { GallerySlideStack } from '#/components/gallery/GallerySlide'
 import { GalleryThumbnails } from '#/components/gallery/GalleryThumbnails'
-import { ProgressiveImage } from '#/components/gallery/ProgressiveImage'
-import { clampGalleryIndex, useSwipeNavigation } from '#/components/gallery/use-gallery'
+import {
+  clampGalleryIndex,
+  useSwipeNavigation,
+  type GalleryDirection,
+} from '#/components/gallery/use-gallery'
 import type { AdImageSet, Locale } from '#/lib/domain'
+import { imageVariantUrl } from '#/lib/images'
+import { isSaveDataEnabled, usePreloadImages, type LoadedImageCache } from '#/lib/use-image-upgrade'
 import { useModalBehavior } from '#/lib/use-modal'
 
 export function GalleryLightbox({
   images,
   index,
+  previousIndex = null,
+  direction = 'none',
+  cache,
   onIndexChange,
   title,
   locale,
@@ -20,23 +29,37 @@ export function GalleryLightbox({
 }: {
   images: AdImageSet[]
   index: number
-  onIndexChange: (index: number) => void
+  previousIndex?: number | null
+  direction?: GalleryDirection
+  cache?: LoadedImageCache
+  onIndexChange: (index: number, direction?: GalleryDirection) => void
   title: string
   locale: Locale
   onClose: () => void
 }) {
   const containerRef = useModalBehavior(true, onClose)
-  const loadedBigRef = useRef<Set<string>>(new Set())
+  const fallbackCache = useRef<Set<string>>(new Set())
+  const loadedBigRef = cache ?? fallbackCache
   const total = images.length
   const safeIndex = clampGalleryIndex(index, total)
   const active = images[safeIndex]
 
   function go(delta: number) {
     if (total < 2) return
-    onIndexChange((safeIndex + delta + total) % total)
+    onIndexChange((safeIndex + delta + total) % total, delta > 0 ? 'next' : 'prev')
   }
 
   const swipe = useSwipeNavigation(go, total > 1)
+
+  const neighborUrls: string[] = []
+  if (active && total > 1) {
+    for (const offset of [1, -1]) {
+      const neighbor = images[(safeIndex + offset + total) % total]
+      if (!neighbor || neighbor.big === active.big) continue
+      neighborUrls.push(imageVariantUrl(neighbor, 'medium'), neighbor.big)
+    }
+  }
+  usePreloadImages(neighborUrls, !isSaveDataEnabled(), loadedBigRef)
 
   if (!active) return null
 
@@ -102,10 +125,11 @@ export function GalleryLightbox({
             />
           )}
           <div className="relative h-full w-full overflow-hidden rounded-xl bg-black/40">
-            <ProgressiveImage
-              key={active.big}
-              lowSrc={active.small}
-              highSrc={active.big}
+            <GallerySlideStack
+              images={images}
+              activeIndex={safeIndex}
+              previousIndex={previousIndex}
+              direction={direction}
               alt={total > 1 ? `${title} — ${safeIndex + 1}` : title}
               enabled
               fit="contain"
@@ -129,7 +153,9 @@ export function GalleryLightbox({
             <GalleryThumbnails
               images={images}
               activeIndex={safeIndex}
-              onSelect={onIndexChange}
+              onSelect={(nextIndex) => {
+                onIndexChange(nextIndex, nextIndex > safeIndex ? 'next' : 'prev')
+              }}
               locale={locale}
               tone="dark"
               size="md"

@@ -26,6 +26,7 @@ export function AdGallery({ images, title, locale, categoryId, categoryName }: A
       title={title}
       locale={locale}
       priority
+      preloadNeighbors
       className="gap-3"
       frameClassName="rounded-card border-line bg-ink aspect-[4/3] overflow-hidden border sm:aspect-[16/10]"
       fit="contain"

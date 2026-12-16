@@ -5,13 +5,17 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { GalleryLightbox } from '#/components/gallery/GalleryLightbox'
 import { GalleryArrow, GalleryCounter } from '#/components/gallery/GalleryParts'
+import { GallerySlideStack } from '#/components/gallery/GallerySlide'
 import { GalleryThumbnails } from '#/components/gallery/GalleryThumbnails'
-import { ProgressiveImage } from '#/components/gallery/ProgressiveImage'
-import { useGalleryState, useSwipeNavigation } from '#/components/gallery/use-gallery'
+import {
+  useGalleryState,
+  useSwipeNavigation,
+  type GalleryDirection,
+} from '#/components/gallery/use-gallery'
 import { cn } from '#/lib/cn'
 import type { AdImageSet, Locale } from '#/lib/domain'
 import { imageVariantUrl } from '#/lib/images'
-import { isSaveDataEnabled, useNearViewport } from '#/lib/use-image-upgrade'
+import { isSaveDataEnabled, useNearViewport, usePreloadImages } from '#/lib/use-image-upgrade'
 
 const LIGHTBOX_BUTTON_CLASS = 'absolute inset-0 z-[1] block cursor-zoom-in text-left'
 
@@ -19,13 +23,15 @@ const LIGHTBOX_BUTTON_CLASS = 'absolute inset-0 z-[1] block cursor-zoom-in text-
  * Shared carousel used by search rows, ad cards and the ad detail gallery.
  * Every slide paints the fast `medium` preview first and lazily crossfades in
  * the best available `big` variant once it nears the viewport and finishes
- * loading; the lightbox upgrades `small` to `big` on explicit open.
+ * loading. Adjacent previews are preloaded, and the detail/lightbox surfaces
+ * also preload adjacent full-res slides so next/prev paints without a flash.
  */
 export function GalleryCarousel({
   images,
   title,
   locale,
   priority = false,
+  preloadNeighbors = false,
   adId,
   className,
   frameClassName,
@@ -46,6 +52,8 @@ export function GalleryCarousel({
   title: string
   locale: Locale
   priority?: boolean
+  /** Also preload adjacent full-res slides (used by the ad detail gallery). */
+  preloadNeighbors?: boolean
   /** When set, the main slide links to the ad instead of opening the lightbox. */
   adId?: number
   className?: string
@@ -64,15 +72,28 @@ export function GalleryCarousel({
   children?: ReactNode
 }) {
   const total = images.length
-  const { index, setIndex, go, handleKeyDown } = useGalleryState(total)
+  const { index, previousIndex, direction, setIndex, go, handleKeyDown, resetTransition } =
+    useGalleryState(total)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const loadedBigRef = useRef<Set<string>>(new Set())
   const { ref: rootRef, near } = useNearViewport(priority)
   const activeIndex = Math.min(index, Math.max(0, total - 1))
   const current = images[activeIndex]
+  const upgradeEnabled = near && !isSaveDataEnabled()
   const swipe = useSwipeNavigation((delta) => {
     go(delta)
   }, total > 1)
+
+  const neighborUrls: string[] = []
+  if (upgradeEnabled && current && total > 1) {
+    for (const offset of [1, -1]) {
+      const neighbor = images[(activeIndex + offset + total) % total]
+      if (!neighbor || neighbor.big === current.big) continue
+      neighborUrls.push(imageVariantUrl(neighbor, 'medium'))
+      if (preloadNeighbors) neighborUrls.push(neighbor.big)
+    }
+  }
+  usePreloadImages(neighborUrls, upgradeEnabled, loadedBigRef)
 
   if (!current) return null
 
@@ -90,8 +111,8 @@ export function GalleryCarousel({
         ? `Отвори слика: ${title}`
         : `Open photo: ${title}`
 
-  function select(next: number) {
-    setIndex(next)
+  function select(next: number, nextDirection?: GalleryDirection) {
+    setIndex(next, nextDirection)
   }
 
   function step(delta: number) {
@@ -103,13 +124,24 @@ export function GalleryCarousel({
     handleKeyDown(event)
   }
 
-  const upgradeEnabled = near && !isSaveDataEnabled()
+  function openLightbox() {
+    resetTransition()
+    setLightboxOpen(true)
+  }
+
+  function closeLightbox() {
+    resetTransition()
+    setLightboxOpen(false)
+  }
+
+  const slideAlt = total > 1 ? `${title} — ${activeIndex + 1}` : title
   const slide = (
-    <ProgressiveImage
-      key={current.big}
-      lowSrc={imageVariantUrl(current, 'medium')}
-      highSrc={current.big}
-      alt={total > 1 ? `${title} — ${activeIndex + 1}` : title}
+    <GallerySlideStack
+      images={images}
+      activeIndex={activeIndex}
+      previousIndex={previousIndex}
+      direction={direction}
+      alt={slideAlt}
       enabled={upgradeEnabled}
       fit={fit}
       priority={priority}
@@ -162,9 +194,7 @@ export function GalleryCarousel({
         ) : (
           <button
             type="button"
-            onClick={() => {
-              setLightboxOpen(true)
-            }}
+            onClick={openLightbox}
             aria-label={viewLabel}
             className={LIGHTBOX_BUTTON_CLASS}
           >
@@ -224,10 +254,13 @@ export function GalleryCarousel({
         <GalleryLightbox
           images={images}
           index={activeIndex}
+          previousIndex={previousIndex}
+          direction={direction}
+          cache={loadedBigRef}
           onIndexChange={select}
           title={title}
           locale={locale}
-          onClose={() => setLightboxOpen(false)}
+          onClose={closeLightbox}
         />
       )}
     </div>

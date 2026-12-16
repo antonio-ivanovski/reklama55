@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
+export type GalleryDirection = 'next' | 'prev' | 'none'
+
 export function clampGalleryIndex(index: number, total: number): number {
   if (total < 1) return 0
   return Math.max(0, Math.min(index, total - 1))
@@ -7,26 +9,47 @@ export function clampGalleryIndex(index: number, total: number): number {
 
 /**
  * Shared carousel state: clamped index, wrap-around navigation and keyboard
- * arrow handling. Keeps the active index consistent when images change.
+ * arrow handling. Keeps the active index consistent when images change and
+ * records the outgoing slide + direction for a flash-free transition.
  */
 export function useGalleryState(total: number, initialIndex = 0) {
   const [rawIndex, setRawIndex] = useState(() => clampGalleryIndex(initialIndex, total))
+  const [transition, setTransition] = useState<{
+    previousIndex: number | null
+    direction: GalleryDirection
+  }>({ previousIndex: null, direction: 'none' })
   const index = clampGalleryIndex(rawIndex, total)
 
   const setIndex = useCallback(
-    (next: number) => {
-      setRawIndex(clampGalleryIndex(next, total))
+    (next: number, direction?: GalleryDirection) => {
+      const target = clampGalleryIndex(next, total)
+      if (target === index) return
+      setTransition({
+        previousIndex: index,
+        direction: direction ?? (target > index ? 'next' : 'prev'),
+      })
+      setRawIndex(target)
     },
-    [total],
+    [index, total],
   )
 
   const go = useCallback(
     (delta: number) => {
       if (total < 2) return
-      setRawIndex((Math.min(index, total - 1) + delta + total) % total)
+      const target = (Math.min(index, total - 1) + delta + total) % total
+      if (target === index) return
+      setTransition({
+        previousIndex: index,
+        direction: delta > 0 ? 'next' : 'prev',
+      })
+      setRawIndex(target)
     },
     [index, total],
   )
+
+  const resetTransition = useCallback(() => {
+    setTransition({ previousIndex: null, direction: 'none' })
+  }, [])
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (total < 2) return
@@ -39,7 +62,15 @@ export function useGalleryState(total: number, initialIndex = 0) {
     }
   }
 
-  return { index, setIndex, go, handleKeyDown }
+  return {
+    index,
+    previousIndex: transition.previousIndex,
+    direction: transition.direction,
+    setIndex,
+    go,
+    handleKeyDown,
+    resetTransition,
+  }
 }
 
 /**

@@ -11,6 +11,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
+import { AdGallery } from '#/components/AdGallery'
 import { AdDiscountBadge, AdStatusStamps } from '#/components/AdStamps'
 import { ListingRow } from '#/components/ListingRow'
 import { RowGallery } from '#/components/RowGallery'
@@ -97,10 +98,13 @@ describe('RowGallery', () => {
     render(<RowGallery images={images} title="Тест оглас" locale="mk" priority />)
 
     expect(screen.getByText('1 / 2')).toBeTruthy()
-    const firstPreview = screen.getByAltText('Тест оглас — 1')
-    expect(firstPreview.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
-    expect(firstPreview.getAttribute('srcset')).toBeNull()
+    const firstSlide = screen.getByRole('img', { name: 'Тест оглас — 1' })
+    const firstPreview = firstSlide.querySelector('img')
+    expect(firstPreview?.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
+    expect(firstPreview?.getAttribute('srcset')).toBeNull()
+    expect(firstPreview?.getAttribute('alt')).toBe('')
     expect(MockImage.created).toContain('https://reklama5.mk/photos/big/a.jpg')
+    expect(MockImage.created).toContain('https://reklama5.mk/photos/medium/b.jpg')
     await waitFor(() => {
       expect(
         document.querySelector('img[src="https://reklama5.mk/photos/big/a.jpg"]'),
@@ -109,8 +113,15 @@ describe('RowGallery', () => {
 
     await user.click(screen.getByRole('button', { name: 'Следна слика' }))
     expect(screen.getByText('2 / 2')).toBeTruthy()
-    const secondPreview = screen.getByAltText('Тест оглас — 2')
-    expect(secondPreview.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/b.jpg')
+    const secondSlide = screen.getByRole('img', { name: 'Тест оглас — 2' })
+    const secondPreview = secondSlide.querySelector('img')
+    expect(secondPreview?.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/b.jpg')
+    expect(secondSlide.parentElement?.className).toContain('motion-safe:animate-gallery-next')
+    const outgoing = secondSlide.parentElement?.previousElementSibling
+    expect(outgoing?.getAttribute('aria-hidden')).toBe('true')
+    expect(
+      outgoing?.querySelector('img[src="https://reklama5.mk/photos/big/a.jpg"]'),
+    ).not.toBeNull()
     await waitFor(() => {
       expect(
         document.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]'),
@@ -124,6 +135,30 @@ describe('RowGallery', () => {
     await waitFor(() => {
       expect(dialog.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]')).not.toBeNull()
     })
+  })
+
+  test('detail gallery preloads adjacent full-res slides so next/prev paints immediately', async () => {
+    const user = userEvent.setup()
+    render(<AdGallery images={images} title="Тест оглас" locale="mk" />)
+
+    expect(MockImage.created).toContain('https://reklama5.mk/photos/medium/b.jpg')
+    expect(MockImage.created).toContain('https://reklama5.mk/photos/big/b.jpg')
+    await waitFor(() => {
+      expect(
+        document.querySelector('img[src="https://reklama5.mk/photos/big/a.jpg"]'),
+      ).not.toBeNull()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Следна слика' }))
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+    expect(document.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]')).not.toBeNull()
+    const active = screen.getByRole('img', { name: 'Тест оглас — 2' }).parentElement
+    expect(active?.className).toContain('motion-safe:animate-gallery-next')
+    expect(
+      active?.previousElementSibling?.querySelector(
+        'img[src="https://reklama5.mk/photos/big/a.jpg"]',
+      ),
+    ).not.toBeNull()
   })
 
   test('defers the full-res preload until the gallery nears the viewport', async () => {
@@ -176,9 +211,12 @@ describe('RowGallery', () => {
     })
     try {
       render(<RowGallery images={images} title="Тест оглас" locale="mk" />)
-      expect(screen.getByAltText('Тест оглас — 1').getAttribute('src')).toBe(
-        'https://reklama5.mk/photos/medium/a.jpg',
-      )
+      expect(
+        screen
+          .getByRole('img', { name: 'Тест оглас — 1' })
+          .querySelector('img')
+          ?.getAttribute('src'),
+      ).toBe('https://reklama5.mk/photos/medium/a.jpg')
       await act(async () => {
         await Promise.resolve()
       })
@@ -245,6 +283,7 @@ describe('RowGallery', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Галерија — Тест оглас' })
     expect(within(dialog).getByText('1 / 2')).toBeTruthy()
+    expect(MockImage.created).toContain('https://reklama5.mk/photos/big/b.jpg')
     await user.click(within(dialog).getByRole('button', { name: 'Следна слика' }))
     expect(within(dialog).getByText('2 / 2')).toBeTruthy()
 

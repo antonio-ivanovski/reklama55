@@ -143,9 +143,11 @@ describe('AdCard', () => {
     await renderAdCard(ad, undefined, true)
 
     expect(screen.getByText('1 / 2')).toBeTruthy()
-    const firstPreview = screen.getByAltText('BMW 320d — 1')
-    expect(firstPreview.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
-    expect(firstPreview.getAttribute('srcset')).toBeNull()
+    const firstPreview = screen
+      .getByRole('img', { name: 'BMW 320d — 1', hidden: true })
+      .querySelector('img')
+    expect(firstPreview?.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
+    expect(firstPreview?.getAttribute('srcset')).toBeNull()
     expect(screen.getByRole('link', { name: 'BMW 320d' }).getAttribute('href')).toBe('/mk/ad/501')
     await waitFor(() => {
       expect(MockImage.created).toContain('https://reklama5.mk/photos/big/a.jpg')
@@ -156,8 +158,10 @@ describe('AdCard', () => {
 
     await user.click(screen.getByRole('button', { name: 'Следна слика' }))
     expect(screen.getByText('2 / 2')).toBeTruthy()
-    const secondPreview = screen.getByAltText('BMW 320d — 2')
-    expect(secondPreview.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/b.jpg')
+    const secondPreview = screen
+      .getByRole('img', { name: 'BMW 320d — 2', hidden: true })
+      .querySelector('img')
+    expect(secondPreview?.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/b.jpg')
     await waitFor(() => {
       expect(MockImage.created).toContain('https://reklama5.mk/photos/big/b.jpg')
       expect(
@@ -172,9 +176,9 @@ describe('AdCard', () => {
 
     expect(screen.queryByRole('button', { name: 'Следна слика' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Претходна слика' })).toBeNull()
-    const image = screen.getByAltText('BMW 320d')
-    expect(image.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
-    expect(image.getAttribute('srcset')).toBeNull()
+    const image = screen.getByRole('img', { name: 'BMW 320d', hidden: true }).querySelector('img')
+    expect(image?.getAttribute('src')).toBe('https://reklama5.mk/photos/medium/a.jpg')
+    expect(image?.getAttribute('srcset')).toBeNull()
     await waitFor(() => {
       expect(MockImage.created).toContain('https://reklama5.mk/photos/big/a.jpg')
     })

@@ -1,18 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 
-type LoadedImageCache = { current: Set<string> | null }
+export type LoadedImageCache = { current: Set<string> | null }
+
+function decodeImage(image: HTMLImageElement): Promise<void> {
+  if (typeof image.decode !== 'function') return Promise.resolve()
+  return image.decode().catch(() => undefined)
+}
+
+function afterDecode(image: HTMLImageElement, run: () => void) {
+  void (async () => {
+    await decodeImage(image)
+    run()
+  })()
+}
 
 /**
  * Preloads a full-res image in the background when enabled. Returns true only
- * after that exact URL finished loading (or is already in the optional session
- * cache), so low-res stays visible until then.
+ * after that exact URL finished loading and decoding (or is already in the
+ * optional session cache), so low-res stays visible until then.
  */
 export function usePreloadedImage(
   src: string | null,
   enabled: boolean,
   cache?: LoadedImageCache,
 ): boolean {
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
+  const cached = Boolean(src && enabled && cache?.current?.has(src))
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(() => (cached ? src : null))
 
   useEffect(() => {
     if (!src || !enabled || cache?.current?.has(src)) return undefined
@@ -20,9 +33,11 @@ export function usePreloadedImage(
     const image = new Image()
     image.decoding = 'async'
     const onLoad = () => {
-      if (cancelled) return
-      cache?.current?.add(src)
-      setLoadedSrc(src)
+      afterDecode(image, () => {
+        if (cancelled) return
+        cache?.current?.add(src)
+        setLoadedSrc(src)
+      })
     }
     const onError = () => {
       if (!cancelled) setLoadedSrc((current) => (current === src ? null : current))
@@ -40,6 +55,39 @@ export function usePreloadedImage(
   if (!src || !enabled) return false
   if (cache?.current?.has(src)) return true
   return loadedSrc === src
+}
+
+/**
+ * Warms up a set of photo URLs (previews and/or full-res slides) in the
+ * background and records decoded URLs in the shared cache. Used for adjacent
+ * carousel/lightbox slides so the next click paints immediately.
+ */
+export function usePreloadImages(
+  urls: readonly (string | null | undefined)[],
+  enabled: boolean,
+  cache?: LoadedImageCache,
+) {
+  const key = Array.from(new Set(urls.filter((url): url is string => Boolean(url)))).join('\n')
+
+  useEffect(() => {
+    if (!enabled || !key) return undefined
+    let cancelled = false
+    for (const src of key.split('\n')) {
+      if (cache?.current?.has(src)) continue
+      const image = new Image()
+      image.decoding = 'async'
+      const onLoad = () => {
+        afterDecode(image, () => {
+          if (!cancelled) cache?.current?.add(src)
+        })
+      }
+      image.addEventListener('load', onLoad, { once: true })
+      image.src = src
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [key, enabled, cache])
 }
 
 /**

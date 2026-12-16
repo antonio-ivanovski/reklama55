@@ -290,15 +290,19 @@ Behaviour:
    the full-res (`big`) primary image with low fetch priority; upgrade the displayed image with a
    short opacity fade, keeping low-res as fallback. Never block rendering on full-res; cancel on
    unmount.
-3. Other slides show low-res previews initially. When the user navigates the carousel or opens
-   the lightbox, load the active slide’s `big` image with low-res placeholder and preload adjacent
-   low-res; preload big only for the active/next slide on demand.
+3. Other slides show low-res previews initially. When the user navigates the carousel, keep the
+   outgoing slide visible underneath while the incoming slide fades/slides in with a minimal
+   directional transition (respecting reduced motion); preload adjacent `medium` previews so the
+   next/prev click never flashes a loading placeholder. Detail galleries and the lightbox also
+   preload adjacent `big` slides; rows/cards upgrade the active slide on demand. Visual images use
+   empty `alt` text (preventing browser loading-placeholder text flashes) while the wrapper exposes
+   the accessible image name.
 4. **Row carousel:** arrows, keyboard Left/Right when gallery focused, clickable thumbnails; index
    state resets per ad; `aria-label` per control; image alt: title + position.
 5. **Lightbox/dialog:** full-screen (mobile) or large modal (desktop) with all images, next/prev,
    keyboard arrows/Esc, thumbnail strip, counter, focus trap and restore focus, body scroll lock.
-   Use an accessible dialog primitive matching the design tokens. Lazy-load big slides on open;
-   cache loaded images during the lightbox session.
+   Use an accessible dialog primitive matching the design tokens. Lazy-load big slides on open and
+   preload adjacent slides; share the decoded-image cache with the carousel during the session.
 6. Row thumbnail strip uses `small`, not big; `big` is never rendered for every thumbnail at once.
 7. If `images[]` has one image: no arrows, badge optional. Zero images: placeholder, no lightbox.
 8. Save-data hint: when `navigator.connection?.saveData` is true, skip automatic full-res upgrade
@@ -362,10 +366,12 @@ Search responses do not return descriptions or full `adProperties`. Implementati
   via aspect-ratio wrappers.
 - Images: list rows/cards paint the fast `medium` preview immediately and progressively crossfade in
   `big` (the largest upstream variant) once near the viewport and loaded, with low fetch priority for
-  upgrades, no `big` images in DOM before upgrade and Save-Data skipping upgrades; compact thumbnails
+  upgrades, no `big` images in DOM before upgrade and Save-Data skipping upgrades; adjacent previews
+  are preloaded and prev/next keeps the outgoing slide under a short reduced-motion-aware
+  fade/slide, with detail/lightbox additionally preloading adjacent `big` slides; compact thumbnails
   and legacy fallbacks use responsive `srcset` with measured widths via `imageSrcSet`; gallery
-  thumbnail strips defer `small`/`medium` sources until near the viewport; `alt` meaningful;
-  lightbox focus trap/restore; 44px hit targets.
+  thumbnail strips defer `small`/`medium` sources until near the viewport; accessible image names
+  live on wrappers (visual `<img>` uses empty `alt`); lightbox focus trap/restore; 44px hit targets.
 - Deferred work and payloads: `PriceContextCard` fetches only near the viewport (300px margin, plus
   an explicit show-estimate fallback); similar ads load separately from the ad shell; hub/search
   page loaders skip SSR row enrichment and duplicated `items`; heavy routes (`search`, `ad`,

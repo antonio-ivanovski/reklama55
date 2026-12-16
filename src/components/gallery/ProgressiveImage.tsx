@@ -1,11 +1,11 @@
 import { cn } from '#/lib/cn'
-import { usePreloadedImage } from '#/lib/use-image-upgrade'
-
-type LoadedImageCache = { current: Set<string> | null }
+import { usePreloadedImage, type LoadedImageCache } from '#/lib/use-image-upgrade'
 
 /**
  * Two-stage photo: paints the low-res preview immediately and fades in the
- * full-res image only after it has preloaded completely.
+ * full-res image once it finished loading and decoding. Visual images use
+ * empty `alt` text so browsers never paint a broken/loading alt-text panel
+ * over the outgoing slide; the wrapper exposes the accessible image name.
  */
 export function ProgressiveImage({
   lowSrc,
@@ -34,12 +34,17 @@ export function ProgressiveImage({
   const loaded = usePreloadedImage(sameSource ? null : highSrc, enabled && !sameSource, cache)
 
   return (
-    <span className={cn('absolute inset-0 block overflow-hidden', className)}>
+    <span
+      role={alt ? 'img' : undefined}
+      aria-label={alt || undefined}
+      aria-hidden={alt ? undefined : true}
+      className={cn('absolute inset-0 block overflow-hidden', className)}
+    >
       <img
         src={lowSrc}
-        alt={alt}
+        alt=""
         loading={priority ? 'eager' : 'lazy'}
-        decoding="async"
+        decoding="sync"
         fetchPriority={priority ? 'high' : 'auto'}
         className={baseImageClass}
       />
@@ -48,7 +53,7 @@ export function ProgressiveImage({
           src={highSrc}
           alt=""
           aria-hidden="true"
-          decoding="async"
+          decoding="sync"
           fetchPriority="low"
           className={cn('animate-image-in', baseImageClass)}
         />
