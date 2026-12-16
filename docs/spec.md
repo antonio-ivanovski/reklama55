@@ -42,10 +42,10 @@ Macedonian is the default UI language; English is secondary.
 
 **Out / deferred:**
 
-- **Worker Cron Triggers and other background jobs.** Lazy caching replaces taxonomy refresh jobs.
-  Scheduled price snapshots and background saved-search alert checks do not run.
-- **Web Push alerts** (which would depend on scheduled jobs). Saved searches exist; there are no
-  push notifications or background new-listing alerts.
+- **General background jobs.** Only opt-in alert checks, delivery and cleanup run on a schedule.
+  Lazy caching replaces taxonomy refresh jobs.
+- **Web Push alerts and historical price tracking.** Keep only the latest observed price for
+  comparisons and the change shown in a notification.
 - Payments/premium promotion, social OAuth login, native apps, full-catalog search index, map
   search, real-time chat, and browser E2E/visual-regression suites.
 - Account deletion at Reklama5 links to the official site and is not handled by this experiment.
@@ -325,7 +325,7 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   tests and manual API + browser checks; see `docs/security.md` and `docs/upstream-api.md`.
 - **Not run in CI:** WebMCP evaluation cases in `docs/webmcp/evals.json` require an external
   evaluation setup. There is no production hosting guarantee for this experiment.
-- **Deferred:** Worker Cron Triggers/background jobs, price snapshots, Web Push/saved-search alerts.
+- **Deferred:** Web Push and historical price tracking.
 - See `docs/plan.md` for engineering notes, `docs/api.md` for the public API/MCP, and
   `docs/security.md` for security controls and CSP limitations (`'unsafe-inline'` scripts/styles for
   Start hydration/JSON-LD/inline styles).

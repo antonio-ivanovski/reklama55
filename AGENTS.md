@@ -40,8 +40,9 @@ secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` and repository variable
 (supplies `VITE_SITE_URL`). Committed config uses placeholders only. Local dev/preview need no
 Docker (`dev.enable_containers: false` in `wrangler.jsonc`).
 
-Use Bun for all package operations. Do not add Playwright or browser E2E suites. Do not add cron or
-background jobs.
+Use Bun for all package operations. Do not add Playwright or browser E2E suites. Scheduled work is
+limited to bounded opt-in listing and saved-search alerts, delivery and related cleanup. Never
+crawl the catalog, poll private accounts, or build a price history.
 
 ## Architecture map
 
@@ -188,8 +189,8 @@ background jobs.
   `/post/$adId`) with dynamic schema/upload/draft/preview/edit/delete, profile edit + password
   change. Account deletion/premium payments link to official Reklama5. Account/write actions are
   not exposed via public API/MCP/WebMCP tools.
-- **Deferred/not implemented:** WebMCP eval run in CI (requires external evaluation setup), Worker
-  Cron Triggers, background alert checks, price snapshots, Web Push alerts, payments/premium
+- **Deferred/not implemented:** WebMCP eval run in CI (requires external evaluation setup),
+  historical price tracking, Web Push alerts, payments/premium
   promotion, social OAuth.
 - **Conventions:** imports use `#/` (alias for `src/`). Server-only files end in `.server.ts` when
   they must never reach the client bundle. Account BFF client code uses

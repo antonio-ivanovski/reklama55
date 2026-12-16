@@ -105,7 +105,7 @@ buffers.
 | State dimension | Starting state |
 | --- | --- |
 | Application view / route | `/{locale}/saved` Searches tab. |
-| Loaded entities | `savedSearches`: canonical `SearchUrlState` + user label (e.g. "BMW under 10k" → `{ q: "bmw", priceTo: 10000 }`). No alert/background check jobs. |
+| Loaded entities | `savedSearches`: canonical `SearchUrlState` + user label (e.g. "BMW under 10k" → `{ q: "bmw", priceTo: 10000 }`). Alert subscriptions are private and not exposed to tools. |
 | Local store | Hydrated local store; cross-tab sync so list matches other tabs. |
 | Session / auth | Guest (local-first). |
 | Constraints | Saved search criteria are not edited by the tool; navigation uses the canonical URL. Ambiguous labels require clarification. No background push/checking. |

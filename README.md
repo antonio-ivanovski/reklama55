@@ -167,7 +167,8 @@ Reklama5 client and is not intended for commercial use.
 - PWA offline support is limited to cached static assets/shells plus local saved/compare data;
   illustration and logo SVGs are not precached. CSP still allows `'unsafe-inline'` scripts/styles for
   Start hydration, JSON-LD and React inline styles.
-- There are no Worker Cron Triggers, background alert checks, price snapshots or Web Push alerts.
+- Scheduled work is limited to opted-in listing and saved-search alerts, delivery and cleanup.
+  There is no price history or Web Push.
 
 Original code and documentation in this repository are available under the [MIT License](./LICENSE).
 Reklama5 listings, content and trademarks are not covered by that license; see [NOTICE.md](./NOTICE.md).

@@ -21,8 +21,8 @@ reference in `docs/api.md`; security posture in `docs/security.md`; agent tool s
   `UPSTREAM_TRANSPORT=proxy` with the `REKLAMA5_PROXY` container binding (allowlisted Python
   HTTP/1.1 proxy in a Durable Object-owned `lite` Cloudflare Container). Both transports enforce
   the same allowlist and bounds.
-- **No cron/background jobs:** no scheduled alert checks, price snapshots or Web Push. Web Push
-  alerts and price-drop notifications are deferred.
+- **Bounded scheduled work:** only opt-in public listing and saved-search checks, notification
+  delivery and cleanup. No catalog crawling, historical price tracking or Web Push.
 - **No Playwright/E2E/visual snapshots:** `bun test` + React Testing Library + `happy-dom`, happy
   paths and regressions only.
 - **Accounts and writes are optional features** through the same-origin account server BFF at
@@ -372,8 +372,7 @@ Search responses do not return descriptions or full `adProperties`. Implementati
   sticky first column, shared/differing spec highlighting, remove, add-more link. Collections UI
   on `/{locale}/saved` tabs: Ads / Searches / Collections; create/rename/delete collection, add
   note per saved ad, export/import JSON, clear all.
-- Saved searches run as links back to canonical search URL; alert toggles are absent (no cron/Web
-  Push).
+- Saved searches reopen canonical URLs. Signed-in users can separately opt into alerts.
 - PWA: manifest (`name`, icons 192/512/maskable, theme/background colors, standalone, start_url
   `/{locale}`), service worker (`public/sw.template.js` built by `scripts/build-sw.mjs`) caching
   static assets + route shells on 200 HTML only, never authenticated or API responses blindly;
@@ -430,7 +429,7 @@ excluded from wildcard CORS and the public API bucket and are not in OpenAPI/MCP
   preview + explicit publish confirmation, delete with confirm; double-submit guard.
 - W5 profile basics + password change. Account deletion/premium payments link to official
   Reklama5 pages.
-- Out of scope: social OAuth login, in-app payments/premium purchase, background notifications,
+- Out of scope: social OAuth login, in-app payments/premium purchase, message and expiry alerts,
   in-app account deletion.
 
 **Proxy support (implemented):** container proxy + DO/client accept only `GET`/`POST` to
