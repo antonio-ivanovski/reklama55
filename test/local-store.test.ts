@@ -780,4 +780,72 @@ describe('sanitizeLocalData', () => {
     expect(sanitized.collections.c2).toBeUndefined()
     expect(sanitized.collections.c1?.createdAt).not.toBe('123')
   })
+
+  test('normalizes implausible fixed prices across saved, compare and recently viewed entries', () => {
+    const sanitized = sanitizeLocalData({
+      savedAds: {
+        car: {
+          ad: makeAd(1, {
+            price: { kind: 'fixed', amount: 13, currency: 'EUR', previousAmount: 500 },
+            categoryId: 24,
+            categoryName: 'Автомобили',
+          }),
+          note: '',
+          collectionIds: [],
+          savedAt: 't',
+        },
+        parts: {
+          ad: makeAd(2, {
+            price: { kind: 'fixed', amount: 5, currency: 'EUR', previousAmount: null },
+            categoryId: 241,
+            categoryName: 'Автомобили / Делови',
+          }),
+          note: '',
+          collectionIds: [],
+          savedAt: 't',
+        },
+      },
+      compare: [
+        {
+          id: 3,
+          ad: makeAd(3, {
+            price: { kind: 'fixed', amount: 800, currency: 'MKD', previousAmount: null },
+            categoryId: 24,
+            categoryName: 'Cars',
+          }),
+          addedAt: 't',
+        },
+      ],
+      recentlyViewed: [
+        {
+          ad: makeAd(4, {
+            price: { kind: 'fixed', amount: 1, currency: 'EUR', previousAmount: null },
+            categoryId: null,
+            categoryName: null,
+          }),
+          viewedAt: 1,
+        },
+      ],
+    })
+
+    expect(sanitized.savedAds['1']?.ad.price).toEqual({
+      kind: 'negotiable',
+      amount: null,
+      currency: 'EUR',
+      previousAmount: null,
+    })
+    expect(sanitized.savedAds['2']?.ad.price).toEqual({
+      kind: 'fixed',
+      amount: 5,
+      currency: 'EUR',
+      previousAmount: null,
+    })
+    expect(sanitized.compare[0]?.ad.price).toEqual({
+      kind: 'negotiable',
+      amount: null,
+      currency: 'MKD',
+      previousAmount: null,
+    })
+    expect(sanitized.recentlyViewed[0]?.ad.price.kind).toBe('negotiable')
+  })
 })

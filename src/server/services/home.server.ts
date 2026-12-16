@@ -1,10 +1,12 @@
 import type { AdSummary, HomeData } from '#/lib/domain'
+import { applyPricePlausibility } from '#/lib/price-plausibility'
 import { dedupeAdsById } from '#/lib/seo'
 import { cachedJson } from '#/server/cache.server'
 import { assertApiOk, upstreamRequest } from '#/server/upstream/client.server'
 import { normalizeAdRow } from '#/server/upstream/normalize'
 import { homeAdsResponseSchema, totalCountResponseSchema } from '#/server/upstream/raw'
 
+import { createTaxonomyPriceContextResolver } from './price-plausibility.server'
 import { searchAds } from './search.server'
 import { buildTaxonomyLookup, getTaxonomy } from './taxonomy.server'
 
@@ -18,6 +20,7 @@ export async function getHomeData(): Promise<HomeData> {
   return cachedJson('home:v2', 120, async () => {
     const taxonomy = await getTaxonomy()
     const lookup = buildTaxonomyLookup(taxonomy)
+    const priceContextFor = createTaxonomyPriceContextResolver(taxonomy)
 
     const [countResult, featuredResult, latestResult] = await Promise.allSettled([
       cachedJson('total-count:v1', 300, async () => {
@@ -54,6 +57,9 @@ export async function getHomeData(): Promise<HomeData> {
           seen.add(item.id)
           return true
         })
+        .map((item) =>
+          applyPricePlausibility(item, priceContextFor(item.categoryId, [item.categoryName])),
+        )
         .slice(0, 10)
     } else {
       console.error(

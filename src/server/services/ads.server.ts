@@ -7,6 +7,7 @@ import type {
   Taxonomy,
 } from '#/lib/domain'
 import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
+import { applyPricePlausibility } from '#/lib/price-plausibility'
 import { searchStateToParams, type SearchUrlState } from '#/lib/search-params'
 import { toExcerpt } from '#/lib/text'
 import { cachedJson } from '#/server/cache.server'
@@ -15,12 +16,9 @@ import { normalizeAdDetail } from '#/server/upstream/normalize'
 import { adDetailResponseSchema } from '#/server/upstream/raw'
 
 import { getFilterSchema } from './filters.server'
+import { priceContextForCategoryPath } from './price-plausibility.server'
 import { searchAds, toSearchPageResult } from './search.server'
-import {
-  getTaxonomy,
-  resolveCategoryIdFromBreadcrumb,
-  resolveCategoryPathFromBreadcrumb,
-} from './taxonomy.server'
+import { getTaxonomy, resolveCategoryPathFromBreadcrumb } from './taxonomy.server'
 
 export const AD_DETAIL_TTL_SECONDS = 600
 export const MAX_ENRICHMENT_IDS = 8
@@ -48,8 +46,15 @@ export async function getAdById(id: number): Promise<AdDetail | null> {
   const detail = normalizeAdDetail(row, raw.userDetails[0])
   if (!detail) return null
 
-  detail.categoryId = resolveCategoryIdFromBreadcrumb(taxonomy.categories, detail.categoryText)
-  return detail
+  const categoryPath = resolveCategoryPathFromBreadcrumb(taxonomy.categories, detail.categoryText)
+  detail.categoryId = categoryPath.at(-1)?.id ?? null
+  return applyPricePlausibility(
+    detail,
+    priceContextForCategoryPath(detail.categoryId, categoryPath, [
+      detail.categoryText,
+      detail.categoryName,
+    ]),
+  )
 }
 
 export function toRowEnrichment(detail: Pick<AdDetail, 'description' | 'specs'>): RowEnrichment {

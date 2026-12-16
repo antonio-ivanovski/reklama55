@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { AdBadges, AdDetail, AdSummary, Price, SearchParams, SearchResult } from '#/lib/domain'
+import { clearMemoryCache } from '#/server/cache.server'
 import {
   AD_POLL_INTERVAL_MS,
   EVENT_RETENTION_MS,
@@ -16,6 +17,8 @@ import {
   monitorAlertsWithDeps,
   type AlertMonitorDeps,
 } from '#/server/notifications/monitor.server'
+import { getAdById } from '#/server/services/ads.server'
+import { searchAds } from '#/server/services/search.server'
 
 const T0 = 1_900_000_000_000
 
@@ -291,6 +294,13 @@ function searchResult(items: AdSummary[]): SearchResult {
 function countRows(sqlite: Database, table: string): number {
   const row = sqlite.query(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }
   return Number(row.count)
+}
+
+function jsonResponse(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
 }
 
 function readSubscription(sqlite: Database, id: string) {
@@ -1387,6 +1397,159 @@ describe('alert monitor', () => {
       expect(readSubscription(sqlite, 'fail-closed-sub').initialized).toBe(0)
     } finally {
       errorSpy.mockRestore()
+    }
+  })
+
+  test('service-normalized placeholder prices are observed as negotiable and do not fire drop or budget alerts', async () => {
+    const { sqlite, env } = setup()
+    const originalFetch = globalThis.fetch
+    let adPrice = '10000'
+    let searchMainPrice = '12000'
+    try {
+      clearMemoryCache()
+      globalThis.fetch = Object.assign(
+        async (input: RequestInfo | URL) => {
+          const rawUrl =
+            typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+          const url = new URL(rawUrl)
+          if (url.pathname.endsWith('/GetCategories')) {
+            return jsonResponse({
+              status: true,
+              values: [
+                {
+                  id: 1,
+                  parentId: null,
+                  title: 'Моторни возила',
+                  rank: 1,
+                  level: 1,
+                  hasChilds: true,
+                },
+                {
+                  id: 24,
+                  parentId: 1,
+                  title: 'Автомобили',
+                  rank: 1,
+                  level: 2,
+                  hasChilds: false,
+                },
+              ],
+            })
+          }
+          if (url.pathname.endsWith('/GetCities')) {
+            return jsonResponse({ status: true, values: [] })
+          }
+          if (url.pathname.includes('/GetAdById/')) {
+            return jsonResponse({
+              status: true,
+              values: [
+                {
+                  adId: 101,
+                  title: 'BMW 320d',
+                  price: adPrice,
+                  currencyType: '€',
+                  cityId: 1,
+                  fullCityText: 'Скопје',
+                  fullCategoryName: 'Моторни возила / Автомобили',
+                  description: '',
+                  mainImage: 'https://reklama5.mk/photos/big/car.jpg',
+                  largeImageList: [],
+                  smallImageList: [],
+                  adProperties: [],
+                },
+              ],
+              userDetails: [],
+            })
+          }
+          if (url.pathname.endsWith('/Search')) {
+            const hasPriceTo = url.searchParams.get('priceTo') !== null
+            return jsonResponse({
+              status: true,
+              totalAds: hasPriceTo ? 1 : 0,
+              totalPages: 1,
+              values: hasPriceTo
+                ? [
+                    {
+                      id: 202,
+                      title: 'BMW 320d',
+                      price: searchMainPrice,
+                      currency: '€',
+                      categoryId: 24,
+                      mainImage: 'https://reklama5.mk/photos/big/car-202.jpg',
+                      createdDate: '2026-12-15T10:00:00',
+                    },
+                  ]
+                : [],
+            })
+          }
+          return jsonResponse({ status: false, errorCode: 404, message: 'not found' })
+        },
+        { preconnect: () => undefined },
+      ) as unknown as typeof fetch
+
+      addUser(sqlite, { id: 30, updatedAt: T0 })
+      addSubscription(sqlite, {
+        id: 'placeholder-ad',
+        userId: 30,
+        kind: 'ad',
+        target: '101',
+        mode: 'drop',
+      })
+      addSubscription(sqlite, {
+        id: 'placeholder-budget',
+        userId: 30,
+        kind: 'search',
+        target: 'q=bmw&priceTo=10000',
+        mode: 'search',
+      })
+      const deps: AlertMonitorDeps = { getAdById, searchAds }
+
+      await monitorAlertsWithDeps(env, T0, deps)
+      expect(countRows(sqlite, 'alert_events')).toBe(0)
+      expect(
+        sqlite
+          .query(
+            'SELECT subscription_id, ad_id, price_kind, price_amount FROM alert_observations ORDER BY subscription_id, ad_id',
+          )
+          .all(),
+      ).toEqual([
+        { subscription_id: 'placeholder-ad', ad_id: 101, price_kind: 'fixed', price_amount: 10000 },
+        {
+          subscription_id: 'placeholder-budget',
+          ad_id: 202,
+          price_kind: 'fixed',
+          price_amount: 12000,
+        },
+      ])
+
+      // Simulate cache expiry between poll intervals, then observe placeholder fixed prices.
+      clearMemoryCache()
+      adPrice = '13'
+      searchMainPrice = '13'
+      await monitorAlertsWithDeps(env, T0 + AD_POLL_INTERVAL_MS, deps)
+      expect(countRows(sqlite, 'alert_events')).toBe(0)
+      expect(
+        sqlite
+          .query(
+            'SELECT subscription_id, ad_id, price_kind, price_amount FROM alert_observations ORDER BY subscription_id, ad_id',
+          )
+          .all(),
+      ).toEqual([
+        {
+          subscription_id: 'placeholder-ad',
+          ad_id: 101,
+          price_kind: 'negotiable',
+          price_amount: null,
+        },
+        {
+          subscription_id: 'placeholder-budget',
+          ad_id: 202,
+          price_kind: 'negotiable',
+          price_amount: null,
+        },
+      ])
+    } finally {
+      globalThis.fetch = originalFetch
+      clearMemoryCache()
     }
   })
 })

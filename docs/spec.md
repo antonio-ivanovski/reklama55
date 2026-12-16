@@ -202,6 +202,11 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 - Price context uses comparable searches (tiered: brand+model → brand → category for fixed EUR
   listings) sampled through price-sorted pages, cached; discloses comparable fields, sample size,
   and an estimate caveat.
+- **Price plausibility:** deterministic normalization treats implausibly low fixed prices for the
+  listing's category family (after pegged EUR/MKD conversion; parts/accessory categories excluded)
+  and unmistakable absurd high sentinels as negotiable at server service boundaries and local-store
+  sanitization, so UI, API, agent, OG, JSON-LD and notification surfaces treat the price as absent;
+  statistical high-outlier handling remains deferred.
 - Detailed filter/row design and task notes: `docs/plan.md`.
 
 ## Visual system and assets

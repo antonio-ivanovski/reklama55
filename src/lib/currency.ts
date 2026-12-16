@@ -1,3 +1,4 @@
+import { EUR_TO_MKD } from './currency-rate'
 import type { CurrencyCode, Locale, Price } from './domain'
 import { formatNumber, formatPrice } from './format'
 import type { PricePerSqm } from './listing-facts'
@@ -5,8 +6,7 @@ import { useLocalStore } from './use-local-store'
 
 export type DisplayCurrency = 'EUR' | 'MKD'
 
-/** Pegged display rate; conversions are presentation-only and never stored upstream. */
-export const EUR_TO_MKD = 61.5
+export { EUR_TO_MKD }
 
 export function isDisplayCurrency(value: unknown): value is DisplayCurrency {
   return value === 'EUR' || value === 'MKD'

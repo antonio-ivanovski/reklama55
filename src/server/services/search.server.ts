@@ -6,6 +6,7 @@ import type {
   Taxonomy,
 } from '#/lib/domain'
 import { sanitizeFiltersWithSchema, type FilterSchema } from '#/lib/filters'
+import { applyPricePlausibility } from '#/lib/price-plausibility'
 import {
   FILTER_KEY_PATTERN,
   FILTER_VALUE_PATTERN,
@@ -21,6 +22,7 @@ import { normalizeAdRow } from '#/server/upstream/normalize'
 import { searchResponseSchema } from '#/server/upstream/raw'
 
 import { getFilterSchema } from './filters.server'
+import { createTaxonomyPriceContextResolver } from './price-plausibility.server'
 import { buildTaxonomyLookup, getTaxonomy } from './taxonomy.server'
 
 export const SEARCH_PAGE_SIZE = 45
@@ -104,9 +106,13 @@ export async function searchAds(params: SearchParams): Promise<SearchResult> {
   ])
 
   const lookup = buildTaxonomyLookup(taxonomy)
+  const priceContextFor = createTaxonomyPriceContextResolver(taxonomy)
   const items = raw.values
     .map((row) => normalizeAdRow(row, lookup))
     .filter((item): item is AdSummary => item !== null)
+    .map((item) =>
+      applyPricePlausibility(item, priceContextFor(item.categoryId, [item.categoryName])),
+    )
   const { promoted, organic } = splitPromoted(items)
   const total = Math.max(0, Math.trunc(raw.totalAds ?? 0))
   const totalPages = Math.max(0, Math.trunc(raw.totalPages ?? Math.ceil(total / SEARCH_PAGE_SIZE)))

@@ -43,7 +43,14 @@ The site reads normalized data from the Reklama5 API at `https://reklama5.mk/api
 - Search rows may contain small HTML fragments in `subTitle`; the normalizer strips HTML and splits
   the text into safe plain spec segments.
 - Prices can be numeric strings (with European-style thousands separators) or negotiable labels.
-  Currency handling and display conversion are explicit in the app.
+  Currency handling and display conversion are explicit in the app (pegged at 61.5 MKD/EUR).
+- After taxonomy resolution, deterministic price plausibility normalization treats implausibly low
+  fixed prices for the listing's category family (general `<= €1`, vehicles `< €100`, real estate
+  `< €500`, electronics `< €10`, excluding parts/accessories/tyres/equipment categories) and
+  unmistakable absurd high sentinels as invalid placeholders, replacing them with `negotiable`
+  (`amount: null`, currency preserved, `previousAmount: null`). USD/UNKNOWN prices only reject the
+  extreme general high ceiling. This is display normalization, not statistical outlier analysis;
+  local saved snapshots reapply the same rule during sanitization.
 - Home dates, search dates and ad-detail dates arrive in different string formats. They are parsed
   carefully and rendered in `Europe/Skopje` so server and browser output stay consistent.
 - Detail image URLs may be protocol-relative; only allowlisted Reklama5/R5 image hosts are rendered.

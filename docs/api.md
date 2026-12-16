@@ -48,6 +48,11 @@ Entry points:
   send CORS headers.
 - `Cache-Control: public, max-age=...` is modest per endpoint (taxonomy/filters 3600s, search 60s,
   ads/enrichments 120s, price context 600s, meta 300s, OpenAPI/discovery docs 3600s).
+- `Price` values may be normalized to `{ "kind": "negotiable", "amount": null, "currency": ... }`
+  when a fixed price is an implausibly low placeholder for its category family or an unmistakable
+  absurd high sentinel. Conversion uses the pegged EUR/MKD rate where needed, the source currency
+  is preserved, and price-derived fields (discounts, price-per-m², price context, JSON-LD offers)
+  are omitted for those listings.
 - Malformed query parameters are validated strictly per endpoint; search URL parsing follows the
   site parser and silently drops unknown or malformed parameters and invalid property filters.
   Use the returned `query` object as the canonical applied state.

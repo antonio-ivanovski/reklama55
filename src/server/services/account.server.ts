@@ -17,6 +17,7 @@ import {
   type AdFormValues,
 } from '#/lib/ad-form'
 import type { AdSummary } from '#/lib/domain'
+import { applyPricePlausibility } from '#/lib/price-plausibility'
 import { cachedJson } from '#/server/cache.server'
 import {
   normalizeAccountUser,
@@ -45,9 +46,9 @@ import {
   type RawMyAdRow,
 } from '#/server/upstream/account-raw'
 import { callUpstreamJson, uploadUpstreamImage } from '#/server/upstream/client.server'
-import { buildCityDisplayMap } from '#/server/upstream/normalize'
 
-import { getTaxonomy } from './taxonomy.server'
+import { createTaxonomyPriceContextResolver } from './price-plausibility.server'
+import { buildTaxonomyLookup, getTaxonomy } from './taxonomy.server'
 
 export type AccountServiceErrorCode =
   | 'UNAUTHORIZED'
@@ -351,16 +352,12 @@ export async function changeAccountPassword(
 // W2 — favorites + saved searches
 // ---------------------------------------------------------------------------
 
-async function taxonomyLookup(): Promise<{
-  cityNameById: Record<string, string>
-  categoryTitleById: Record<string, string>
-}> {
+async function taxonomyLookup() {
   const taxonomy = await getTaxonomy()
-  const categoryTitleById: Record<string, string> = {}
-  for (const category of taxonomy.categories) {
-    categoryTitleById[String(category.id)] = category.title
+  return {
+    lookup: buildTaxonomyLookup(taxonomy),
+    priceContextFor: createTaxonomyPriceContextResolver(taxonomy),
   }
-  return { cityNameById: buildCityDisplayMap(taxonomy.cities), categoryTitleById }
 }
 
 export async function fetchSavedAds(token: string): Promise<AccountFavoritesData> {
@@ -376,8 +373,10 @@ export async function fetchSavedAds(token: string): Promise<AccountFavoritesData
     logEnvelopeFailure(path, status, data)
     throw new AccountServiceError('FAVORITE_FAILED', 502, true)
   }
-  const lookup = await taxonomyLookup()
-  const items: AdSummary[] = normalizeSavedAds(data.values, lookup)
+  const { lookup, priceContextFor } = await taxonomyLookup()
+  const items: AdSummary[] = normalizeSavedAds(data.values, lookup).map((ad) =>
+    applyPricePlausibility(ad, priceContextFor(ad.categoryId, [ad.categoryName])),
+  )
   return { items }
 }
 

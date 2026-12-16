@@ -1,5 +1,6 @@
 import type { DisplayCurrency } from './currency'
 import type { AdBadges, AdImageSet, AdSummary, CurrencyCode, Price, PriceKind } from './domain'
+import { applyPricePlausibility } from './price-plausibility'
 import type { SearchUrlState } from './search-params'
 import { buildSearchQueryString, parseSearchUrl } from './search-params'
 
@@ -259,7 +260,7 @@ function sanitizeAdSummary(value: unknown): AdSummary | null {
   }
 
   const imageCountRaw = toFiniteNumber(value.imageCount)
-  return {
+  const ad: AdSummary = {
     id,
     title: value.title,
     price,
@@ -275,6 +276,10 @@ function sanitizeAdSummary(value: unknown): AdSummary | null {
     specs,
     badges,
   }
+  return applyPricePlausibility(ad, {
+    categoryId: ad.categoryId,
+    categoryName: ad.categoryName,
+  })
 }
 
 function sanitizeTimestamp(value: unknown): string {
