@@ -1,3 +1,4 @@
+import { redactAgentContactDetails } from '#/lib/agent/chat'
 import {
   buildCategoryIndex,
   categoryChildren,
@@ -41,6 +42,13 @@ const MAX_BODY_CHARS = 65_536
 const MAX_SEARCH_ITEMS = 8
 const MAX_SPECS = 12
 const MAX_EXCERPT_CHARS = 300
+const MIN_EXCERPT_SHRINK_CHARS = 60
+const MAX_AD_TITLE_CHARS = 140
+const MAX_AD_LOCATION_CHARS = 120
+const MAX_AD_CATEGORY_CHARS = 120
+const MAX_AD_SPEC_LABEL_CHARS = 50
+const MAX_AD_SPEC_VALUE_CHARS = 60
+const MAX_AD_SELLER_NAME_CHARS = 100
 const MAX_FILTER_CONTROLS_IN_SUMMARY = 24
 const MAX_FILTER_CONTROL_LABEL_CHARS = 60
 const MAX_FILTER_CATEGORY_CHARS = 80
@@ -263,9 +271,23 @@ function toolResult(text: string): ToolTextResult {
 }
 
 function toolError(code: string, message: string, retryable: boolean): ToolTextResult {
-  const text = JSON.stringify({ error: message, code, retryable })
+  let candidate = message.slice(0, MAX_TOOL_TEXT_CHARS)
+  let text = JSON.stringify({ error: candidate, code, retryable })
+  while (text.length > MAX_TOOL_TEXT_CHARS && candidate.length > 0) {
+    const overflow = text.length - MAX_TOOL_TEXT_CHARS
+    const nextLength = Math.max(0, candidate.length - overflow - 1)
+    candidate = nextLength > 1 ? `${candidate.slice(0, nextLength - 1).trimEnd()}…` : ''
+    text = JSON.stringify({ error: candidate, code, retryable })
+  }
+  if (text.length > MAX_TOOL_TEXT_CHARS) {
+    text = JSON.stringify({
+      error: 'Tool execution failed',
+      code: 'INTERNAL_ERROR',
+      retryable: false,
+    })
+  }
   return {
-    content: [{ type: 'text', text: text.slice(0, MAX_TOOL_TEXT_CHARS) }],
+    content: [{ type: 'text', text }],
     isError: true,
   }
 }
@@ -283,11 +305,13 @@ function adUrl(id: number): string {
 function compactAd(ad: AdSummary): Record<string, unknown> {
   const item: Record<string, unknown> = {
     id: ad.id,
-    title: ad.title.slice(0, 140),
+    title: clipText(ad.title, MAX_AD_TITLE_CHARS),
     price: compactPrice(ad.price),
   }
-  if (ad.cityName) item.location = ad.cityName
-  if (ad.categoryName) item.category = ad.categoryName
+  const location = clipText(ad.cityName ?? '', MAX_AD_LOCATION_CHARS)
+  if (location) item.location = location
+  const category = clipText(ad.categoryName ?? '', MAX_AD_CATEGORY_CHARS)
+  if (category) item.category = category
   item.url = adUrl(ad.id)
   return item
 }
@@ -542,51 +566,89 @@ async function toolGetAd(args: Record<string, unknown>): Promise<ToolTextResult>
   const ad = await getAdById(id)
   if (!ad) throw new ToolInputError('NOT_FOUND', `Ad ${id} not found`)
 
-  const specs = ad.specs.slice(0, MAX_SPECS).map((spec) => ({
-    label: spec.label.slice(0, 50),
-    value: spec.value.slice(0, 60),
-  }))
+  let truncated = false
+  const title = clipListingText(ad.title, MAX_AD_TITLE_CHARS)
+  if (title.truncated) truncated = true
+
+  const rawSpecs = ad.specs.slice(0, MAX_SPECS)
+  if (ad.specs.length > MAX_SPECS) truncated = true
+  const specs = rawSpecs.map((spec) => {
+    const label = clipListingText(spec.label, MAX_AD_SPEC_LABEL_CHARS)
+    const value = clipListingText(spec.value, MAX_AD_SPEC_VALUE_CHARS)
+    if (label.truncated || value.truncated) truncated = true
+    return { label: label.value, value: value.value }
+  })
+
+  const redactedDescription = redactAgentContactDetails(ad.description ?? '')
+  const fullDescription = toExcerpt(redactedDescription, Number.MAX_SAFE_INTEGER) ?? ''
+  if (fullDescription.length > MAX_EXCERPT_CHARS) truncated = true
+  let excerpt = toExcerpt(redactedDescription, MAX_EXCERPT_CHARS)
+  if (excerpt && excerpt.length > MAX_EXCERPT_CHARS) {
+    excerpt = clipRawText(excerpt, MAX_EXCERPT_CHARS)
+    truncated = true
+  }
+
+  const location = clipListingText(ad.cityName ?? '', MAX_AD_LOCATION_CHARS)
+  if (location.truncated) truncated = true
+  const category = clipListingText(ad.categoryName ?? '', MAX_AD_CATEGORY_CHARS)
+  if (category.truncated) truncated = true
+  const sellerName = ad.seller?.name
+    ? clipListingText(ad.seller.name, MAX_AD_SELLER_NAME_CHARS)
+    : null
+  if (sellerName?.truncated) truncated = true
+
   const payload: Record<string, unknown> = {
     id: ad.id,
-    title: ad.title.slice(0, 140),
+    title: title.value,
     price: compactPrice(ad.price),
+    truncated,
   }
-  if (ad.cityName) payload.location = ad.cityName
-  if (ad.categoryName) payload.category = ad.categoryName
+  if (location.value) payload.location = location.value
+  if (category.value) payload.category = category.value
   if (ad.publishedAt) payload.posted_at = ad.publishedAt
   payload.specs = specs
-  const excerpt = toExcerpt(ad.description, MAX_EXCERPT_CHARS)
   if (excerpt) payload.description_excerpt = excerpt
-  if (ad.seller?.name) payload.seller_name = ad.seller.name.slice(0, 100)
+  if (sellerName?.value) payload.seller_name = sellerName.value
   payload.url = adUrl(ad.id)
   const firstImage = ad.images[0]?.big
   if (firstImage) payload.image = firstImage
 
-  let text = JSON.stringify(payload)
-  let guard = 0
-  while (text.length > MAX_TOOL_TEXT_CHARS && guard < 100) {
-    guard += 1
+  const shrink = () => {
     if (specs.length > 0) {
       specs.pop()
       payload.specs = specs
-    } else if (
-      typeof payload.description_excerpt === 'string' &&
-      payload.description_excerpt.length > 60
-    ) {
-      payload.description_excerpt = `${payload.description_excerpt.slice(0, 60).trimEnd()}…`
-    } else if ('image' in payload) {
-      delete payload.image
-    } else if ('seller_name' in payload) {
-      delete payload.seller_name
-    } else {
-      break
+      payload.truncated = true
+      return true
     }
-    text = JSON.stringify(payload)
+    if (
+      typeof payload.description_excerpt === 'string' &&
+      payload.description_excerpt.length > MIN_EXCERPT_SHRINK_CHARS
+    ) {
+      payload.description_excerpt = clipRawText(
+        payload.description_excerpt,
+        MIN_EXCERPT_SHRINK_CHARS,
+      )
+      payload.truncated = true
+      return true
+    }
+    if ('image' in payload) {
+      delete payload.image
+      payload.truncated = true
+      return true
+    }
+    if ('seller_name' in payload) {
+      delete payload.seller_name
+      payload.truncated = true
+      return true
+    }
+    if ('description_excerpt' in payload) {
+      delete payload.description_excerpt
+      payload.truncated = true
+      return true
+    }
+    return false
   }
-  if (text.length > MAX_TOOL_TEXT_CHARS) {
-    return toolError('OUTPUT_TOO_LARGE', 'Output too large', false)
-  }
-  return toolResult(text)
+  return boundedToolResult(payload, shrink)
 }
 
 export interface McpFilterCategoryRef {
@@ -613,11 +675,22 @@ export interface McpFilterOptionsInput {
   page?: number
 }
 
-function clipText(text: string, maxChars: number): string {
-  const value = text.trim()
+function clipRawText(value: string, maxChars: number): string {
   if (value.length <= maxChars) return value
   if (maxChars <= 1) return value.slice(0, maxChars)
   return `${value.slice(0, maxChars - 1).trimEnd()}…`
+}
+
+function clipText(text: string, maxChars: number): string {
+  return clipRawText(redactAgentContactDetails(text).trim(), maxChars)
+}
+
+function clipListingText(
+  text: string | null | undefined,
+  maxChars: number,
+): { value: string; truncated: boolean } {
+  const redacted = redactAgentContactDetails(text ?? '').trim()
+  return { value: clipRawText(redacted, maxChars), truncated: redacted.length > maxChars }
 }
 
 function mcpRangePresets(control: RangeFilterControl): string[] {
@@ -942,10 +1015,10 @@ async function toolListCategories(args: Record<string, unknown>): Promise<ToolTe
     const titleEn = categoryOptionLabel('en', category)
     const item: Record<string, unknown> = {
       id: category.id,
-      title: category.title.slice(0, 100),
+      title: clipText(category.title, 100),
       has_children: category.hasChildren,
     }
-    if (titleEn !== category.title) item.title_en = titleEn.slice(0, 100)
+    if (titleEn !== category.title) item.title_en = clipText(titleEn, 100)
     return item
   })
   const payload: Record<string, unknown> = {
@@ -972,17 +1045,26 @@ async function toolSimilarAds(args: Record<string, unknown>): Promise<ToolTextRe
   const limit = limitValue ?? MAX_SIMILAR_DEFAULT
   const ad = await getAdById(id)
   if (!ad) throw new ToolInputError('NOT_FOUND', `Ad ${id} not found`)
-  const similar = await getSimilarAds(ad, limit)
-  const items = similar.slice(0, limit).map(compactAd)
+  const similar = await getSimilarAds(ad, MAX_SIMILAR_LIMIT)
+  const seenIds = new Set<number>()
+  const items: Array<Record<string, unknown>> = []
+  for (const item of similar) {
+    if (items.length >= limit) break
+    if (seenIds.has(item.id)) continue
+    seenIds.add(item.id)
+    items.push(compactAd(item))
+  }
   const payload: Record<string, unknown> = {
     id,
     count: items.length,
+    truncated: false,
     items,
   }
   const shrink = () => {
     if (items.length === 0) return false
     items.pop()
     payload.count = items.length
+    payload.truncated = true
     return true
   }
   return boundedToolResult(payload, shrink)
