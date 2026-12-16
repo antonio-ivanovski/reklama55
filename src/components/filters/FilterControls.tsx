@@ -12,6 +12,7 @@ import { carBodyVariant, fuelSubjectIcon } from '#/lib/filter-heroes'
 import {
   filterControlLabel,
   filterOptionLabel,
+  isBrandFilter,
   parseFilterNumber,
   quickRangePresets,
   type FilterControl,
@@ -20,10 +21,6 @@ import {
   type SelectFilterControl,
 } from '#/lib/filters'
 import { foldText, matchesFoldedQuery } from '#/lib/search-text'
-
-function isBrandFilter(control: { label: string; labelEn?: string }): boolean {
-  return /марка|бренд|brand|make|производител/i.test(`${control.label} ${control.labelEn ?? ''}`)
-}
 
 /** Small value-aware glyph for chip options (fuel glyphs, body silhouettes). */
 function chipOptionVisual(control: SelectFilterControl, option: FilterOption): ReactNode {

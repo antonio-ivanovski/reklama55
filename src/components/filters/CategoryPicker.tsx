@@ -1,16 +1,16 @@
-/* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/click-events-have-key-events -- custom searchable category listbox uses li options with keyboard handling on the combobox input */
-import { Check, ChevronDown, Search, X } from 'lucide-react'
+/* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/click-events-have-key-events -- custom searchable category tree listbox uses li options with keyboard handling on the combobox input */
+import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import { CategoryVisualTile } from '#/components/CategoryVisual'
 import { SubjectVisual } from '#/components/SubjectVisual'
-import { categoryIconFor } from '#/lib/catalog'
+import { categoryIconFor, type CategoryTone } from '#/lib/catalog'
 import {
   buildCategoryIndex,
   categoryBreadcrumb,
+  categoryChildren,
   categoryOptionLabel,
   searchCategoryIndex,
-  type CategoryIndexEntry,
 } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
@@ -24,6 +24,18 @@ interface CategoryPickerProps {
   idPrefix: string
 }
 
+interface PickerRow {
+  key: string
+  label: string
+  subtitle?: string
+  selected: boolean
+  drill?: boolean
+  visual:
+    | { kind: 'all-categories' }
+    | { kind: 'category'; categoryId: number; title: string; tone: CategoryTone }
+  activate: () => void
+}
+
 export function CategoryPicker({
   locale,
   taxonomy,
@@ -34,6 +46,7 @@ export function CategoryPicker({
 }: CategoryPickerProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [branchId, setBranchId] = useState<number | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -55,8 +68,128 @@ export function CategoryPicker({
     ? categoryIconFor(activeCategory.id, activeCategory.title).tone
     : 'butter'
 
-  const results = useMemo(() => searchCategoryIndex(index, query, 60), [index, query])
-  const options: Array<CategoryIndexEntry | null> = useMemo(() => [null, ...results], [results])
+  const trimmedQuery = query.trim()
+  const searching = trimmedQuery.length > 0
+  const searchResults = useMemo(
+    () => (searching ? searchCategoryIndex(index, query, 60) : []),
+    [index, query, searching],
+  )
+  const branchPath = useMemo(
+    () => (branchId != null ? categoryBreadcrumb(taxonomy.categories, branchId) : []),
+    [taxonomy.categories, branchId],
+  )
+  const branchCategory = branchPath[branchPath.length - 1] ?? null
+  const branchChildren = useMemo(
+    () => categoryChildren(taxonomy.categories, branchId),
+    [taxonomy.categories, branchId],
+  )
+
+  function branchForActive(): number | null {
+    if (activeId == null) return null
+    const path = categoryBreadcrumb(taxonomy.categories, activeId)
+    const active = path[path.length - 1]
+    return active?.parentId ?? null
+  }
+
+  function close() {
+    setOpen(false)
+    setQuery('')
+    setActiveIndex(0)
+  }
+
+  function choose(categoryId: number | null) {
+    close()
+    onSelect(categoryId)
+  }
+
+  function goToBranch(id: number | null) {
+    setBranchId(id)
+    setQuery('')
+    setActiveIndex(0)
+    inputRef.current?.focus()
+  }
+
+  const rows: PickerRow[] = []
+  if (searching) {
+    for (const entry of searchResults) {
+      const meta = categoryIconFor(entry.id, `${entry.title} ${entry.path}`)
+      const parentPath = entry.path.includes('›')
+        ? entry.path.split(' › ').slice(0, -1).join(' › ')
+        : undefined
+      rows.push({
+        key: `search-${entry.id}`,
+        label: entry.title,
+        ...(parentPath ? { subtitle: parentPath } : {}),
+        selected: entry.id === activeId,
+        visual: {
+          kind: 'category',
+          categoryId: entry.id,
+          title: `${entry.title} ${entry.path}`,
+          tone: meta.tone,
+        },
+        activate: () => choose(entry.id),
+      })
+    }
+  } else {
+    if (branchId == null) {
+      rows.push({
+        key: 'all-categories',
+        label: locale === 'mk' ? 'Сите категории' : 'All categories',
+        selected: activeId === null,
+        visual: { kind: 'all-categories' },
+        activate: () => choose(null),
+      })
+    } else if (branchCategory) {
+      const meta = categoryIconFor(branchCategory.id, branchCategory.title)
+      rows.push({
+        key: `all-${branchCategory.id}`,
+        label: locale === 'mk' ? 'Сите' : 'All',
+        subtitle: categoryOptionLabel(locale, branchCategory),
+        selected: activeId === branchCategory.id,
+        visual: {
+          kind: 'category',
+          categoryId: branchCategory.id,
+          title: branchCategory.title,
+          tone: meta.tone,
+        },
+        activate: () => choose(branchCategory.id),
+      })
+    }
+    for (const category of branchChildren) {
+      const hasChildren = categoryChildren(taxonomy.categories, category.id).length > 0
+      const meta = categoryIconFor(category.id, category.title)
+      rows.push({
+        key: `category-${category.id}`,
+        label: categoryOptionLabel(locale, category),
+        selected: category.id === activeId,
+        drill: hasChildren,
+        visual: {
+          kind: 'category',
+          categoryId: category.id,
+          title: category.title,
+          tone: meta.tone,
+        },
+        activate: () => {
+          if (hasChildren) {
+            setBranchId(category.id)
+            setQuery('')
+            setActiveIndex(0)
+          } else {
+            choose(category.id)
+          }
+        },
+      })
+    }
+  }
+
+  const activeRowIndex =
+    rows.length === 0 ? -1 : Math.min(Math.max(activeIndex, 0), rows.length - 1)
+  const activeOptionId =
+    activeRowIndex >= 0 ? `${idPrefix}-category-row-${activeRowIndex}` : undefined
+  const breadcrumbItems: Array<{ id: number | null; label: string }> = [
+    { id: null, label: locale === 'mk' ? 'Сите' : 'All' },
+    ...branchPath.map((item) => ({ id: item.id, label: categoryOptionLabel(locale, item) })),
+  ]
 
   useEffect(() => {
     if (!open) return undefined
@@ -83,33 +216,26 @@ export function CategoryPicker({
     }
   }, [open])
 
-  function choose(categoryId: number | null) {
-    setOpen(false)
-    setQuery('')
-    onSelect(categoryId)
-  }
-
   function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setActiveIndex((value) => Math.min(options.length - 1, value + 1))
+      setActiveIndex((value) => Math.min(Math.max(rows.length - 1, 0), value + 1))
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
       setActiveIndex((value) => Math.max(0, value - 1))
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const selected = options[activeIndex]
-      if (selected === undefined) return
-      choose(selected ? selected.id : null)
+      rows[activeRowIndex]?.activate()
     }
   }
 
-  const activeOptionId =
-    activeIndex === 0
-      ? `${idPrefix}-category-all`
-      : options[activeIndex]
-        ? `${idPrefix}-category-${options[activeIndex]?.id}`
-        : undefined
+  const emptyLabel = searching
+    ? locale === 'mk'
+      ? 'Нема категорија за тој поим. Пробај поинаку.'
+      : 'No category matches that. Try another term.'
+    : locale === 'mk'
+      ? 'Нема достапни категории.'
+      : 'No categories available.'
 
   return (
     <div ref={rootRef} className="relative min-w-0">
@@ -122,6 +248,7 @@ export function CategoryPicker({
           if (!open) {
             setQuery('')
             setActiveIndex(0)
+            setBranchId(branchForActive())
           }
           setOpen(!open)
         }}
@@ -195,6 +322,7 @@ export function CategoryPicker({
                 type="button"
                 onClick={() => {
                   setQuery('')
+                  setActiveIndex(0)
                   inputRef.current?.focus()
                 }}
                 aria-label={locale === 'mk' ? 'Исчисти пребарување' : 'Clear search'}
@@ -205,78 +333,106 @@ export function CategoryPicker({
             )}
           </div>
 
+          {!searching && breadcrumbItems.length > 1 && (
+            <nav
+              aria-label={locale === 'mk' ? 'Патека на категории' : 'Category path'}
+              className="text-muted mt-2 flex items-center gap-1 overflow-x-auto px-1 text-[11px] font-semibold whitespace-nowrap"
+            >
+              {breadcrumbItems.map((item, itemIndex) => {
+                const isLast = itemIndex === breadcrumbItems.length - 1
+                return (
+                  <span key={item.id ?? 'root'} className="inline-flex shrink-0 items-center gap-1">
+                    {itemIndex > 0 && (
+                      <ChevronRight aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                    )}
+                    {isLast ? (
+                      <span aria-current="page" className="text-ink">
+                        {item.label}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => goToBranch(item.id)}
+                        className="hover:text-ink transition-colors"
+                      >
+                        {item.label}
+                      </button>
+                    )}
+                  </span>
+                )
+              })}
+            </nav>
+          )}
+
           <ul
             id={listId}
             role="listbox"
             aria-label={locale === 'mk' ? 'Категории' : 'Categories'}
             className="mt-2 max-h-72 overflow-y-auto"
           >
-            {options.map((entry, optionIndex) => {
-              const isActive = optionIndex === activeIndex
-              const isSelected = entry ? entry.id === activeId : activeId === null
-              const optionId = entry
-                ? `${idPrefix}-category-${entry.id}`
-                : `${idPrefix}-category-all`
-              const meta = entry
-                ? categoryIconFor(entry.id, `${entry.title} ${entry.path}`)
-                : { tone: 'butter' as const }
+            {rows.map((row, rowIndex) => {
+              const isActive = rowIndex === activeRowIndex
               return (
                 <li
-                  key={entry?.id ?? 'all'}
-                  id={optionId}
+                  key={row.key}
+                  id={`${idPrefix}-category-row-${rowIndex}`}
                   role="option"
-                  aria-selected={isSelected}
-                  onMouseEnter={() => setActiveIndex(optionIndex)}
+                  aria-selected={row.selected}
+                  onMouseEnter={() => setActiveIndex(rowIndex)}
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => choose(entry ? entry.id : null)}
+                  onClick={row.activate}
                   className={cn(
-                    'flex cursor-pointer items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors',
+                    'flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors',
                     isActive && 'bg-canvas',
                   )}
                 >
-                  <span className="flex min-w-0 items-start gap-2.5">
-                    {entry ? (
-                      <CategoryVisualTile
-                        categoryId={entry.id}
-                        title={`${entry.title} ${entry.path}`}
-                        tone={meta.tone}
-                        className="size-7 rounded-lg"
-                      />
-                    ) : (
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {row.visual.kind === 'all-categories' ? (
                       <span
                         aria-hidden="true"
                         className="border-ink/10 bg-butter/35 grid size-7 shrink-0 place-items-center rounded-lg border"
                       >
                         <SubjectVisual slug="all-categories" size="2xs" />
                       </span>
+                    ) : (
+                      <CategoryVisualTile
+                        categoryId={row.visual.categoryId}
+                        title={row.visual.title}
+                        tone={row.visual.tone}
+                        className="size-7 rounded-lg"
+                      />
                     )}
                     <span className="min-w-0">
-                      <span className="text-ink block truncate font-semibold">
-                        {entry
-                          ? entry.title
-                          : locale === 'mk'
-                            ? 'Сите категории'
-                            : 'All categories'}
+                      <span
+                        className={cn(
+                          'text-ink block truncate',
+                          row.selected ? 'font-extrabold' : 'font-semibold',
+                        )}
+                      >
+                        {row.label}
                       </span>
-                      {entry && entry.path.includes('›') && (
+                      {row.subtitle && (
                         <span className="text-muted mt-0.5 block truncate text-[11px] font-medium">
-                          {entry.path.split(' › ').slice(0, -1).join(' › ')}
+                          {row.subtitle}
                         </span>
                       )}
                     </span>
                   </span>
-                  {isSelected && (
-                    <Check aria-hidden="true" className="text-cobalt mt-1.5 size-4 shrink-0" />
-                  )}
+                  <span className="flex shrink-0 items-center gap-1.5 self-center">
+                    {row.selected && (
+                      <Check aria-hidden="true" className="text-cobalt size-4 shrink-0" />
+                    )}
+                    {row.drill && (
+                      <ChevronRight aria-hidden="true" className="text-muted size-4 shrink-0" />
+                    )}
+                  </span>
                 </li>
               )
             })}
-            {results.length === 0 && (
+            {rows.length === 0 && (
               <li className="text-muted flex items-center justify-center gap-2 px-3 py-6 text-center text-sm">
                 <Search aria-hidden="true" className="size-4 shrink-0" />
-                {locale === 'mk'
-                  ? 'Нема категорија за тој поим. Пробај поинаку.'
-                  : 'No category matches that. Try another term.'}
+                {emptyLabel}
               </li>
             )}
           </ul>

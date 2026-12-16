@@ -176,6 +176,22 @@ export const FILTER_PRIORITY: Readonly<Record<number, FilterPriority>> = {
     order: ['f148', 'f149', 'f150'],
     primary: ['f148', 'f149'],
   },
+  401: {
+    order: ['f151', 'f152', 'f153'],
+    primary: ['f151', 'f152'],
+  },
+  402: {
+    order: ['f154', 'f155', 'f156'],
+    primary: ['f154', 'f155'],
+  },
+  403: {
+    order: ['f157', 'f158', 'f159'],
+    primary: ['f157', 'f158'],
+  },
+  404: {
+    order: ['f160', 'f161', 'f162'],
+    primary: ['f160', 'f161'],
+  },
   1033: {
     order: ['f10043', 'f10045', 'f10046', 'f10044'],
     primary: ['f10043', 'f10045', 'f10046'],

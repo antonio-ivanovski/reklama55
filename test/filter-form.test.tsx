@@ -106,9 +106,11 @@ function stringifyFlatSearch(search: Record<string, unknown>): string {
 async function renderFilterForm({
   variant = 'desktop',
   initialEntry = '/mk/search?cat=24',
+  schema = carSchema,
 }: {
   variant?: 'desktop' | 'sheet'
   initialEntry?: string
+  schema?: FilterSchema
 } = {}) {
   function Harness() {
     const search = searchRoute.useSearch() as SearchUrlState
@@ -124,7 +126,7 @@ async function renderFilterForm({
           locale="mk"
           taxonomy={taxonomy}
           state={search}
-          schema={carSchema}
+          schema={schema}
           idPrefix={variant}
           variant={variant}
           onApplied={() => setApplied((value) => value + 1)}
@@ -160,39 +162,45 @@ function currentState(): string {
 }
 
 describe('FilterForm live desktop behavior', () => {
-  test('applies selects immediately, debounces typing without remounting, and searches before All', async () => {
+  test('composes brand and model above the common fields and applies selects immediately', async () => {
     const user = userEvent.setup()
     await renderFilterForm()
 
-    // Brand chips are primary and apply immediately with replace navigation.
-    await user.click(screen.getByText('BMW'))
-    await waitFor(() => {
-      expect(currentState()).toContain('f31=84')
-    })
+    // Brand + model sits between the category picker and the keyword field.
+    const identityTrigger = screen.getByRole('button', { name: 'Марка и модел' })
+    const keyword = screen.getByLabelText('Клучен збор')
+    expect(
+      Boolean(identityTrigger.compareDocumentPosition(keyword) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+    expect((keyword as HTMLInputElement).placeholder).toBe('Дополнителни клучни зборови…')
 
-    // Dependent model combobox opens with the search input first and All first in the listbox.
-    const modelTrigger = screen.getByRole('button', { name: 'Модел' })
-    await user.click(modelTrigger)
-    const searchInput = screen.getByRole('combobox', { name: 'Пребарај опции' })
-    const listbox = screen.getByRole('listbox', { name: 'Опции' })
+    // One searchable control spans brands and brand/model pairs.
+    await user.click(identityTrigger)
+    const searchInput = screen.getByRole('combobox', { name: 'Пребарај марка или модел' })
+    const listbox = screen.getByRole('listbox', { name: 'Марки и модели' })
+    await waitFor(() => {
+      expect(document.activeElement).toBe(searchInput)
+    })
     expect(
       Boolean(searchInput.compareDocumentPosition(listbox) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true)
-    const modelOptions = within(listbox).getAllByRole('option')
-    expect(modelOptions[0]?.textContent).toContain('Сите')
-    expect(modelOptions.map((option) => option.textContent?.trim())).toEqual(['Сите', '320d'])
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent?.trim()),
+    ).toEqual(['BMW', 'Audi'])
 
     await user.type(searchInput, '320')
-    expect(within(listbox).queryByRole('option', { name: 'A4' })).toBeNull()
-    await user.click(within(listbox).getByRole('option', { name: '320d' }))
+    expect(within(listbox).queryByRole('option', { name: 'Audi' })).toBeNull()
+    await user.click(within(listbox).getByRole('option', { name: /BMW.*320d/ }))
     await waitFor(() => {
+      expect(currentState()).toContain('f31=84')
       expect(currentState()).toContain('f32=321')
     })
-    expect(modelTrigger.textContent).toContain('320d')
-    expect(document.activeElement).toBe(modelTrigger)
+    expect(identityTrigger.textContent).toContain('BMW 320d')
+    expect(document.activeElement).toBe(identityTrigger)
 
     // Typing keyword debounces; focus and typed value survive the URL update.
-    const keyword = screen.getByLabelText('Клучен збор')
     await user.type(keyword, 'passat')
     expect((keyword as HTMLInputElement).value).toBe('passat')
     await waitFor(
@@ -232,17 +240,101 @@ describe('FilterForm live desktop behavior', () => {
     expect(moreButton.textContent).toContain('1')
   })
 
+  test('lifts standalone brand controls into the identity tier', async () => {
+    const phoneSchema: FilterSchema = {
+      categoryId: 559,
+      controls: [
+        {
+          kind: 'select',
+          key: 'f39',
+          propertyId: 39,
+          label: 'Марка',
+          multiple: false,
+          display: 'combobox',
+          group: 'primary',
+          options: [
+            { value: '1', label: 'Apple ( iPhone)' },
+            { value: '2', label: 'Samsung' },
+          ],
+        },
+        {
+          kind: 'select',
+          key: 'f10007',
+          propertyId: 10007,
+          label: 'Интерна меморија',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          options: [{ value: '1', label: '64 GB' }],
+        },
+      ],
+    }
+    await renderFilterForm({ initialEntry: '/mk/search?cat=559', schema: phoneSchema })
+
+    const brandButton = screen.getByRole('button', { name: 'Марка' })
+    const keyword = screen.getByLabelText('Клучен збор')
+    expect(
+      Boolean(brandButton.compareDocumentPosition(keyword) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+    expect((keyword as HTMLInputElement).placeholder).toBe('Дополнителни клучни зборови…')
+    expect(
+      Boolean(
+        keyword.compareDocumentPosition(screen.getByText('64 GB')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true)
+  })
+
+  test('brand drill-down keeps its model list open and clear removes both values', async () => {
+    const user = userEvent.setup()
+    await renderFilterForm()
+
+    const identityTrigger = screen.getByRole('button', { name: 'Марка и модел' })
+    await user.click(identityTrigger)
+    const searchInput = screen.getByRole('combobox', { name: 'Пребарај марка или модел' })
+    const listbox = screen.getByRole('listbox', { name: 'Марки и модели' })
+
+    await user.click(within(listbox).getByRole('option', { name: 'BMW' }))
+    await waitFor(() => {
+      expect(currentState()).toContain('f31=84')
+    })
+    expect(searchInput.isConnected).toBe(true)
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent?.trim()),
+    ).toEqual(['Сите марки', 'Сите модели', '320d'])
+
+    await user.click(within(listbox).getByRole('option', { name: '320d' }))
+    await waitFor(() => {
+      expect(currentState()).toContain('f32=321')
+    })
+    expect(identityTrigger.textContent).toContain('BMW 320d')
+
+    await user.click(screen.getByRole('button', { name: 'Исчисти марка и модел' }))
+    await waitFor(() => {
+      expect(currentState()).not.toContain('f31=84')
+      expect(currentState()).not.toContain('f32=321')
+    })
+    expect(identityTrigger.textContent).toContain('Избери марка и модел')
+  })
+
   test('keeps the mobile sheet batched until Apply and then closes', async () => {
     const user = userEvent.setup()
     await renderFilterForm({ variant: 'sheet' })
 
-    await user.click(screen.getByText('BMW'))
+    await user.click(screen.getByRole('button', { name: 'Марка и модел' }))
+    const searchInput = screen.getByRole('combobox', { name: 'Пребарај марка или модел' })
+    await user.type(searchInput, '320')
+    const listbox = screen.getByRole('listbox', { name: 'Марки и модели' })
+    await user.click(within(listbox).getByRole('option', { name: /BMW.*320d/ }))
     expect(currentState()).toBe('?cat=24')
     expect(screen.getByTestId('applied').textContent).toBe('0')
 
     await user.click(screen.getByRole('button', { name: 'Прикажи резултати' }))
     await waitFor(() => {
       expect(currentState()).toContain('f31=84')
+      expect(currentState()).toContain('f32=321')
     })
     expect(screen.getByTestId('applied').textContent).toBe('1')
   })
@@ -274,8 +366,85 @@ describe('searchable filters place the search field before All', () => {
 
     await user.type(input, 'авто')
     await waitFor(() => {
-      expect(within(listbox).getAllByRole('option')).toHaveLength(2)
+      expect(within(listbox).getAllByRole('option')).toHaveLength(1)
     })
-    expect(within(listbox).getAllByRole('option')[1]?.textContent).toContain('Автомобили')
+    expect(within(listbox).getAllByRole('option')[0]?.textContent).toContain('Автомобили')
+  })
+
+  test('CategoryPicker drills from the current branch with breadcrumb and search jump', async () => {
+    const user = userEvent.setup()
+    const treeCategories: Category[] = [
+      { id: 1, parentId: null, title: 'Моторни возила', rank: 1, level: 1, hasChildren: true },
+      { id: 24, parentId: 1, title: 'Автомобили', rank: 1, level: 2, hasChildren: true },
+      { id: 23, parentId: 1, title: 'Мотоцикли', rank: 2, level: 2, hasChildren: false },
+      {
+        id: 240,
+        parentId: 24,
+        title: 'Електрични автомобили',
+        rank: 1,
+        level: 3,
+        hasChildren: false,
+      },
+    ]
+    const selected: Array<number | null> = []
+    render(
+      <CategoryPicker
+        locale="mk"
+        taxonomy={{ categories: treeCategories, cities: [] }}
+        activeId={24}
+        onSelect={(categoryId) => selected.push(categoryId)}
+        idPrefix="tree"
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Автомобили/ }))
+    const input = screen.getByRole('combobox', { name: 'Пребарај категорија' })
+    const listbox = screen.getByRole('listbox', { name: 'Категории' })
+
+    // Starts at the active category's branch with breadcrumb up and active row marked.
+    const branchButtons = within(
+      screen.getByRole('navigation', { name: 'Патека на категории' }),
+    ).getAllByRole('button')
+    expect(branchButtons[0]?.textContent).toBe('Сите')
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['СитеМоторни возила', 'Автомобили', 'Мотоцикли'])
+    expect(
+      within(listbox).getByRole('option', { name: 'Автомобили' }).getAttribute('aria-selected'),
+    ).toBe('true')
+
+    // Tapping a branch drills into its children; breadcrumb climbs back.
+    await user.click(within(listbox).getByRole('option', { name: 'Автомобили' }))
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['СитеАвтомобили', 'Електрични автомобили'])
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Патека на категории' })).getByRole('button', {
+        name: 'Моторни возила',
+      }),
+    )
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['СитеМоторни возила', 'Автомобили', 'Мотоцикли'])
+    await user.click(within(listbox).getByRole('option', { name: 'Автомобили' }))
+
+    // Typing searches flat; clearing returns to the current branch tree.
+    await user.type(input, 'елек')
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Електрични автомобилиМоторни возила › Автомобили'])
+    await user.click(screen.getByRole('button', { name: 'Исчисти пребарување' }))
+    expect(within(listbox).getByRole('option', { name: 'Електрични автомобили' })).toBeTruthy()
+
+    await user.click(within(listbox).getByRole('option', { name: 'Електрични автомобили' }))
+    expect(selected).toEqual([240])
   })
 })

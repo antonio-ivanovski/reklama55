@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { buildCategoryIndex, categoryChildren, topLevelCategories } from '#/lib/categories'
 import type { Category, Taxonomy } from '#/lib/domain'
 import {
+  identityControlKeys,
+  identityPairForSchema,
   normalizeFilterSchema,
   type FilterControl,
   type RawFilterControl,
@@ -234,6 +236,47 @@ describe('filter control ordering priors', () => {
       'Полуавтоматски',
     ])
     expect(findSelect(schema, 'f10001').options.map((option) => option.label)).toEqual([
+      'Бела',
+      'Црна',
+    ])
+  })
+
+  test('derives a composable identity pair for brand controls with one dependent model', () => {
+    const schema = normalizeFilterSchema(9998, [
+      control('f31', 'Марка', [item('BMW', '84')]),
+      control('f32', 'Модел', [{ title: '320d', value: '321', parentId: 84, rank: 1 }]),
+      control('f35', 'Гориво', [item('Дизел', '2')]),
+    ])
+    const pair = identityPairForSchema(schema)
+    expect(pair?.brand.key).toBe('f31')
+    expect(pair?.model.key).toBe('f32')
+    expect([...identityControlKeys(schema)].toSorted()).toEqual(['f31', 'f32'])
+
+    const brandOnly = normalizeFilterSchema(9997, [control('f39', 'Марка', [item('Apple', '1')])])
+    expect(identityPairForSchema(brandOnly)).toBeNull()
+    expect([...identityControlKeys(brandOnly)]).toEqual(['f39'])
+
+    const propertySchema = normalizeFilterSchema(159, [
+      control('f45_from', 'Соби од', [item('1', '1')]),
+      control('f45_to', 'Соби до', [item('4', '4')]),
+    ])
+    expect(identityPairForSchema(propertySchema)).toBeNull()
+    expect(identityControlKeys(propertySchema).size).toBe(0)
+  })
+
+  test('curates children clothing and shoes controls', () => {
+    const schema = normalizeFilterSchema(404, [
+      control('f162', 'Боја', [item('Црна', '1'), item('Бела', '2')]),
+      control('f161', 'Големина', [item('38', '1')]),
+      control('f160', 'Тип на обувки', [item('Патики', '1')]),
+    ])
+    expect(controlKeys(schema)).toEqual(['f160', 'f161', 'f162'])
+    expect(
+      schema.controls
+        .filter((entry) => entry.group === 'primary')
+        .map((entry) => (entry.kind === 'range' ? entry.fromKey : entry.key)),
+    ).toEqual(['f160', 'f161'])
+    expect(findSelect(schema, 'f162').options.map((option) => option.label)).toEqual([
       'Бела',
       'Црна',
     ])

@@ -3,6 +3,7 @@ import { ChevronDown, Info, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { FilterIconChip } from '#/components/FilterIcon'
+import { BrandModelField } from '#/components/filters/BrandModelField'
 import { CategoryPicker } from '#/components/filters/CategoryPicker'
 import { FilterControlField } from '#/components/filters/FilterControls'
 import { categoryChildren, rootCities } from '#/lib/categories'
@@ -12,6 +13,9 @@ import {
   bodyTypeFilter,
   composeFilterState,
   draftFromState,
+  filterControlKey,
+  identityControlKeys,
+  identityPairForSchema,
   setDraftFilterValue,
   type FilterControl,
   type FilterDraftValues,
@@ -59,11 +63,25 @@ export function FilterForm({
   const isDesktop = variant === 'desktop'
   // Keep the full schema for validation so applying other filters preserves the row selection.
   const rowControl = bodyTypeFilter(schema)
+  const identityPair = identityPairForSchema(schema)
+  const identityKeys = identityControlKeys(schema)
+  const pairIdentityKeys = identityPair
+    ? new Set([identityPair.brand.key, identityPair.model.key])
+    : null
+  const isIdentityControl = (control: FilterControl) => identityKeys.has(filterControlKey(control))
+  const standaloneIdentityControls = schema.controls.filter(
+    (control) =>
+      control !== rowControl &&
+      isIdentityControl(control) &&
+      !(pairIdentityKeys && pairIdentityKeys.has(filterControlKey(control))),
+  )
+  const hasIdentity = identityKeys.size > 0
   const primaryControls = schema.controls.filter(
-    (control) => control !== rowControl && control.group === 'primary',
+    (control) =>
+      control !== rowControl && control.group === 'primary' && !isIdentityControl(control),
   )
   const moreControls = schema.controls.filter(
-    (control) => control !== rowControl && control.group === 'more',
+    (control) => control !== rowControl && control.group === 'more' && !isIdentityControl(control),
   )
   const [draft, setDraft] = useState<FilterDraftValues>(() => draftFromState(state))
   const [showMore, setShowMore] = useState(() => {
@@ -203,6 +221,17 @@ export function FilterForm({
     else scheduleLive()
   }
 
+  function updateFilters(updates: ReadonlyArray<{ key: string; value: string }>) {
+    let filters = draftRef.current.filters
+    for (const update of updates) {
+      filters = setDraftFilterValue(filters, schemaRef.current, update.key, update.value)
+    }
+    const nextDraft = { ...draftRef.current, filters }
+    draftRef.current = nextDraft
+    setDraft(nextDraft)
+    applyLiveNow(nextDraft)
+  }
+
   async function applyCategory(categoryId: number | null) {
     clearTimer()
     setCategoryLoading(true)
@@ -339,6 +368,40 @@ export function FilterForm({
         )}
       </div>
 
+      {!categoryLoading && (identityPair || standaloneIdentityControls.length > 0) && (
+        <div className="flex flex-col gap-3.5">
+          {identityPair && (
+            <BrandModelField
+              brand={identityPair.brand}
+              model={identityPair.model}
+              values={draft.filters}
+              locale={locale}
+              idPrefix={`${idPrefix}-brand-model`}
+              onChange={(brandValue, modelValue) => {
+                updateFilters([
+                  { key: identityPair.brand.key, value: brandValue },
+                  { key: identityPair.model.key, value: modelValue },
+                ])
+              }}
+            />
+          )}
+          {standaloneIdentityControls.map((control) => {
+            const controlId = filterControlKey(control)
+            return (
+              <FilterControlField
+                key={controlId}
+                control={control}
+                controls={schema.controls}
+                values={draft.filters}
+                locale={locale}
+                idPrefix={`${idPrefix}-${controlId}`}
+                onChange={updateFilter}
+              />
+            )
+          })}
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
         <label
           htmlFor={`${idPrefix}-q`}
@@ -354,7 +417,15 @@ export function FilterForm({
           value={draft.q}
           onChange={(event) => updateCore('q', event.target.value)}
           onKeyDown={handleEnterKey}
-          placeholder={locale === 'mk' ? 'Пр. Volkswagen Golf' : 'E.g. Volkswagen Golf'}
+          placeholder={
+            hasIdentity
+              ? locale === 'mk'
+                ? 'Дополнителни клучни зборови…'
+                : 'Additional keywords…'
+              : locale === 'mk'
+                ? 'Пр. Volkswagen Golf'
+                : 'E.g. Volkswagen Golf'
+          }
           autoComplete="off"
           className="border-line bg-surface text-ink placeholder:text-muted/70 focus:border-cobalt h-10 w-full rounded-xl border px-3 text-[13px] font-medium transition-colors"
         />

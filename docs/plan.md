@@ -117,7 +117,7 @@ interface FilterSchema {
 
 Normalization rules:
 
-1. Fetch by active category ID; cache positive **and empty** schemas (`filters:v1:cat:<id>`, 24h
+1. Fetch by active category ID; cache positive **and empty** schemas (`filters:v3:cat:<id>`, 24h
    edge cache). Lazy fetch only for the active category; never prefetch all categories.
 2. Drop placeholder items (value `0`, titles starting „Одберете…“ / „Изберете…“).
 3. Pair `f<id>_from` and `f<id>_to` controls when both exist (same property/base ID): one range
@@ -138,7 +138,10 @@ Normalization rules:
    order; brand/manufacturer controls use a small editorial popular tier then alphabetical; other
    lists keep source order with „other/not important“ last. Source `rank` is only the final
    deterministic tiebreak, never shown as counts. Every control stays visible in the expanded
-   panel — grouping never hides filters completely.
+   panel — grouping never hides filters completely. Brand-like controls form an identity tier
+   rendered above the common fields: a brand with one dependent model composes into a single
+   searchable brand+model combobox (`BrandModelField`); standalone brand/manufacturer controls
+   lift there too, followed by keyword, location and price.
 7. i18n overlay `src/lib/taxonomy-i18n.en.ts`: translate common control and option labels by source
    title for EN; untranslated labels fall back to Macedonian with `lang="mk"`. Never
    machine-translate at request time.
@@ -149,9 +152,12 @@ Normalization rules:
 
 The category hierarchy is the primary "sub-sub-category" mechanism.
 
-- **Category picker:** searchable popover/modal tree on desktop and mobile sheet section. Shows
-  breadcrumb path; selecting any level applies that category. Current category path is visible in
-  breadcrumbs and as an active chip.
+- **Category picker:** branching tree popover on desktop and inline section in the mobile sheet,
+  keeping the rich `CategoryVisualTile` visuals. Opens at the active category's branch with a
+  clickable breadcrumb and current-level rows; tapping a branch drills into its children (first
+  row „Сите/All“ selects the branch itself), leaves select immediately. Typing switches to flat
+  search results; clearing returns to the current branch tree. Selecting any level applies that
+  category; the current category path stays visible in breadcrumbs and as an active chip.
 - **Drill-down chips:** when the active category has children, show its immediate children as
   horizontally wrapping chips below the heading/filter top („Подкатегории“ / „Narrow category“),
   each a link applying that child with property filters cleared. This lets users walk 4 levels
@@ -169,9 +175,12 @@ The category hierarchy is the primary "sub-sub-category" mechanism.
 
 **Desktop (≥lg):** sticky left rail (`~290px`):
 
-1. Category block: current breadcrumb, searchable picker trigger, drill-down child chips.
-2. Core filters: keyword, city, price range (€), sort in results header.
-3. Dynamic controls for active category, primary first, „Уште филтри“ disclosure for the rest.
+1. Category block: branching category picker trigger.
+2. Identity control for brand-like schemas (brand + dependent model as one smart combobox;
+   standalone brand select), then core filters: keyword, city, price range (€), sort in results
+   header.
+3. Dynamic controls for active category (remaining primary first), „Уште филтри“ disclosure for
+   the rest.
 4. Draft state: users can change several controls before applying; „Прикажи резултати“ applies.
    Category drill-down applies immediately. „Исчисти“ resets filters via link. Active applied
    filters are chips above results with one-click removal.
@@ -735,3 +744,22 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   `docs/spec.md` and this section; `bun run check`, `bun test` (414 pass) and `bun run build`
   pass; desktop/mobile browser smoke confirmed header, category rail, toolbar, sidebar live
   filters, brand combobox (search before All), cards and grid view with no layout overflow.
+
+---
+
+## 9. Filter ordering, composed brand+model, tree category picker (2026-12-16, implemented)
+
+- [x] **Identity tier:** `identityControlKeys` / `identityPairForSchema` derive brand-like
+  controls and their dependent model from the schema; `FilterForm` renders them above the common
+  fields (`Category → identity → keyword → location → price → remaining primary → more`), with a
+  neutral keyword placeholder when identity is present. `FILTER_PRIORITY` adds curated entries for
+  children's clothing and shoes (`401–404`) with semantic colour ordering.
+- [x] **`BrandModelField`:** one searchable combobox for brand + dependent model (built from
+  option `parentValue` pairs), brand drill-down keeps models open, brand-only and clear states,
+  single batched URL/filter update; standalone brand controls keep their existing select UI in the
+  identity slot. `filters:v3` cache key.
+- [x] **Tree `CategoryPicker`:** starts at the active branch with breadcrumb and rich category
+  tiles; branch rows drill into children, „Сите/All“ selects the branch, leaves select directly;
+  search switches to flat results and clearing returns to the tree; inline sheet variant supported.
+- [x] **Verification:** ordering/filter/filter-form RTL tests cover identity detection, composed
+  parent/model selection, mobile batching, tree drill/search and curation; docs updated.

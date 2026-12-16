@@ -73,16 +73,19 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   toggle; single filter rail card on desktop, full-height filter sheet on mobile; **BrowseRail** is
   a category-only rail (top-level tiles, or sibling/child tiles with a leading “Сите/All” parent
   tile) and never duplicates property facets. All property facets live in `FilterForm`: compact
-  category picker, keyword, location, unified price range, primary controls (cars: brand, model,
-  year, mileage), then a collapsible „Повеќе филтри“ group with an active-count badge (fuel, body,
-  gearbox, advanced controls). Desktop applies filters live (chips/selects immediately, keyword/
-  price/ranges debounced ~350ms, `replace` navigation, no remount/focus loss); the mobile sheet
-  batches edits behind a sticky `Прикажи резултати` + Clear footer. Searchable filters put the
-  search input first in the options popover, directly before the selectable „Сите/All“ option
-  (brand/model comboboxes, category picker). One results toolbar holds count/page info, sort,
-  list/grid toggle, save search and compact removable active-filter chips + clear all; promoted and
-  organic sections use calm text labels + hairline separation; organic results paginated; price
-  ascending option; zero-result recovery links (clear price/city/category/query).
+  category picker (branching tree from the active branch with breadcrumb, rich tile visuals and
+  search jump), identity control (brand + dependent model composed into one smart brand+model
+  combobox, or standalone brand), keyword, location, unified price range, remaining primary
+  controls (cars: year, mileage), then a collapsible „Повеќе филтри“ group with an active-count
+  badge (fuel, body, gearbox, advanced controls). Desktop applies filters live (chips/selects
+  immediately, keyword/price/ranges debounced ~350ms, `replace` navigation, no remount/focus loss);
+  the mobile sheet batches edits behind a sticky `Прикажи резултати` + Clear footer. Searchable
+  filters put the search input first in the options popover; the brand+model combobox searches
+  pairs across brands and models and keeps brand drill-down open. One results toolbar holds
+  count/page info, sort, list/grid toggle, save search and compact removable active-filter chips +
+  clear all; promoted and organic sections use calm text labels + hairline separation; organic
+  results paginated; price ascending option; zero-result recovery links (clear
+  price/city/category/query).
 - Listing rows and grid cards: progressive gallery (low-res first, lazy full-res upgrade, inline
   carousel/lightbox; row cards show one main photo + counter + arrows without a thumbnail strip);
   **`SpecLine`** compact inline metadata row with tiny value visuals (logo, body silhouette,
@@ -176,12 +179,13 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   bottom sheet uses draft + sticky Apply; no invented facet counts. Categories without filters show
   core filters + child drill-down hint.
 - **Category cascade:** 4-level taxonomy (observed 26/356/863/195 = 1,440 live nodes in the
-  2026-12-16 snapshot). Searchable category picker + breadcrumb + `BrowseRail` category-only row of
-  sibling/child category tiles with custom illustrations; property facets live in the sidebar
-  filter card. Searchable comboboxes/pickers place the search input first before the leading
-  “Сите/All” option. Selecting/changing category applies immediately, clears all property filters
-  and loads the new schema. Parent categories with empty schemas rely on child drill-down; do not
-  merge unrelated child schemas.
+  2026-12-16 snapshot). Branching tree category picker starting at the active branch (breadcrumb
+  up, rich category tiles, drill-down rows with leading „Сите/All“ selection, flat search jump) +
+  `BrowseRail` category-only row of sibling/child category tiles with custom illustrations;
+  property facets live in the sidebar filter card. Searchable comboboxes/pickers place the search
+  input first before the list. Selecting/changing category applies immediately, clears all
+  property filters and loads the new schema. Parent categories with empty schemas rely on child
+  drill-down; do not merge unrelated child schemas.
 - Promoted ads flagged by the API are shown under a quiet labeled promoted header; organic results
   keep source order; price ascending (`SortByPrice=1`) is supported.
 - **Rows default:** listing rows/cards with gallery, `SpecLine` inline value-aware metadata,

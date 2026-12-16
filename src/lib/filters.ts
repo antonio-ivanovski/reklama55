@@ -79,6 +79,60 @@ export function bodyTypeFilter(schema: FilterSchema) {
   )
 }
 
+export function filterControlKey(control: FilterControl): string {
+  return control.kind === 'range' ? control.fromKey : control.key
+}
+
+const BRAND_CONTROL_LABEL_PATTERN = /марка|бренд|производител|\b(?:brand|make|manufacturer)\b/i
+
+/** Brand/manufacturer select controls that can pair with a dependent model. */
+export function isBrandFilter(control: { label: string; labelEn?: string }): boolean {
+  return BRAND_CONTROL_LABEL_PATTERN.test(`${control.label} ${control.labelEn ?? ''}`)
+}
+
+export interface IdentityPair {
+  brand: SelectFilterControl
+  model: SelectFilterControl
+}
+
+/**
+ * Brand-like controls (plus their dependent model when present) represented
+ * above the common filters. Derived from schema dependencies, never hardcoded
+ * per category.
+ */
+export function identityControlKeys(schema: FilterSchema | null): ReadonlySet<string> {
+  const keys = new Set<string>()
+  if (!schema) return keys
+  const selects = schema.controls.filter(
+    (control): control is SelectFilterControl => control.kind === 'select',
+  )
+  for (const brand of selects) {
+    if (brand.dependsOn || brand.options.length === 0 || !isBrandFilter(brand)) continue
+    keys.add(brand.key)
+    const dependents = selects.filter((control) => control.dependsOn === brand.key)
+    if (dependents.length === 1 && dependents[0]) keys.add(dependents[0].key)
+  }
+  return keys
+}
+
+/**
+ * Brand + dependent model pair presented as one composed control above the
+ * common filters. Derived from schema dependencies, never hardcoded per category.
+ */
+export function identityPairForSchema(schema: FilterSchema | null): IdentityPair | null {
+  if (!schema) return null
+  const selects = schema.controls.filter(
+    (control): control is SelectFilterControl => control.kind === 'select',
+  )
+  for (const brand of selects) {
+    if (brand.dependsOn || brand.options.length === 0 || !isBrandFilter(brand)) continue
+    const dependents = selects.filter((control) => control.dependsOn === brand.key)
+    const model = dependents[0]
+    if (dependents.length === 1 && model && model.options.length > 0) return { brand, model }
+  }
+  return null
+}
+
 export interface RawFilterItem {
   title: string | null
   value: string | null
