@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { readBoundedText } from '#/server/agent/request-body.server'
+import { readBoundedText } from '#/server/request-body.server'
 
 function fakeRequest(
   chunks: Uint8Array[],

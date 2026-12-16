@@ -9,6 +9,7 @@ import {
 
 import { agentChatBodySchema, type AgentRequestContext } from '#/lib/agent/chat'
 import type { Locale } from '#/lib/domain'
+import { readBoundedText } from '#/server/request-body.server'
 import {
   checkAgentRateLimit,
   getClientIp,
@@ -17,7 +18,6 @@ import {
 
 import { prepareAgentHistory } from './history.server'
 import { buildAgentSystemPrompt } from './prompt.server'
-import { readBoundedText } from './request-body.server'
 import {
   AGENT_MAX_TOOL_STEPS,
   AGENT_MODEL,

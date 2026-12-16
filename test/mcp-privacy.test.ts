@@ -228,6 +228,7 @@ function stubUpstream(): void {
 interface RpcResponse {
   result?: {
     content?: Array<{ type: string; text: string }>
+    structuredContent?: Record<string, unknown>
     isError?: boolean
   }
   error?: { code: number; message: string }
@@ -256,6 +257,11 @@ async function callMcpTool(
   expect(text.length).toBeLessThanOrEqual(1500)
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test helper reads JSON text produced by the MCP tool
   const payload = JSON.parse(text) as Record<string, unknown>
+  if (body.result?.isError) {
+    expect(body.result.structuredContent).toBeUndefined()
+  } else {
+    expect(body.result?.structuredContent).toEqual(payload)
+  }
   return { text, payload, isError: body.result?.isError === true }
 }
 

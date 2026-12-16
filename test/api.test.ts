@@ -36,25 +36,33 @@ interface RpcResponse {
   id: unknown
   result?: {
     protocolVersion?: string
-    capabilities?: { tools?: { listChanged?: boolean } }
+    resultType?: string
+    supportedVersions?: string[]
+    capabilities?: { tools?: Record<string, unknown> }
     serverInfo?: { name?: string; version?: string }
+    _meta?: Record<string, { name?: string; version?: string }>
+    instructions?: string
+    ttlMs?: number
+    cacheScope?: string
     tools?: Array<{
       name: string
       description: string
       inputSchema: Record<string, unknown>
+      outputSchema?: Record<string, unknown>
       annotations?: Record<string, unknown>
     }>
     content?: Array<{ type: string; text: string }>
+    structuredContent?: Record<string, unknown>
     isError?: boolean
   }
-  error?: { code: number; message: string }
+  error?: { code: number; message: string; data?: unknown }
 }
 
-function postMcp(body: unknown): Promise<Response> {
+function postMcp(body: unknown, headers: Record<string, string> = {}): Promise<Response> {
   return Promise.resolve(
     apiApp.request('/mcp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     }),
   )
@@ -242,11 +250,13 @@ describe('MCP endpoint', () => {
       expect(tool.annotations?.readOnlyHint).toBe(true)
       expect(tool.annotations?.untrustedContentHint).toBe(true)
       expect(tool.inputSchema.type).toBe('object')
+      expect(tool.outputSchema?.type).toBe('object')
     }
   })
 
   test('protocol errors and method handling', async () => {
     const unknownMethod = await postMcp({ jsonrpc: '2.0', id: 3, method: 'resources/list' })
+    expect(unknownMethod.status).toBe(200)
     const unknownBody = await readJson<RpcResponse>(unknownMethod)
     expect(unknownBody.error?.code).toBe(-32601)
 
@@ -322,11 +332,119 @@ describe('MCP endpoint', () => {
       params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test' } },
     })
     const unsupportedBody = await readJson<RpcResponse>(unsupported)
-    expect(unsupportedBody.result?.protocolVersion).toBe('2025-03-26')
+    expect(unsupportedBody.result?.protocolVersion).toBe('2025-11-25')
     expect(negotiateProtocolVersion({ protocolVersion: '2025-03-26' })).toBe('2025-03-26')
-    expect(negotiateProtocolVersion({ protocolVersion: ' 2025-03-26 ' })).toBe('2025-03-26')
-    expect(negotiateProtocolVersion({ protocolVersion: 'x'.repeat(64) })).toBe('2025-03-26')
-    expect(negotiateProtocolVersion(undefined)).toBe('2025-03-26')
+    expect(negotiateProtocolVersion({ protocolVersion: '2025-06-18' })).toBe('2025-06-18')
+    expect(negotiateProtocolVersion({ protocolVersion: ' 2025-11-25 ' })).toBe('2025-11-25')
+    expect(negotiateProtocolVersion({ protocolVersion: 'x'.repeat(64) })).toBe('2025-11-25')
+    expect(negotiateProtocolVersion(undefined)).toBe('2025-11-25')
+  })
+
+  test('modern discovery, structured headers and protocol errors', async () => {
+    const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' }
+    const discover = await postMcp(
+      { jsonrpc: '2.0', id: 'discover', method: 'server/discover', params: { _meta: meta } },
+      { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'server/discover' },
+    )
+    expect(discover.status).toBe(200)
+    const discoverResult = (await readJson<RpcResponse>(discover)).result
+    expect(discoverResult?.resultType).toBe('complete')
+    expect(discoverResult?.supportedVersions).toContain('2026-07-28')
+    expect(discoverResult?.supportedVersions).toContain('2025-11-25')
+    expect(discoverResult?.capabilities?.tools).toEqual({})
+    expect(discoverResult?._meta?.['io.modelcontextprotocol/serverInfo']?.name).toBe('reklama55')
+    expect(typeof discoverResult?.instructions).toBe('string')
+    expect(discoverResult?.ttlMs).toBeGreaterThan(0)
+    expect(discoverResult?.cacheScope).toBe('public')
+
+    const modernTools = await postMcp(
+      { jsonrpc: '2.0', id: 'tools', method: 'tools/list', params: { _meta: meta } },
+      { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/list' },
+    )
+    const modernToolsResult = (await readJson<RpcResponse>(modernTools)).result
+    expect(modernToolsResult?.resultType).toBe('complete')
+    expect(modernToolsResult?.tools?.length).toBe(9)
+    expect(modernToolsResult?.ttlMs).toBeGreaterThan(0)
+    expect(modernToolsResult?.cacheScope).toBe('public')
+
+    const missingHeader = await postMcp(
+      { jsonrpc: '2.0', id: 'missing', method: 'server/discover', params: { _meta: meta } },
+      { 'MCP-Protocol-Version': '2026-07-28' },
+    )
+    expect(missingHeader.status).toBe(400)
+    expect((await readJson<RpcResponse>(missingHeader)).error?.code).toBe(-32020)
+
+    const headerMismatch = await postMcp(
+      { jsonrpc: '2.0', id: 'mismatch', method: 'server/discover', params: { _meta: meta } },
+      {
+        'MCP-Protocol-Version': '2025-11-25',
+        'Mcp-Method': 'server/discover',
+      },
+    )
+    expect(headerMismatch.status).toBe(400)
+    expect((await readJson<RpcResponse>(headerMismatch)).error?.code).toBe(-32020)
+
+    const nameMismatch = await postMcp(
+      {
+        jsonrpc: '2.0',
+        id: 'name',
+        method: 'tools/call',
+        params: { name: 'get_ad', arguments: { id: 1 }, _meta: meta },
+      },
+      {
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': 'tools/call',
+        'Mcp-Name': 'search_ads',
+      },
+    )
+    expect(nameMismatch.status).toBe(400)
+    expect((await readJson<RpcResponse>(nameMismatch)).error?.code).toBe(-32020)
+
+    const unsupported = await postMcp(
+      {
+        jsonrpc: '2.0',
+        id: 'unsupported',
+        method: 'server/discover',
+        params: {
+          _meta: { 'io.modelcontextprotocol/protocolVersion': '2024-11-05' },
+        },
+      },
+      { 'MCP-Protocol-Version': '2024-11-05', 'Mcp-Method': 'server/discover' },
+    )
+    expect(unsupported.status).toBe(400)
+    const unsupportedBody = await readJson<RpcResponse>(unsupported)
+    expect(unsupportedBody.error?.code).toBe(-32022)
+    expect(unsupportedBody.error?.data).toEqual({
+      supported: ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'],
+      requested: '2024-11-05',
+    })
+
+    const modernUnknown = await postMcp(
+      {
+        jsonrpc: '2.0',
+        id: 'unknown',
+        method: 'resources/list',
+        params: { _meta: meta },
+      },
+      { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'resources/list' },
+    )
+    expect(modernUnknown.status).toBe(404)
+    expect((await readJson<RpcResponse>(modernUnknown)).error?.code).toBe(-32601)
+  })
+
+  test('rejects MCP request bodies over 65,536 bytes', async () => {
+    const response = await apiApp.request('/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 9,
+        method: 'ping',
+        params: { pad: 'x'.repeat(65_536) },
+      }),
+    })
+    expect(response.status).toBe(413)
+    expect((await readJson<RpcResponse>(response)).error?.code).toBe(-32600)
   })
 
   test('get_filter_options schema declares the paginated control inputs', async () => {
@@ -816,5 +934,6 @@ describe('MCP get_filter_options helpers', () => {
     const fits = boundedToolResult({ ok: true }, () => false)
     expect(fits.isError).toBeUndefined()
     expect(parseToolText(fits)).toEqual({ ok: true })
+    expect(fits.structuredContent).toEqual({ ok: true })
   })
 })

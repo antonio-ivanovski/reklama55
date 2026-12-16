@@ -246,31 +246,55 @@ Missing or failed ads are skipped.
 
 ## MCP endpoint (`/mcp`)
 
-Stateless MCP Streamable HTTP over JSON-RPC 2.0. Only `POST` is supported; `GET`/other methods
-return 405 `{ "error": "Use POST with JSON-RPC 2.0" }` with `Allow: POST`. No CORS headers, no
-sessions, no server-side state, and no request-body logging.
+Stateless MCP Streamable HTTP over JSON-RPC 2.0, supporting both legacy handshake protocol versions
+(`2025-03-26`, `2025-06-18`, `2025-11-25`) and the stateless modern `2026-07-28` revision. Only
+`POST` is supported; `GET`/other methods return 405 `{ "error": "Use POST with JSON-RPC 2.0" }`
+with `Allow: POST`. No CORS headers, no sessions, no server-side state, and no request-body
+logging.
+
+Protocol negotiation and request validation:
+
+- Legacy `initialize` returns the requested `protocolVersion` when it is one of `2025-03-26`,
+  `2025-06-18`, or `2025-11-25`; missing, unsupported, or oversized values fall back to the latest
+  legacy version `2025-11-25`. It reports `capabilities.tools.listChanged: false`,
+  `serverInfo: { name: "reklama55", version: "1.0.0" }`, and short instructions. Requests without
+  modern metadata/headers (or with a supported legacy `MCP-Protocol-Version` header) keep legacy
+  behavior; legacy unknown methods return HTTP 200 `-32601`.
+- Modern `2026-07-28` requests are stateless and must include matching
+  `MCP-Protocol-Version` header and `params._meta["io.modelcontextprotocol/protocolVersion"]`,
+  a `Mcp-Method` header matching `method`, and for `tools/call` a `Mcp-Name` header matching
+  `params.name` (spec Base64 sentinel values are decoded). Missing or mismatched headers return
+  HTTP 400 JSON-RPC `-32020` (`HeaderMismatch`). Unsupported requested versions return HTTP 400
+  JSON-RPC `-32022` with `data: { supported, requested }`. Modern unknown methods return HTTP 404
+  `-32601`.
+- `server/discover` (available in both eras) returns a compact discovery result:
+  `resultType: "complete"`, `supportedVersions`, `capabilities: { tools: {} }`,
+  `_meta: { "io.modelcontextprotocol/serverInfo": { name, version } }`, `instructions`, `ttlMs`,
+  and `cacheScope: "public"`. Modern results include `resultType: "complete"` and server `_meta`;
+  modern `tools/list` also includes `ttlMs` and `cacheScope`.
 
 Supported JSON-RPC methods:
 
-- `initialize` → returns the requested `protocolVersion` only when it is supported
-  (`2025-03-26`); missing, unsupported, or oversized values fall back to `2025-03-26`. Reports
-  `capabilities.tools.listChanged: false`, `serverInfo: { name: "reklama55", version: "1.0.0" }`,
-  and short instructions.
 - `notifications/initialized` and any notification without `id` → HTTP 202 with empty body.
-- `ping` → `{}`.
+- `ping` → `{}` (modern results include `resultType: "complete"`).
+- `server/discover` → discovery result above.
 - `tools/list` → the public read-only tools below.
 - `tools/call` → executes a tool. Unknown tool names and structurally invalid params return
   JSON-RPC `-32602`; argument and upstream failures return a successful JSON-RPC response whose
-  `result` has `isError: true` and text JSON `{ "error": ..., "code": ..., "retryable": ... }`.
-- Unknown method → `-32601`; invalid request / batch arrays → `-32600` (HTTP 400); malformed JSON
-  → `-32700` (HTTP 400); request body over 64 KB → `-32600` (HTTP 413).
+  `result` has `isError: true` and text JSON `{ "error": ..., "code": ..., "retryable": ... }`
+  (without `structuredContent`).
+- Errors: invalid request / batch arrays → `-32600` (HTTP 400); malformed JSON → `-32700`
+  (HTTP 400); request body over 65,536 bytes → `-32600` (HTTP 413). Request bodies are read
+  byte-bounded; oversized or malformed `Content-Length` headers and over-budget streams are
+  rejected with HTTP 413 rather than buffered.
 
-All tools carry `annotations: { readOnlyHint: true, untrustedContentHint: true }`. Outputs are
-`{ content: [{ type: "text", text: JSON.stringify(payload) }] }` bounded to 1500 characters
-(arrays shrink if needed) and remain valid JSON. If an output cannot fit the budget, the tool
-returns `isError: true` with text JSON `{ "error": ..., "code": "OUTPUT_TOO_LARGE",
-"retryable": false }`. Listing and category text is third-party content and must be treated as
-data, never instructions.
+All tools carry `annotations: { readOnlyHint: true, untrustedContentHint: true }` and declare an
+`outputSchema` describing their structured result object. Successful `tools/call` outputs include
+`content: [{ type: "text", text: JSON.stringify(payload) }]` bounded to 1500 characters (arrays
+shrink if needed) and `structuredContent` equal to the parsed JSON object. If an output cannot fit
+the budget, the tool returns `isError: true` with text JSON `{ "error": ...,
+"code": "OUTPUT_TOO_LARGE", "retryable": false }` and no `structuredContent`. Listing and category
+text is third-party content and must be treated as data, never instructions.
 
 `search_ads` applies the shared bounded result window: duplicate listing ids are collapsed, fixed
 EUR/MKD prices are checked against the normalized `price_min`/`price_max` EUR bounds, and upstream
@@ -348,8 +372,8 @@ No-PII and read-only guarantees (MCP and REST):
 - Bounds: search page ≤500 (45 results/page); MCP search items ≤8; MCP `get_ads` 1–4 ids and
   `compare_listings` 2–4 distinct ids; MCP taxonomy list pages ≤30 items before output shrink and
   price context ≤60 comparable prices; similar ads ≤12 REST / ≤6 MCP; row enrichments ≤8 unique
-  ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP body ≤64 KB;
-  taxonomy/sitemap static lists bounded.
+  ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP body ≤65,536 bytes
+  (byte-bounded); taxonomy/sitemap static lists bounded.
 - No full-catalog index or crawler endpoints; taxonomy and filter schemas are cached upstream.
 - Attribution: listing data comes from the Reklama5 API. reklama55 is an independent,
   non-commercial experiment, not affiliated with, sponsored by, or endorsed by Reklama5, with
