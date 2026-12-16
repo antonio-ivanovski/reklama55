@@ -65,7 +65,11 @@ export const API_ENDPOINTS: readonly MetaEndpoint[] = [
 export const MCP_TOOL_NAMES = [
   'search_ads',
   'get_ad',
+  'get_ads',
+  'compare_listings',
   'get_filter_options',
   'list_categories',
+  'list_cities',
+  'get_price_context',
   'similar_ads',
 ] as const

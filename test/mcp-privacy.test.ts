@@ -107,7 +107,7 @@ function stubUpstream(): void {
               id: 1,
               controlID: 'f31',
               categoryId: 24,
-              title: 'Brand',
+              title: 'Марка',
               searchControlType: 1,
               multiple: false,
               rank: 1,
@@ -123,10 +123,42 @@ function stubUpstream(): void {
                 },
               ],
             },
+            {
+              id: 2,
+              controlID: 'f32',
+              categoryId: 24,
+              title: 'Модел',
+              searchControlType: 1,
+              multiple: false,
+              rank: 2,
+              items: [
+                {
+                  id: 2,
+                  propertyId: 32,
+                  title: 'Passat',
+                  value: '10',
+                  rank: 1,
+                  parentId: 84,
+                  isToList: true,
+                },
+                {
+                  id: 3,
+                  propertyId: 32,
+                  title: 'Golf',
+                  value: '11',
+                  rank: 2,
+                  parentId: 84,
+                  isToList: true,
+                },
+              ],
+            },
           ],
         })
       }
       if (url.includes('/apiWeb/GetAdById/')) {
+        if (!url.includes('/apiWeb/GetAdById/42')) {
+          return jsonResponse({ status: false, errorCode: 404, message: 'not found' })
+        }
         return jsonResponse({
           status: true,
           values: [
@@ -619,5 +651,106 @@ describe('MCP search window cursors and filter validation', () => {
     expect(mcpSection).toContain('`cursor?`')
     expect(mcpSection).toContain('without a `category`')
     expect(mcpSection).toContain('output-budget shrinking')
+    for (const tool of ['get_ads', 'compare_listings', 'get_price_context', 'list_cities']) {
+      expect(mcpSection).toContain(`\`${tool}\``)
+    }
+    expect(mcpSection).toContain('next_offset')
+    expect(mcpSection).toContain('truncated?')
+  })
+
+  test('maps bilingual filter labels and dependencies before searching', async () => {
+    searchRows = [{ id: 43, title: 'Filtered listing' }]
+    const mapped = await callMcpTool('search_ads', {
+      query: 'filters',
+      category: 24,
+      filters: { Марка: 'Volkswagen', Model: 'Passat' },
+    })
+    expect(mapped.isError).toBe(false)
+    expect(String(mapped.payload.applied)).toContain('f31=84')
+    expect(String(mapped.payload.applied)).toContain('f32=10')
+    const missingParent = await callMcpTool('search_ads', {
+      query: 'filters',
+      category: 24,
+      filters: { Model: 'Passat' },
+    })
+    expect(missingParent.isError).toBe(true)
+    expect(missingParent.payload.code).toBe('FILTER_DEPENDS_ON_PARENT')
+  })
+
+  test('sets top-level truncated when research lookups shrink optional details', async () => {
+    detailFixture.specs = Array.from({ length: 10 }, (_, index) => ({
+      title: `Fact ${index}`,
+      value: 'x'.repeat(100),
+    }))
+    const ads = await callMcpTool('get_ads', { ids: [42, 99] })
+    expect(ads.isError).toBe(false)
+    expect(ads.payload.truncated).toBe(true)
+    expect(payloadItemIds(ads.payload)).toEqual([42, 99])
+    const comparison = await callMcpTool('compare_listings', { ids: [42, 99] })
+    expect(comparison.isError).toBe(false)
+    expect(comparison.payload.truncated).toBe(true)
+    expect(payloadItemIds(comparison.payload)).toEqual([42, 99])
+
+    clearMemoryCache()
+    detailFixture.specs = [
+      { title: 'Марка', value: 'B'.repeat(900) },
+      { title: 'Модел', value: 'M'.repeat(900) },
+    ]
+    searchRows = [43, 44, 45, 46].map((id) => ({ id, title: `Comparable ${id}` }))
+    const price = await callMcpTool('get_price_context', { id: 42 })
+    expect(price.isError).toBe(false)
+    expect(price.payload.truncated).toBe(true)
+    expect((price.payload.context as Record<string, unknown>).sample_size).toBe(4)
+  })
+
+  test('get_ads, compare_listings, list_cities and get_price_context stay compact and redacted', async () => {
+    const ads = await callMcpTool('get_ads', { ids: [42, 99, 42] })
+    expect(ads.isError).toBe(false)
+    const lookup = ads.payload.items as Array<Record<string, unknown>>
+    expect(lookup.map((item) => [item.id, item.status])).toEqual([
+      [42, 'ok'],
+      [99, 'not_found'],
+    ])
+    expect(lookup[0]?.url).toBe(`${SITE_URL}/mk/ad/42`)
+    expect(String(lookup[0]?.title)).toContain('[contact removed]')
+    expect(ads.text).not.toContain('070')
+    expect(ads.text).not.toContain('seller@example.com')
+    expect(ads.text).not.toContain('evil.example')
+    expect(ads.text).not.toContain('private-seller')
+
+    const compare = await callMcpTool('compare_listings', { ids: [42, 99] })
+    expect(compare.isError).toBe(false)
+    expect(compare.payload.url).toBe(`${SITE_URL}/mk/compare?ids=42,99`)
+    const compared = compare.payload.items as Array<Record<string, unknown>>
+    expect(compared.map((item) => item.status)).toEqual(['ok', 'not_found'])
+    expect(compare.payload.price_deltas).toEqual([{ from_id: 42, to_id: 99, delta_eur: null }])
+    expect(compare.text).not.toContain('070')
+    expect(compare.text).not.toContain('seller@example.com')
+    const badCompare = await callMcpTool('compare_listings', { ids: [42, 42] })
+    expect(badCompare.isError).toBe(true)
+
+    const cities = await callMcpTool('list_cities', { query: 'Skopje', offset: 0 })
+    expect(cities.isError).toBe(false)
+    expect(cities.payload).toMatchObject({ offset: 0, total: 1, returned: 1, next_offset: null })
+    const cityItems = cities.payload.items as Array<Record<string, unknown>>
+    expect(cityItems[0]?.id).toBe(1)
+    expect(String(cityItems[0]?.name)).toContain('[contact removed]')
+    expect(cities.text).not.toContain('070')
+
+    searchRows = [43, 44, 45, 46].map((id) => ({ id, title: `Comparable ${id}` }))
+    const price = await callMcpTool('get_price_context', { id: 42 })
+    expect(price.isError).toBe(false)
+    const context = price.payload.context as Record<string, unknown>
+    expect(context).toMatchObject({
+      sample_size: 4,
+      min: 8500,
+      median: 8500,
+      max: 8500,
+      ad_price: 8500,
+      position: 'around',
+    })
+    const comparable = context.comparable as Record<string, unknown>
+    expect(String(comparable.category)).toContain('[contact removed]')
+    expect(price.text).not.toContain('seller@example.com')
   })
 })

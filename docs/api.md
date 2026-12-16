@@ -283,13 +283,32 @@ running the search. Property `filters` are validated against the category schema
 without a `category`, unknown keys, invalid values, unmet dependencies, or any filter that would be
 silently dropped are rejected with `isError: true` instead of running an unfiltered search.
 
+`get_ads` and `compare_listings` use the committed listing capability to return compact,
+source-backed evidence. Every requested lookup keeps its status (`ok`, `not_found`, or
+`unavailable` with `reason`); free text is redacted and optional evidence is trimmed first to fit
+the 1500-character budget. `get_ads`, `compare_listings` and `get_price_context` include top-level
+`truncated: true` when optional details were shortened for the budget, and lookup statuses are
+never dropped. `get_price_context` returns source-backed comparable EUR statistics or
+`context: null` when the listing is ineligible or has fewer than four comparable samples. None of
+these tools exposes account or seller contact fields.
+
 | Tool | Arguments | Returns (compact JSON text) |
 | --- | --- | --- |
-| `search_ads` | `query?`, `category?` (name/id), `city?` (name/id), `price_min?`, `price_max?`, `sort?` (`newest`\|`price_asc`), `page?` (1–500), `cursor?` (continuation token from `next_cursor`; overrides `page`), `filters?` (object of `f*` values) | `total`, `page`, `page_size`, `total_pages`, `applied` (canonical query string), `url`, `returned`, `truncated`, `next_cursor` (`string \| null`), up to 8 eligible `items` (`id`, `title`, `price`, `location?`, `category?`, `url`) |
+| `search_ads` | `query?`, `category?` (name/id), `city?` (name/id), `price_min?`, `price_max?`, `sort?` (`newest`\|`price_asc`), `page?` (1–500), `cursor?` (continuation token from `next_cursor`; overrides `page`), `filters?` (object of `f*` values or bilingual filter/option labels validated against the category schema) | `total`, `page`, `page_size`, `total_pages`, `applied` (canonical query string), `url`, `returned`, `truncated`, `next_cursor` (`string \| null`), up to 8 eligible `items` (`id`, `title`, `price`, `location?`, `category?`, `url`) |
 | `get_ad` | `id` (required) | `id`, `title`, `price`, `location?`, `category?`, `posted_at?`, `specs` (≤12 `{label,value}`), `description_excerpt?` (≤300 chars), `seller_name?`, `url`, `image?` (first image). Never returns seller contact details. |
+| `get_ads` | `ids` (array of 1–4 positive ids; duplicates collapse) | `items` (one per unique id; `{ id, status }` plus `reason` for `unavailable`; when `ok`: `title`, `price`, `url`, optional `price_eur`, `category`, `location`, `posted_at`, `facts` `[{ label, value }]` and `facts_truncated`), optional `truncated?` when details were shrunk. Never returns account or seller contact fields. |
+| `compare_listings` | `ids` (array of 2–4 distinct positive ids) | `ids`, `url` (canonical compare page), `items` (same per-id lookup statuses), `differences`, `shared_facts` (each `{ label, values }` aligned with `ids`), `price_deltas` (`{ from_id, to_id, delta_eur }`), optional `truncated?`; optional details shrink first. |
+| `get_price_context` | `id` (required) | `id`, `context` (`null` when insufficient; otherwise `sample_size`, `min`, `median`, `max`, `currency` `"EUR"`, `ad_price`, `position`, `comparable` `{ category, brand?, model?, year?, level }`), optional `truncated?`. Stats are source-backed and capped at 60 comparable prices. |
 | `get_filter_options` | `category` (required, name/id), `control?` (key or label), `parent_value?`, `option_query?`, `page?` (1–500) | Without `control`: `category_id`, `category`, `controls` (≤24 compact summaries `{ key \| from_key+to_key, label, kind, options_count?, depends_on?, unit?, presets? }`, truncated to fit), `total_controls`, `controls_truncated`, `hint`. With `control`: `category_id`, `category`, `control` metadata, `options` (`{ value, label, parent_value? }`, page size 10), `page`, `page_size`, `total_count`, `total_pages`. Range/unknown controls return metadata with empty `options` and `total_count: 0`. |
-| `list_categories` | `parent_id?`, `level?` (1–4) | defaults to top-level roots; `parent_id`, `level`, `total`, `returned`, `truncated`, items `{ id, title, title_en?, has_children }` |
+| `list_categories` | `parent_id?`, `level?` (1–4), `query?`, `offset?` (zero-based) | defaults to top-level roots; `parent_id`, `level`, `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, title, title_en?, has_children }` |
+| `list_cities` | `query?`, `offset?` (zero-based) | defaults to main root cities; `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, name }` |
 | `similar_ads` | `id` (required), `limit?` (1–6, default 6) | `id`, `count`, up to 6 compact `items` |
+
+`list_categories` and `list_cities` default to top-level categories and main root cities respectively.
+`query` matches shared taxonomy candidates; `offset` navigates the zero-based result list, and
+`next_offset` is computed from the actual returned item count after output-budget shrinking so no
+matching items are skipped (`null` when exhausted). `total` is the number of matching items before
+`offset`.
 
 `get_filter_options` mirrors the WebMCP tool model: first call it with `category` only to get the
 compact control list (no option arrays; long labels are shortened to ~60 chars, controls are
@@ -303,14 +322,15 @@ unknown control or parent value returns `FILTER_UNKNOWN` with available keys or 
 does not depend on another returns `INVALID_INPUT`. A missing/unknown `category` returns
 `INVALID_ARGUMENTS` or `CATEGORY_NOT_FOUND`.
 
-Name resolution: numeric ids are checked against the taxonomy; category and city names are matched
-against folded taxonomy titles (Cyrillic/Latin transliteration, MK/EN labels, with category search
-fallback). Missing categories or cities return `isError: true` with actionable guidance
-(`CATEGORY_NOT_FOUND`, `CITY_NOT_FOUND`). `query` is keyword text only; use `category`, `city`,
-`price_min` and `price_max` for structured constraints. Property `filters` require a category and
-are validated against its schema; filters without a category, unknown keys, invalid values, unmet
-dependencies, or any filter that would be silently dropped are rejected with `isError: true`
-rather than running an unfiltered search.
+Name resolution uses the shared taxonomy resolver: numeric ids, curated category slugs, exact
+bilingual titles/aliases and transliterated names are accepted. Ambiguous or unmatched names are
+not guessed and return `isError: true` with actionable guidance (`CATEGORY_NOT_FOUND`,
+`CITY_NOT_FOUND`). `query` is keyword text only; use `category`, `city`, `price_min` and
+`price_max` for structured constraints. Property `filters` require a category and are validated
+by the shared filter resolver against its schema (canonical keys, `_min`/`_max` aliases, bilingual
+control/option labels, parent dependencies and range bounds); filters without a category, unknown
+keys, invalid values, unmet dependencies, or any filter that cannot be resolved are rejected with
+`isError: true` rather than running an unfiltered search.
 
 No-PII and read-only guarantees (MCP and REST):
 
@@ -325,9 +345,11 @@ No-PII and read-only guarantees (MCP and REST):
 
 ## Limits, attribution and future work
 
-- Bounds: search page ≤500 (45 results/page); MCP search items ≤8; similar ads ≤12 REST / ≤6 MCP;
-  row enrichments ≤8 unique ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP
-  body ≤64 KB; taxonomy/sitemap static lists bounded.
+- Bounds: search page ≤500 (45 results/page); MCP search items ≤8; MCP `get_ads` 1–4 ids and
+  `compare_listings` 2–4 distinct ids; MCP taxonomy list pages ≤30 items before output shrink and
+  price context ≤60 comparable prices; similar ads ≤12 REST / ≤6 MCP; row enrichments ≤8 unique
+  ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP body ≤64 KB;
+  taxonomy/sitemap static lists bounded.
 - No full-catalog index or crawler endpoints; taxonomy and filter schemas are cached upstream.
 - Attribution: listing data comes from the Reklama5 API. reklama55 is an independent,
   non-commercial experiment, not affiliated with, sponsored by, or endorsed by Reklama5, with

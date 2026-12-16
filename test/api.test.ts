@@ -10,6 +10,7 @@ import {
   buildMcpFilterOptions,
   negotiateProtocolVersion,
 } from '#/server/api/mcp'
+import { MCP_TOOL_NAMES } from '#/server/api/meta'
 import { clearMemoryCache } from '#/server/cache.server'
 
 const originalFetch = globalThis.fetch
@@ -157,6 +158,9 @@ describe('API discovery endpoints', () => {
     expect(text).toContain('/mcp')
     expect(text).toContain('/openapi.json')
     expect(text).toContain('search_ads')
+    for (const name of ['get_ads', 'compare_listings', 'get_price_context', 'list_cities']) {
+      expect(text).toContain(name)
+    }
     expect(text).not.toContain('UPSTREAM_PROXY_TOKEN')
   })
 
@@ -224,10 +228,16 @@ describe('MCP endpoint', () => {
     expect(names).toEqual([
       'search_ads',
       'get_ad',
+      'get_ads',
+      'compare_listings',
       'get_filter_options',
       'list_categories',
+      'list_cities',
+      'get_price_context',
       'similar_ads',
     ])
+    const metaToolNames: readonly string[] = MCP_TOOL_NAMES
+    expect(names).toEqual([...metaToolNames])
     for (const tool of tools) {
       expect(tool.annotations?.readOnlyHint).toBe(true)
       expect(tool.annotations?.untrustedContentHint).toBe(true)
