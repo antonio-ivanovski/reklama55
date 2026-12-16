@@ -47,7 +47,7 @@ function selectControl(
     label,
     multiple: false,
     options,
-    display: options.length <= 8 ? 'chips' : 'combobox',
+    display: options.length <= 12 ? 'chips' : 'combobox',
     group: 'primary',
     ...overrides,
   }
@@ -217,8 +217,14 @@ describe('BrowseRail category rows and visual heroes', () => {
     expect(diesel.querySelector('svg')).not.toBeNull()
 
     expect(screen.getByRole('heading', { name: 'Марка' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Избери бренд' })).toBeTruthy()
-    expect(screen.queryByRole('link', { name: 'Сите: Марка' })).toBeNull()
+    const allBrands = screen.getByRole('link', { name: 'Сите: Марка' })
+    expect(hrefParams(allBrands).get('f31')).toBeNull()
+    expect(hrefParams(allBrands).get('f35')).toBe('257')
+    expect(allBrands.getAttribute('aria-current')).toBe('true')
+    expect(screen.getByRole('link', { name: 'BMW' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Audi' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Mercedes-Benz' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Пребарај бренд' })).toBeTruthy()
     expect(screen.queryByRole('searchbox')).toBeNull()
   })
 
@@ -273,76 +279,87 @@ describe('BrowseRail category rows and visual heroes', () => {
   })
 })
 
-describe('BrowseRail brand picker', () => {
-  test('shows the selected brand, clears via link and filters brand options in the popover', async () => {
+describe('BrowseRail brand row', () => {
+  test('renders schema-ordered brand chips with a leading clear chip and selection toggles', async () => {
+    await renderRail(
+      <BrowseRail
+        locale="mk"
+        taxonomy={taxonomy}
+        state={{ cat: 24, f31: '84', f35: '257' }}
+        schema={carSchema}
+      />,
+    )
+
+    const section = screen.getByRole('region', { name: 'Марка' })
+    const links = within(section).getAllByRole('link')
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      'Сите',
+      'BMW',
+      'Audi',
+      'Mercedes-Benz',
+    ])
+
+    const bmw = within(section).getByRole('link', { name: 'BMW' })
+    expect(bmw.getAttribute('aria-current')).toBe('true')
+    expect(bmw.className).toContain('bg-ink')
+    expect(bmw.querySelector('span[aria-hidden="true"]')).not.toBeNull()
+    expect(hrefParams(bmw).get('f31')).toBeNull()
+    expect(hrefParams(bmw).get('f35')).toBe('257')
+
+    const audi = within(section).getByRole('link', { name: 'Audi' })
+    expect(audi.getAttribute('aria-current')).toBeNull()
+    expect(hrefParams(audi).get('f31')).toBe('85')
+
+    const clear = within(section).getByRole('link', { name: 'Сите: Марка' })
+    expect(clear.getAttribute('aria-current')).toBeNull()
+    expect(hrefParams(clear).get('f31')).toBeNull()
+
+    expect(screen.queryByRole('button', { name: 'Избери бренд' })).toBeNull()
+    expect(screen.queryByRole('searchbox')).toBeNull()
+  })
+
+  test('filters brand chips inline, drops a stale model on brand change, and restores focus on Escape', async () => {
     const user = userEvent.setup()
     await renderRail(
       <BrowseRail
         locale="mk"
         taxonomy={taxonomy}
-        state={{ cat: 24, f31: '84' }}
-        schema={carSchema}
+        state={{ cat: 24, f31: '84', f32: '321' }}
+        schema={brandModelSchema}
       />,
     )
 
-    const trigger = screen.getByRole('button', { name: 'BMW' })
+    const section = screen.getByRole('region', { name: 'Марка' })
+    const trigger = within(section).getByRole('button', { name: 'Пребарај бренд' })
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    expect(trigger.className).toContain('bg-butter')
-
-    const clearLink = screen.getByRole('link', { name: 'Отстрани BMW' })
-    expect(hrefParams(clearLink).get('f31')).toBeNull()
+    expect(trigger.getAttribute('aria-controls')).toBeNull()
 
     await user.click(trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    const search = within(section).getByRole('searchbox', { name: 'Пребарај бренд' })
+    expect(document.activeElement).toBe(search)
 
-    const search = screen.getByRole('searchbox', { name: 'Пребарај бренд' })
-    const bmwLink = screen.getByRole('link', { name: 'BMW' })
-    expect(bmwLink.getAttribute('aria-current')).toBe('true')
-    expect(bmwLink.querySelector('span[aria-hidden="true"]')).not.toBeNull()
-    expect(screen.getByRole('link', { name: 'Audi' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Mercedes-Benz' })).toBeTruthy()
+    await user.type(search, 'aud')
+    expect(within(section).queryByRole('link', { name: 'BMW' })).toBeNull()
+    const audi = within(section).getByRole('link', { name: 'Audi' })
+    expect(hrefParams(audi).get('f31')).toBe('85')
+    expect(hrefParams(audi).get('f32')).toBeNull()
 
-    const panelClear = screen.getByRole('link', { name: 'Сите брендови' })
-    expect(hrefParams(panelClear).get('f31')).toBeNull()
-
-    await user.type(search, 'audi')
-    expect(screen.queryByRole('link', { name: 'BMW' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Mercedes-Benz' })).toBeNull()
-    const audiLink = screen.getByRole('link', { name: 'Audi' })
-    expect(hrefParams(audiLink).get('f31')).toBe('85')
-
-    await user.click(audiLink)
-    await waitFor(() => {
-      expect(screen.queryByRole('searchbox')).toBeNull()
-    })
-    expect(trigger.getAttribute('aria-expanded')).toBe('false')
-  })
-
-  test('opens for an unselected brand, filters by label, and closes with Escape restoring focus', async () => {
-    const user = userEvent.setup()
-    await renderRail(
-      <BrowseRail locale="mk" taxonomy={taxonomy} state={{ cat: 24 }} schema={carSchema} />,
-    )
-
-    const trigger = screen.getByRole('button', { name: 'Избери бренд' })
-    await user.click(trigger)
-    expect(screen.queryByRole('link', { name: 'Сите брендови' })).toBeNull()
-
-    const search = screen.getByRole('searchbox', { name: 'Пребарај бренд' })
-    await user.type(search, 'merc')
-    expect(screen.queryByRole('link', { name: 'BMW' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Audi' })).toBeNull()
-    const mercedes = screen.getByRole('link', { name: 'Mercedes-Benz' })
-    expect(hrefParams(mercedes).get('f31')).toBe('86')
-
+    await user.clear(search)
     await user.type(search, 'zzz')
-    expect(screen.queryByRole('link', { name: 'Mercedes-Benz' })).toBeNull()
-    expect(screen.getByText('Нема бренд за тој поим. Пробај поинаку.')).toBeTruthy()
+    expect(within(section).queryByRole('link', { name: 'Audi' })).toBeNull()
+    expect(within(section).getByText('Нема бренд за тој поим. Пробај поинаку.')).toBeTruthy()
+
+    await user.keyboard('{Escape}')
+    expect(search).toHaveProperty('value', '')
+    expect(within(section).getByRole('link', { name: 'Audi' })).toBeTruthy()
+    expect(within(section).getByRole('searchbox', { name: 'Пребарај бренд' })).toBeTruthy()
 
     await user.keyboard('{Escape}')
     await waitFor(() => {
-      expect(screen.queryByRole('searchbox')).toBeNull()
+      expect(within(section).queryByRole('searchbox')).toBeNull()
     })
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(trigger)
   })
 })
@@ -417,15 +434,13 @@ describe('toggleSelectFilterState', () => {
   })
 })
 
-describe('BrowseRail brand panel semantics', () => {
-  test('brand option links stay reachable inside the labelled section', async () => {
-    const user = userEvent.setup()
+describe('BrowseRail brand row semantics', () => {
+  test('brand chip links stay reachable inside the labelled section', async () => {
     await renderRail(
       <BrowseRail locale="mk" taxonomy={taxonomy} state={{ cat: 24 }} schema={carSchema} />,
     )
 
     const section = screen.getByRole('region', { name: 'Марка' })
-    await user.click(within(section).getByRole('button', { name: 'Избери бренд' }))
     const links = within(section).getAllByRole('link')
     expect(links.some((link) => link.getAttribute('href')?.includes('f31=85'))).toBe(true)
   })

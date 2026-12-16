@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import {
-  ChevronDown,
   Droplet,
   Flame,
   Fuel,
@@ -11,7 +10,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { BrandLogo } from '#/components/BrandLogo'
 import { bodyTypeIllustrationUrl, CategoryVisual } from '#/components/CategoryVisual'
@@ -370,118 +369,78 @@ function filterBrandOptions(options: HeroFilterOption[], query: string): HeroFil
   )
 }
 
-function HeroBrandPicker({ hero, locale, state, schema }: HeroSectionProps) {
-  const [open, setOpen] = useState(false)
+function BrandHero({ hero, locale, state, schema }: HeroSectionProps) {
+  const titleId = `browse-hero-${hero.key}`
+  const inputId = `browse-hero-${hero.key}-search`
+  const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const titleId = `browse-hero-${hero.key}`
-  const panelId = `browse-hero-${hero.key}-panel`
+  const rowRef = useRef<HTMLDivElement | null>(null)
 
   const selectedValue = extractFilters(state)[hero.key]
-  const selectedOption = hero.options.find((option) => option.value === selectedValue) ?? null
-  const selectedLabel = selectedOption ? filterOptionLabel(selectedOption, locale) : null
   const options = filterBrandOptions(hero.options, query)
+  const searchLabel = locale === 'mk' ? 'Пребарај бренд' : 'Search brands'
+  const closeSearchLabel = locale === 'mk' ? 'Затвори пребарување' : 'Close search'
+  const clearLabel = locale === 'mk' ? 'Исчисти пребарување' : 'Clear search'
 
   useEffect(() => {
-    if (!open) return undefined
-    const timer = setTimeout(() => inputRef.current?.focus(), 0)
-    return () => clearTimeout(timer)
-  }, [open])
+    if (searchOpen) inputRef.current?.focus()
+  }, [searchOpen])
 
   useEffect(() => {
-    if (!open) return undefined
-    function handlePointer(event: MouseEvent) {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
-    }
-    function handleKey(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    document.addEventListener('mousedown', handlePointer)
-    document.addEventListener('keydown', handleKey)
-    return () => {
-      document.removeEventListener('mousedown', handlePointer)
-      document.removeEventListener('keydown', handleKey)
-    }
-  }, [open])
+    const row = rowRef.current
+    if (!row || !query) return
+    row.scrollLeft = 0
+  }, [query])
 
-  function close() {
-    setOpen(false)
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row || query.trim() || !selectedValue) return
+    const chip = row.querySelector<HTMLElement>('[data-selected="true"]')
+    if (!chip) return
+    const rowRect = row.getBoundingClientRect()
+    const chipRect = chip.getBoundingClientRect()
+    if (chipRect.left >= rowRect.left && chipRect.right <= rowRect.right) return
+    const chipCenter = chipRect.left - rowRect.left + row.scrollLeft + chipRect.width / 2
+    row.scrollLeft = Math.max(0, chipCenter - row.clientWidth / 2)
+  }, [query, selectedValue])
+
+  function closeSearch() {
+    setSearchOpen(false)
     setQuery('')
+  }
+
+  function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    if (query) {
+      setQuery('')
+      return
+    }
+    closeSearch()
+    triggerRef.current?.focus()
   }
 
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-1.5">
-      <HeroLabelRow hero={hero} locale={locale} titleId={titleId} />
-      <div ref={rootRef} className="relative min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => {
-              if (!open) setQuery('')
-              setOpen(!open)
-            }}
-            className={cn(CHIP_BASE_CLASS, selectedOption ? CHIP_SELECTED_BUTTER_CLASS : undefined)}
-          >
-            {selectedOption && selectedLabel ? (
-              <>
-                <BrandLogo name={selectedOption.label} size="sm" />
-                <span
-                  lang={fallbackLang(selectedLabel.fallback, locale)}
-                  className="max-w-[24ch] truncate"
-                >
-                  {selectedLabel.text}
-                </span>
-              </>
-            ) : (
-              <span>{locale === 'mk' ? 'Избери бренд' : 'Choose brand'}</span>
-            )}
-            <ChevronDown
-              aria-hidden="true"
-              className={cn(
-                'text-muted size-3.5 shrink-0 transition-transform',
-                open && 'rotate-180',
-              )}
-            />
-          </button>
-          {selectedOption && selectedLabel && (
-            <Link
-              to="/$locale/search"
-              params={{ locale }}
-              search={removeFilterFromState(state, schema, hero.key)}
-              onClick={close}
-              aria-label={`${locale === 'mk' ? 'Отстрани' : 'Remove'} ${selectedLabel.text}`}
-              className="border-line bg-surface text-ink hover:border-ink inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-bold transition-colors"
-            >
-              <X aria-hidden="true" className="size-3.5 shrink-0" />
-              {allLabel(locale)}
-            </Link>
-          )}
-        </div>
-
-        {open && (
-          <div
-            id={panelId}
-            className="border-ink/15 bg-surface shadow-lift absolute top-full left-0 z-40 mt-2 w-[min(92vw,32rem)] rounded-2xl border p-3"
-          >
-            <div className="border-line focus-within:border-cobalt flex items-center gap-2 rounded-xl border px-3">
-              <Search aria-hidden="true" className="text-muted size-4 shrink-0" />
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <HeroLabelRow hero={hero} locale={locale} titleId={titleId} />
+        <div className={cn('flex min-w-0 items-center gap-2', searchOpen && 'flex-1 justify-end')}>
+          {searchOpen && (
+            <div className="border-line bg-surface focus-within:border-cobalt flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-full border px-3 sm:max-w-56">
+              <Search aria-hidden="true" className="text-muted size-3.5 shrink-0" />
               <input
                 ref={inputRef}
+                id={inputId}
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                aria-label={locale === 'mk' ? 'Пребарај бренд' : 'Search brands'}
+                onKeyDown={handleInputKeyDown}
+                aria-label={searchLabel}
                 placeholder={locale === 'mk' ? 'Пр. BMW, Audi…' : 'E.g. BMW, Audi…'}
                 autoComplete="off"
-                className="text-ink placeholder:text-muted/70 h-10 w-full min-w-0 bg-transparent text-sm font-medium"
+                className="text-ink placeholder:text-muted/70 h-full w-full min-w-0 appearance-none bg-transparent text-[13px] font-semibold outline-none [&::-webkit-search-cancel-button]:hidden"
               />
               {query && (
                 <button
@@ -490,67 +449,71 @@ function HeroBrandPicker({ hero, locale, state, schema }: HeroSectionProps) {
                     setQuery('')
                     inputRef.current?.focus()
                   }}
-                  aria-label={locale === 'mk' ? 'Исчисти пребарување' : 'Clear search'}
-                  className="text-muted hover:text-ink"
+                  aria-label={clearLabel}
+                  className="text-muted hover:text-ink shrink-0"
                 >
-                  <X aria-hidden="true" className="size-4" />
+                  <X aria-hidden="true" className="size-3.5" />
                 </button>
               )}
             </div>
-
-            {selectedOption && (
-              <Link
-                to="/$locale/search"
-                params={{ locale }}
-                search={removeFilterFromState(state, schema, hero.key)}
-                onClick={close}
-                className="border-line text-ink hover:border-ink mt-2 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-bold transition-colors"
-              >
-                <X aria-hidden="true" className="size-3.5 shrink-0" />
-                {locale === 'mk' ? 'Сите брендови' : 'All brands'}
-              </Link>
+          )}
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-label={searchOpen ? closeSearchLabel : searchLabel}
+            aria-expanded={searchOpen}
+            aria-controls={searchOpen ? inputId : undefined}
+            onClick={() => {
+              if (searchOpen) closeSearch()
+              else setSearchOpen(true)
+            }}
+            className="border-line bg-surface text-muted hover:border-ink hover:text-ink inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-bold transition-colors"
+          >
+            {searchOpen ? (
+              <X aria-hidden="true" className="size-3.5 shrink-0" />
+            ) : (
+              <>
+                <Search aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>{locale === 'mk' ? 'Пребарај' : 'Search'}</span>
+              </>
             )}
+          </button>
+        </div>
+      </div>
 
-            <div className="mt-2 grid max-h-80 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-3">
-              {options.map((option) => {
-                const optionLabel = filterOptionLabel(option, locale)
-                const isSelected = selectedValue === option.value
-                return (
-                  <Link
-                    key={option.value}
-                    to="/$locale/search"
-                    params={{ locale }}
-                    search={toggleSelectFilterState(state, schema, hero.key, option.value)}
-                    aria-current={isSelected ? 'true' : undefined}
-                    onClick={close}
-                    className={cn(
-                      'flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left transition-colors',
-                      isSelected
-                        ? 'border-ink bg-butter text-ink shadow-tag'
-                        : 'border-line bg-surface text-ink hover:border-ink',
-                    )}
-                  >
-                    <BrandLogo name={option.label} size="md" />
-                    <span
-                      lang={fallbackLang(optionLabel.fallback, locale)}
-                      className="min-w-0 text-[11px] leading-tight font-bold break-words"
-                    >
-                      {optionLabel.text}
-                    </span>
-                  </Link>
-                )
-              })}
-            </div>
-
-            {options.length === 0 && (
-              <p className="text-muted mt-3 flex items-center justify-center gap-2 px-3 py-4 text-center text-sm">
-                <Search aria-hidden="true" className="size-4 shrink-0" />
-                {locale === 'mk'
-                  ? 'Нема бренд за тој поим. Пробај поинаку.'
-                  : 'No brand matches that. Try another term.'}
-              </p>
-            )}
-          </div>
+      <div ref={rowRef} className={SCROLL_ROW_CLASS}>
+        <HeroAllChip
+          hero={hero}
+          locale={locale}
+          state={state}
+          schema={schema}
+          selected={selectedValue}
+        />
+        {options.map((option) => {
+          const optionLabel = filterOptionLabel(option, locale)
+          const isSelected = selectedValue === option.value
+          return (
+            <Link
+              key={option.value}
+              to="/$locale/search"
+              params={{ locale }}
+              search={toggleSelectFilterState(state, schema, hero.key, option.value)}
+              aria-current={isSelected ? 'true' : undefined}
+              data-selected={isSelected ? 'true' : undefined}
+              className={cn(CHIP_BASE_CLASS, isSelected && CHIP_SELECTED_INK_CLASS)}
+            >
+              <BrandLogo name={option.label} size="sm" />
+              <span lang={fallbackLang(optionLabel.fallback, locale)}>{optionLabel.text}</span>
+            </Link>
+          )
+        })}
+        {options.length === 0 && (
+          <output className="text-muted inline-flex h-9 shrink-0 items-center gap-1.5 px-1 text-[13px] font-semibold">
+            <Search aria-hidden="true" className="size-3.5 shrink-0" />
+            {locale === 'mk'
+              ? 'Нема бренд за тој поим. Пробај поинаку.'
+              : 'No brand matches that. Try another term.'}
+          </output>
         )}
       </div>
     </section>
@@ -562,7 +525,7 @@ function renderHero(props: HeroSectionProps): ReactNode {
     case 'body':
       return <BodyHero {...props} />
     case 'brand':
-      return <HeroBrandPicker {...props} />
+      return <BrandHero {...props} />
     case 'fuel':
       return <FuelHero {...props} />
     case 'swatches':

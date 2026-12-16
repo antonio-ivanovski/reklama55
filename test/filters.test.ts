@@ -103,6 +103,10 @@ function carSchema(): FilterSchema {
   return normalizeFilterSchema(24, buildCarControls())
 }
 
+function optionItems(count: number): RawFilterItem[] {
+  return Array.from({ length: count }, (_, index) => item(`Опција ${index + 1}`, String(index + 1)))
+}
+
 function findSelect(schema: FilterSchema, key: string): SelectFilterControl {
   const found = schema.controls.find(
     (entry): entry is SelectFilterControl => entry.kind === 'select' && entry.key === key,
@@ -237,6 +241,15 @@ describe('normalizeFilterSchema', () => {
   test('returns an empty schema for empty raw controls', () => {
     expect(normalizeFilterSchema(24, [])).toEqual({ categoryId: 24, controls: [] })
     expect(normalizeFilterSchema(0, buildCarControls())).toEqual({ categoryId: 0, controls: [] })
+  })
+
+  test('uses wrapped chips up to 12 options and a combobox above that', () => {
+    const schema = normalizeFilterSchema(10, [
+      control('f70', 'Кратка листа', optionItems(12)),
+      control('f71', 'Долга листа', optionItems(13)),
+    ])
+    expect(findSelect(schema, 'f70').display).toBe('chips')
+    expect(findSelect(schema, 'f71').display).toBe('combobox')
   })
 
   test('falls back to an unknown control when a non-searchable control has no items', () => {

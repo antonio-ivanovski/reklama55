@@ -254,7 +254,7 @@ export function normalizeFilterSchema(
           ...(labelEn ? { labelEn } : {}),
           multiple: false,
           options,
-          display: options.length <= 8 ? 'chips' : 'combobox',
+          display: options.length <= 12 ? 'chips' : 'combobox',
           group: 'more',
         },
       })
