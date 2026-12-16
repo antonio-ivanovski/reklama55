@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { decryptSessionToken } from '#/server/account-crypto.server'
+import {
+  decryptSessionToken,
+  SESSION_ABSOLUTE_TTL_SECONDS,
+  SESSION_TTL_SECONDS,
+} from '#/server/account-crypto.server'
 import { apiApp } from '#/server/api/app'
 import { createAccountSession } from '#/server/services/account-session.server'
 
@@ -46,6 +50,11 @@ function createFakeD1() {
               row.expires_at = Number(expiresAt)
               row.last_seen_at = Number(lastSeenAt)
             }
+          } else if (sql.startsWith('DELETE FROM sessions WHERE user_id')) {
+            const [userId, keepIdHash] = args
+            for (const [key, row] of rows) {
+              if (row.user_id === Number(userId) && key !== String(keepIdHash)) rows.delete(key)
+            }
           } else if (sql.startsWith('DELETE FROM sessions WHERE id_hash')) {
             rows.delete(String(args[0]))
           }
@@ -86,6 +95,33 @@ function appRequest(
   env?: Env,
 ): Promise<Response> {
   return Promise.resolve(apiApp.fetch(makeRequest(`${ORIGIN}${path}`, init), env))
+}
+
+function streamRequest(
+  path: string,
+  init: { method: string; headers?: Record<string, string>; chunks: Uint8Array[] },
+): Request {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of init.chunks) controller.enqueue(chunk)
+      controller.close()
+    },
+  })
+  const request = new Request(`${ORIGIN}${path}`, {
+    method: init.method,
+    body,
+    duplex: 'half',
+  } as RequestInit)
+  for (const [key, value] of Object.entries(init.headers ?? {})) request.headers.set(key, value)
+  return request
+}
+
+function streamAppRequest(
+  path: string,
+  init: { method: string; headers?: Record<string, string>; chunks: Uint8Array[] },
+  env: Env,
+): Promise<Response> {
+  return Promise.resolve(apiApp.fetch(streamRequest(path, init), env))
 }
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -368,5 +404,305 @@ describe('account BFF session flow', () => {
     } finally {
       console.error = errorSpy
     }
+  })
+})
+
+describe('account BFF request limits and session lifecycle', () => {
+  test('rejects oversized chunked JSON without trusting Content-Length', async () => {
+    const env = makeEnv(createFakeD1())
+    const chunk = new Uint8Array(12 * 1024).fill(32)
+    const chunks = [chunk, chunk, chunk]
+
+    const chunked = await streamAppRequest(
+      '/api/v1/account/login',
+      { method: 'POST', headers: mutationHeaders(), chunks },
+      env,
+    )
+    expect(chunked.status).toBe(413)
+    expect(await readJson<{ error: { code: string } }>(chunked)).toMatchObject({
+      error: { code: 'VALIDATION_ERROR' },
+    })
+
+    const understated = await streamAppRequest(
+      '/api/v1/account/login',
+      { method: 'POST', headers: mutationHeaders({ 'Content-Length': '100' }), chunks },
+      env,
+    )
+    expect(understated.status).toBe(413)
+    expect(await readJson<{ error: { code: string } }>(understated)).toMatchObject({
+      error: { code: 'VALIDATION_ERROR' },
+    })
+  })
+
+  test('rejects oversized chunked multipart uploads before parsing them', async () => {
+    const fake = createFakeD1()
+    const env = makeEnv(fake)
+    const created = await createAccountSession(env, {
+      userId: 42,
+      token: 'upstream-token-secret-1',
+    })
+    const cookie = created.setCookie.split(';')[0]!
+    let upstreamCalls = 0
+    globalThis.fetch = Object.assign(
+      async () => {
+        upstreamCalls += 1
+        throw new Error('upstream should not be called for oversized uploads')
+      },
+      { preconnect: () => undefined },
+    ) as unknown as typeof fetch
+
+    const megabyte = new Uint8Array(1024 * 1024)
+    const chunks = Array.from({ length: 8 }, () => megabyte)
+    const headers = mutationHeaders({
+      'Content-Type': 'multipart/form-data; boundary=----test',
+      Cookie: cookie,
+    })
+    const chunked = await streamAppRequest(
+      '/api/v1/account/uploads',
+      { method: 'POST', headers, chunks },
+      env,
+    )
+    expect(chunked.status).toBe(413)
+    expect(await readJson<{ error: { code: string } }>(chunked)).toMatchObject({
+      error: { code: 'UPLOAD_FAILED' },
+    })
+
+    const understated = await streamAppRequest(
+      '/api/v1/account/uploads',
+      {
+        method: 'POST',
+        headers: { ...headers, 'Content-Length': '1024' },
+        chunks,
+      },
+      env,
+    )
+    expect(understated.status).toBe(413)
+    expect(await readJson<{ error: { code: string } }>(understated)).toMatchObject({
+      error: { code: 'UPLOAD_FAILED' },
+    })
+    expect(upstreamCalls).toBe(0)
+    expect(fake.rows.has(created.idHash)).toBe(true)
+  })
+
+  test('parses a small chunked multipart upload within the cap', async () => {
+    const fake = createFakeD1()
+    const env = makeEnv(fake)
+    const created = await createAccountSession(env, {
+      userId: 42,
+      token: 'upstream-token-secret-1',
+    })
+    const cookie = created.setCookie.split(';')[0]!
+    const uploadCalls: string[] = []
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        uploadCalls.push(url)
+        return new Response('upload-test-1.png', { status: 200 })
+      },
+      { preconnect: () => undefined },
+    ) as unknown as typeof fetch
+
+    const boundary = '----probe'
+    const encoder = new TextEncoder()
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0])
+    const head = encoder.encode(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="photo.png"\r\nContent-Type: image/png\r\n\r\n`,
+    )
+    const tail = encoder.encode(`\r\n--${boundary}--\r\n`)
+    const body = new Uint8Array(head.byteLength + png.byteLength + tail.byteLength)
+    body.set(head, 0)
+    body.set(png, head.byteLength)
+    body.set(tail, head.byteLength + png.byteLength)
+    const response = await streamAppRequest(
+      '/api/v1/account/uploads',
+      {
+        method: 'POST',
+        headers: mutationHeaders({
+          'Content-Type': `multipart/form-data; boundary=${boundary}`,
+          Cookie: cookie,
+        }),
+        chunks: [body],
+      },
+      env,
+    )
+    expect(response.status).toBe(200)
+    expect(await readJson(response)).toEqual({
+      name: 'upload-test-1.png',
+      previewUrl: 'https://reklama5.mk/photos/medium/upload-test-1.png',
+    })
+    expect(uploadCalls.some((url) => url.includes('/PlaceAd/apiUploadFiles'))).toBe(true)
+  })
+
+  test('password change revokes other sessions for the same user', async () => {
+    const fake = createFakeD1()
+    const env = makeEnv(fake)
+    const upstreamCalls: string[] = []
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        upstreamCalls.push(url)
+        if (url.includes('/apiWeb/ChangePassword')) {
+          return jsonResponse({ status: true, errorCode: 200 })
+        }
+        return jsonResponse({ status: false, errorCode: 404 }, 404)
+      },
+      { preconnect: () => undefined },
+    ) as unknown as typeof fetch
+
+    const current = await createAccountSession(env, {
+      userId: 42,
+      token: 'upstream-token-current',
+    })
+    const other = await createAccountSession(env, {
+      userId: 42,
+      token: 'upstream-token-other',
+    })
+    const foreign = await createAccountSession(env, {
+      userId: 99,
+      token: 'upstream-token-foreign',
+    })
+    const cookie = current.setCookie.split(';')[0]!
+    const response = await appRequest(
+      '/api/v1/account/password',
+      {
+        method: 'POST',
+        headers: mutationHeaders({ Cookie: cookie }),
+        body: JSON.stringify({
+          oldPassword: 'oldpassword',
+          newPassword: 'newpassword123',
+          reNewPassword: 'newpassword123',
+        }),
+      },
+      env,
+    )
+    expect(response.status).toBe(200)
+    expect(await readJson(response)).toEqual({ ok: true })
+    expect(fake.rows.has(current.idHash)).toBe(true)
+    expect(fake.rows.has(other.idHash)).toBe(false)
+    expect(fake.rows.has(foreign.idHash)).toBe(true)
+    expect(upstreamCalls.some((url) => url.includes('/apiWeb/ChangePassword'))).toBe(true)
+  })
+
+  test('sliding renewal refreshes the session cookie', async () => {
+    const fake = createFakeD1()
+    const env = makeEnv(fake)
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        if (url.includes('/apiWeb/GetUserInfo')) {
+          return jsonResponse({ status: true, errorCode: 200, values: [USER_PAYLOAD] })
+        }
+        return jsonResponse({ status: false, errorCode: 404 }, 404)
+      },
+      { preconnect: () => undefined },
+    ) as unknown as typeof fetch
+
+    const created = await createAccountSession(env, {
+      userId: 42,
+      token: 'upstream-token-secret-1',
+    })
+    const row = fake.rows.get(created.idHash)!
+    const now = Date.now()
+    row.created_at = now - 1000
+    row.expires_at = now + 60 * 1000
+    const cookie = created.setCookie.split(';')[0]!
+    const response = await appRequest(
+      '/api/v1/account/me',
+      { headers: { Cookie: cookie, 'cf-connecting-ip': '203.0.113.21' } },
+      env,
+    )
+    expect(response.status).toBe(200)
+    expect(await readJson(response)).toMatchObject({ authenticated: true })
+    const setCookie = response.headers.get('Set-Cookie') ?? ''
+    expect(setCookie).toContain(`__Host-r5_session=${created.sessionId}`)
+    expect(setCookie).toContain(`Max-Age=${SESSION_TTL_SECONDS}`)
+    expect(setCookie).toContain('HttpOnly')
+    expect(setCookie).toContain('Secure')
+    expect(setCookie).toContain('SameSite=Lax')
+    expect(row.expires_at).toBeGreaterThan(now + SESSION_TTL_SECONDS * 1000 - 5000)
+    expect(row.expires_at).toBeLessThan(now + SESSION_TTL_SECONDS * 1000 + 5000)
+  })
+
+  test('absolute session cap rejects capped sessions and clears the cookie', async () => {
+    const fake = createFakeD1()
+    const env = makeEnv(fake)
+    const created = await createAccountSession(env, {
+      userId: 42,
+      token: 'upstream-token-secret-1',
+    })
+    const row = fake.rows.get(created.idHash)!
+    const now = Date.now()
+    row.created_at = now - (SESSION_ABSOLUTE_TTL_SECONDS + 60) * 1000
+    row.expires_at = now + 24 * 60 * 60 * 1000
+    const cookie = created.setCookie.split(';')[0]!
+
+    const me = await appRequest(
+      '/api/v1/account/me',
+      { headers: { Cookie: cookie, 'cf-connecting-ip': '203.0.113.22' } },
+      env,
+    )
+    expect(me.status).toBe(200)
+    expect(await readJson(me)).toEqual({ authenticated: false, user: null })
+    expect(me.headers.get('Set-Cookie')).toContain('Max-Age=0')
+    expect(fake.rows.has(created.idHash)).toBe(false)
+
+    const capped = await createAccountSession(env, {
+      userId: 42,
+      token: 'upstream-token-secret-2',
+    })
+    const cappedRow = fake.rows.get(capped.idHash)!
+    cappedRow.created_at = now - (SESSION_ABSOLUTE_TTL_SECONDS + 60) * 1000
+    cappedRow.expires_at = now + 24 * 60 * 60 * 1000
+    const cappedCookie = capped.setCookie.split(';')[0]!
+    const favorites = await appRequest(
+      '/api/v1/account/favorites',
+      { headers: { Cookie: cappedCookie, 'cf-connecting-ip': '203.0.113.22' } },
+      env,
+    )
+    expect(favorites.status).toBe(401)
+    expect(await readJson<{ error: { code: string } }>(favorites)).toMatchObject({
+      error: { code: 'SESSION_EXPIRED' },
+    })
+    expect(favorites.headers.get('Set-Cookie')).toContain('Max-Age=0')
+    expect(fake.rows.has(capped.idHash)).toBe(false)
+  })
+
+  test('sliding renewal cannot extend a session past the absolute cap', async () => {
+    const fake = createFakeD1()
+    const env = makeEnv(fake)
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        if (url.includes('/apiWeb/GetUserInfo')) {
+          return jsonResponse({ status: true, errorCode: 200, values: [USER_PAYLOAD] })
+        }
+        return jsonResponse({ status: false, errorCode: 404 }, 404)
+      },
+      { preconnect: () => undefined },
+    ) as unknown as typeof fetch
+
+    const created = await createAccountSession(env, {
+      userId: 42,
+      token: 'upstream-token-secret-1',
+    })
+    const row = fake.rows.get(created.idHash)!
+    const now = Date.now()
+    row.created_at = now - (SESSION_ABSOLUTE_TTL_SECONDS - 2 * 24 * 60 * 60) * 1000
+    row.expires_at = now + 60 * 1000
+    const absoluteExpiresAt = row.created_at + SESSION_ABSOLUTE_TTL_SECONDS * 1000
+    const cookie = created.setCookie.split(';')[0]!
+    const response = await appRequest(
+      '/api/v1/account/me',
+      { headers: { Cookie: cookie, 'cf-connecting-ip': '203.0.113.23' } },
+      env,
+    )
+    expect(response.status).toBe(200)
+    expect(await readJson(response)).toMatchObject({ authenticated: true })
+    expect(response.headers.get('Set-Cookie')).toContain(`__Host-r5_session=${created.sessionId}`)
+    expect(row.expires_at).toBe(absoluteExpiresAt)
   })
 })

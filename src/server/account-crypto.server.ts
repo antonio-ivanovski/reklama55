@@ -11,6 +11,7 @@
 
 export const SESSION_COOKIE_NAME = '__Host-r5_session'
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60
+export const SESSION_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60
 const SESSION_RENEW_WINDOW_MS = (SESSION_TTL_SECONDS * 1000) / 2
 const CSRF_HEADER = 'x-r5-csrf'
 const CSRF_HEADER_VALUE = '1'

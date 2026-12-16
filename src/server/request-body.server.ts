@@ -1,16 +1,18 @@
-export async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
+function hasInvalidOrOversizedDeclaredLength(request: Request, maxBytes: number): boolean {
   const declaredHeader = request.headers.get('content-length')
-  if (declaredHeader !== null) {
-    const declaredText = declaredHeader.trim()
-    if (!/^\d+$/.test(declaredText)) return null
-    const declared = Number(declaredText)
-    if (!Number.isSafeInteger(declared) || declared > maxBytes) return null
-  }
-  if (!request.body) return ''
+  if (declaredHeader === null) return false
+  const declaredText = declaredHeader.trim()
+  if (!/^\d+$/.test(declaredText)) return true
+  const declared = Number(declaredText)
+  return !Number.isSafeInteger(declared) || declared > maxBytes
+}
 
-  const decoder = new TextDecoder('utf-8')
-  const parts: string[] = []
+async function readBoundedChunks(request: Request, maxBytes: number): Promise<Uint8Array[] | null> {
+  if (hasInvalidOrOversizedDeclaredLength(request, maxBytes)) return null
+  if (!request.body) return []
+
   const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
   let total = 0
 
   try {
@@ -27,11 +29,37 @@ export async function readBoundedText(request: Request, maxBytes: number): Promi
         }
         return null
       }
-      parts.push(decoder.decode(value, { stream: true }))
+      chunks.push(value)
     }
-    parts.push(decoder.decode())
-    return parts.join('')
+    return chunks
   } finally {
     reader.releaseLock()
   }
+}
+
+export async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
+  const chunks = await readBoundedChunks(request, maxBytes)
+  if (chunks === null) return null
+  const decoder = new TextDecoder('utf-8')
+  const parts: string[] = []
+  for (const chunk of chunks) parts.push(decoder.decode(chunk, { stream: true }))
+  parts.push(decoder.decode())
+  return parts.join('')
+}
+
+export async function readBoundedBytes(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const chunks = await readBoundedChunks(request, maxBytes)
+  if (chunks === null) return null
+  let total = 0
+  for (const chunk of chunks) total += chunk.byteLength
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return bytes
 }

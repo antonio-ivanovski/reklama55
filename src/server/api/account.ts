@@ -22,8 +22,10 @@ import { ALERT_LABEL_MAX } from '#/lib/notifications'
 import {
   AccountConfigError,
   buildClearedSessionCookie,
+  getSessionIdFromRequest,
   isSameOriginMutation,
 } from '#/server/account-crypto.server'
+import { readBoundedBytes, readBoundedText } from '#/server/request-body.server'
 import {
   checkAuthRateLimit,
   checkRateLimit,
@@ -37,6 +39,7 @@ import {
   clearedSessionCookie,
   createAccountSession,
   deleteAccountSessionByHash,
+  deleteOtherAccountSessions,
   readAccountSession,
   type AccountSession,
 } from '#/server/services/account-session.server'
@@ -77,7 +80,7 @@ import { UpstreamError } from '#/server/upstream/client.server'
 
 export type AccountAppEnv = {
   Bindings: Env
-  Variables: { accountSession?: AccountSession }
+  Variables: { accountSession?: AccountSession; sessionRenewalCookie?: string }
 }
 
 const MAX_JSON_BODY_BYTES = 32 * 1024
@@ -233,8 +236,9 @@ function jsonResponse(
     'X-Content-Type-Options': 'nosniff',
     ...extraHeaders,
   })
-  if (cookie) headers.append('Set-Cookie', cookie)
-  return new Response(JSON.stringify(body), { status, headers })
+  const response = new Response(JSON.stringify(body), { status, headers })
+  if (cookie) response.headers.append('Set-Cookie', cookie)
+  return response
 }
 
 function errorBody(
@@ -281,13 +285,18 @@ const ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
 }
 
 async function parseJsonBody<T>(c: Context<AccountAppEnv>, schema: z.ZodType<T>): Promise<T> {
-  const lengthHeader = c.req.header('content-length')
-  if (lengthHeader && Number(lengthHeader) > MAX_JSON_BODY_BYTES) {
+  let text: string | null
+  try {
+    text = await readBoundedText(c.req.raw, MAX_JSON_BODY_BYTES)
+  } catch {
+    throw new AccountServiceError('VALIDATION_ERROR', 400, false)
+  }
+  if (text === null) {
     throw new AccountServiceError('VALIDATION_ERROR', 413, false)
   }
   let raw: unknown
   try {
-    raw = await c.req.json()
+    raw = JSON.parse(text)
   } catch {
     throw new AccountServiceError('VALIDATION_ERROR', 400, false)
   }
@@ -394,8 +403,16 @@ function accountHandler(
   }
 }
 
-async function requireAccountSession(c: Context<AccountAppEnv>): Promise<AccountSession> {
+async function loadAccountSession(c: Context<AccountAppEnv>): Promise<AccountSession | null> {
   const session = await readAccountSession(c.env, c.req.raw)
+  if (session?.renewedCookie) {
+    c.set('sessionRenewalCookie', session.renewedCookie)
+  }
+  return session
+}
+
+async function requireAccountSession(c: Context<AccountAppEnv>): Promise<AccountSession> {
+  const session = await loadAccountSession(c)
   if (!session) {
     throw new AccountServiceError('UNAUTHORIZED', 401, false)
   }
@@ -451,16 +468,21 @@ accountApp.use('*', async (c, next) => {
   await next()
   c.res.headers.set('Cache-Control', 'no-store')
   c.res.headers.set('X-Content-Type-Options', 'nosniff')
+  const renewalCookie = c.get('sessionRenewalCookie')
+  if (renewalCookie && c.res.status !== 401 && !c.res.headers.has('Set-Cookie')) {
+    c.res.headers.append('Set-Cookie', renewalCookie)
+  }
   return undefined
 })
 
 accountApp.get(
   '/me',
   accountHandler(async (c) => {
-    const session = await readAccountSession(c.env, c.req.raw)
+    const hadSessionCookie = getSessionIdFromRequest(c.req.raw) !== null
+    const session = await loadAccountSession(c)
     if (!session) {
       const state: AccountSessionState = { authenticated: false, user: null }
-      return jsonResponse(state, 200)
+      return jsonResponse(state, 200, hadSessionCookie ? clearedSessionCookie() : undefined)
     }
     c.set('accountSession', session)
     try {
@@ -560,6 +582,7 @@ accountApp.post(
       body.newPassword,
       body.reNewPassword,
     )
+    await deleteOtherAccountSessions(c.env, session.userId, session.idHash)
     return jsonResponse({ ok: true }, 200)
   }),
 )
@@ -763,17 +786,24 @@ accountApp.post(
   '/uploads',
   accountHandler(async (c) => {
     const session = await requireAccountSession(c)
-    const contentLength = c.req.header('content-length')
-    if (contentLength && Number(contentLength) > MAX_UPLOAD_REQUEST_BYTES) {
-      throw new AccountServiceError('UPLOAD_FAILED', 413, false)
-    }
     const contentType = c.req.header('content-type') ?? ''
     if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
       throw new AccountServiceError('VALIDATION_ERROR', 400, false)
     }
+    let bodyBytes: Uint8Array | null
+    try {
+      bodyBytes = await readBoundedBytes(c.req.raw, MAX_UPLOAD_REQUEST_BYTES)
+    } catch {
+      throw new AccountServiceError('VALIDATION_ERROR', 400, false)
+    }
+    if (bodyBytes === null) {
+      throw new AccountServiceError('UPLOAD_FAILED', 413, false)
+    }
     let form: FormData
     try {
-      form = await c.req.formData()
+      form = await new Response(bodyBytes as unknown as BodyInit, {
+        headers: { 'content-type': contentType },
+      }).formData()
     } catch {
       throw new AccountServiceError('VALIDATION_ERROR', 400, false)
     }

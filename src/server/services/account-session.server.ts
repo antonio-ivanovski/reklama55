@@ -7,6 +7,7 @@ import {
   getSessionIdFromRequest,
   hashSessionId,
   randomSessionId,
+  SESSION_ABSOLUTE_TTL_SECONDS,
   SESSION_TTL_SECONDS,
   shouldRenewSession,
 } from '#/server/account-crypto.server'
@@ -26,6 +27,7 @@ export interface AccountSession {
   userId: number
   token: string
   expiresAt: number
+  renewedCookie?: string
 }
 
 export interface CreatedAccountSession {
@@ -50,7 +52,10 @@ export async function createAccountSession(
   const idHash = await hashSessionId(sessionId)
   const tokenCiphertext = await encryptSessionToken(input.token, env)
   const now = Date.now()
-  const expiresAt = now + SESSION_TTL_SECONDS * 1000
+  const expiresAt = Math.min(
+    now + SESSION_TTL_SECONDS * 1000,
+    now + SESSION_ABSOLUTE_TTL_SECONDS * 1000,
+  )
   try {
     await db.prepare('DELETE FROM sessions WHERE expires_at <= ?1').bind(now).run()
   } catch {
@@ -86,7 +91,8 @@ export async function readAccountSession(
     .first<SessionRow>()
   if (!row) return null
   const now = Date.now()
-  if (row.expires_at <= now) {
+  const absoluteExpiresAt = row.created_at + SESSION_ABSOLUTE_TTL_SECONDS * 1000
+  if (!Number.isFinite(absoluteExpiresAt) || row.expires_at <= now || absoluteExpiresAt <= now) {
     await deleteSessionByHash(env, idHash)
     return null
   }
@@ -95,16 +101,21 @@ export async function readAccountSession(
     await deleteSessionByHash(env, idHash)
     return null
   }
-  let expiresAt = row.expires_at
+  let expiresAt = Math.min(row.expires_at, absoluteExpiresAt)
+  let renewedCookie: string | undefined
   if (shouldRenewSession(expiresAt, now)) {
-    expiresAt = now + SESSION_TTL_SECONDS * 1000
-    try {
-      await db
-        .prepare('UPDATE sessions SET expires_at = ?1, last_seen_at = ?2 WHERE id_hash = ?3')
-        .bind(expiresAt, now, idHash)
-        .run()
-    } catch {
-      // Sliding renewal is best-effort; the existing expiry remains valid.
+    const nextExpiresAt = Math.min(now + SESSION_TTL_SECONDS * 1000, absoluteExpiresAt)
+    if (nextExpiresAt > expiresAt) {
+      try {
+        await db
+          .prepare('UPDATE sessions SET expires_at = ?1, last_seen_at = ?2 WHERE id_hash = ?3')
+          .bind(nextExpiresAt, now, idHash)
+          .run()
+        expiresAt = nextExpiresAt
+        renewedCookie = buildSessionCookie(sessionId)
+      } catch {
+        // Sliding renewal is best-effort; the existing expiry remains valid.
+      }
     }
   }
   return {
@@ -113,11 +124,24 @@ export async function readAccountSession(
     userId: row.user_id,
     token,
     expiresAt,
+    ...(renewedCookie ? { renewedCookie } : {}),
   }
 }
 
 export async function deleteAccountSessionByHash(env: Env, idHash: string): Promise<void> {
   await deleteSessionByHash(env, idHash)
+}
+
+export async function deleteOtherAccountSessions(
+  env: Env,
+  userId: number,
+  keepIdHash: string,
+): Promise<void> {
+  const db = requireAccountsDb(env)
+  await db
+    .prepare('DELETE FROM sessions WHERE user_id = ?1 AND id_hash <> ?2')
+    .bind(userId, keepIdHash)
+    .run()
 }
 
 export async function deleteAccountSessionFromRequest(env: Env, request: Request): Promise<void> {
