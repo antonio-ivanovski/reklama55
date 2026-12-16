@@ -1,7 +1,8 @@
-import { Download, Share, Smartphone, WifiOff, X } from 'lucide-react'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Download, RefreshCw, Share, Smartphone, WifiOff, X } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Locale } from '#/lib/domain'
+import { flushLocalStoreWrites } from '#/lib/local-store'
 
 const INSTALL_DISMISSED_KEY = 'reklama55:pwa-install-dismissed'
 const IOS_HINT_DISMISSED_KEY = 'reklama55:pwa-ios-hint-dismissed'
@@ -17,6 +18,8 @@ const COPY: Record<
     offline: string
     install: string
     iosHint: string
+    updateAvailable: string
+    refresh: string
     close: string
     appLabel: string
   }
@@ -25,6 +28,8 @@ const COPY: Record<
     offline: 'Нема интернет врска. Прикажани се достапните податоци.',
     install: 'Инсталирај апликација',
     iosHint: 'За да ја инсталираш апликацијата: Сподели → Додај на почетен екран.',
+    updateAvailable: 'Достапна е нова верзија. Освежи за да ја вчиташ.',
+    refresh: 'Освежи',
     close: 'Затвори',
     appLabel: 'reklama55',
   },
@@ -32,6 +37,8 @@ const COPY: Record<
     offline: 'You are offline. Available data is shown.',
     install: 'Install app',
     iosHint: 'To install: Share → Add to Home Screen.',
+    updateAvailable: 'A new version is available. Refresh to load it.',
+    refresh: 'Refresh',
     close: 'Close',
     appLabel: 'reklama55',
   },
@@ -108,37 +115,125 @@ export function PwaControls({ locale }: { locale: Locale }) {
   )
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [iosHintDismissed, setIosHintDismissed] = useState(false)
+  const [updateAvailable, setUpdateAvailable] = useState(false)
+  const [updateDismissed, setUpdateDismissed] = useState(false)
+  const requestRefreshRef = useRef<() => void>(() => {})
 
-  // Service worker registration + eager updates (production only).
+  // Service worker registration + user-confirmed updates (production only).
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return undefined
 
-    let hasSeenController = navigator.serviceWorker.controller !== null
+    const sw = navigator.serviceWorker
+    let hasSeenController = sw.controller !== null
+    let updateConfirmed = false
     let reloading = false
+    let disposed = false
+    let registration: ServiceWorkerRegistration | null = null
+    const trackedWorkers: { worker: ServiceWorker; listener: () => void }[] = []
+
+    const flushAndReload = () => {
+      if (reloading || disposed) return
+      reloading = true
+      void (async () => {
+        try {
+          await flushLocalStoreWrites()
+        } catch {
+          // Never trap the user on an old worker because persistence cleanup threw.
+        }
+        if (!disposed) window.location.reload()
+      })()
+    }
+
+    const requestRefresh = () => {
+      if (updateConfirmed) return
+      updateConfirmed = true
+      void (async () => {
+        try {
+          await flushLocalStoreWrites()
+        } catch {
+          // Best effort; reload still applies.
+        }
+        const waiting = registration?.waiting
+        if (waiting) {
+          try {
+            // ServiceWorker.postMessage has no targetOrigin parameter; the unicorn rule targets window.postMessage.
+            // oxlint-disable-next-line unicorn/require-post-message-target-origin
+            waiting.postMessage({ type: 'SKIP_WAITING' })
+            // controllerchange performs the final flush + reload once active.
+            return
+          } catch {
+            // Fall through to a direct reload if the waiting worker cannot be messaged.
+          }
+        }
+        if (reloading || disposed) return
+        reloading = true
+        window.location.reload()
+      })()
+    }
+    requestRefreshRef.current = requestRefresh
+
+    const markUpdateReady = () => {
+      if (disposed || !hasSeenController || !sw.controller) return
+      setUpdateAvailable(true)
+    }
+
+    const trackWorker = (worker: ServiceWorker | null) => {
+      if (!worker) return
+      const onStateChange = () => {
+        if (worker.state === 'installed') markUpdateReady()
+      }
+      worker.addEventListener('statechange', onStateChange)
+      trackedWorkers.push({ worker, listener: onStateChange })
+      if (worker.state === 'installed') markUpdateReady()
+    }
+
+    const handleUpdateFound = () => {
+      if (registration) trackWorker(registration.installing)
+    }
+
+    const handleRegister = (reg: ServiceWorkerRegistration) => {
+      if (disposed) return
+      registration = reg
+      if (reg.waiting) markUpdateReady()
+      if (reg.installing) trackWorker(reg.installing)
+      reg.addEventListener('updatefound', handleUpdateFound)
+    }
 
     const handleControllerChange = () => {
-      if (!navigator.serviceWorker.controller) return
-      // The first claim on a fresh install is not an update; don't reload for it.
+      if (!sw.controller) return
       if (!hasSeenController) {
         hasSeenController = true
         return
       }
-      if (reloading) return
-      reloading = true
-      window.location.reload()
+      if (updateConfirmed) {
+        flushAndReload()
+        return
+      }
+      // A new worker took control without this page confirming (for example
+      // another tab confirmed). Never force-reload active work; offer refresh.
+      setUpdateAvailable(true)
     }
 
-    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange)
+    sw.addEventListener('controllerchange', handleControllerChange)
     try {
-      void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
-        // A failed service worker registration must never break the app shell.
-      })
+      void sw
+        .register('/sw.js', { scope: '/' })
+        .then(handleRegister)
+        .catch(() => {
+          // A failed service worker registration must never break the app shell.
+        })
     } catch {
       // A failed service worker registration must never break the app shell.
     }
 
     return () => {
-      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange)
+      disposed = true
+      requestRefreshRef.current = () => {}
+      sw.removeEventListener('controllerchange', handleControllerChange)
+      if (registration) registration.removeEventListener('updatefound', handleUpdateFound)
+      for (const item of trackedWorkers) {
+        item.worker.removeEventListener('statechange', item.listener)
+      }
     }
   }, [])
 
@@ -170,6 +265,14 @@ export function PwaControls({ locale }: { locale: Locale }) {
     setInstallPrompt(null)
   }
 
+  const handleRefreshUpdate = () => {
+    requestRefreshRef.current()
+  }
+
+  const dismissUpdate = () => {
+    setUpdateDismissed(true)
+  }
+
   const dismissInstall = () => {
     writeDismissed(INSTALL_DISMISSED_KEY)
     setInstallPrompt(null)
@@ -183,7 +286,8 @@ export function PwaControls({ locale }: { locale: Locale }) {
   const showInstall = installPrompt !== null
   // iOS Safari install hint (Share -> Add to Home Screen), never on desktop or standalone.
   const showIosHint = iosHintEligible && !iosHintDismissed
-  const hasBottomBanners = showInstall || showIosHint
+  const showUpdate = updateAvailable && !updateDismissed
+  const hasBottomBanners = showInstall || showIosHint || showUpdate
 
   if (!isOffline && !hasBottomBanners) return null
 
@@ -209,6 +313,32 @@ export function PwaControls({ locale }: { locale: Locale }) {
           lang={locale}
           className="pointer-events-none fixed inset-x-0 bottom-0 z-[65] flex flex-col items-center gap-2 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end sm:px-6"
         >
+          {showUpdate && (
+            <div className="border-ink bg-surface text-ink shadow-tag pointer-events-auto flex w-full max-w-sm items-center gap-2.5 rounded-2xl border-2 p-2">
+              <span className="bg-butter border-ink grid size-9 shrink-0 place-items-center rounded-xl border-2">
+                <RefreshCw aria-hidden="true" className="size-4" />
+              </span>
+              <p className="min-w-0 flex-1 text-sm leading-snug font-semibold">
+                {copy.updateAvailable}
+              </p>
+              <button
+                type="button"
+                onClick={handleRefreshUpdate}
+                className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 shrink-0 items-center justify-center rounded-xl px-3 text-sm font-extrabold transition-colors"
+              >
+                {copy.refresh}
+              </button>
+              <button
+                type="button"
+                aria-label={copy.close}
+                onClick={dismissUpdate}
+                className="text-muted hover:bg-canvas hover:text-ink grid size-11 shrink-0 place-items-center rounded-xl transition-colors"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            </div>
+          )}
+
           {showInstall && (
             <div className="border-ink bg-surface text-ink shadow-tag pointer-events-auto flex w-full max-w-sm items-center gap-1.5 rounded-2xl border-2 p-1.5">
               <button

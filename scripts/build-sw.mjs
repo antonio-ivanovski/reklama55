@@ -1,16 +1,24 @@
 #!/usr/bin/env node
 /**
- * Generates dist/client/sw.js after `vite build` by injecting the precache URL list
- * into public/sw.template.js. Runs from the repo root (or any cwd).
+ * Generates dist/client/sw.js after `vite build` by injecting the shell precache
+ * URLs and a content-derived build revision into public/sw.template.js. Runs from
+ * the repo root (or any cwd).
  */
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const templatePath = join(rootDir, 'public', 'sw.template.js')
-const PLACEHOLDER = '/* __PRECACHE_ASSETS__ */ []'
-const PLACEHOLDER_TOKEN = '__PRECACHE_ASSETS__'
+const PRECACHE_PLACEHOLDER = '/* __PRECACHE_ASSETS__ */ []'
+const OPTIONAL_PRECACHE_PLACEHOLDER = '/* __PRECACHE_OPTIONAL_ASSETS__ */ []'
+const REVISION_PLACEHOLDER = "/* __BUILD_REVISION__ */ 'dev'"
+const PLACEHOLDER_TOKENS = [
+  '__PRECACHE_ASSETS__',
+  '__PRECACHE_OPTIONAL_ASSETS__',
+  '__BUILD_REVISION__',
+]
 
 function isClientOutDir(dir) {
   if (!existsSync(join(dir, 'assets'))) return false
@@ -56,11 +64,85 @@ function walkFiles(dir, baseDir, extensions) {
       continue
     }
     if (!entry.isFile()) continue
-    if (entry.name.endsWith('.map') || entry.name === 'sw.js') continue
+    if (entry.name.endsWith('.map') || entry.name === 'sw.js' || entry.name === 'sw.template.js') {
+      continue
+    }
     if (extensions && !extensions.some((ext) => entry.name.endsWith(ext))) continue
     files.push(relative(baseDir, fullPath).split(sep).join('/'))
   }
   return files
+}
+
+function isEntryAsset(file) {
+  if (!file.startsWith('assets/')) return false
+  const name = file.slice('assets/'.length)
+  if (name.includes('/')) return false
+  return /^index(?:-[^/]+)?\.js$/.test(name)
+}
+
+function compareStrings(left, right) {
+  return left.localeCompare(right)
+}
+
+function collectPrecacheUrls(clientOut) {
+  const assetFiles = walkFiles(join(clientOut, 'assets'), clientOut)
+  let entryAssets = assetFiles.filter(isEntryAsset)
+  if (entryAssets.length === 0) {
+    // Fallback for non-standard Vite entry names: only top-level assets, never lazy chunks.
+    entryAssets = assetFiles.filter((file) => /^assets\/[^/]+\.js$/.test(file))
+    console.warn('[build-sw] warning: no index-*.js entry asset found; using top-level JS assets')
+  }
+  const cssAssets = assetFiles.filter((file) => file.endsWith('.css'))
+  const critical = new Set([...entryAssets, ...cssAssets])
+
+  if (existsSync(join(clientOut, 'offline.html'))) {
+    critical.add('/offline.html')
+  } else {
+    console.warn('[build-sw] warning: offline.html is missing from dist/client')
+  }
+
+  const optional = new Set()
+  for (const file of walkFiles(join(clientOut, 'icons'), clientOut, ['.png', '.svg'])) {
+    optional.add(`/${file}`)
+  }
+  for (const file of ['manifest.webmanifest', 'favicon.svg']) {
+    if (existsSync(join(clientOut, file))) {
+      optional.add(`/${file}`)
+    } else {
+      console.warn(`[build-sw] warning: ${file} is missing from ${relative(rootDir, clientOut)}`)
+    }
+  }
+
+  return {
+    criticalUrls: [...critical]
+      .map((file) => (file.startsWith('/') ? file : `/${file}`))
+      .toSorted(compareStrings),
+    optionalUrls: [...optional].toSorted(compareStrings),
+  }
+}
+
+function computeRevision(templateSource, clientOut) {
+  const hash = createHash('sha256')
+  hash.update('reklama55-sw-revision-v1\n')
+  hash.update(templateSource)
+  hash.update('\n')
+  // Include every emitted/public client file (not just precached paths) so any
+  // manifest, offline page, icon, illustration, logo or build chunk content change
+  // produces different sw.js bytes and invalidates the previous cache revision.
+  for (const file of walkFiles(clientOut, clientOut).toSorted(compareStrings)) {
+    hash.update(file)
+    hash.update('\0')
+    hash.update(readFileSync(join(clientOut, file)))
+    hash.update('\0')
+  }
+  return hash.digest('hex').slice(0, 16)
+}
+
+function replacePlaceholder(output, placeholder, replacement, label) {
+  if (!output.includes(placeholder)) {
+    throw new Error(`[build-sw] placeholder for ${label} not found in public/sw.template.js`)
+  }
+  return output.replace(placeholder, replacement)
 }
 
 function main() {
@@ -72,35 +154,32 @@ function main() {
     process.exit(1)
   }
 
-  const files = [
-    ...walkFiles(join(clientOut, 'assets'), clientOut),
-    ...walkFiles(join(clientOut, 'icons'), clientOut, ['.png', '.svg']),
-  ]
-
-  for (const file of ['manifest.webmanifest', 'favicon.svg', 'offline.html']) {
-    if (existsSync(join(clientOut, file))) {
-      files.push(file)
-    } else {
-      console.warn(`[build-sw] warning: ${file} is missing from ${relative(rootDir, clientOut)}`)
-    }
-  }
-
-  const urls = [...new Set(files.map((file) => `/${file}`))].toSorted()
   const template = readFileSync(templatePath, 'utf8')
+  const { criticalUrls, optionalUrls } = collectPrecacheUrls(clientOut)
+  const revision = computeRevision(template, clientOut)
 
-  let output
-  if (template.includes(PLACEHOLDER)) {
-    output = template.replace(PLACEHOLDER, JSON.stringify(urls))
-  } else if (template.includes(PLACEHOLDER_TOKEN)) {
-    output = template.replace(PLACEHOLDER_TOKEN, JSON.stringify(urls))
-  } else {
-    throw new Error(
-      `[build-sw] placeholders (${PLACEHOLDER} / ${PLACEHOLDER_TOKEN}) not found in public/sw.template.js`,
-    )
-  }
+  let output = template
+  output = replacePlaceholder(
+    output,
+    PRECACHE_PLACEHOLDER,
+    JSON.stringify(criticalUrls),
+    'precache assets',
+  )
+  output = replacePlaceholder(
+    output,
+    OPTIONAL_PRECACHE_PLACEHOLDER,
+    JSON.stringify(optionalUrls),
+    'optional precache assets',
+  )
+  output = replacePlaceholder(
+    output,
+    REVISION_PLACEHOLDER,
+    JSON.stringify(revision),
+    'build revision',
+  )
 
-  if (output.includes(PLACEHOLDER_TOKEN)) {
-    throw new Error('[build-sw] precache placeholder was not fully replaced')
+  if (PLACEHOLDER_TOKENS.some((token) => output.includes(token))) {
+    throw new Error('[build-sw] template placeholder was not fully replaced')
   }
 
   const outputPath = join(clientOut, 'sw.js')
@@ -108,10 +187,20 @@ function main() {
   // Vite copies public/ verbatim; drop the template so only the generated SW is served.
   rmSync(join(clientOut, 'sw.template.js'), { force: true })
 
-  const assetCount = urls.filter((url) => url.startsWith('/assets/')).length
+  const assetCount = criticalUrls.filter((url) => url.startsWith('/assets/')).length
   console.log(
-    `[build-sw] wrote ${relative(rootDir, outputPath)} — ${urls.length} precache URLs (${assetCount} build assets)`,
+    `[build-sw] wrote ${relative(rootDir, outputPath)} — revision ${revision}, ${criticalUrls.length} critical precache URLs (${assetCount} shell assets), ${optionalUrls.length} optional URLs`,
   )
 }
 
-main()
+const isDirectRun = (() => {
+  const arg = process.argv[1]
+  if (!arg) return false
+  try {
+    return resolve(arg) === fileURLToPath(import.meta.url)
+  } catch {
+    return false
+  }
+})()
+
+if (isDirectRun) main()
