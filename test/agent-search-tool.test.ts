@@ -9,6 +9,7 @@ import {
 } from '#/lib/agent/chat'
 import { decodeSearchCursor } from '#/lib/agent/search-window'
 import type { AdSummary, SearchParams, SearchResult, Taxonomy } from '#/lib/domain'
+import type { FilterSchema } from '#/lib/filters'
 import { AgentToolInputError, createAgentTools } from '#/server/agent/tools.server'
 
 type SearchInput = z.input<typeof agentSearchAdsInputSchema>
@@ -60,14 +61,76 @@ const taxonomy: Taxonomy = {
   ],
 }
 
+const filterSchema: FilterSchema = {
+  categoryId: 24,
+  controls: [
+    {
+      kind: 'select',
+      key: 'f101',
+      propertyId: 101,
+      label: 'Марка',
+      labelEn: 'Brand',
+      multiple: false,
+      options: [
+        { value: '1', label: 'Volkswagen' },
+        { value: '2', label: 'BMW' },
+      ],
+      display: 'chips',
+      group: 'primary',
+    },
+    {
+      kind: 'select',
+      key: 'f102',
+      propertyId: 102,
+      label: 'Гориво',
+      labelEn: 'Fuel',
+      multiple: false,
+      options: [
+        { value: '1', label: 'Бензин', labelEn: 'Petrol' },
+        { value: '2', label: 'Дизел', labelEn: 'Diesel' },
+      ],
+      display: 'chips',
+      group: 'primary',
+    },
+    {
+      kind: 'select',
+      key: 'f103',
+      propertyId: 103,
+      label: 'Модел',
+      labelEn: 'Model',
+      multiple: false,
+      options: [
+        { value: '10', label: 'Passat', parentValue: '1' },
+        { value: '20', label: 'X5', parentValue: '2' },
+      ],
+      dependsOn: 'f101',
+      display: 'chips',
+      group: 'primary',
+    },
+    {
+      kind: 'range',
+      fromKey: 'f104_from',
+      toKey: 'f104_to',
+      propertyId: 104,
+      label: 'Година',
+      labelEn: 'Year',
+      presets: [],
+      group: 'more',
+    },
+  ],
+}
+
 const searchCriteria = { query: 'vw', categoryId: 24, priceFrom: 5000, priceTo: 10000 }
 const windowCriteria = { q: 'vw', cat: 24, priceFrom: 5000, priceTo: 10000 }
 
-function createHarness(resultFor: (params: SearchParams) => SearchResult) {
+function createHarness(
+  resultFor: (params: SearchParams) => SearchResult,
+  schema: FilterSchema = { categoryId: 0, controls: [] },
+) {
   const calls: SearchParams[] = []
   const tools = createAgentTools('en', {
     getTaxonomy: async () => taxonomy,
-    getFilterSchema: async () => ({ categoryId: 0, controls: [] }),
+    getFilterSchema: async () => schema,
     searchAds: async (params) => {
       calls.push(params)
       return resultFor(params)
@@ -124,6 +187,67 @@ describe('search_ads shared search window', () => {
     expect('category' in agentApplySearchInputSchema.shape).toBe(false)
     expect('city' in agentApplySearchInputSchema.shape).toBe(false)
     expect(agentApplySearchInputSchema.safeParse({ categoryId: 24, cityId: 1 }).success).toBe(true)
+  })
+
+  test('resolves bilingual filter labels and dependencies into canonical applied summaries', async () => {
+    const { search, calls } = createHarness(() => result([ad(1)]), filterSchema)
+    const first = await search({
+      categoryId: 24,
+      filters: {
+        Модел: 'X5',
+        Марка: 'bmw',
+        Гориво: 'Дизел',
+        Година_min: 2016,
+        Година_max: 2020,
+      },
+    })
+    expect(calls[0]?.filters).toEqual({
+      f101: '2',
+      f102: '2',
+      f103: '20',
+      f104_from: '2016',
+      f104_to: '2020',
+    })
+    expect(first.applied.filters).toEqual([
+      'Brand: BMW',
+      'Fuel: Diesel',
+      'Model: X5',
+      'Year: 2016 – 2020',
+    ])
+    expect(first.url).toContain('f101=2')
+  })
+
+  test('rejects invalid filters and unmet dependencies before fetching', async () => {
+    const { search, calls } = createHarness(() => result([ad(1)]), filterSchema)
+    async function rejected(input: SearchInput): Promise<AgentToolInputError> {
+      const error = await search(input).then(
+        () => null,
+        (caught: unknown) => caught,
+      )
+      expect(error).toBeInstanceOf(AgentToolInputError)
+      if (!(error instanceof AgentToolInputError)) throw new Error('Expected AgentToolInputError')
+      return error
+    }
+
+    const missingParent = await rejected({ categoryId: 24, filters: { Модел: 'X5' } })
+    expect(missingParent.message).toContain("depends on 'Brand'")
+    const wrongParent = await rejected({
+      categoryId: 24,
+      filters: { Марка: 'Volkswagen', Модел: 'X5' },
+    })
+    expect(wrongParent.message).toContain('does not match the chosen Brand')
+    const unknown = await rejected({ categoryId: 24, filters: { Боја: 'Црвена' } })
+    expect(unknown.message).toContain("Filter 'Боја' is not available for Автомобили")
+    const badOption = await rejected({ categoryId: 24, filters: { Гориво: 'Steam' } })
+    expect(badOption.message).toContain('Petrol (1)')
+    const bounds = await rejected({
+      categoryId: 24,
+      filters: { Година_from: 2020, Година_to: 2016 },
+    })
+    expect(bounds.message).toContain('greater than')
+    const emptyValue = await rejected({ categoryId: 24, filters: { f102: '' } })
+    expect(emptyValue.message).toContain('needs a value')
+    expect(calls).toHaveLength(0)
   })
 
   test('rejects conflicting and ambiguous names before cursor checks or fetching', async () => {

@@ -10,6 +10,7 @@ import {
   toolError,
   truncateText,
 } from '#/lib/agent/format'
+import { resolveFilterValues } from '#/lib/agent/resolve-filters'
 import {
   buildNextSearchCursor,
   decodeSearchCursor,
@@ -19,18 +20,7 @@ import {
 } from '#/lib/agent/search-window'
 import { categoryOptionLabel } from '#/lib/categories'
 import type { AdSummary, Locale, SearchSort, Taxonomy } from '#/lib/domain'
-import {
-  describeActiveFilters,
-  filterControlLabel,
-  filterOptionLabel,
-  normalizeRangeFilterValue,
-  parseFilterNumber,
-  type FilterControl,
-  type FilterOption,
-  type FilterSchema,
-  type RangeFilterControl,
-  type SelectFilterControl,
-} from '#/lib/filters'
+import { describeActiveFilters, type FilterSchema } from '#/lib/filters'
 import { formatPrice } from '#/lib/format'
 import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
 import { toPlainLine } from '#/lib/text'
@@ -41,7 +31,6 @@ import {
   findCity,
   resolveCategory,
   resolveCity,
-  resolveSelectOption,
   type SearchNavigate,
   type SearchPageData,
 } from './shared'
@@ -161,233 +150,6 @@ export interface SearchAdsToolDeps {
   getTaxonomy: (context: ToolContext) => Promise<Taxonomy>
   getSearchPageData: (state: SearchUrlState, context: ToolContext) => Promise<SearchPageData>
   getFilterSchema: (catId: number, context: ToolContext) => Promise<FilterSchema>
-}
-
-function findFilterControl(schema: FilterSchema, key: string): FilterControl | undefined {
-  return schema.controls.find((control) =>
-    control.kind === 'range'
-      ? control.fromKey === key || control.toKey === key
-      : control.key === key,
-  )
-}
-
-function resolveFilters(
-  rawFilters: Record<string, string>,
-  schema: FilterSchema,
-  categoryName: string,
-  locale: Locale,
-): Record<string, string> {
-  const entries = Object.entries(rawFilters)
-  if (entries.length === 0) return {}
-  if (schema.controls.length === 0) {
-    throw toolError(
-      `Filters are not available for ${categoryName}. Omit filters or choose a different category.`,
-      'FILTER_UNKNOWN',
-      false,
-    )
-  }
-
-  interface RequestedFilter {
-    control: FilterControl
-    key: string
-    value: string
-  }
-  const requested: RequestedFilter[] = []
-  const seenKeys = new Set<string>()
-  for (const [rawKey, rawValue] of entries) {
-    const key = rawKey.trim().toLowerCase()
-    if (!key) {
-      throw toolError(
-        'Filter key cannot be empty. Call get_filter_options to list valid filters.',
-        'FILTER_UNKNOWN',
-        false,
-      )
-    }
-    if (seenKeys.has(key)) {
-      throw toolError(
-        `Filter '${rawKey}' was given more than once. Pass each filter key once.`,
-        'FILTER_UNKNOWN',
-        false,
-      )
-    }
-    seenKeys.add(key)
-    const value = rawValue.trim()
-    if (!value) {
-      throw toolError(
-        `Filter '${key}' needs a value. Call get_filter_options to list valid choices.`,
-        'FILTER_UNKNOWN',
-        false,
-      )
-    }
-    const control = findFilterControl(schema, key)
-    if (!control) {
-      const availableKeys = schema.controls
-        .flatMap((item) => (item.kind === 'range' ? [item.fromKey, item.toKey] : [item.key]))
-        .slice(0, 6)
-        .join(', ')
-      const hint = availableKeys ? ` Available keys: ${availableKeys}.` : ''
-      throw toolError(
-        `Filter '${key}' is not available for ${categoryName}. Call get_filter_options to list valid filters.${hint}`,
-        'FILTER_UNKNOWN',
-        false,
-      )
-    }
-    requested.push({ control, key, value })
-  }
-
-  const resolvedFilters: Record<string, string> = {}
-  const resolvedOptions = new Map<string, FilterOption>()
-  const resolving = new Set<string>()
-
-  const resolveSelectRequest = (control: SelectFilterControl, rawValue: string): FilterOption => {
-    const cached = resolvedOptions.get(control.key)
-    if (cached) return cached
-    if (resolving.has(control.key)) {
-      throw toolError(
-        `The '${filterControlLabel(control, locale).text}' filter has a circular dependency. Choose a different filter.`,
-        'FILTER_UNKNOWN',
-        false,
-      )
-    }
-    resolving.add(control.key)
-    try {
-      const controlLabel = filterControlLabel(control, locale).text
-      let parentValue: string | undefined
-      let parentLabel = ''
-      if (control.dependsOn) {
-        const parentControl = schema.controls.find(
-          (item): item is SelectFilterControl =>
-            item.kind === 'select' && item.key === control.dependsOn,
-        )
-        if (!parentControl) {
-          throw toolError(
-            `The '${controlLabel}' filter depends on '${control.dependsOn}', which is not available for ${categoryName}. Call get_filter_options to list valid filters.`,
-            'FILTER_UNKNOWN',
-            false,
-          )
-        }
-        parentLabel = filterControlLabel(parentControl, locale).text
-        const parentRequest = requested.find(
-          (item) => item.control.kind === 'select' && item.control.key === parentControl.key,
-        )
-        if (!parentRequest) {
-          throw toolError(
-            `The '${controlLabel}' filter depends on '${parentLabel}'. Set the '${parentLabel}' filter first, then choose a ${controlLabel} option.`,
-            'FILTER_DEPENDS_ON_PARENT',
-            false,
-          )
-        }
-        const parentItem = parentRequest.control
-        parentValue =
-          parentItem.kind === 'select'
-            ? resolveSelectRequest(parentItem, parentRequest.value).value
-            : undefined
-      }
-
-      const option = resolveSelectOption(
-        control,
-        rawValue,
-        parentValue === undefined ? {} : { parentValue },
-      )
-      if (!option) {
-        const validOptions =
-          parentValue === undefined
-            ? control.options
-            : control.options.filter(
-                (item) => !item.parentValue || item.parentValue === parentValue,
-              )
-        const sample = validOptions
-          .slice(0, 4)
-          .map((item) => `${filterOptionLabel(item, locale).text} (${item.value})`)
-          .join(', ')
-        const scope = parentValue === undefined ? '' : ` for the chosen ${parentLabel}`
-        const optionsHint = sample ? ` Valid options: ${sample}.` : ''
-        const parentHint =
-          parentValue === undefined
-            ? ''
-            : ` Call get_filter_options with control '${control.key}' and parent_value '${parentValue}' to list choices.`
-        throw toolError(
-          `Filter '${controlLabel}' has no option '${rawValue}'${scope}.${optionsHint}${parentHint}`.trim(),
-          'FILTER_UNKNOWN',
-          false,
-        )
-      }
-      if (parentValue !== undefined && option.parentValue && option.parentValue !== parentValue) {
-        const validOptions = control.options.filter(
-          (item) => !item.parentValue || item.parentValue === parentValue,
-        )
-        const sample = validOptions
-          .slice(0, 4)
-          .map((item) => `${filterOptionLabel(item, locale).text} (${item.value})`)
-          .join(', ')
-        const optionsHint = sample ? ` Valid options: ${sample}.` : ''
-        throw toolError(
-          `Filter '${controlLabel}' option '${rawValue}' does not match the chosen ${parentLabel}.${optionsHint} Call get_filter_options with control '${control.key}' and parent_value '${parentValue}' to list choices.`,
-          'FILTER_UNKNOWN',
-          false,
-        )
-      }
-      resolvedOptions.set(control.key, option)
-      return option
-    } finally {
-      resolving.delete(control.key)
-    }
-  }
-
-  const rangeGroups = new Map<RangeFilterControl, { from?: string; to?: string }>()
-  for (const item of requested) {
-    const control = item.control
-    if (control.kind === 'select') {
-      const option = resolveSelectRequest(control, item.value)
-      resolvedFilters[control.key] = option.value
-    } else if (control.kind === 'range') {
-      const normalized = normalizeRangeFilterValue(item.value)
-      if (normalized === null) {
-        const label = filterControlLabel(control, locale).text
-        throw toolError(
-          `Filter '${label}' has an invalid value '${item.value}'. Use a number, for example 2016 for '${control.fromKey}' or 2020 for '${control.toKey}'.`,
-          'FILTER_UNKNOWN',
-          false,
-        )
-      }
-      const group = rangeGroups.get(control) ?? {}
-      if (item.key === control.toKey) group.to = normalized
-      else group.from = normalized
-      rangeGroups.set(control, group)
-    } else {
-      const normalized = normalizeRangeFilterValue(item.value)
-      if (normalized === null) {
-        const label = filterControlLabel(control, locale).text
-        throw toolError(
-          `Filter '${label}' has an invalid value '${item.value}'. Use a number for '${control.key}'.`,
-          'FILTER_UNKNOWN',
-          false,
-        )
-      }
-      resolvedFilters[control.key] = normalized
-    }
-  }
-
-  for (const [control, group] of rangeGroups) {
-    let from = group.from
-    let to = group.to
-    const fromNumber = from !== undefined ? parseFilterNumber(from) : null
-    const toNumber = to !== undefined ? parseFilterNumber(to) : null
-    if (
-      from !== undefined &&
-      to !== undefined &&
-      fromNumber !== null &&
-      toNumber !== null &&
-      fromNumber > toNumber
-    ) {
-      from = group.to
-      to = group.from
-    }
-    if (from !== undefined) resolvedFilters[control.fromKey] = from
-    if (to !== undefined) resolvedFilters[control.toKey] = to
-  }
-
-  return resolvedFilters
 }
 
 function buildSuggestions(applied: SearchApplied): string[] {
@@ -573,7 +335,11 @@ export function createSearchAdsTool(deps: SearchAdsToolDeps) {
             cause: error,
           })
         }
-        resolvedFilters = resolveFilters(filterInput, schema, categoryName, locale)
+        const resolution = resolveFilterValues(schema, filterInput, categoryName)
+        if (!resolution.ok) {
+          throw toolError(resolution.error.error, resolution.error.code, resolution.error.retryable)
+        }
+        resolvedFilters = resolution.filters
       }
 
       const criteriaInput: SearchUrlState = { ...baseState }

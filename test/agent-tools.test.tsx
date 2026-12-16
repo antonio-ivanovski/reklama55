@@ -549,14 +549,46 @@ describe('search_ads', () => {
     expect(result.url).toContain('sort=price_asc')
   })
 
-  test('accepts option values, numeric prices, and swaps range bounds', async () => {
+  test('resolves bilingual filter labels, aliases and dependent controls', async () => {
+    const harness = createSearchHarness()
+    const result = await harness.tool.execute(
+      {
+        category: 'cars',
+        filters: {
+          Модел: 'Passat',
+          Марка: 'Volkswagen',
+          Гориво: 'Дизел',
+          Година_min: '2016',
+          Година_max: '2020',
+        },
+      },
+      context(),
+    )
+    expectValidOutput('search_ads', result)
+    expect(harness.requestCalls[0]).toEqual({
+      cat: 24,
+      f101: '1',
+      f102: '2',
+      f103: '10',
+      f104_from: '2016',
+      f104_to: '2020',
+    })
+    expect(result.applied.filters).toEqual([
+      'Brand: Volkswagen',
+      'Fuel: Diesel',
+      'Model: Passat',
+      'Year: 2016 – 2020',
+    ])
+  })
+
+  test('accepts option values and numeric range bounds', async () => {
     const harness = createSearchHarness()
     const result = await harness.tool.execute(
       {
         query: 'bmw',
         category: 'cars',
         price_max: 10000,
-        filters: { f102: '2', f104_from: '2020', f104_to: '2016' },
+        filters: { f102: '2', f104_from: '2016', f104_to: '2020' },
       },
       context(),
     )
@@ -877,7 +909,16 @@ describe('search_ads', () => {
     await expectToolError(
       () => harness.tool.execute({ category: 'cars', filters: { f104_from: 'abc' } }, context()),
       'FILTER_UNKNOWN',
-      'invalid value',
+      'Invalid numeric value',
+    )
+    await expectToolError(
+      () =>
+        harness.tool.execute(
+          { category: 'cars', filters: { f104_from: '2020', f104_to: '2016' } },
+          context(),
+        ),
+      'FILTER_UNKNOWN',
+      'greater than',
     )
     expect(harness.navCalls.length).toBe(0)
     expect(harness.requestCalls.length).toBe(0)

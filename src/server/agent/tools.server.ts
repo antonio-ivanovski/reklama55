@@ -27,6 +27,7 @@ import {
   type AgentSimilarResult,
   type AgentToggleSavedResult,
 } from '#/lib/agent/chat'
+import { resolveFilterValues } from '#/lib/agent/resolve-filters'
 import {
   buildNextSearchCursor,
   decodeSearchCursor,
@@ -50,7 +51,6 @@ import {
   describeActiveFilters,
   filterControlLabel,
   filterOptionLabel,
-  sanitizeFiltersWithSchema,
   type FilterControl,
   type FilterSchema,
   type SelectFilterControl,
@@ -143,41 +143,6 @@ function findCategory(taxonomy: Taxonomy, id: number) {
 
 function findCity(taxonomy: Taxonomy, id: number) {
   return taxonomy.cities.find((city) => city.id === id) ?? null
-}
-
-function parseFilterValues(
-  filters: Record<string, string | number> | undefined,
-): Record<string, string> {
-  if (!filters) return {}
-  const entries: Record<string, string> = {}
-  for (const [key, value] of Object.entries(filters)) {
-    const text = String(value).trim()
-    if (text) entries[key.trim()] = text
-  }
-  return entries
-}
-
-function validateFilterKeys(
-  filters: Record<string, string>,
-  schema: FilterSchema,
-  categoryLabel: string,
-): void {
-  const validKeys = new Set(
-    schema.controls.flatMap((control) => {
-      if (control.kind === 'range') return [control.fromKey, control.toKey]
-      if (control.kind === 'unknown') return []
-      return [control.key]
-    }),
-  )
-  for (const key of Object.keys(filters)) {
-    if (!validKeys.has(key)) {
-      const available = [...validKeys].slice(0, 8).join(', ')
-      const hint = available ? ` Available keys: ${available}.` : ''
-      throw new AgentToolInputError(
-        `Filter '${key}' is not available for ${categoryLabel}. Call get_filter_options to list valid filters.${hint}`,
-      )
-    }
-  }
 }
 
 function controlSummary(control: FilterControl, locale: Locale): AgentFilterControlInfo {
@@ -377,7 +342,7 @@ async function resolveSearchState(
   if (input.page !== undefined && input.page > 1) state.page = input.page
 
   let filterSchema: FilterSchema = { categoryId: state.cat ?? 0, controls: [] }
-  const rawFilters = parseFilterValues(input.filters)
+  const rawFilters = input.filters ?? {}
   if (Object.keys(rawFilters).length > 0) {
     if (state.cat === undefined) {
       throw new AgentToolInputError(
@@ -385,20 +350,13 @@ async function resolveSearchState(
       )
     }
     filterSchema = await loadFilterSchema(state.cat)
-    validateFilterKeys(rawFilters, filterSchema, categoryLabel || 'this category')
-    if (filterSchema.controls.length === 0) {
-      throw new AgentToolInputError(
-        `Filters are not available for ${categoryLabel || 'this category'}. Omit filters or choose another category.`,
-      )
-    }
-    const validFilters = sanitizeFiltersWithSchema(rawFilters, filterSchema)
-    const dropped = Object.keys(rawFilters).filter((key) => !(key in validFilters))
-    if (dropped.length > 0) {
-      throw new AgentToolInputError(
-        `Filter value for '${dropped[0]}' is not valid. Call get_filter_options with the control key to list valid option values.`,
-      )
-    }
-    for (const [key, value] of Object.entries(validFilters)) {
+    const resolution = resolveFilterValues(
+      filterSchema,
+      rawFilters,
+      categoryLabel || 'this category',
+    )
+    if (!resolution.ok) throw new AgentToolInputError(resolution.error.error)
+    for (const [key, value] of Object.entries(resolution.filters)) {
       Reflect.set(state, key, value)
     }
   } else if (state.cat !== undefined) {
