@@ -289,6 +289,23 @@ export function AgentToolResult({
       </div>
     )
   }
+  if (
+    toolName === 'toggle_saved_ad' &&
+    isRecord(output) &&
+    output.status === 'manual_action_required'
+  ) {
+    const url = safeLocalUrl(output.url, locale)
+    if (!url) return null
+    return (
+      <a
+        href={url}
+        className="border-ink bg-butter text-ink hover:bg-butter/80 inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs font-extrabold"
+      >
+        {locale === 'mk' ? 'Отвори оглас и зачувај рачно' : 'Open listing to save manually'}
+        <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+      </a>
+    )
+  }
   if (toolName === 'toggle_saved_ad' && isRecord(output) && typeof output.saved === 'boolean') {
     const saved = output.saved
     return (

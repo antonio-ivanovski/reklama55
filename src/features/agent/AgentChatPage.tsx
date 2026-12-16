@@ -1,5 +1,4 @@
 import { useChat } from '@ai-sdk/react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   DefaultChatTransport,
@@ -35,42 +34,22 @@ import {
   type KeyboardEvent,
 } from 'react'
 
-import { adDetailToSummary } from '#/components/AdActions'
 import { useAccountSession } from '#/features/account/use-account'
-import { accountKeys, addFavoriteRequest, removeFavoriteRequest } from '#/lib/account-client'
 import {
   AGENT_CHAT_API,
   AGENT_CHAT_STORAGE_KEY,
-  AGENT_MAX_COMPARE_IDS,
   AGENT_MAX_MESSAGES,
-  agentAdIdInputSchema,
-  agentApplySearchInputSchema,
-  agentCompareAdsInputSchema,
   isAgentClientToolName,
-  type AgentClientToolName,
   type AgentRequestContext,
 } from '#/lib/agent/chat'
 import { useDisplayCurrency } from '#/lib/currency'
-import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
-import {
-  addSavedAd,
-  clearCompare,
-  ensureLocalStoreHydrated,
-  flushLocalStoreWrites,
-  getLocalSnapshot,
-  removeDraft,
-  removeSavedAd,
-  setDraft,
-  setSavedAdCollections,
-  setSavedAdNote,
-  toggleCompare,
-  toggleSavedAd,
-} from '#/lib/local-store'
-import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
+import type { Locale } from '#/lib/domain'
+import { removeDraft, setDraft } from '#/lib/local-store'
 import { useLocalStore } from '#/lib/use-local-store'
 
 import { AgentMarkdown } from './AgentMarkdown'
 import { AgentToolError, AgentToolResult, AgentToolStatus } from './AgentToolViews'
+import { executeAgentChatAction } from './chat-actions'
 
 const CONVERSATION_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/
 const MAX_STORED_CHAT_CHARS = 100_000
@@ -226,45 +205,6 @@ function assistantHasVisibleContent(message: UIMessage | undefined): boolean {
   })
 }
 
-function isAgentListingLike(value: unknown): value is AdSummary {
-  return (
-    isRecord(value) &&
-    typeof value.id === 'number' &&
-    typeof value.title === 'string' &&
-    isRecord(value.price)
-  )
-}
-
-async function fetchAdSummary(adId: number): Promise<AdSummary> {
-  const response = await fetch(`/api/v1/ads/${adId}`, {
-    headers: { Accept: 'application/json' },
-    credentials: 'same-origin',
-  })
-  if (!response.ok) {
-    throw new Error(`Listing ${adId} could not be loaded.`)
-  }
-  const body: unknown = await response.json().catch(() => null)
-  if (!isRecord(body) || !isRecord(body.ad)) {
-    throw new Error(`Listing ${adId} was not found.`)
-  }
-  const ad = body.ad
-  if (!isAgentListingLike(ad)) {
-    throw new Error(`Listing ${adId} was not found.`)
-  }
-  return adDetailToSummary(ad as unknown as AdDetail)
-}
-
-function findLocalSummary(adId: number): AdSummary | null {
-  const snapshot = getLocalSnapshot()
-  const saved = snapshot.savedAds[String(adId)]
-  if (saved) return saved.ad
-  const compared = snapshot.compare.find((entry) => entry.id === adId)
-  if (compared) return compared.ad
-  const recent = snapshot.recentlyViewed.find((entry) => entry.ad.id === adId)
-  if (recent) return recent.ad
-  return null
-}
-
 function clientToolErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message.slice(0, 300)
   return 'The action could not be completed. Try again.'
@@ -338,12 +278,11 @@ function createAgentTransport(requestBody: () => AgentChatRequestBody) {
 export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   const mk = locale === 'mk'
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const store = useLocalStore()
   const displayCurrency = useDisplayCurrency()
   const session = useAccountSession()
-  const authRef = useRef(Boolean(session.data?.authenticated && session.data.user))
-  const authenticated = Boolean(session.data?.authenticated && session.data.user)
+  const sessionAuthRef = useRef(session.data?.authenticated)
+  const sessionAuthenticated = session.data?.authenticated
 
   const conversationIdRef = useRef<string | null>(null)
   const hydratedRef = useRef(false)
@@ -361,8 +300,8 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   const navigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    authRef.current = authenticated
-  }, [authenticated])
+    sessionAuthRef.current = sessionAuthenticated
+  }, [sessionAuthenticated])
 
   const requestBody = useCallback(
     (): AgentChatRequestBody => ({
@@ -404,110 +343,24 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
     }, NAVIGATION_DELAY_MS)
   }
 
-  async function executeClientTool(
-    toolName: AgentClientToolName,
-    rawInput: unknown,
-  ): Promise<unknown> {
-    if (toolName === 'apply_search') {
-      const parsed = agentApplySearchInputSchema.safeParse(rawInput)
-      if (!parsed.success) throw new Error('Invalid search criteria.')
-      const state: SearchUrlState = {}
-      if (parsed.data.query) state.q = parsed.data.query
-      if (parsed.data.categoryId !== undefined) state.cat = parsed.data.categoryId
-      if (parsed.data.cityId !== undefined) state.city = parsed.data.cityId
-      if (parsed.data.priceFrom !== undefined) state.priceFrom = parsed.data.priceFrom
-      if (parsed.data.priceTo !== undefined) state.priceTo = parsed.data.priceTo
-      if (parsed.data.sort === 'price_asc') state.sort = 'price_asc'
-      if (parsed.data.filters) {
-        for (const [key, value] of Object.entries(parsed.data.filters)) {
-          const text = String(value).trim()
-          if (text) Reflect.set(state, key, text)
-        }
-      }
-      const clean = cleanSearchState(state)
-      const url = `/${locale}/search${buildSearchQueryString(clean)}`
-      scheduleNavigation(() => {
-        void navigate({ to: '/$locale/search', params: { locale }, search: clean })
-      })
-      return { applied: true, url }
-    }
-    if (toolName === 'open_ad') {
-      const parsed = agentAdIdInputSchema.safeParse(rawInput)
-      if (!parsed.success) throw new Error('Invalid listing id.')
-      const url = `/${locale}/ad/${parsed.data.adId}`
-      scheduleNavigation(() => {
-        void navigate({
-          to: '/$locale/ad/$adId',
-          params: { locale, adId: String(parsed.data.adId) },
-        })
-      })
-      return { opened: true, url }
-    }
-    if (toolName === 'toggle_saved_ad') {
-      const parsed = agentAdIdInputSchema.safeParse(rawInput)
-      if (!parsed.success) throw new Error('Invalid listing id.')
-      const adId = parsed.data.adId
-      await ensureLocalStoreHydrated()
-      const snapshot = getLocalSnapshot()
-      if (!snapshot.hydrated) throw new Error('Saved listings are not ready yet. Try again.')
-      const previousEntry = snapshot.savedAds[String(adId)]
-      const summary = previousEntry?.ad ?? (await fetchAdSummary(adId))
-      const saved = toggleSavedAd(summary)
-      if (authRef.current) {
-        try {
-          if (previousEntry) await removeFavoriteRequest(adId)
-          else await addFavoriteRequest(adId)
-          void queryClient.invalidateQueries({ queryKey: accountKeys.favorites, exact: true })
-        } catch {
-          if (previousEntry) {
-            addSavedAd(summary)
-            if (previousEntry.note) setSavedAdNote(adId, previousEntry.note)
-            if (previousEntry.collectionIds.length > 0) {
-              setSavedAdCollections(adId, previousEntry.collectionIds)
-            }
-          } else {
-            removeSavedAd(adId)
-          }
-          throw new Error('Could not sync with your account. Change reverted.')
-        }
-      }
-      await flushLocalStoreWrites()
-      return { adId, saved }
-    }
-    const parsed = agentCompareAdsInputSchema.safeParse(rawInput)
-    if (!parsed.success) throw new Error('Choose 1-4 listing ids to compare.')
-    const uniqueIds: number[] = []
-    for (const id of parsed.data.adIds) {
-      if (!uniqueIds.includes(id)) uniqueIds.push(id)
-    }
-    if (uniqueIds.length > AGENT_MAX_COMPARE_IDS) {
-      throw new Error(`Comparison holds at most ${AGENT_MAX_COMPARE_IDS} listings.`)
-    }
-    await ensureLocalStoreHydrated()
-    const snapshot = getLocalSnapshot()
-    if (!snapshot.hydrated) throw new Error('Comparison is not ready yet. Try again.')
-    const summaries = await Promise.all(
-      uniqueIds.map(async (adId) => findLocalSummary(adId) ?? (await fetchAdSummary(adId))),
-    )
-    clearCompare()
-    for (const summary of summaries) {
-      const result = toggleCompare(summary)
-      if (result.full) {
-        throw new Error(`Comparison holds at most ${AGENT_MAX_COMPARE_IDS} listings.`)
-      }
-    }
-    await flushLocalStoreWrites()
-    return {
-      adIds: uniqueIds,
-      url: `/${locale}/compare?ids=${uniqueIds.join(',')}`,
-    }
-  }
-
   function handleClientToolCall(toolCallId: string, toolName: string, rawInput: unknown) {
     if (!isAgentClientToolName(toolName)) return
     void (async () => {
       try {
-        const output = await executeClientTool(toolName, rawInput)
+        const output = await executeAgentChatAction(toolName, rawInput, {
+          locale,
+          authenticated: sessionAuthRef.current,
+          scheduleNavigation,
+          navigateToSearch: (search) => {
+            void navigate({ to: '/$locale/search', params: { locale }, search })
+          },
+          navigateToAd: (adId) => {
+            void navigate({
+              to: '/$locale/ad/$adId',
+              params: { locale, adId: String(adId) },
+            })
+          },
+        })
         if (toolName === 'apply_search' || toolName === 'open_ad') {
           suppressAutoSendRef.current = true
         }
