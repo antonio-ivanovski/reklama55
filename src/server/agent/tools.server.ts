@@ -830,7 +830,7 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
 
   const getPriceContextTool = tool({
     description:
-      'Get comparable price context for a listing: median, min, max, sample size and whether the price is below/around/above comparable listings. Returns null when not enough comparable EUR listings are available.',
+      'Get structured comparable price context for a listing: typical low/median/typical high, min/max, sample size, position, reliability (ok or suspicious-low/suspicious-high), basis (cohort or model-regression), and the disclosed structured criteria used. Returns null when no close structured cohort/model estimate is available. Check reliability/basis before presenting fair-price guidance.',
     inputSchema: agentGetPriceContextInputSchema,
     execute: async ({ adId }): Promise<AgentPriceContextResult> =>
       await withSafeToolErrors(async () => {
@@ -842,6 +842,13 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
         }
         const context = await getPriceContextForAd(ad)
         if (!context) return { adId: ad.id, context: null }
+        const criteria = context.comparable.criteria.map((criterion) => ({
+          key: clampText(criterion.key, 32),
+          label: clampText(criterion.label, 60),
+          ...(criterion.labelEn ? { labelEn: clampText(criterion.labelEn, 60) } : {}),
+          value: clampText(criterion.value, 80),
+          ...(criterion.valueEn ? { valueEn: clampText(criterion.valueEn, 80) } : {}),
+        }))
         return {
           adId: ad.id,
           context: {
@@ -849,9 +856,13 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
             min: context.min,
             median: context.median,
             max: context.max,
+            typicalLow: context.typicalLow,
+            typicalHigh: context.typicalHigh,
             currency: 'EUR',
             adPrice: context.adPrice,
             position: context.position,
+            reliability: context.reliability,
+            basis: context.basis,
             comparable: {
               category: clampText(context.comparable.category, 60),
               ...(context.comparable.brand
@@ -861,7 +872,16 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
                 ? { model: clampText(context.comparable.model, 60) }
                 : {}),
               ...(context.comparable.year !== undefined ? { year: context.comparable.year } : {}),
-              level: clampText(context.comparable.level, 40),
+              ...(context.comparable.yearRange ? { yearRange: context.comparable.yearRange } : {}),
+              level: context.comparable.level,
+              criteria,
+              filters: { ...context.comparable.filters },
+              ...(context.comparable.cityId !== undefined
+                ? { cityId: context.comparable.cityId }
+                : {}),
+              ...(context.comparable.cityName
+                ? { cityName: clampText(context.comparable.cityName, 60) }
+                : {}),
             },
           },
         }

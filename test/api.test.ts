@@ -174,6 +174,9 @@ describe('API discovery endpoints', () => {
       expect(Object.hasOwn(schemas?.schemas ?? {}, 'PriceContextResponse')).toBe(true)
       expect(Object.hasOwn(schemas?.schemas ?? {}, 'ComparableFields')).toBe(true)
       expect(Object.hasOwn(schemas?.schemas ?? {}, 'PricePosition')).toBe(true)
+      expect(Object.hasOwn(schemas?.schemas ?? {}, 'PriceReliability')).toBe(true)
+      expect(Object.hasOwn(schemas?.schemas ?? {}, 'PriceContextBasis')).toBe(true)
+      expect(Object.hasOwn(schemas?.schemas ?? {}, 'ComparableCriterion')).toBe(true)
       expect(schemas?.schemas?.PriceContext?.required).toEqual([
         'categoryId',
         'comparable',
@@ -181,9 +184,13 @@ describe('API discovery endpoints', () => {
         'min',
         'median',
         'max',
+        'typicalLow',
+        'typicalHigh',
         'currency',
         'adPrice',
         'position',
+        'reliability',
+        'basis',
       ])
     }
   })
@@ -780,6 +787,173 @@ describe('MCP endpoint', () => {
     for (const property of Object.values(properties)) {
       expect((property.description ?? '').length).toBeLessThanOrEqual(150)
     }
+  })
+})
+
+describe('REST price context', () => {
+  test('returns structured typical range, criteria, reliability and basis', async () => {
+    clearMemoryCache()
+    const json = (payload: unknown): Response =>
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const url = new URL(rawUrl)
+        if (url.pathname.endsWith('/GetCategories')) {
+          return json({
+            status: true,
+            values: [
+              { id: 24, parentId: null, title: 'Автомобили', rank: 1, hasChilds: false, level: 1 },
+            ],
+          })
+        }
+        if (url.pathname.endsWith('/GetCities')) {
+          return json({
+            status: true,
+            values: [
+              {
+                id: 1,
+                parentId: null,
+                name: 'Скопје',
+                latitude: null,
+                longitude: null,
+                hasChilds: false,
+              },
+            ],
+          })
+        }
+        if (url.pathname.endsWith('/GetSearchProperties')) {
+          return json({
+            status: true,
+            values: [
+              {
+                id: 1,
+                controlID: 'f31',
+                categoryId: 24,
+                title: 'Марка',
+                searchControlType: 1,
+                multiple: false,
+                rank: 1,
+                items: [
+                  { id: 1, propertyId: 31, title: 'BMW', value: '84', rank: 1, parentId: null },
+                ],
+              },
+              {
+                id: 2,
+                controlID: 'f32',
+                categoryId: 24,
+                title: 'Модел',
+                searchControlType: 1,
+                multiple: false,
+                rank: 2,
+                items: [
+                  { id: 2, propertyId: 32, title: '118', value: '321', rank: 1, parentId: 84 },
+                ],
+              },
+            ],
+          })
+        }
+        if (url.pathname.includes('/GetAdById/42')) {
+          return json({
+            status: true,
+            values: [
+              {
+                adId: 42,
+                createdDate: '2026-12-15T10:00:00',
+                title: 'BMW 118',
+                price: '5200',
+                currencyType: '€',
+                cityId: 1,
+                fullCityText: 'Скопје',
+                fullCategoryName: 'Автомобили',
+                description: '',
+                mainImage: 'https://reklama5.mk/photos/big/a.jpg',
+                largeImageList: [],
+                smallImageList: [],
+                adProperties: [
+                  { propertyId: 31, title: 'Марка', value: '84', valueDesc: 'BMW' },
+                  { propertyId: 32, title: 'Модел', value: '321', valueDesc: '118' },
+                ],
+              },
+            ],
+            userDetails: [],
+          })
+        }
+        if (url.pathname.endsWith('/Search')) {
+          return json({
+            status: true,
+            totalAds: 4,
+            totalPages: 1,
+            values: [4000, 5000, 6000, 7000].map((price, index) => ({
+              id: 43 + index,
+              title: `Comparable ${43 + index}`,
+              price: String(price),
+              currency: '€',
+              categoryId: 24,
+              cityId: 1,
+              createdDate: '2026-12-15T10:00:00',
+            })),
+          })
+        }
+        return json({ status: false, errorCode: 404, message: 'not found' })
+      },
+      { preconnect: () => undefined },
+    ) as typeof fetch
+
+    const response = await apiApp.request('/api/v1/ads/42/price-context')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=600')
+    const body = await readJson<{
+      ad_id: number
+      context: {
+        sampleSize: number
+        min: number
+        median: number
+        max: number
+        typicalLow: number
+        typicalHigh: number
+        currency: string
+        adPrice: number
+        position: string
+        reliability: string
+        basis: string
+        comparable: {
+          category: string
+          brand?: string
+          model?: string
+          level: string
+          criteria: Array<{ key: string; label: string; value: string }>
+          filters: Record<string, string>
+        }
+      }
+    }>(response)
+    expect(body.ad_id).toBe(42)
+    expect(body.context).toMatchObject({
+      sampleSize: 4,
+      min: 4000,
+      median: 5500,
+      max: 7000,
+      typicalLow: 4750,
+      typicalHigh: 6250,
+      currency: 'EUR',
+      adPrice: 5200,
+      position: 'around',
+      reliability: 'ok',
+      basis: 'cohort',
+    })
+    expect(body.context.comparable).toMatchObject({
+      category: 'Автомобили',
+      brand: 'BMW',
+      model: '118',
+      level: 'model',
+      filters: { f31: '84', f32: '321' },
+    })
+    expect(body.context.comparable.criteria.map((item) => item.key)).toEqual(['f31', 'f32'])
+    clearMemoryCache()
   })
 })
 

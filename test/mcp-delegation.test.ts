@@ -74,7 +74,18 @@ const success: AgentDelegationSuccess = {
     },
   ],
   priceContexts: [
-    { id: 101, position: 'around', sampleSize: 8, median: 8500, min: 7000, max: 9900 },
+    {
+      id: 101,
+      position: 'around',
+      reliability: 'ok',
+      basis: 'cohort',
+      sampleSize: 8,
+      median: 8500,
+      min: 7000,
+      max: 9900,
+      typicalLow: 7000,
+      typicalHigh: 9900,
+    },
   ],
 }
 function recordingRunner(

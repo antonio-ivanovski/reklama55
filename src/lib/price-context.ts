@@ -1,13 +1,39 @@
 import type { AdDetail, AdSpec, AdSummary } from './domain'
+import { comparablePriceEur } from './search-stream'
 
-export type ComparableLevel = 'model' | 'brand' | 'category'
+export type ComparableLevel = 'model' | 'property' | 'electronics' | 'generic'
+
+export type PriceContextBasis = 'cohort' | 'model-regression'
+
+export type PriceReliability = 'ok' | 'suspicious-low' | 'suspicious-high'
+
+export interface ComparableCriterion {
+  /** Filter key (e.g. f31, f33_from) or synthesized feature key (e.g. feature:year). */
+  key: string
+  label: string
+  labelEn?: string
+  value: string
+  valueEn?: string
+}
+
+export interface ComparableYearRange {
+  from: number
+  to: number
+}
 
 export interface ComparableFields {
   category: string
   brand?: string
   model?: string
   year?: number
+  yearRange?: ComparableYearRange
   level: ComparableLevel
+  /** Structured constraints applied to the comparable cohort, in display order. */
+  criteria: ComparableCriterion[]
+  /** Raw schema-validated filter map used for search links and reproducible queries. */
+  filters: Record<string, string>
+  cityId?: number
+  cityName?: string
 }
 
 export interface PriceStats {
@@ -15,6 +41,8 @@ export interface PriceStats {
   min: number
   median: number
   max: number
+  typicalLow: number
+  typicalHigh: number
   currency: 'EUR'
 }
 
@@ -31,6 +59,13 @@ export interface AdPriceContext extends PriceStats {
   comparable: ComparableFields
   adPrice: number
   position: PricePosition
+  /**
+   * Reliability of the current ad price against conservative cohort/model
+   * analysis fences. `suspicious-*` must not be presented as a fair-price
+   * claim; the ad-page card hides it and agents/API/MCP must warn.
+   */
+  reliability: PriceReliability
+  basis: PriceContextBasis
 }
 
 export interface ExtractedComparableFields {
@@ -88,35 +123,7 @@ export function extractComparableFields(
   }
 }
 
-/**
- * Builds summary statistics from positive finite EUR prices. The median of an
- * even-sized sample is rounded to the nearest whole currency unit so display
- * values stay deterministic across locales; min/max keep their source values.
- */
-export function summarizePrices(prices: readonly number[]): PriceStats | null {
-  const sorted = prices
-    .filter((price) => Number.isFinite(price) && price > 0)
-    .toSorted((left, right) => left - right)
-  if (sorted.length === 0) return null
-
-  const middle = Math.floor(sorted.length / 2)
-  let median: number
-  if (sorted.length % 2 === 1) {
-    median = sorted[middle] ?? 0
-  } else {
-    median = Math.round(((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2)
-  }
-
-  return {
-    sampleSize: sorted.length,
-    min: sorted[0] ?? 0,
-    median,
-    max: sorted[sorted.length - 1] ?? 0,
-    currency: 'EUR',
-  }
-}
-
-export function pricePosition(adPrice: number, stats: PriceStats): PricePosition {
+export function pricePosition(adPrice: number, stats: Pick<PriceStats, 'median'>): PricePosition {
   if (!Number.isFinite(adPrice) || stats.median <= 0) return 'around'
   if (adPrice < stats.median * (1 - PRICE_POSITION_BAND)) return 'below'
   if (adPrice > stats.median * (1 + PRICE_POSITION_BAND)) return 'above'
@@ -124,19 +131,30 @@ export function pricePosition(adPrice: number, stats: PriceStats): PricePosition
 }
 
 /**
- * Keeps fixed, positive, finite EUR prices from comparable listings, skipping
- * the ad being evaluated and duplicate ad ids while preserving input order.
+ * Collects fixed comparable prices from search results in EUR (pegged MKD is
+ * converted, USD/UNKNOWN/negotiable/invalid amounts are skipped), excluding
+ * the evaluated ad and duplicate ids. `seenIds` is shared across pages/tiers.
  */
-export function pickComparablePrices(items: readonly AdSummary[], excludeId: number): number[] {
+export function collectComparablePrices(
+  items: readonly AdSummary[],
+  excludeId: number,
+  seenIds: Set<number>,
+): number[] {
   const prices: number[] = []
-  const seen = new Set<number>()
   for (const item of items) {
-    if (item.id === excludeId || seen.has(item.id)) continue
-    const { kind, currency, amount } = item.price
-    if (kind !== 'fixed' || currency !== 'EUR') continue
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) continue
-    seen.add(item.id)
-    prices.push(amount)
+    if (item.id === excludeId || seenIds.has(item.id)) continue
+    const price = comparablePriceEur(item.price)
+    if (price === null) continue
+    seenIds.add(item.id)
+    prices.push(price)
   }
   return prices
+}
+
+/**
+ * Convenience wrapper for one page of results. Keeps comparable EUR prices
+ * (including converted pegged MKD) and skips duplicates within the input order.
+ */
+export function pickComparablePrices(items: readonly AdSummary[], excludeId: number): number[] {
+  return collectComparablePrices(items, excludeId, new Set())
 }

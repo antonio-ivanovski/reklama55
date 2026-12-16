@@ -48,6 +48,8 @@ export interface AdSpec {
   propertyId: number | null
   label: string
   value: string
+  /** Raw upstream property value/option id when distinct from the display value. */
+  valueId?: string
 }
 
 export interface RowEnrichment {

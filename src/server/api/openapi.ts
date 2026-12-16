@@ -440,6 +440,11 @@ export const openapiDocument = {
           propertyId: nullableInteger,
           label: { type: 'string' },
           value: { type: 'string' },
+          valueId: {
+            type: 'string',
+            description:
+              'Raw upstream property option id/value when distinct from the display value.',
+          },
         },
       },
       RowEnrichment: {
@@ -539,17 +544,59 @@ export const openapiDocument = {
         type: 'string',
         enum: ['below', 'around', 'above'],
         description:
-          'Price position relative to the comparable median; listings within ±10% of the median are around.',
+          'Price position relative to the comparable median; listings within ±10% of the median are around. Reliability must be ok before presenting position as fair-price guidance.',
+      },
+      PriceReliability: {
+        type: 'string',
+        enum: ['ok', 'suspicious-low', 'suspicious-high'],
+        description:
+          'Reliability of the current ad price against conservative cohort/model analysis fences. Suspicious prices must not be treated as reliable comparable data.',
+      },
+      PriceContextBasis: {
+        type: 'string',
+        enum: ['cohort', 'model-regression'],
+        description:
+          'cohort = structured comparable listings; model-regression = robust log-linear fallback fitted on a broader structured sample for sparse car/property cohorts.',
+      },
+      ComparableCriterion: {
+        type: 'object',
+        required: ['key', 'label', 'value'],
+        properties: {
+          key: { type: 'string' },
+          label: { type: 'string' },
+          labelEn: { type: 'string' },
+          value: { type: 'string' },
+          valueEn: { type: 'string' },
+        },
+      },
+      ComparableYearRange: {
+        type: 'object',
+        required: ['from', 'to'],
+        properties: {
+          from: { type: 'integer' },
+          to: { type: 'integer' },
+        },
       },
       ComparableFields: {
         type: 'object',
-        required: ['category', 'level'],
+        required: ['category', 'level', 'criteria', 'filters'],
         properties: {
           category: { type: 'string' },
           brand: { type: 'string' },
           model: { type: 'string' },
           year: { type: 'integer' },
-          level: { type: 'string', enum: ['model', 'brand', 'category'] },
+          yearRange: { $ref: '#/components/schemas/ComparableYearRange' },
+          level: { type: 'string', enum: ['model', 'property', 'electronics', 'generic'] },
+          criteria: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/ComparableCriterion' },
+          },
+          filters: {
+            type: 'object',
+            additionalProperties: { type: 'string' },
+          },
+          cityId: { type: 'integer' },
+          cityName: { type: 'string' },
         },
       },
       PriceContext: {
@@ -561,9 +608,13 @@ export const openapiDocument = {
           'min',
           'median',
           'max',
+          'typicalLow',
+          'typicalHigh',
           'currency',
           'adPrice',
           'position',
+          'reliability',
+          'basis',
         ],
         properties: {
           categoryId: { type: 'integer' },
@@ -572,9 +623,13 @@ export const openapiDocument = {
           min: { type: 'number' },
           median: { type: 'number' },
           max: { type: 'number' },
+          typicalLow: { type: 'number' },
+          typicalHigh: { type: 'number' },
           currency: { type: 'string', const: 'EUR' },
           adPrice: { type: 'number' },
           position: { $ref: '#/components/schemas/PricePosition' },
+          reliability: { $ref: '#/components/schemas/PriceReliability' },
+          basis: { $ref: '#/components/schemas/PriceContextBasis' },
         },
       },
       PriceContextResponse: {

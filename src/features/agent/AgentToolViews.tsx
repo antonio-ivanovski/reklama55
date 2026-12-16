@@ -234,18 +234,15 @@ export function AgentToolResult({
         </p>
       )
     }
-    const median = formatPrice(
-      { kind: 'fixed', amount: context.median, currency: context.currency, previousAmount: null },
-      locale,
-    )
-    const min = formatPrice(
-      { kind: 'fixed', amount: context.min, currency: context.currency, previousAmount: null },
-      locale,
-    )
-    const max = formatPrice(
-      { kind: 'fixed', amount: context.max, currency: context.currency, previousAmount: null },
-      locale,
-    )
+    const formatAmount = (amount: number) =>
+      formatPrice(
+        { kind: 'fixed', amount, currency: context.currency, previousAmount: null },
+        locale,
+      )
+    const median = formatAmount(context.median)
+    const typicalLow = formatAmount(context.typicalLow ?? context.min)
+    const typicalHigh = formatAmount(context.typicalHigh ?? context.max)
+    const unreliable = context.reliability !== 'ok'
     const positionLabel =
       context.position === 'below'
         ? locale === 'mk'
@@ -258,24 +255,57 @@ export function AgentToolResult({
           : locale === 'mk'
             ? 'околу просекот'
             : 'around comparable'
+    const criteria = context.comparable?.criteria ?? []
     return (
       <div className="border-ink bg-skyblock/35 rounded-2xl border-2 p-4">
-        <div className="flex items-center gap-2 text-sm font-extrabold">
+        <div className="flex flex-wrap items-center gap-2 text-sm font-extrabold">
           <BadgeEuro aria-hidden="true" className="text-cobalt size-4 shrink-0" />
           {locale === 'mk' ? 'Ценовен контекст' : 'Price context'}
-          <span className="border-ink/15 bg-surface rounded-full border px-2 py-0.5 text-[11px] font-bold">
-            {positionLabel}
-          </span>
+          {unreliable ? (
+            <span className="border-danger/30 bg-peachblock text-danger inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold">
+              <TriangleAlert aria-hidden="true" className="size-3 shrink-0" />
+              {locale === 'mk' ? 'несигурна цена' : 'unreliable price'}
+            </span>
+          ) : (
+            <span className="border-ink/15 bg-surface rounded-full border px-2 py-0.5 text-[11px] font-bold">
+              {positionLabel}
+            </span>
+          )}
         </div>
+        {unreliable && (
+          <p className="text-danger mt-2 text-xs leading-relaxed font-bold">
+            {locale === 'mk'
+              ? 'Цената е означена како невообичаена за оваа категорија; не се прикажува како фер цена.'
+              : 'This price is marked unusual for its category and is not shown as a fair-price position.'}
+          </p>
+        )}
         <p className="text-ink mt-2 text-sm font-semibold">
           {locale === 'mk'
-            ? `Медијана ${median} · опсег ${min} – ${max} · примерок ${context.sampleSize}`
-            : `Median ${median} · range ${min} – ${max} · sample ${context.sampleSize}`}
+            ? `Типично ${typicalLow} – ${typicalHigh} · медијана ${median} · примерок ${context.sampleSize}`
+            : `Typical ${typicalLow} – ${typicalHigh} · median ${median} · sample ${context.sampleSize}`}
         </p>
+        {criteria.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {criteria.map((criterion) => (
+              <span
+                key={criterion.key}
+                className="border-ink/10 bg-surface text-ink/80 rounded-full border px-2 py-0.5 text-[10px] font-bold"
+              >
+                {locale === 'mk'
+                  ? `${criterion.label}: ${criterion.value}`
+                  : `${criterion.labelEn ?? criterion.label}: ${criterion.valueEn ?? criterion.value}`}
+              </span>
+            ))}
+          </div>
+        )}
         <p className="text-muted mt-1 text-xs leading-relaxed">
-          {locale === 'mk'
-            ? 'Проценка од слични огласи; проверете ги деталите и состојбата на предметот.'
-            : 'Estimate from comparable listings; verify details and item condition.'}
+          {context.basis === 'model-regression'
+            ? locale === 'mk'
+              ? 'Проценка од модел врз слични огласи (година/километри/површина), не официјална валуација.'
+              : 'Model estimate from comparable listings (year/mileage/area), not an official valuation.'
+            : locale === 'mk'
+              ? 'Проценка од слични огласи; проверете ги деталите и состојбата на предметот.'
+              : 'Estimate from comparable listings; verify details and item condition.'}
         </p>
       </div>
     )

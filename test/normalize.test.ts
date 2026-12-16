@@ -255,7 +255,9 @@ describe('ad normalizers', () => {
         big: 'https://reklama5.mk/photos/big/a.jpg',
       },
     ])
-    expect(detail?.specs).toEqual([{ propertyId: 42, label: 'Површина', value: '252 m²' }])
+    expect(detail?.specs).toEqual([
+      { propertyId: 42, label: 'Површина', value: '252 m²', valueId: '252' },
+    ])
     expect(detail?.description).toBe('Vila za prodažba\nPovršina 252 m²')
     expect(detail?.locationText).toBe('Скопје › Зелениково')
     expect(detail?.seller?.name).toBe('Murat S')

@@ -214,8 +214,9 @@ empty schema, so searches are never run unfiltered.
 `NOT_FOUND`. Detail includes public seller identity fields only (`id`, `name`, `city`,
 `municipality`, `isVerified`, `isPremium`, `isCompany`, `logoUrl`); seller contact fields
 (`phone`, `email`, `website`) are omitted. Includes deduplicated image sets
-(`{ "small": string, "big": string }`, same shape as `AdSummary.images`) and a normalized https
-`videoUrl` on allowlisted hosts.
+(`{ "small": string, "big": string }`, same shape as `AdSummary.images`), specs (`propertyId`,
+`label`, display `value`, optional raw `valueId` when the upstream option id/value differs from
+the display label) and a normalized https `videoUrl` on allowlisted hosts.
 
 ### `GET /api/v1/ads/{id}/similar?limit={n}`
 
@@ -228,15 +229,52 @@ empty schema, so searches are never run unfiltered.
 or upstream ad lookup fails with the usual 502/503 mapping. Returns `{ "ad_id": number, "context":
 PriceContext | null }` with `Cache-Control: public, max-age=600`.
 
-Comparable price context is computed only for fixed-price EUR ads with a category. Tiers are tried
-in order — brand+model, brand, then category — using price-sorted upstream searches sampled across
-the first, middle and last pages (max 3 pages per tier, prices evenly capped at 60 across the
-sample range so the median/max are not biased by the cheapest page). Only other fixed-price EUR
-listings are counted; the ad itself and duplicates are excluded. If a tier has fewer than 4
-comparable listings the next tier is tried, and `context` is `null` when no tier reaches the
-minimum (or the ad is non-EUR/not fixed price). Median/min/max are returned in EUR, and `position`
-compares `adPrice` to the median: `below` / `above` outside ±10%, otherwise `around`. Results are
-cached upstream-side for 1 hour.
+Comparable price context uses structured cohorts mapped from the ad detail specs (preserving raw
+option ids in optional `AdSpec.valueId`) against the category filter schema, never a brand- or
+category-only fallback. Filters are sanitized against the schema before searching; `context` is
+`null` when the ad's profile identity/attributes cannot be mapped or no cohort/model estimate
+passes its quality gate. Fixed EUR and pegged MKD prices are supported (converted to EUR for
+`adPrice` and statistics); non-fixed, unknown, USD, non-positive prices and missing categories
+return `null`.
+
+Profiles:
+
+- **Cars/vehicles** (parts/accessories excluded): brand+model must map to schema selects. Year
+  (±2), fuel and transmission are optional mapped selects/ranges. Tiers are tried in order: all
+  available constraints → brand+model+year range → brand+model+fuel+transmission → brand+model.
+- **Real estate**: mapped area range is required (descriptive/label match); the area band is
+  ±20%, with optional rooms and city. Tiers: city+area(+rooms) → city+area → area(+rooms) → area.
+- **Electronics**: brand+model selects required; optional storage and condition selects. Tiers:
+  brand+model+storage+condition → brand+model+storage → brand+model.
+- **Generic**: at least two mapped independent structured attributes (preferring brand+model);
+  tiers drop the least important attributes down to the two-attribute identity, never to a single
+  category-only query.
+
+Each tier uses a `price_asc` upstream search sampled across the first, middle and last pages (max 3
+pages per tier, source page cap 500) with prices evenly capped at 60 across the sample range. Only
+other comparable fixed EUR/MKD listings are counted; the ad itself, duplicate ids, invalid prices
+and wide statistical outliers are excluded. A tier must retain at least 4 comparables after
+log-price trimming (median/MAD fence, lower k=3, upper k=4.5; tied samples fall back to a 10×
+median band). `sampleSize` counts retained non-outlier prices; `min`/`max` are observed retained
+values; `median` keeps deterministic whole-unit rounding for even samples; `typicalLow`/
+`typicalHigh` are rounded P25/P75 quartiles. `position` compares `adPrice` to the median
+(`below`/`above` outside ±10%, otherwise `around`).
+
+`reliability` compares `adPrice` with conservative analysis fences (`typicalLow × 0.25` and
+`typicalHigh × 4`): `ok`, `suspicious-low` or `suspicious-high`. Suspicious prices are returned so
+agents/API/MCP can warn, but must not be presented as fair-price guidance; the ad-page card hides
+unreliable/suspicious context. `basis` is `cohort` for structured comparable listings.
+
+When all car/property structured tiers are sparse, a **robust log-linear model regression** may
+run over a broader structured sample (`basis: "model-regression"`): cars use the brand+model
+cohort with year and mileage features; property uses the category+city cohort (falling back to
+the category cohort) with log(area) as the feature. Fitting caps at 60 samples, requires at least 8
+retained samples, ≥3 distinct values per feature, two median/MAD residual trimming passes, slope
+sanity guards, a 20% training-range extrapolation guard, and computes widened P25/P75 prediction
+bounds. For `model-regression`, `min`/`median`/`max` are modelled bounds/central estimate (not
+observed listings) and criteria describe the target features. Results are cached in the service
+for 1 hour. Criteria labels/values and the schema-valid `filters` map are returned for display and
+reproducible "see similar" searches; `level` is `model`, `property`, `electronics` or `generic`.
 
 ```json
 {
@@ -248,15 +286,26 @@ cached upstream-side for 1 hour.
       "brand": "Volkswagen",
       "model": "Passat",
       "year": 2018,
-      "level": "model"
+      "yearRange": { "from": 2016, "to": 2020 },
+      "level": "model",
+      "criteria": [
+        { "key": "f31", "label": "Марка", "labelEn": "Brand", "value": "Volkswagen" },
+        { "key": "f32", "label": "Модел", "labelEn": "Model", "value": "Passat" },
+        { "key": "f33_from", "label": "Година", "labelEn": "Year", "value": "2016 – 2020" }
+      ],
+      "filters": { "f31": "84", "f32": "10", "f33_from": "2016", "f33_to": "2020" }
     },
     "sampleSize": 12,
     "min": 5200,
     "median": 7400,
     "max": 9900,
+    "typicalLow": 6100,
+    "typicalHigh": 8600,
     "currency": "EUR",
     "adPrice": 8500,
-    "position": "above"
+    "position": "around",
+    "reliability": "ok",
+    "basis": "cohort"
   }
 }
 ```
@@ -271,8 +320,10 @@ Missing or failed ads are skipped.
 
 - OpenAPI 3.1 (`src/server/api/openapi.ts`) documents all REST endpoints, parameters, response
   schemas (`AdSummary`, `AdDetail`, `PublicSeller`, `PriceContext`, `PriceContextResponse`,
-  `ComparableFields`, `PricePosition`, `FilterControl` union, `SearchResponse`, `ErrorResponse`,
-  etc.), and common error responses including `429` with the `Retry-After` header. It is served as
+  `ComparableFields`, `ComparableCriterion`, `ComparableYearRange`, `PricePosition`,
+  `PriceReliability`, `PriceContextBasis`, `FilterControl` union, `SearchResponse`,
+  `ErrorResponse`, etc.), and common error responses including `429` with the `Retry-After`
+  header. It is served as
   JSON at both `/api/openapi.json` and `/openapi.json` and does not describe MCP or the account BFF.
 - `/llms.txt` is markdown-style plain text: key pages (including localized notice/attribution
   pages), REST endpoint list under an unambiguous site-origin base URL, machine-readable links, the
@@ -365,9 +416,11 @@ source-backed evidence. Every requested lookup keeps its status (`ok`, `not_foun
 `unavailable` with `reason`); free text is redacted and optional evidence is trimmed first to fit
 the 1500-character budget. `get_ads`, `compare_listings` and `get_price_context` include top-level
 `truncated: true` when optional details were shortened for the budget, and lookup statuses are
-never dropped. `get_price_context` returns source-backed comparable EUR statistics or
-`context: null` when the listing is ineligible or has fewer than four comparable samples. None of
-these tools exposes account or seller contact fields.
+never dropped. `get_price_context` returns structured comparable EUR statistics
+(including `typical_low`/`typical_high`, `reliability`, `basis`, disclosed `criteria` and raw
+`filters`) or `context: null` when no structured cohort/model estimate passes its quality gate.
+Suspicious reliability must be reported as a warning, not as fair/below-median/above-median
+guidance. None of these tools exposes account or seller contact fields.
 
 | Tool | Arguments | Returns (compact JSON text) |
 | --- | --- | --- |
@@ -375,12 +428,12 @@ these tools exposes account or seller contact fields.
 | `get_ad` | `id` (required) | `id`, `title`, `price`, `location?`, `category?`, `posted_at?`, `specs` (≤12 `{label,value}`), `description_excerpt?` (≤300 chars), `seller_name?`, `url`, `image?` (first image). Never returns seller contact details. |
 | `get_ads` | `ids` (array of 1–4 positive ids; duplicates collapse) | `items` (one per unique id; `{ id, status }` plus `reason` for `unavailable`; when `ok`: `title`, `price`, `url`, optional `price_eur`, `category`, `location`, `posted_at`, `facts` `[{ label, value }]` and `facts_truncated`), optional `truncated?` when details were shrunk. Never returns account or seller contact fields. |
 | `compare_listings` | `ids` (array of 2–4 distinct positive ids) | `ids`, `url` (canonical compare page), `items` (same per-id lookup statuses), `differences`, `shared_facts` (each `{ label, values }` aligned with `ids`), `price_deltas` (`{ from_id, to_id, delta_eur }`), optional `truncated?`; optional details shrink first. |
-| `get_price_context` | `id` (required) | `id`, `context` (`null` when insufficient; otherwise `sample_size`, `min`, `median`, `max`, `currency` `"EUR"`, `ad_price`, `position`, `comparable` `{ category, brand?, model?, year?, level }`), optional `truncated?`. Stats are source-backed and capped at 60 comparable prices. |
+| `get_price_context` | `id` (required) | `id`, `context` (`null` when no close structured cohort/model estimate passes gates; otherwise `sample_size`, `min`, `median`, `max`, `typical_low`, `typical_high`, `currency` `"EUR"`, `ad_price`, `position`, `reliability` (`ok`\|`suspicious-low`\|`suspicious-high`), `basis` (`cohort`\|`model-regression`), `comparable` `{ category, brand?, model?, year?, year_range?, level, criteria?, filters?, city_id?, city_name? }`), optional `truncated?`. Stats are source-backed, structured and capped at 60 comparable/fit samples; check `reliability`/`basis` before fair-price guidance. |
 | `get_filter_options` | `category` (required, name/id), `control?` (key or label), `parent_value?`, `option_query?`, `page?` (1–500) | Without `control`: `category_id`, `category`, `controls` (≤24 compact summaries `{ key \| from_key+to_key, label, kind, options_count?, depends_on?, unit?, presets? }`, truncated to fit), `total_controls`, `controls_truncated`, `hint`. With `control`: `category_id`, `category`, `control` metadata, `options` (`{ value, label, parent_value? }`, page size 10), `page`, `page_size`, `total_count`, `total_pages`. Range/unknown controls return metadata with empty `options` and `total_count: 0`. |
 | `list_categories` | `parent_id?`, `level?` (1–4), `query?`, `offset?` (zero-based) | defaults to top-level roots; `parent_id`, `level`, `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, title, title_en?, has_children }` |
 | `list_cities` | `query?`, `offset?` (zero-based) | defaults to main root cities; `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, name }` |
 | `similar_ads` | `id` (required), `limit?` (1–6, default 6) | `id`, `count`, up to 6 compact `items` |
-| `ask_reklama55` (opt-in; only when `MCP_ASK_ENABLED=true` or `1`) | `question` (2–500 chars, trimmed), `locale?` (`mk`\|`en`, default `mk`) | `answer` (≤600 chars), `listings` (≤4 `{ id, url, title, price, location?, category? }`), `priceContexts` (≤2 `{ id, position, sampleSize, median, min, max }`); compact JSON ≤1500 chars |
+| `ask_reklama55` (opt-in; only when `MCP_ASK_ENABLED=true` or `1`) | `question` (2–500 chars, trimmed), `locale?` (`mk`\|`en`, default `mk`) | `answer` (≤600 chars), `listings` (≤4 `{ id, url, title, price, location?, category? }`), `priceContexts` (≤2 `{ id, position, reliability, basis, sampleSize, median, min, max, typicalLow, typicalHigh }`); compact JSON ≤1500 chars |
 
 `ask_reklama55` is opt-in and disabled by default: it is absent from `tools/list`,
 `initialize`/`server/discover` instructions and `/api/v1/meta`, and `tools/call` returns JSON-RPC
@@ -439,7 +492,7 @@ No-PII and read-only guarantees (MCP and REST):
 
 - Bounds: search cursor source pages ≤500 (bounded 5-page scans, 45 eligible items per REST/Web batch); MCP search items ≤8; MCP `get_ads` 1–4 ids and
   `compare_listings` 2–4 distinct ids; MCP taxonomy list pages ≤30 items before output shrink and
-  price context ≤60 comparable prices; similar ads ≤12 REST / ≤6 MCP; row enrichments ≤8 unique
+  price context ≤60 comparable/fit samples; similar ads ≤12 REST / ≤6 MCP; row enrichments ≤8 unique
   ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP body ≤65,536 bytes
   (byte-bounded); when opted in, `ask_reklama55` delegated runs ≤4 steps, ≤6 read-only server tool
   calls, 30 s, 800 output tokens, answer ≤600 chars, ≤4 listings and ≤2 price contexts;

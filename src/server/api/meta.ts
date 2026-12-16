@@ -53,7 +53,8 @@ export const API_ENDPOINTS: readonly MetaEndpoint[] = [
   {
     method: 'GET',
     path: '/api/v1/ads/{id}/price-context',
-    description: 'Comparable EUR price context for an ad (null when data is insufficient).',
+    description:
+      'Structured comparable EUR price context with reliability and basis (null when no close cohort/model estimate passes gates).',
   },
   {
     method: 'GET',

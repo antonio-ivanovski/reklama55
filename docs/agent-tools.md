@@ -55,6 +55,16 @@ Scope notes:
   byte body with whole-turn history trimming, server chat tool outputs to 4,000 characters, and
   automatic client continuations to 6 with per-turn client tool dedupe; details are under
   "Security and trust boundaries".
+- **Shared price context engine:** the ad-page card, REST `/api/v1/ads/{id}/price-context`, MCP
+  `get_price_context`, AI server tool `/api/agent/chat` and `ask_reklama55` delegation all consume
+  the structured comparable engine (`src/lib/price-cohorts.ts`, `src/lib/price-analysis.ts`,
+  `src/lib/price-model.ts`, orchestrated by `src/server/services/price-context.server.ts`).
+  Results disclose `criteria`/`filters`, `typicalLow`/`typicalHigh`, `reliability`
+  (`ok`/`suspicious-low`/`suspicious-high`) and `basis` (`cohort`/`model-regression`). AI/MCP
+  instructions require warning on suspicious reliability and describing model-regression results
+  as model estimates rather than official valuations; the UI hides suspicious/null context.
+  Reusable cohort/stat/regression helpers are exported for future standalone price-guide pages
+  (deferred to a later phase).
 
 ---
 

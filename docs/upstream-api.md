@@ -51,6 +51,10 @@ The site reads normalized data from the Reklama5 API at `https://reklama5.mk/api
   (`amount: null`, currency preserved, `previousAmount: null`). USD/UNKNOWN prices only reject the
   extreme general high ceiling. This is display normalization, not statistical outlier analysis;
   local saved snapshots reapply the same rule during sanitization.
+- Ad detail `adProperties` carry both the raw `value` (option id or numeric value) and display
+  `valueDesc`; normalized specs preserve the display `value` and expose the raw value as optional
+  `valueId` when distinct, so structured comparable cohorts can map detail specs back to category
+  filter option values without label guessing.
 - Home dates, search dates and ad-detail dates arrive in different string formats. They are parsed
   carefully and rendered in `Europe/Skopje` so server and browser output stay consistent.
 - Detail image URLs may be protocol-relative; only allowlisted Reklama5/R5 image hosts are rendered.

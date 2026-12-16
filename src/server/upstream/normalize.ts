@@ -382,13 +382,21 @@ export function normalizeSeller(raw: RawSellerRow | undefined): Seller | null {
 }
 
 function normalizeSpecs(raw: RawAdDetailRow['adProperties']): AdSpec[] {
-  return raw
-    .map((property) => ({
-      propertyId: property.propertyId,
-      label: toPlainLine(property.title),
-      value: toPlainLine(property.valueDesc) || toPlainLine(property.value),
-    }))
-    .filter((property) => property.label && property.value)
+  return raw.flatMap((property) => {
+    const label = toPlainLine(property.title)
+    const rawValue = toPlainLine(property.value)
+    const value = toPlainLine(property.valueDesc) || rawValue
+    if (!label || !value) return []
+    const valueId = rawValue && rawValue !== value ? rawValue : undefined
+    return [
+      {
+        propertyId: property.propertyId,
+        label,
+        value,
+        ...(valueId ? { valueId } : {}),
+      },
+    ]
+  })
 }
 
 export function normalizeAdDetail(raw: RawAdDetailRow, rawSeller?: RawSellerRow): AdDetail | null {

@@ -29,6 +29,8 @@ const toolResult = (toolName: string, output: unknown, type = 'tool-result') => 
 })
 
 type Position = 'below' | 'around' | 'above'
+type Reliability = 'ok' | 'suspicious-low' | 'suspicious-high'
+type Basis = 'cohort' | 'model-regression'
 const contextResult = (
   adId: number,
   position: Position = 'around',
@@ -37,10 +39,23 @@ const contextResult = (
   min = 5200,
   max = 9900,
   currency = 'EUR',
+  reliability: Reliability = 'ok',
+  basis: Basis = 'cohort',
 ) =>
   toolResult('get_price_context', {
     adId,
-    context: { currency, position, sampleSize, median, min, max },
+    context: {
+      currency,
+      position,
+      reliability,
+      basis,
+      sampleSize,
+      median,
+      min,
+      max,
+      typicalLow: min,
+      typicalHigh: max,
+    },
   })
 
 const asGenerateText = (run: (options: Record<string, unknown>) => Promise<unknown>) =>
@@ -121,7 +136,7 @@ test('delegation evidence dedupes, redacts and caps tool results in encounter or
       contextResult(101),
       contextResult(103, 'around', 12, 7400, 5200, 9900, 'MKD'),
       contextResult(104, 'around', 8, 5000, 5500, 6200),
-      contextResult(104, 'below', 8, 1000, 900, 1100),
+      contextResult(104, 'below', 8, 1000, 900, 1100, 'EUR', 'suspicious-low', 'model-regression'),
       contextResult(105, 'around', 5),
     ],
     'en',
@@ -147,8 +162,30 @@ test('delegation evidence dedupes, redacts and caps tool results in encounter or
     price: '103 €',
   })
   expect(evidence.priceContexts).toEqual([
-    { id: 101, position: 'around', sampleSize: 12, median: 7400, min: 5200, max: 9900 },
-    { id: 104, position: 'below', sampleSize: 8, median: 1000, min: 900, max: 1100 },
+    {
+      id: 101,
+      position: 'around',
+      reliability: 'ok',
+      basis: 'cohort',
+      sampleSize: 12,
+      median: 7400,
+      min: 5200,
+      max: 9900,
+      typicalLow: 5200,
+      typicalHigh: 9900,
+    },
+    {
+      id: 104,
+      position: 'below',
+      reliability: 'suspicious-low',
+      basis: 'model-regression',
+      sampleSize: 8,
+      median: 1000,
+      min: 900,
+      max: 1100,
+      typicalLow: 900,
+      typicalHigh: 1100,
+    },
   ])
 })
 
@@ -224,7 +261,18 @@ test('engine runs delegated read-only policy with abort signal and tool-backed e
     },
   ])
   expect(result.priceContexts).toEqual([
-    { id: 101, position: 'below', sampleSize: 6, median: 6500, min: 5000, max: 8000 },
+    {
+      id: 101,
+      position: 'below',
+      reliability: 'ok',
+      basis: 'cohort',
+      sampleSize: 6,
+      median: 6500,
+      min: 5000,
+      max: 8000,
+      typicalLow: 5000,
+      typicalHigh: 8000,
+    },
   ])
 })
 

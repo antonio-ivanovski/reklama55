@@ -46,13 +46,26 @@ export const agentDelegationListingSchema = z.object({
 const boundedPriceStat = z.number().min(0).max(MAX_PRICE_VALUE)
 const priceContextFields = {
   position: z.enum(['below', 'around', 'above']),
+  reliability: z.enum(['ok', 'suspicious-low', 'suspicious-high']),
+  basis: z.enum(['cohort', 'model-regression']),
   sampleSize: z.number().int().positive().max(1_000_000),
   median: boundedPriceStat,
   min: boundedPriceStat,
   max: boundedPriceStat,
+  typicalLow: boundedPriceStat,
+  typicalHigh: boundedPriceStat,
 }
-const hasConsistentPriceBounds = (context: { min: number; median: number; max: number }): boolean =>
-  context.min <= context.median && context.median <= context.max
+const hasConsistentPriceBounds = (context: {
+  min: number
+  median: number
+  max: number
+  typicalLow: number
+  typicalHigh: number
+}): boolean =>
+  context.min <= context.median &&
+  context.median <= context.max &&
+  context.typicalLow <= context.median &&
+  context.median <= context.typicalHigh
 
 export const agentDelegationPriceContextSchema = z
   .object({
@@ -225,10 +238,14 @@ function collectAgentDelegationEvidence(
     priceContexts.push({
       id: adId,
       position: context.position,
+      reliability: context.reliability,
+      basis: context.basis,
       sampleSize: context.sampleSize,
       median: context.median,
       min: context.min,
       max: context.max,
+      typicalLow: context.typicalLow,
+      typicalHigh: context.typicalHigh,
     })
     seenContextIds.add(adId)
   }

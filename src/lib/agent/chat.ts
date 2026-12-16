@@ -2,6 +2,12 @@ import { z } from 'zod'
 
 import { EUR_TO_MKD } from '#/lib/currency'
 import type { Price } from '#/lib/domain'
+import type {
+  ComparableFields,
+  PriceContextBasis,
+  PricePosition,
+  PriceReliability,
+} from '#/lib/price-context'
 
 export const AGENT_CHAT_API = '/api/agent/chat'
 export const AGENT_MAX_MESSAGES = 30
@@ -294,16 +300,14 @@ export interface AgentPriceContextResult {
     min: number
     median: number
     max: number
+    typicalLow: number
+    typicalHigh: number
     currency: 'EUR'
     adPrice: number
-    position: 'below' | 'around' | 'above'
-    comparable: {
-      category: string
-      brand?: string
-      model?: string
-      year?: number
-      level: string
-    }
+    position: PricePosition
+    reliability: PriceReliability
+    basis: PriceContextBasis
+    comparable: ComparableFields
   } | null
 }
 

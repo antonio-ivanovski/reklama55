@@ -30,6 +30,7 @@ interface SearchRowFixture {
 }
 
 let detailFixture: DetailFixture
+let detailPrice: string
 let searchRows: SearchRowFixture[]
 let searchTotal: number | null
 let searchTotalPages: number
@@ -166,7 +167,7 @@ function stubUpstream(): void {
               adId: 42,
               createdDate: '2026-12-15T10:00:00',
               title: detailFixture.title,
-              price: '8500',
+              price: detailPrice,
               currencyType: '€',
               cityId: 1,
               fullCityText: detailFixture.location,
@@ -274,6 +275,7 @@ function payloadItemIds(payload: Record<string, unknown>): number[] {
 beforeEach(() => {
   clearMemoryCache()
   detailFixture = defaultDetailFixture()
+  detailPrice = '8500'
   searchTotal = null
   searchTotalPages = 1
   searchCalls = 0
@@ -718,18 +720,41 @@ describe('MCP search window cursors and filter validation', () => {
 
     clearMemoryCache()
     detailFixture.specs = [
-      { title: 'Марка', value: 'B'.repeat(900) },
-      { title: 'Модел', value: 'M'.repeat(900) },
+      { title: 'Марка', value: 'Volkswagen' },
+      { title: 'Модел', value: 'Passat' },
     ]
     searchRows = [43, 44, 45, 46].map((id) => ({ id, title: `Comparable ${id}` }))
     const price = await callMcpTool('get_price_context', { id: 42 })
     expect(price.isError).toBe(false)
-    expect(price.payload.truncated).toBe(true)
-    const shrunkContext = price.payload.context as Record<string, unknown>
-    expect(shrunkContext.sample_size).toBe(4)
-    const shrunkComparable = shrunkContext.comparable as Record<string, unknown>
-    expect(typeof shrunkComparable.category).toBe('string')
-    expect(['model', 'brand', 'category'].includes(String(shrunkComparable.level))).toBe(true)
+    expect(price.text.length).toBeLessThanOrEqual(1500)
+    const context = price.payload.context as Record<string, unknown>
+    expect(context).toMatchObject({
+      sample_size: 4,
+      min: 8500,
+      median: 8500,
+      max: 8500,
+      typical_low: 8500,
+      typical_high: 8500,
+      reliability: 'ok',
+      basis: 'cohort',
+    })
+    const comparable = context.comparable as Record<string, unknown>
+    expect(comparable.level).toBe('model')
+    expect(Array.isArray(comparable.criteria)).toBe(true)
+
+    clearMemoryCache()
+    detailPrice = '100000'
+    const suspicious = await callMcpTool('get_price_context', { id: 42 })
+    expect(suspicious.isError).toBe(false)
+    const suspiciousContext = suspicious.payload.context as Record<string, unknown>
+    expect(suspiciousContext.reliability).toBe('suspicious-high')
+    expect(suspiciousContext.ad_price).toBe(100000)
+
+    clearMemoryCache()
+    detailFixture.specs = []
+    const insufficient = await callMcpTool('get_price_context', { id: 42 })
+    expect(insufficient.isError).toBe(false)
+    expect(insufficient.payload).toEqual({ id: 42, context: null })
   })
 
   test('get_ads, compare_listings, list_cities and get_price_context stay compact and redacted', async () => {
@@ -766,6 +791,11 @@ describe('MCP search window cursors and filter validation', () => {
     expect(String(cityItems[0]?.name)).toContain('[contact removed]')
     expect(cities.text).not.toContain('070')
 
+    detailFixture.specs = [
+      { title: 'Марка', value: 'Volkswagen' },
+      { title: 'Модел', value: 'Passat' },
+    ]
+    clearMemoryCache()
     searchRows = [43, 44, 45, 46].map((id) => ({ id, title: `Comparable ${id}` }))
     const price = await callMcpTool('get_price_context', { id: 42 })
     expect(price.isError).toBe(false)
@@ -775,11 +805,19 @@ describe('MCP search window cursors and filter validation', () => {
       min: 8500,
       median: 8500,
       max: 8500,
+      typical_low: 8500,
+      typical_high: 8500,
       ad_price: 8500,
       position: 'around',
+      reliability: 'ok',
+      basis: 'cohort',
     })
     const comparable = context.comparable as Record<string, unknown>
     expect(String(comparable.category)).toContain('[contact removed]')
+    expect(comparable).toMatchObject({
+      level: 'model',
+      filters: { f31: '84', f32: '10' },
+    })
     expect(price.text).not.toContain('seller@example.com')
   })
 })
