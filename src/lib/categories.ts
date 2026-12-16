@@ -94,6 +94,11 @@ const foldedEnAliases = new Map(
   Object.entries(CATEGORY_EN_ALIASES).map(([title, aliases]) => [foldText(title), aliases]),
 )
 
+/** English search aliases for a category title, or an empty string when none exist. */
+export function categorySearchAliases(title: string): string {
+  return foldedEnAliases.get(foldText(title)) ?? ''
+}
+
 function buildCategoryIndexUncached(categories: Category[], locale: Locale): CategoryIndexEntry[] {
   const byId = new Map(categories.map((category) => [category.id, category]))
   const positions = categoryOrderPositions(categories)
@@ -122,7 +127,7 @@ function buildCategoryIndexUncached(categories: Category[], locale: Locale): Cat
       .map((item) => getCuratedCategory(item.id)?.en ?? '')
       .filter(Boolean)
       .join(' ')
-    const aliases = foldedEnAliases.get(foldText(category.title)) ?? ''
+    const aliases = categorySearchAliases(category.title)
     index.push({
       id: category.id,
       title,

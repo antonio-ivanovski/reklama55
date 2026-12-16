@@ -1,6 +1,10 @@
 import type { ToolContext } from '#/lib/agent/define-tool'
-import { curatedCategoryTitle, getCuratedCategory, getCuratedCategoryBySlug } from '#/lib/catalog'
-import { buildCategoryIndex, categoryOptionLabel, searchCategoryIndex } from '#/lib/categories'
+import {
+  resolveCategory as resolveTaxonomyCategory,
+  resolveCity as resolveTaxonomyCity,
+} from '#/lib/agent/taxonomy'
+import { curatedCategoryTitle, getCuratedCategory } from '#/lib/catalog'
+import { categoryOptionLabel } from '#/lib/categories'
 import type {
   AdDetail,
   AdSummary,
@@ -55,59 +59,14 @@ export interface CompareNavigationOptions {
 
 export type CompareNavigate = (options: CompareNavigationOptions) => Promise<unknown> | void
 
-/** Resolves a category name, id, or curated slug against the taxonomy (no natural-language parsing). */
-export function resolveCategory(raw: string, taxonomy: Taxonomy): Category | null {
-  const text = raw.trim()
-  if (!text) return null
-  const byId = new Map(taxonomy.categories.map((category) => [category.id, category]))
-  if (/^[1-9]\d{0,9}$/.test(text)) {
-    return byId.get(Number(text)) ?? null
-  }
-
-  const curated = getCuratedCategoryBySlug(text.toLowerCase())
-  if (curated) {
-    const matched = byId.get(curated.id)
-    if (matched) return matched
-  }
-
-  const folded = foldText(text)
-  const exact = taxonomy.categories.find(
-    (category) =>
-      foldText(category.title) === folded ||
-      foldText(categoryOptionLabel('mk', category)) === folded ||
-      foldText(categoryOptionLabel('en', category)) === folded,
-  )
-  if (exact) return exact
-
-  for (const locale of ['en', 'mk'] as const) {
-    const index = buildCategoryIndex(taxonomy.categories, locale)
-    const hits = searchCategoryIndex(index, text, 5)
-    const exactHit = hits.find((hit) => foldText(hit.title) === folded)
-    if (exactHit) {
-      const matched = byId.get(exactHit.id)
-      if (matched) return matched
-    }
-    const first = hits[0]
-    if (first) {
-      const matched = byId.get(first.id)
-      if (matched) return matched
-    }
-  }
-  return null
+/** Resolves a category name, id, curated slug, or transliterated title (no natural-language parsing). */
+export function resolveCategory(raw: string | number, taxonomy: Taxonomy): Category | null {
+  return resolveTaxonomyCategory(raw, taxonomy)
 }
 
-/** Resolves a city name, bilingual spelling, or id against the taxonomy (no natural-language parsing). */
-export function resolveCity(raw: string, taxonomy: Taxonomy): City | null {
-  const text = raw.trim()
-  if (!text) return null
-  const byId = new Map(taxonomy.cities.map((city) => [city.id, city]))
-  if (/^[1-9]\d{0,9}$/.test(text)) {
-    return byId.get(Number(text)) ?? null
-  }
-  const folded = foldText(text)
-  const exact = taxonomy.cities.find((city) => foldText(city.name) === folded)
-  if (exact) return exact
-  return null
+/** Resolves a city name, bilingual spelling, or id, preferring root cities over municipalities. */
+export function resolveCity(raw: string | number, taxonomy: Taxonomy): City | null {
+  return resolveTaxonomyCity(raw, taxonomy)
 }
 
 export function categoryLabel(locale: Locale, category: { id: number; title: string }): string {
