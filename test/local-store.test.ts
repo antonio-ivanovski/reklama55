@@ -492,7 +492,7 @@ describe('persistence and hydration', () => {
 
     const raw = window.localStorage.getItem(STORAGE_KEY)
     expect(raw).not.toBeNull()
-    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 2 })
+    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 3 })
 
     await resetLocalStoreForTests()
     expect(getLocalSnapshot().hydrated).toBe(false)
@@ -522,7 +522,7 @@ describe('persistence and hydration', () => {
     )
     await ensureLocalStoreHydrated()
     const snapshot = getLocalSnapshot()
-    expect(snapshot.version).toBe(2)
+    expect(snapshot.version).toBe(3)
     expect(Object.keys(snapshot.savedAds)).toEqual(['42'])
     expect(snapshot.savedAds['42']?.collectionIds).toEqual([])
     expect(snapshot.collections.c1?.name).toBe('Nice')
@@ -656,7 +656,7 @@ describe('clear, export and import', () => {
     expect(getLocalSnapshot().compare).toEqual([])
     await flushLocalStoreWrites()
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}')).toMatchObject({
-      version: 2,
+      version: 3,
     })
   })
 
@@ -680,9 +680,9 @@ describe('clear, export and import', () => {
 
 describe('sanitizeLocalData', () => {
   test('tolerates arbitrary values and enforces caps', () => {
-    expect(sanitizeLocalData(null)).toMatchObject({ version: 2, savedAds: {}, compare: [] })
-    expect(sanitizeLocalData('junk')).toMatchObject({ version: 2, collections: {} })
-    expect(sanitizeLocalData([1, 2, 3])).toMatchObject({ version: 2, drafts: {} })
+    expect(sanitizeLocalData(null)).toMatchObject({ version: 3, savedAds: {}, compare: [] })
+    expect(sanitizeLocalData('junk')).toMatchObject({ version: 3, collections: {} })
+    expect(sanitizeLocalData([1, 2, 3])).toMatchObject({ version: 3, drafts: {} })
 
     const savedAds: Record<string, unknown> = {}
     for (let i = 1; i <= 600; i++) {
@@ -723,7 +723,7 @@ describe('sanitizeLocalData', () => {
       drafts: { good: { a: 1 }, bad: undefined },
     })
 
-    expect(sanitized.version).toBe(2)
+    expect(sanitized.version).toBe(3)
     expect(Object.keys(sanitized.savedAds).length).toBe(500)
     expect(Object.keys(sanitized.collections).length).toBe(100)
     expect(Object.keys(sanitized.savedSearches).length).toBe(200)

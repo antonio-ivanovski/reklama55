@@ -128,4 +128,48 @@ describe('saved search sync helpers', () => {
     expect(result.savedSearches['new-search']?.label).toContain('#5')
     expect(result.savedSearches.audi).toBeUndefined()
   })
+
+  test('preserves explicitly pending additions while dropping remote deletions', () => {
+    const result = reconcileSavedState({
+      localSavedAds: {
+        '1': {
+          ad: makeAd(1),
+          note: '',
+          collectionIds: [],
+          savedAt: '2026-01-01T00:00:00.000Z',
+        },
+        '99': {
+          ad: makeAd(99),
+          note: 'pending local save',
+          collectionIds: [],
+          savedAt: '2026-01-02T00:00:00.000Z',
+        },
+      },
+      localSavedSearches: {
+        bmw: saved('bmw', { q: 'bmw' }),
+        pending: saved('pending', { q: 'audi' }),
+        deleted: saved('deleted', { q: 'vw' }),
+        empty: saved('empty', {}),
+      },
+      remoteFavorites: [makeAd(5)],
+      remoteSearches: [
+        { id: 10, queryString: '?q=bmw' },
+        { id: 11, queryString: 'q=seat' },
+      ],
+      locale: 'en',
+      nowIso: '2026-12-16T12:00:00.000Z',
+      newSearchId: () => 'new-search',
+      pendingSavedAdIds: [99],
+      pendingSavedSearchIds: ['pending'],
+    })
+
+    expect(Object.keys(result.savedAds)).toEqual(['5', '99'])
+    expect(result.savedAds['1']).toBeUndefined()
+    expect(result.savedAds['99']?.note).toBe('pending local save')
+    expect(Object.keys(result.savedSearches)).toEqual(['bmw', 'pending', 'empty', 'new-search'])
+    expect(result.savedSearches.deleted).toBeUndefined()
+    expect(result.savedSearches.bmw).toBeTruthy()
+    expect(result.savedSearches.pending).toBeTruthy()
+    expect(result.savedSearches['new-search']?.search).toEqual({ q: 'seat' })
+  })
 })

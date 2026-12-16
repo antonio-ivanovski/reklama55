@@ -6,15 +6,26 @@ import {
   FolderHeart,
   GitCompareArrows,
   HardDrive,
+  RefreshCw,
   Search,
+  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
+import { useSyncExternalStore } from 'react'
 
 import { CompareTray } from '#/components/CompareTray'
+import {
+  getSavedSyncStatusSnapshot,
+  getServerSavedSyncStatusSnapshot,
+  subscribeSavedSyncStatus,
+  syncSavedItems,
+  type SavedSyncStatusKind,
+} from '#/features/account/sync'
 import { useAccountSession } from '#/features/account/use-account'
 import { SavedAgentTools } from '#/features/agent/SavedAgentTools'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
+import { t } from '#/lib/i18n'
 import { useLocalStore } from '#/lib/use-local-store'
 
 import { SavedAdsTab } from './SavedAdsTab'
@@ -67,8 +78,43 @@ export function SavedPage({
 }) {
   const store = useLocalStore()
   const session = useAccountSession()
-  const synced = Boolean(session.data?.authenticated)
+  const authenticated = Boolean(session.data?.authenticated)
+  const rawUserId = session.data?.authenticated ? session.data.user?.id : null
+  const activeUserId =
+    typeof rawUserId === 'number' && Number.isSafeInteger(rawUserId) && rawUserId > 0
+      ? rawUserId
+      : null
+  const syncSnapshot = useSyncExternalStore(
+    subscribeSavedSyncStatus,
+    getSavedSyncStatusSnapshot,
+    getServerSavedSyncStatusSnapshot,
+  )
+  const syncStatus: SavedSyncStatusKind =
+    authenticated && activeUserId !== null && syncSnapshot.userId === activeUserId
+      ? syncSnapshot.status
+      : 'idle'
   const mk = locale === 'mk'
+  const statusText = !authenticated
+    ? mk
+      ? 'Само на уредов'
+      : 'On this device only'
+    : syncStatus === 'synced'
+      ? t(locale, 'saved.sync.synced')
+      : syncStatus === 'syncing'
+        ? t(locale, 'saved.sync.syncing')
+        : syncStatus === 'error'
+          ? t(locale, 'saved.sync.error')
+          : t(locale, 'saved.sync.idle')
+  const StatusIcon = !authenticated
+    ? HardDrive
+    : syncStatus === 'error'
+      ? TriangleAlert
+      : syncStatus === 'syncing'
+        ? RefreshCw
+        : Cloud
+  const canRetrySync =
+    authenticated && activeUserId !== null && (syncStatus === 'error' || syncStatus === 'idle')
+  const syncFailed = authenticated && syncStatus === 'error'
   const counts = {
     ads: Object.keys(store.savedAds).length,
     searches: Object.keys(store.savedSearches).length,
@@ -121,6 +167,11 @@ export function SavedPage({
       ? 'collection'
       : 'collections'
 
+  function retrySync() {
+    if (activeUserId === null) return
+    void syncSavedItems(locale, activeUserId)
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -129,20 +180,41 @@ export function SavedPage({
             <BookmarkCheck aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0">
-            <p className="text-cobalt inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase">
-              {synced ? (
-                <Cloud aria-hidden="true" className="size-3.5" />
-              ) : (
-                <HardDrive aria-hidden="true" className="size-3.5" />
+            <div className="flex flex-wrap items-center gap-2">
+              <output
+                aria-live="polite"
+                className={cn(
+                  'inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase',
+                  syncFailed ? 'text-danger' : 'text-cobalt',
+                )}
+              >
+                <StatusIcon
+                  aria-hidden="true"
+                  className={cn(
+                    'size-3.5 shrink-0',
+                    authenticated &&
+                      syncStatus === 'syncing' &&
+                      'animate-spin motion-reduce:animate-none',
+                  )}
+                />
+                {statusText}
+              </output>
+              {canRetrySync && (
+                <button
+                  type="button"
+                  onClick={retrySync}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold transition-colors focus-visible:outline-offset-2',
+                    syncFailed
+                      ? 'border-danger/40 bg-surface text-danger hover:bg-peachblock/50'
+                      : 'border-line bg-surface text-cobalt hover:border-ink hover:bg-butter/40',
+                  )}
+                >
+                  <RefreshCw aria-hidden="true" className="size-3 shrink-0" />
+                  {syncFailed ? t(locale, 'saved.sync.retry') : t(locale, 'saved.sync.syncNow')}
+                </button>
               )}
-              {synced
-                ? mk
-                  ? 'Синхронизирано со сметката'
-                  : 'Synced with your account'
-                : mk
-                  ? 'Само на уредов'
-                  : 'On this device only'}
-            </p>
+            </div>
             <h1 className="font-display mt-1.5 text-[clamp(2rem,4.4vw,3.2rem)] leading-tight font-extrabold tracking-[-0.045em]">
               {mk ? 'Зачувано' : 'Saved'}
             </h1>

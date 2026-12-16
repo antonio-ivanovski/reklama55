@@ -101,6 +101,12 @@ const mk = {
   'common.close': 'Затвори',
   'common.menu': 'Мени',
   'category.browse': 'Разгледај',
+  'saved.sync.idle': 'Не е синхронизирано со сметката',
+  'saved.sync.syncing': 'Се синхронизира со сметката…',
+  'saved.sync.synced': 'Синхронизирано со сметката',
+  'saved.sync.error': 'Не може да се синхронизира со сметката',
+  'saved.sync.retry': 'Обиди се повторно',
+  'saved.sync.syncNow': 'Синхронизирај сега',
 } as const
 
 export type MessageKey = keyof typeof mk
@@ -206,6 +212,12 @@ const en: Record<MessageKey, string> = {
   'common.close': 'Close',
   'common.menu': 'Menu',
   'category.browse': 'Browse',
+  'saved.sync.idle': 'Not synced with your account yet',
+  'saved.sync.syncing': 'Syncing with your account…',
+  'saved.sync.synced': 'Synced with your account',
+  'saved.sync.error': 'Could not sync with your account',
+  'saved.sync.retry': 'Retry sync',
+  'saved.sync.syncNow': 'Sync now',
 }
 
 const dictionaries: Record<Locale, Record<MessageKey, string>> = { mk, en }

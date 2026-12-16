@@ -126,6 +126,10 @@ export interface SavedReconcileInput {
   locale: Locale
   nowIso: string
   newSearchId: () => string
+  /** Locally added favorites awaiting remote confirmation (see reconcile semantics). */
+  pendingSavedAdIds?: readonly number[]
+  /** Locally added saved searches awaiting remote confirmation, keyed by local id. */
+  pendingSavedSearchIds?: readonly string[]
 }
 
 export interface SavedReconcileResult {
@@ -136,7 +140,14 @@ export interface SavedReconcileResult {
 /**
  * Mirrors the signed-in account's favorites and saved searches into the local
  * store. Local-only metadata (notes, collections, label) survives for entries
- * that still exist remotely; entries missing remotely are removed.
+ * that still exist remotely; entries previously mirrored from the account but
+ * missing remotely are removed as intentional remote deletions.
+ *
+ * Local-only additions explicitly listed as pending (for example saved before
+ * the session resolved or before their write-through completed) are preserved
+ * even when they are not in the remote snapshot yet. Passing an explicit
+ * pending list avoids treating every local-only entry as pending, which would
+ * resurrect remote deletions forever.
  */
 export function reconcileSavedState(input: SavedReconcileInput): SavedReconcileResult {
   const savedAds: Record<string, SavedAd> = {}
@@ -148,6 +159,12 @@ export function reconcileSavedState(input: SavedReconcileInput): SavedReconcileR
       ? { ...existing, ad }
       : { ad, note: '', collectionIds: [], savedAt: input.nowIso }
   }
+  for (const id of input.pendingSavedAdIds ?? []) {
+    const key = String(id)
+    if (Object.hasOwn(savedAds, key)) continue
+    const existing = input.localSavedAds[key]
+    if (existing) savedAds[key] = existing
+  }
 
   const remoteByQuery = new Map<string, SearchUrlState>()
   for (const item of input.remoteSearches) {
@@ -155,6 +172,7 @@ export function reconcileSavedState(input: SavedReconcileInput): SavedReconcileR
     if (!query || remoteByQuery.has(query)) continue
     remoteByQuery.set(query, parseSavedSearchQuery(query))
   }
+  const pendingSearchIds = new Set(input.pendingSavedSearchIds ?? [])
 
   const savedSearches: Record<string, SavedSearch> = {}
   const matchedRemote = new Set<string>()
@@ -165,7 +183,11 @@ export function reconcileSavedState(input: SavedReconcileInput): SavedReconcileR
       savedSearches[local.id] = local
       continue
     }
-    if (!remoteByQuery.has(query) || matchedRemote.has(query)) continue
+    if (!remoteByQuery.has(query)) {
+      if (pendingSearchIds.has(local.id)) savedSearches[local.id] = local
+      continue
+    }
+    if (matchedRemote.has(query)) continue
     matchedRemote.add(query)
     savedSearches[local.id] = local
   }

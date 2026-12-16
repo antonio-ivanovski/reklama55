@@ -368,7 +368,7 @@ function summaryFromDetail(ad: AdDetail): AdSummary {
 
 function makeSnapshot(overrides: Partial<LocalSnapshot> = {}): LocalSnapshot {
   return {
-    version: 2,
+    version: 3,
     savedAds: {},
     collections: {},
     savedSearches: {},
@@ -378,6 +378,8 @@ function makeSnapshot(overrides: Partial<LocalSnapshot> = {}): LocalSnapshot {
     displayCurrency: 'EUR',
     drafts: {},
     linkedAccountId: null,
+    pendingSavedAds: {},
+    pendingSavedSearches: {},
     hydrated: true,
     ...overrides,
   }

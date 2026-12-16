@@ -32,7 +32,10 @@ import {
   type SaveAdPayload,
 } from '#/lib/account-client'
 import type { Locale } from '#/lib/domain'
+import { detachAccountSavedState, getLocalSnapshot } from '#/lib/local-store'
 import type { AlertInput, AlertPreferences, AlertState } from '#/lib/notifications'
+
+import { setActiveSavedSyncAccount } from './sync'
 
 export const GUEST_SESSION: AccountSessionState = { authenticated: false, user: null }
 
@@ -70,6 +73,18 @@ export function useLoginMutation() {
     mutationFn: loginAccountRequest,
     onSuccess: (session) => {
       queryClient.setQueryData(accountKeys.session, session)
+      const rawId = session.authenticated ? session.user?.id : null
+      const accountId =
+        typeof rawId === 'number' && Number.isSafeInteger(rawId) && rawId > 0 ? rawId : null
+      if (accountId !== null) {
+        const linkedAccountId = getLocalSnapshot().linkedAccountId
+        if (linkedAccountId !== null && linkedAccountId !== accountId) {
+          detachAccountSavedState()
+        }
+        setActiveSavedSyncAccount(accountId)
+      } else {
+        setActiveSavedSyncAccount(null)
+      }
       void queryClient.invalidateQueries({ queryKey: accountKeys.messages })
       void queryClient.invalidateQueries({ queryKey: accountKeys.notificationsRoot })
     },
@@ -103,6 +118,8 @@ export function useLogoutMutation() {
       queryClient.removeQueries({ queryKey: accountKeys.messages })
       queryClient.removeQueries({ queryKey: accountKeys.notificationsRoot })
       queryClient.removeQueries({ queryKey: accountKeys.adsRoot })
+      detachAccountSavedState()
+      setActiveSavedSyncAccount(null)
     },
   })
 }

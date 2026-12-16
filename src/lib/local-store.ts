@@ -42,7 +42,7 @@ export interface RecentlyViewedAd {
 }
 
 export interface LocalData {
-  version: 2
+  version: 3
   savedAds: Record<string, SavedAd>
   collections: Record<string, Collection>
   savedSearches: Record<string, SavedSearch>
@@ -52,6 +52,8 @@ export interface LocalData {
   displayCurrency: DisplayCurrency
   drafts: Record<string, unknown>
   linkedAccountId: number | null
+  pendingSavedAds: Record<string, true>
+  pendingSavedSearches: Record<string, true>
 }
 
 export interface LocalSnapshot extends LocalData {
@@ -61,7 +63,7 @@ export interface LocalSnapshot extends LocalData {
 export const MAX_COMPARE = 4
 export const MAX_RECENT_SEARCHES = 10
 export const MAX_RECENTLY_VIEWED = 12
-export const STORAGE_VERSION = 2
+export const STORAGE_VERSION = 3
 
 const DB_NAME = 'reklama55-store'
 const DB_VERSION = 1
@@ -417,6 +419,20 @@ export function sanitizeLocalData(input: unknown): LocalData {
     data.linkedAccountId = input.linkedAccountId
   }
 
+  // Pending markers only make sense for entries that survived sanitization.
+  const pendingAdsInput = input.pendingSavedAds
+  if (isRecord(pendingAdsInput)) {
+    for (const key of Object.keys(pendingAdsInput)) {
+      if (Object.hasOwn(data.savedAds, key)) data.pendingSavedAds[key] = true
+    }
+  }
+  const pendingSearchesInput = input.pendingSavedSearches
+  if (isRecord(pendingSearchesInput)) {
+    for (const key of Object.keys(pendingSearchesInput)) {
+      if (Object.hasOwn(data.savedSearches, key)) data.pendingSavedSearches[key] = true
+    }
+  }
+
   const draftsInput = input.drafts
   if (isRecord(draftsInput)) {
     let count = 0
@@ -450,6 +466,8 @@ function emptyLocalData(): LocalData {
     displayCurrency: 'EUR',
     drafts: {},
     linkedAccountId: null,
+    pendingSavedAds: {},
+    pendingSavedSearches: {},
   }
 }
 
@@ -473,8 +491,35 @@ let clearedBeforeHydration = false
 let currencyChangedBeforeHydration = false
 let linkedAccountChangedBeforeHydration = false
 let savedRevision = 0
+let savedOwnershipEpoch = 0
 let snapshot: LocalSnapshot = SERVER_SNAPSHOT
 const listeners = new Set<() => void>()
+const resetListeners = new Set<() => void>()
+
+/**
+ * Ownership tokens invalidate in-flight background syncs after logout,
+ * account switches, clears or storage imports. Epoch bumps are in-memory and
+ * independent of cross-tab reloads.
+ */
+export interface SavedOwnershipToken {
+  epoch: number
+  linkedAccountId: number | null
+}
+
+export function getSavedOwnershipToken(): SavedOwnershipToken {
+  return { epoch: savedOwnershipEpoch, linkedAccountId: state.linkedAccountId }
+}
+
+export function isSavedOwnershipCurrent(token: SavedOwnershipToken): boolean {
+  return token.epoch === savedOwnershipEpoch && token.linkedAccountId === state.linkedAccountId
+}
+
+export function registerLocalStoreResetListener(listener: () => void): () => void {
+  resetListeners.add(listener)
+  return () => {
+    resetListeners.delete(listener)
+  }
+}
 
 export function getLocalSnapshot(): LocalSnapshot {
   return snapshot
@@ -505,6 +550,9 @@ function notifyListeners(): void {
 function commit(next: LocalData): void {
   if (next.savedAds !== state.savedAds || next.savedSearches !== state.savedSearches) {
     savedRevision += 1
+  }
+  if (next.linkedAccountId !== state.linkedAccountId) {
+    savedOwnershipEpoch += 1
   }
   state = next
   snapshot = freezeSnapshot(next, hydrated)
@@ -776,6 +824,9 @@ async function reloadFromBackend(): Promise<void> {
   if (next.savedAds !== previous.savedAds || next.savedSearches !== previous.savedSearches) {
     savedRevision += 1
   }
+  if (next.linkedAccountId !== previous.linkedAccountId) {
+    savedOwnershipEpoch += 1
+  }
   snapshot = freezeSnapshot(state, true)
   notifyListeners()
 }
@@ -885,6 +936,8 @@ function mergeLocalData(stored: LocalData, local: LocalData, currencyTouched: bo
     linkedAccountId: linkedAccountChangedBeforeHydration
       ? local.linkedAccountId
       : stored.linkedAccountId,
+    pendingSavedAds: { ...stored.pendingSavedAds, ...local.pendingSavedAds },
+    pendingSavedSearches: { ...stored.pendingSavedSearches, ...local.pendingSavedSearches },
   })
 }
 
@@ -936,10 +989,18 @@ export async function resetLocalStoreForTests(): Promise<void> {
   currencyChangedBeforeHydration = false
   linkedAccountChangedBeforeHydration = false
   savedRevision = 0
+  savedOwnershipEpoch = 0
   hydrationPromise = null
   writeQueue = Promise.resolve()
   remoteReloadQueued = false
   snapshot = SERVER_SNAPSHOT
+  for (const listener of Array.from(resetListeners)) {
+    try {
+      listener()
+    } catch {
+      // Test reset listeners are best-effort.
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -951,11 +1012,17 @@ export function toggleSavedAd(ad: AdSummary): boolean {
   if (Object.hasOwn(state.savedAds, key)) {
     const savedAds = { ...state.savedAds }
     delete savedAds[key]
-    commit({ ...state, savedAds })
+    const pendingSavedAds = { ...state.pendingSavedAds }
+    delete pendingSavedAds[key]
+    commit({ ...state, savedAds, pendingSavedAds })
     return false
   }
   const entry: SavedAd = { ad, note: '', collectionIds: [], savedAt: nowIso() }
-  commit({ ...state, savedAds: { ...state.savedAds, [key]: entry } })
+  commit({
+    ...state,
+    savedAds: { ...state.savedAds, [key]: entry },
+    pendingSavedAds: { ...state.pendingSavedAds, [key]: true },
+  })
   return true
 }
 
@@ -978,7 +1045,11 @@ export function addSavedAd(ad: AdSummary, note?: string): void {
     collectionIds: [],
     savedAt: nowIso(),
   }
-  commit({ ...state, savedAds: { ...state.savedAds, [key]: entry } })
+  commit({
+    ...state,
+    savedAds: { ...state.savedAds, [key]: entry },
+    pendingSavedAds: { ...state.pendingSavedAds, [key]: true },
+  })
 }
 
 export function removeSavedAd(id: number): void {
@@ -986,7 +1057,9 @@ export function removeSavedAd(id: number): void {
   if (!Object.hasOwn(state.savedAds, key)) return
   const savedAds = { ...state.savedAds }
   delete savedAds[key]
-  commit({ ...state, savedAds })
+  const pendingSavedAds = { ...state.pendingSavedAds }
+  delete pendingSavedAds[key]
+  commit({ ...state, savedAds, pendingSavedAds })
 }
 
 /** Restores a rolled-back saved ad with its original metadata and timestamp. */
@@ -1085,6 +1158,7 @@ export function saveSearch(label: string, search: SearchUrlState): SavedSearch {
     commit({
       ...state,
       savedSearches: { ...state.savedSearches, [existing.id]: updated },
+      pendingSavedSearches: { ...state.pendingSavedSearches, [existing.id]: true },
     })
     return updated
   }
@@ -1097,6 +1171,7 @@ export function saveSearch(label: string, search: SearchUrlState): SavedSearch {
   commit({
     ...state,
     savedSearches: { ...state.savedSearches, [entry.id]: entry },
+    pendingSavedSearches: { ...state.pendingSavedSearches, [entry.id]: true },
   })
   return entry
 }
@@ -1105,7 +1180,9 @@ export function removeSavedSearch(id: string): void {
   if (!Object.hasOwn(state.savedSearches, id)) return
   const savedSearches = { ...state.savedSearches }
   delete savedSearches[id]
-  commit({ ...state, savedSearches })
+  const pendingSavedSearches = { ...state.pendingSavedSearches }
+  delete pendingSavedSearches[id]
+  commit({ ...state, savedSearches, pendingSavedSearches })
 }
 
 /** Restores a rolled-back saved search with its original id and timestamp. */
@@ -1258,20 +1335,68 @@ export function setLinkedAccountId(accountId: number | null): void {
     typeof accountId === 'number' && Number.isSafeInteger(accountId) && accountId > 0
       ? accountId
       : null
-  if (next === state.linkedAccountId) return
+  if (next === state.linkedAccountId) {
+    // Explicit nulling also acts as a logout/expiry signal; bump the epoch even
+    // when the label is already null so an in-flight first-link result aborts.
+    if (next === null) savedOwnershipEpoch += 1
+    return
+  }
   if (!hydrated) linkedAccountChangedBeforeHydration = true
+  const previousLinked = state.linkedAccountId
+  if (previousLinked !== null) {
+    savedOwnershipEpoch += 1
+    commit({
+      ...state,
+      savedAds: {},
+      savedSearches: {},
+      collections: {},
+      pendingSavedAds: {},
+      pendingSavedSearches: {},
+      linkedAccountId: next,
+    })
+    return
+  }
   commit({ ...state, linkedAccountId: next })
 }
 
 /**
+ * Detaches saved sync ownership on logout, session expiry, or account switch.
+ * Always bumps the ownership epoch so any in-flight sync result is rejected.
+ * Account-linked saved items, searches, collections and pending markers are
+ * cleared; when no account is linked the local data is genuine guest state
+ * and is preserved.
+ */
+export function detachAccountSavedState(): void {
+  savedOwnershipEpoch += 1
+  if (state.linkedAccountId === null) return
+  commit({
+    ...state,
+    savedAds: {},
+    savedSearches: {},
+    collections: {},
+    pendingSavedAds: {},
+    pendingSavedSearches: {},
+    linkedAccountId: null,
+  })
+}
+
+/**
  * Applies one atomic reconcile result from background sync, sanitizing maps
- * and preserving the local store's cap/dedupe guarantees.
+ * and preserving the local store's cap/dedupe guarantees. When an ownership
+ * token is supplied, the apply is rejected if logout/account switch/clear
+ * happened after the sync started.
  */
 export function applySavedSyncResult(input: {
   savedAds: Record<string, SavedAd>
   savedSearches: Record<string, SavedSearch>
   linkedAccountId?: number | null
-}): void {
+  pendingSavedAds?: Record<string, true>
+  pendingSavedSearches?: Record<string, true>
+  expectedOwnership?: SavedOwnershipToken
+}): boolean {
+  if (input.expectedOwnership && !isSavedOwnershipCurrent(input.expectedOwnership)) {
+    return false
+  }
   const linkedAccountId =
     input.linkedAccountId === undefined ? state.linkedAccountId : input.linkedAccountId
   const sanitized = sanitizeLocalData({
@@ -1279,20 +1404,27 @@ export function applySavedSyncResult(input: {
     savedAds: input.savedAds,
     savedSearches: input.savedSearches,
     linkedAccountId,
+    pendingSavedAds: input.pendingSavedAds ?? state.pendingSavedAds,
+    pendingSavedSearches: input.pendingSavedSearches ?? state.pendingSavedSearches,
   })
   if (
     JSON.stringify(sanitized.savedAds) === JSON.stringify(state.savedAds) &&
     JSON.stringify(sanitized.savedSearches) === JSON.stringify(state.savedSearches) &&
+    JSON.stringify(sanitized.pendingSavedAds) === JSON.stringify(state.pendingSavedAds) &&
+    JSON.stringify(sanitized.pendingSavedSearches) === JSON.stringify(state.pendingSavedSearches) &&
     sanitized.linkedAccountId === state.linkedAccountId
   ) {
-    return
+    return true
   }
   commit({
     ...state,
     savedAds: sanitized.savedAds,
     savedSearches: sanitized.savedSearches,
+    pendingSavedAds: sanitized.pendingSavedAds,
+    pendingSavedSearches: sanitized.pendingSavedSearches,
     linkedAccountId: sanitized.linkedAccountId,
   })
+  return true
 }
 
 // ---------------------------------------------------------------------------
@@ -1300,6 +1432,7 @@ export function applySavedSyncResult(input: {
 // ---------------------------------------------------------------------------
 
 export function clearAllData(): void {
+  savedOwnershipEpoch += 1
   const next = emptyLocalData()
   if (!hydrated) {
     dirtyBeforeHydration = true
@@ -1315,8 +1448,17 @@ export function clearAllData(): void {
 
 export function exportLocalData(): string {
   try {
-    // Device linkage is not portable saved data; never include it in exports.
-    return JSON.stringify({ ...state, linkedAccountId: null }, null, 2)
+    // Device linkage and unsynced markers are not portable saved data.
+    return JSON.stringify(
+      {
+        ...state,
+        linkedAccountId: null,
+        pendingSavedAds: {},
+        pendingSavedSearches: {},
+      },
+      null,
+      2,
+    )
   } catch {
     return JSON.stringify(emptyLocalData())
   }
@@ -1332,10 +1474,16 @@ export function importLocalData(raw: string): { ok: true } | { ok: false; error:
   if (!isRecord(parsed)) return { ok: false, error: 'Data must be a JSON object' }
   let sanitized: LocalData
   try {
-    sanitized = { ...sanitizeLocalData(parsed), linkedAccountId: null }
+    sanitized = {
+      ...sanitizeLocalData(parsed),
+      linkedAccountId: null,
+      pendingSavedAds: {},
+      pendingSavedSearches: {},
+    }
   } catch {
     return { ok: false, error: 'Invalid data' }
   }
+  savedOwnershipEpoch += 1
   if (!hydrated) {
     dirtyBeforeHydration = true
     clearedBeforeHydration = true

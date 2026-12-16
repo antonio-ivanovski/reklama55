@@ -1,20 +1,32 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, waitFor } from '@testing-library/react'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 
 import {
   AccountSavedSync,
   SAVED_SYNC_POLL_MS,
   SAVED_SYNC_THROTTLE_MS,
 } from '#/features/account/AccountSavedSync'
-import { syncSavedItems } from '#/features/account/sync'
+import { setActiveSavedSyncAccount, syncSavedItems } from '#/features/account/sync'
+import { SavedPage } from '#/features/saved/SavedPage'
 import type { AccountSessionState } from '#/lib/account'
 import type { AccountSavedSearch } from '#/lib/account'
 import { accountKeys } from '#/lib/account-client'
-import type { AdSummary } from '#/lib/domain'
+import type { AdSummary, Taxonomy } from '#/lib/domain'
 import {
   addSavedAd,
+  detachAccountSavedState,
   ensureLocalStoreHydrated,
   flushLocalStoreWrites,
   getLocalSnapshot,
@@ -50,6 +62,15 @@ const SESSION: AccountSessionState = {
 }
 
 const GUEST: AccountSessionState = { authenticated: false, user: null }
+
+const SESSION_B: AccountSessionState = {
+  authenticated: true,
+  user: { id: 8, name: 'Other User', email: 'other@example.com' } as unknown as NonNullable<
+    AccountSessionState['user']
+  >,
+}
+
+const EMPTY_TAXONOMY: Taxonomy = { categories: [], cities: [] }
 
 interface CapturedCall {
   url: string
@@ -119,6 +140,75 @@ function installBackend(initial?: { favorites?: AdSummary[]; searches?: AccountS
     calls,
     getCalls: () => calls.filter((call) => call.method === 'GET').length,
   }
+}
+
+interface Deferred<T> {
+  promise: Promise<T>
+  resolve: (value: T) => void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise
+  })
+  return { promise, resolve }
+}
+
+async function renderWithProviders(ui: ReactNode, queryClient: QueryClient) {
+  const rootRoute = createRootRoute({ component: () => <Outlet /> })
+  const hostRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/tray',
+    component: () => <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+  })
+  const localeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/$locale',
+    component: () => <Outlet />,
+  })
+  const localeIndexRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/',
+    component: () => <div>home</div>,
+  })
+  const compareRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/compare',
+    component: () => <div>compare</div>,
+  })
+  const savedRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/saved',
+    component: () => <div>saved</div>,
+  })
+  const searchRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/search',
+    component: () => <div>search</div>,
+  })
+  const adRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/ad/$adId',
+    component: () => <div>ad</div>,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      hostRoute,
+      localeRoute.addChildren([localeIndexRoute, compareRoute, savedRoute, searchRoute, adRoute]),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/tray'] }),
+  })
+  await router.load()
+  return render(<RouterProvider router={router} />)
+}
+
+function createQueryClient(session: AccountSessionState): QueryClient {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  queryClient.setQueryData(accountKeys.session, session)
+  return queryClient
 }
 
 beforeEach(async () => {
@@ -280,6 +370,225 @@ describe('AccountSavedSync scheduler', () => {
         await Promise.resolve()
       })
       expect(backend.calls).toHaveLength(0)
+    } finally {
+      view.unmount()
+    }
+  })
+})
+
+describe('saved sync account isolation', () => {
+  test('logout clears account A saved items and account B never receives them', async () => {
+    const backendA = installBackend({
+      favorites: [makeAd(20)],
+      searches: [{ id: 100, queryString: 'q=audi' }],
+    })
+    const queryClient = createQueryClient(SESSION)
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <AccountSavedSync locale="mk" pathname="/mk/saved" />
+      </QueryClientProvider>,
+    )
+    try {
+      await waitFor(() => expect(getLocalSnapshot().linkedAccountId).toBe(7))
+      expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['20'])
+      expect(Object.keys(getLocalSnapshot().savedSearches)).toHaveLength(1)
+      expect(backendA.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+
+      await act(async () => {
+        queryClient.setQueryData(accountKeys.session, GUEST)
+        await Promise.resolve()
+      })
+      await waitFor(() => expect(getLocalSnapshot().linkedAccountId).toBeNull())
+      expect(getLocalSnapshot().savedAds).toEqual({})
+      expect(getLocalSnapshot().savedSearches).toEqual({})
+
+      const backendB = installBackend({
+        favorites: [makeAd(30)],
+        searches: [{ id: 101, queryString: 'q=bmw' }],
+      })
+      await act(async () => {
+        queryClient.setQueryData(accountKeys.session, SESSION_B)
+        await Promise.resolve()
+      })
+      await waitFor(() => expect(getLocalSnapshot().linkedAccountId).toBe(8))
+      expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['30'])
+      expect(
+        backendB.calls.filter((call) => call.method === 'POST' && call.url.includes('favorites')),
+      ).toHaveLength(0)
+      expect(
+        backendB.calls.filter(
+          (call) => call.method === 'POST' && call.url.includes('saved-searches'),
+        ),
+      ).toHaveLength(0)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  test('switching directly to another account detaches prior account saved state', async () => {
+    setActiveSavedSyncAccount(7)
+    installBackend({ favorites: [makeAd(20)] })
+    expect(await syncSavedItems('mk', 7)).toBe(true)
+    expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['20'])
+
+    const backendB = installBackend({ favorites: [makeAd(30)] })
+    setActiveSavedSyncAccount(8)
+    expect(await syncSavedItems('mk', 8)).toBe(true)
+    expect(getLocalSnapshot().linkedAccountId).toBe(8)
+    expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['30'])
+    expect(
+      backendB.calls.filter((call) => call.method === 'POST' && call.url.includes('favorites')),
+    ).toHaveLength(0)
+  })
+
+  test('in-flight sync result is ignored after logout and guest saves are preserved', async () => {
+    addSavedAd(makeAd(10))
+    setActiveSavedSyncAccount(7)
+    const pendingFavorites = deferred<Response>()
+    let started = false
+    const calls: string[] = []
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const method = init?.method ?? 'GET'
+        calls.push(`${method} ${url}`)
+        if (url === '/api/v1/account/favorites' && method === 'GET') {
+          started = true
+          return pendingFavorites.promise
+        }
+        if (url === '/api/v1/account/saved-searches' && method === 'GET') {
+          return jsonResponse({ items: [] })
+        }
+        return jsonResponse({ ok: true })
+      },
+      { preconnect: () => undefined },
+    ) as unknown as typeof fetch
+
+    const pending = syncSavedItems('mk', 7)
+    await waitFor(() => expect(started).toBe(true))
+    setActiveSavedSyncAccount(null)
+    detachAccountSavedState()
+    pendingFavorites.resolve(jsonResponse({ items: [makeAd(20)] }))
+    expect(await pending).toBe(false)
+    expect(getLocalSnapshot().linkedAccountId).toBeNull()
+    expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['10'])
+    expect(getLocalSnapshot().pendingSavedAds['10']).toBe(true)
+    expect(calls).toEqual(['GET /api/v1/account/favorites'])
+  })
+
+  test('in-flight account A sync cannot overwrite account B after switch', async () => {
+    setActiveSavedSyncAccount(7)
+    const aFavorites = deferred<Response>()
+    let aStarted = false
+    const calls: string[] = []
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const method = init?.method ?? 'GET'
+        calls.push(`${method} ${url}`)
+        if (url === '/api/v1/account/favorites' && method === 'GET') {
+          if (!aStarted) {
+            aStarted = true
+            return aFavorites.promise
+          }
+          return jsonResponse({ items: [makeAd(30)] })
+        }
+        if (url === '/api/v1/account/saved-searches' && method === 'GET') {
+          return jsonResponse({ items: [] })
+        }
+        return jsonResponse({ ok: true })
+      },
+      { preconnect: () => undefined },
+    ) as unknown as typeof fetch
+
+    const pendingA = syncSavedItems('mk', 7)
+    await waitFor(() => expect(aStarted).toBe(true))
+    setActiveSavedSyncAccount(8)
+    const pendingB = syncSavedItems('mk', 8)
+    expect(await pendingB).toBe(true)
+    expect(getLocalSnapshot().linkedAccountId).toBe(8)
+    expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['30'])
+
+    aFavorites.resolve(jsonResponse({ items: [makeAd(20)] }))
+    expect(await pendingA).toBe(false)
+    expect(getLocalSnapshot().linkedAccountId).toBe(8)
+    expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['30'])
+    expect(calls.filter((call) => call === 'GET /api/v1/account/favorites')).toHaveLength(2)
+    expect(calls.filter((call) => call === 'GET /api/v1/account/saved-searches')).toHaveLength(1)
+  })
+
+  test('local additions made before session resolution survive reconcile while remote deletion stays deleted', async () => {
+    const backend = installBackend({
+      favorites: [makeAd(10)],
+      searches: [],
+    })
+    setActiveSavedSyncAccount(7)
+    expect(await syncSavedItems('mk', 7)).toBe(true)
+    expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['10'])
+    expect(Object.keys(getLocalSnapshot().savedSearches)).toEqual([])
+
+    // Simulates a local save/search made before the session query resolved.
+    addSavedAd(makeAd(99))
+    saveSearch('bmw', { q: 'bmw' })
+    // The account remotely deleted favorite 10 before this sync.
+    backend.state.favorites = []
+
+    expect(await syncSavedItems('mk', 7)).toBe(true)
+    const favoritePosts = backend.calls.filter(
+      (call) => call.method === 'POST' && call.url === '/api/v1/account/favorites',
+    )
+    expect(favoritePosts).toHaveLength(1)
+    expect(JSON.parse(favoritePosts[0]?.body ?? '{}')).toEqual({ adId: 99 })
+    const searchPosts = backend.calls.filter(
+      (call) => call.method === 'POST' && call.url === '/api/v1/account/saved-searches',
+    )
+    expect(searchPosts).toHaveLength(1)
+    expect(JSON.parse(searchPosts[0]?.body ?? '{}')).toEqual({ queryString: 'q=bmw' })
+
+    expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['99'])
+    expect(Object.values(getLocalSnapshot().savedSearches).map((item) => item.search.q)).toEqual([
+      'bmw',
+    ])
+    expect(getLocalSnapshot().pendingSavedAds).toEqual({})
+    expect(getLocalSnapshot().pendingSavedSearches).toEqual({})
+    expect(backend.state.favorites.map((ad) => ad.id)).toEqual([99])
+  })
+})
+
+describe('SavedPage sync status', () => {
+  test('shows failure status and recovers only after a successful retry', async () => {
+    const queryClient = createQueryClient(SESSION)
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response(JSON.stringify({ error: { code: 'UNAVAILABLE' } }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      { preconnect: () => undefined },
+    ) as unknown as typeof fetch
+
+    const view = await renderWithProviders(
+      <>
+        <AccountSavedSync locale="mk" pathname="/mk/saved" />
+        <SavedPage locale="mk" taxonomy={EMPTY_TAXONOMY} tab="ads" />
+      </>,
+      queryClient,
+    )
+    try {
+      await waitFor(() =>
+        expect(screen.getByText('Не може да се синхронизира со сметката')).toBeTruthy(),
+      )
+      expect(screen.queryByText('Синхронизирано со сметката')).toBeNull()
+
+      installBackend({ favorites: [makeAd(40)] })
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Обиди се повторно' }))
+      await waitFor(() => expect(screen.getByText('Синхронизирано со сметката')).toBeTruthy())
+      expect(screen.queryByText('Не може да се синхронизира со сметката')).toBeNull()
+      expect(getLocalSnapshot().linkedAccountId).toBe(7)
+      expect(Object.keys(getLocalSnapshot().savedAds)).toEqual(['40'])
     } finally {
       view.unmount()
     }
