@@ -8,9 +8,9 @@ Read `docs/plan.md` (complete v1 plan + tasks + current state), `docs/spec.md`, 
 
 ```bash
 bun install
-bun run dev            # Vite + Cloudflare workerd on :3000 (next free port if busy)
+bun run dev            # Vite + workerd on :3000 (next free port if busy), no Docker
 bun run build          # vite build + scripts/build-sw.mjs (injects precache list into dist/client/sw.js)
-bun run preview        # preview built Worker
+bun run preview        # preview built Worker (no Docker)
 bun run lint           # oxlint --type-aware --type-check (tsrs-lint)
 bun run typecheck      # tsrs --noEmit --fast
 bun run typecheck:official  # official tsc parity check
@@ -19,8 +19,10 @@ bun run format:check   # oxfmt check
 bun run check          # format:check + lint + typecheck
 bun test               # Bun test + RTL (minimal, happy-path + regressions)
 bun run cf-typegen     # wrangler types -> worker-configuration.d.ts (rerun after binding/config changes)
-bun run deploy         # build + Docker image + wrangler deploy (only when asked)
+bun run deploy         # build + wrangler deploy (Docker builds the proxy image; run by CI on main; only when asked)
 ```
+
+CI/CD (`.github/workflows/ci.yml`): PRs run `verify` (`bun run check`, `bun test`, `bun run build`); pushes to `main` and manual dispatch on `main` then run `deploy` (`bun run deploy` with `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` secrets). Local dev/preview need no Docker (`dev.enable_containers: false` in `wrangler.jsonc`).
 
 Use Bun for all package operations. Do not add Playwright or browser E2E suites in v1. Do not add cron/background jobs in v1.
 

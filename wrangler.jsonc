@@ -4,6 +4,10 @@
   "main": "src/server.ts",
   "compatibility_date": "2026-12-15",
   "compatibility_flags": ["nodejs_compat"],
+  "dev": {
+    // Local dev uses UPSTREAM_TRANSPORT=direct; Docker is only needed to build the proxy image on deploy.
+    "enable_containers": false,
+  },
   "upload_source_maps": true,
   "observability": {
     "enabled": true,

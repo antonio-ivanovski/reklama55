@@ -190,8 +190,18 @@ Expected: no matches. Also keep `UPSTREAM_PROXY_TOKEN` / `PROXY_TOKEN` out of `w
 `VITE_*` env vars. `src/server/*.server.ts` modules and `src/server/api/*` are server-only and
 must not be imported from client code.
 
+## CI/CD
+
+`.github/workflows/ci.yml` runs `verify` (`bun run check`, `bun test`, `bun run build`) on pull
+requests and pushes. On `main` (push or manual dispatch) it then runs `deploy` (`bun run deploy`)
+using repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, Containers: Edit, Account
+Settings: Read) and `CLOUDFLARE_ACCOUNT_ID`. `UPSTREAM_PROXY_TOKEN` stays a Cloudflare Worker
+secret and is never stored in GitHub. Never echo secrets in workflow steps/logs. Local dev needs
+no Docker (`dev.enable_containers: false`); only deploy builds the container image.
+
 ## Incident / operations runbook (basics)
 
+- **Deploy:** merge to `main` (or run the CI/CD workflow manually on `main`) after `verify` passes; inspect the `Deploy` job, then verify `/api/v1/meta` and a search request. Manual local `bun run deploy` still works but needs Docker for the proxy image.
 - **Rotate upstream proxy token:** generate a new random token, update the Worker secret
   (`wrangler secret put UPSTREAM_PROXY_TOKEN`) and the container secret (`PROXY_TOKEN`) together,
   redeploy, and verify `/api/v1/meta` plus a search request. A mismatch surfaces as upstream

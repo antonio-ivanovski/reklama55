@@ -11,7 +11,7 @@ bun install
 bun run dev        # Vite + workerd, port 3000 (Vite picks the next free port)
 ```
 
-Local dev calls Reklama5 directly (`UPSTREAM_TRANSPORT=direct`) via ignored `.dev.vars`. Copy `.dev.vars.example` if you need to recreate it.
+Local dev calls Reklama5 directly (`UPSTREAM_TRANSPORT=direct`) via ignored `.dev.vars`. Copy `.dev.vars.example` if you need to recreate it. No Docker is needed for dev or preview: `wrangler.jsonc` sets `dev.enable_containers: false`, so Vite skips building/starting the upstream proxy container. Docker is only used when deploying the proxy container image.
 
 ```bash
 bun run check      # oxfmt --check + oxlint type-aware (tsrs-lint) + tsrs --noEmit --fast
@@ -22,6 +22,21 @@ bun run preview    # preview the built Worker
 ```
 
 ## Deploy
+
+CI/CD lives in `.github/workflows/ci.yml`:
+
+- **Pull requests** run `verify`: `bun run check`, `bun test`, `bun run build`.
+- **Pushes to `main`** (and manual `workflow_dispatch` runs on `main`) run `verify`, then `deploy`
+  (`bun run deploy` → build + `wrangler deploy`, which builds/pushes the proxy container image on
+  the GitHub runner).
+
+Repository secrets required by the deploy job:
+
+- `CLOUDFLARE_API_TOKEN` — Workers Scripts: Edit, Containers: Edit, Account Settings: Read.
+- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID.
+
+`UPSTREAM_PROXY_TOKEN` is not stored in GitHub; it stays a Cloudflare Worker secret. Manual local
+deploy still works (requires Docker for the container image):
 
 ```bash
 bun run cf-typegen # only after changing wrangler bindings/config
