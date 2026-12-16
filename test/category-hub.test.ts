@@ -141,6 +141,34 @@ describe('category hub helpers', () => {
     })
     expect(mainEntity).not.toHaveProperty('@context')
   })
+
+  test('dedupes promoted-first visible listings before capping category hub JSON-LD', () => {
+    const property = CURATED_CATEGORIES.find((category) => category.slug === 'nedviznini')
+    if (!property) throw new Error('missing curated category fixture')
+    const promoted = {
+      ...ad(501, 'Промовиран стан'),
+      badges: { ...ad(501, 'Промовиран стан').badges, promoted: true },
+    }
+    const organic = Array.from({ length: 12 }, (_, index) => ad(501 + index, `Оглас ${index + 1}`))
+    const nodes = categoryHubJsonLd('mk', property, {
+      promoted: [promoted, { ...promoted, title: 'Дупликат промовиран' }],
+      organic: [ad(501, 'Дупликат во органски'), ...organic, ad(502, 'Дупликат 502')],
+      items: [ad(502, 'Стан 502'), promoted, ...organic],
+    })
+    const mainEntity = nodes[1]?.mainEntity as {
+      numberOfItems: number
+      itemListElement: Array<Record<string, unknown>>
+    }
+    expect(mainEntity.numberOfItems).toBe(10)
+    expect(mainEntity.itemListElement).toHaveLength(10)
+    expect(mainEntity.itemListElement.map((item) => item.position)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ])
+    expect(mainEntity.itemListElement.map((item) => item.url)).toEqual(
+      [501, 502, 503, 504, 505, 506, 507, 508, 509, 510].map((id) => `${SITE_URL}/mk/ad/${id}`),
+    )
+    expect(mainEntity.itemListElement[0]?.name).toBe('Промовиран стан')
+  })
 })
 
 describe('category hub sitemap entries', () => {

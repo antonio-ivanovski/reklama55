@@ -1,4 +1,5 @@
-import type { AdDetail, AdSummary, RowEnrichment } from '#/lib/domain'
+import type { AdDetail, AdSummary, RowEnrichment, SearchResult, Taxonomy } from '#/lib/domain'
+import { searchStateToParams, type SearchUrlState } from '#/lib/search-params'
 import { toExcerpt } from '#/lib/text'
 import { cachedJson } from '#/server/cache.server'
 import { assertApiOk, upstreamRequest } from '#/server/upstream/client.server'
@@ -102,8 +103,23 @@ export async function getSimilarAds(ad: AdDetail, limit = 6): Promise<AdSummary[
       page: 1,
       filters: {},
     })
-    const pool = [...result.organic, ...result.promoted]
-    return pool.filter((item) => item.id !== ad.id).slice(0, limit)
+    // Keep the existing organic-then-promoted order, dedupe ids after removing
+    // the current ad, and prefer the promoted copy when a promoted ad is
+    // repeated in organic results.
+    const indexById = new Map<number, number>()
+    const pool: AdSummary[] = []
+    for (const item of [...result.organic, ...result.promoted]) {
+      if (item.id === ad.id) continue
+      const existing = indexById.get(item.id)
+      if (existing !== undefined) {
+        if (item.badges.promoted && !pool[existing]?.badges.promoted) pool[existing] = item
+        continue
+      }
+      indexById.set(item.id, pool.length)
+      pool.push(item)
+    }
+    const cap = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : pool.length
+    return pool.slice(0, cap)
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -114,4 +130,24 @@ export async function getSimilarAds(ad: AdDetail, limit = 6): Promise<AdSummary[
     )
     return []
   }
+}
+
+export interface CategoryHubSearchData {
+  result: SearchResult
+  taxonomy: Taxonomy
+  state: SearchUrlState
+}
+
+/**
+ * Lightweight category hub data: searches the curated category and returns
+ * taxonomy/state without SSR row enrichments (the hub card grid fetches
+ * enrichments lazily on the client).
+ */
+export async function getCategoryHubSearchData(categoryId: number): Promise<CategoryHubSearchData> {
+  const state: SearchUrlState = { cat: categoryId }
+  const [result, taxonomy] = await Promise.all([
+    searchAds(searchStateToParams(state)),
+    getTaxonomy(),
+  ])
+  return { result, taxonomy, state }
 }

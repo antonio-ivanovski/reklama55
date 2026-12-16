@@ -1,4 +1,5 @@
 import type { AdSummary, HomeData } from '#/lib/domain'
+import { dedupeAdsById } from '#/lib/seo'
 import { cachedJson } from '#/server/cache.server'
 import { assertApiOk, upstreamRequest } from '#/server/upstream/client.server'
 import { normalizeAdRow } from '#/server/upstream/normalize'
@@ -66,7 +67,10 @@ export async function getHomeData(): Promise<HomeData> {
     let latest: AdSummary[] = []
     if (latestResult.status === 'fulfilled') {
       const featuredIds = new Set(featured.map((item) => item.id))
-      latest = latestResult.value.organic.filter((item) => !featuredIds.has(item.id)).slice(0, 8)
+      const promotedIds = new Set(latestResult.value.promoted.map((item) => item.id))
+      latest = dedupeAdsById(latestResult.value.organic)
+        .filter((item) => !featuredIds.has(item.id) && !promotedIds.has(item.id))
+        .slice(0, 8)
     } else {
       console.error(
         JSON.stringify({ message: 'home latest ads failed', error: String(latestResult.reason) }),

@@ -45,8 +45,15 @@ function buildRecentSearchLabel(locale: Locale, state: SearchUrlState, taxonomy:
 }
 
 /**
- * Records meaningful search URLs once per distinct canonical query (page and
- * view are ignored). Renders nothing.
+ * How long the URL must stay unchanged before a search counts as settled.
+ * Live filter updates are debounced by the filter form, so recording on every
+ * intermediate URL change would fill history with partial typing prefixes.
+ */
+export const RECENT_SEARCH_SETTLE_MS = 500
+
+/**
+ * Records meaningful search URLs once per distinct canonical query after it
+ * settles (page and view are ignored). Renders nothing.
  */
 export function RecentSearchRecorder({
   locale,
@@ -70,10 +77,17 @@ export function RecentSearchRecorder({
   }, [canonical, searchKey, label, meaningful])
 
   useEffect(() => {
-    if (!hydrated) return
+    if (!hydrated) return undefined
     const latest = latestRef.current
-    if (latest.key !== searchKey || !latest.meaningful) return
-    addRecentSearch(latest.label, latest.canonical)
+    if (latest.key !== searchKey || !latest.meaningful) return undefined
+    const timer = setTimeout(() => {
+      const settled = latestRef.current
+      if (settled.key !== searchKey || !settled.meaningful) return
+      addRecentSearch(settled.label, settled.canonical)
+    }, RECENT_SEARCH_SETTLE_MS)
+    return () => {
+      clearTimeout(timer)
+    }
   }, [hydrated, searchKey])
 
   return null

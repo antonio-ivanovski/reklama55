@@ -4,7 +4,10 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { CurrencyToggle } from '#/components/CurrencyToggle'
-import { RecentSearchRecorder } from '#/features/search/RecentSearchRecorder'
+import {
+  RECENT_SEARCH_SETTLE_MS,
+  RecentSearchRecorder,
+} from '#/features/search/RecentSearchRecorder'
 import type { Taxonomy } from '#/lib/domain'
 import {
   ensureLocalStoreHydrated,
@@ -55,6 +58,7 @@ describe('CurrencyToggle', () => {
 describe('RecentSearchRecorder', () => {
   test('records a labeled search once per canonical query and ignores empty searches', async () => {
     await ensureLocalStoreHydrated()
+    const wait = { timeout: RECENT_SEARCH_SETTLE_MS + 1500 }
     const { rerender } = render(
       <RecentSearchRecorder
         locale="mk"
@@ -64,7 +68,7 @@ describe('RecentSearchRecorder', () => {
     )
     await waitFor(() => {
       expect(getLocalSnapshot().recentSearches).toHaveLength(1)
-    })
+    }, wait)
     const first = getLocalSnapshot().recentSearches[0]
     expect(first?.label).toBe('„bmw“ · Автомобили · Скопје · ≤ €15.000')
     expect(first?.search).toEqual({ q: 'bmw', cat: 24, city: 1, priceTo: 15000 })
@@ -87,7 +91,37 @@ describe('RecentSearchRecorder', () => {
     rerender(<RecentSearchRecorder locale="mk" state={{ q: 'audi' }} taxonomy={taxonomy} />)
     await waitFor(() => {
       expect(getLocalSnapshot().recentSearches).toHaveLength(2)
-    })
+    }, wait)
     expect(getLocalSnapshot().recentSearches[0]?.label).toBe('„audi“')
+  })
+
+  test('waits for the URL to settle and records only the finished search', async () => {
+    await ensureLocalStoreHydrated()
+    const wait = { timeout: RECENT_SEARCH_SETTLE_MS + 1500 }
+    const { rerender, unmount } = render(
+      <RecentSearchRecorder locale="mk" state={{ q: 'b' }} taxonomy={taxonomy} />,
+    )
+    rerender(<RecentSearchRecorder locale="mk" state={{ q: 'bm' }} taxonomy={taxonomy} />)
+    rerender(<RecentSearchRecorder locale="mk" state={{ q: 'bmw' }} taxonomy={taxonomy} />)
+
+    await waitFor(() => {
+      expect(getLocalSnapshot().recentSearches).toHaveLength(1)
+    }, wait)
+    expect(getLocalSnapshot().recentSearches[0]?.label).toBe('„bmw“')
+    expect(getLocalSnapshot().recentSearches.map((entry) => entry.search.q)).toEqual(['bmw'])
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, RECENT_SEARCH_SETTLE_MS + 100)
+    })
+    expect(getLocalSnapshot().recentSearches).toHaveLength(1)
+
+    // Clearing or replacing a query before it settles cancels the pending record.
+    rerender(<RecentSearchRecorder locale="mk" state={{ q: 'audi' }} taxonomy={taxonomy} />)
+    rerender(<RecentSearchRecorder locale="mk" state={{}} taxonomy={taxonomy} />)
+    await new Promise((resolve) => {
+      setTimeout(resolve, RECENT_SEARCH_SETTLE_MS + 100)
+    })
+    expect(getLocalSnapshot().recentSearches).toHaveLength(1)
+    unmount()
   })
 })

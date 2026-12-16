@@ -38,6 +38,7 @@ import {
   withoutPropertyFilters,
   type SearchUrlState,
 } from '#/lib/search-params'
+import { splitVisibleSearchAds } from '#/lib/seo'
 import { readStoredView, writeStoredView } from '#/lib/view-preference'
 
 import { RecentSearchRecorder } from './RecentSearchRecorder'
@@ -107,19 +108,8 @@ export function SearchPage({
   const breadcrumb = categoryBreadcrumb(taxonomy.categories, state.cat ?? null)
   const category = breadcrumb[breadcrumb.length - 1] ?? null
   const filterCount = activeFilterCount(linkState)
-  // Upstream can repeat a promoted ad inside the organic list and occasionally duplicates rows.
   // Render each ad once, and never re-list a promoted ad as an organic result.
-  const seenAdIds = new Set<number>()
-  const promotedItems = result.promoted.filter((ad) => {
-    if (seenAdIds.has(ad.id)) return false
-    seenAdIds.add(ad.id)
-    return true
-  })
-  const organicItems = result.organic.filter((ad) => {
-    if (seenAdIds.has(ad.id)) return false
-    seenAdIds.add(ad.id)
-    return true
-  })
+  const { promoted: promotedItems, organic: organicItems } = splitVisibleSearchAds(result)
   const hasAnyResults = promotedItems.length > 0 || organicItems.length > 0
   const page = state.page ?? 1
   const pages = pageItems(page, result.totalPages)

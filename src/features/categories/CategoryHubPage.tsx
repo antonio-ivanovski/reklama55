@@ -26,10 +26,11 @@ import {
 } from '#/lib/catalog'
 import { categoryChildren, categoryOptionLabel } from '#/lib/categories'
 import { cn } from '#/lib/cn'
-import type { AdSummary, Locale, SearchResult, Taxonomy } from '#/lib/domain'
+import type { Locale, SearchResult, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import type { SearchUrlState } from '#/lib/search-params'
+import { visibleSearchAds } from '#/lib/seo'
 
 interface CategoryHubPageProps {
   locale: Locale
@@ -41,17 +42,6 @@ interface CategoryHubPageProps {
 
 const MAX_CHILDREN = 16
 const MAX_LISTINGS = 12
-
-function uniqueById(ads: AdSummary[]): AdSummary[] {
-  const seen = new Set<number>()
-  const list: AdSummary[] = []
-  for (const ad of ads) {
-    if (seen.has(ad.id)) continue
-    seen.add(ad.id)
-    list.push(ad)
-  }
-  return list
-}
 
 export function CategoryHubPage({
   locale,
@@ -66,7 +56,7 @@ export function CategoryHubPage({
   const children = categoryChildren(taxonomy.categories, category.id)
   const visibleChildren = children.slice(0, MAX_CHILDREN)
   const hiddenChildren = children.length - visibleChildren.length
-  const listings = uniqueById([...result.promoted, ...result.organic]).slice(0, MAX_LISTINGS)
+  const listings = visibleSearchAds(result, MAX_LISTINGS)
   const related = CURATED_CATEGORIES.filter((item) => item.id !== category.id)
   const searchLabel = t(locale, 'nav.search')
   const filtersLabel = locale === 'mk' ? 'Отвори ги сите филтри' : 'Open all filters'

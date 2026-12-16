@@ -9,6 +9,7 @@ import {
   absoluteUrl,
   breadcrumbJsonLd,
   searchItemListJsonLd,
+  visibleSearchAds,
   type BreadcrumbItem,
   type JsonLdNode,
 } from './seo'
@@ -853,15 +854,7 @@ export function brandHubVisibleItems(
   result: Pick<SearchResult, 'items' | 'promoted' | 'organic'>,
   limit = BRAND_HUB_MAX_LISTINGS,
 ): AdSummary[] {
-  const seen = new Set<number>()
-  const visible: AdSummary[] = []
-  for (const ad of [...result.promoted, ...result.organic, ...result.items]) {
-    if (seen.has(ad.id)) continue
-    seen.add(ad.id)
-    visible.push(ad)
-    if (visible.length >= limit) break
-  }
-  return visible
+  return visibleSearchAds(result, limit)
 }
 
 /**

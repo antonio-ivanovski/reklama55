@@ -12,10 +12,12 @@ import {
   withoutPropertyFilters,
   type SearchUrlState,
 } from '#/lib/search-params'
+import { visibleSearchAds } from '#/lib/seo'
 
 import {
   getAdById,
   getAdEnrichment,
+  getCategoryHubSearchData,
   getSimilarAds,
   SSR_ENRICHMENT_COUNT,
 } from './services/ads.server'
@@ -50,13 +52,20 @@ export const getSearchPageData = createServerFn({ method: 'GET' })
     }
 
     const result = await searchAds(searchStateToParams(validated))
-    const firstIds = [...result.promoted, ...result.organic]
-      .slice(0, SSR_ENRICHMENT_COUNT)
-      .map((ad) => ad.id)
+    const firstIds = visibleSearchAds(result, SSR_ENRICHMENT_COUNT).map((ad) => ad.id)
     const enrichments = firstIds.length > 0 ? await getAdEnrichment(firstIds) : {}
 
     return { result, taxonomy, state: validated, filterSchema, enrichments }
   })
+
+/**
+ * Lightweight category-hub loader: searches the curated category and returns
+ * taxonomy/state without SSR row enrichments (hub cards render as cards and
+ * fetch enrichments lazily on the client).
+ */
+export const getCategoryHubData = createServerFn({ method: 'GET' })
+  .validator((data: unknown) => z.object({ cat: z.coerce.number().int().positive() }).parse(data))
+  .handler(async ({ data }) => getCategoryHubSearchData(data.cat))
 
 /**
  * Lightweight brand-hub loader: skips row enrichment (brand hubs render cards,

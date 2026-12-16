@@ -5,7 +5,7 @@ import {
   getCuratedCategoryBySlug,
   type CuratedCategory,
 } from './catalog'
-import type { Locale, SearchResult } from './domain'
+import type { Locale } from './domain'
 import { formatNumber } from './format'
 import { localeTag, t } from './i18n'
 import {
@@ -13,8 +13,10 @@ import {
   absoluteUrl,
   breadcrumbJsonLd,
   searchItemListJsonLd,
+  visibleSearchAds,
   type BreadcrumbItem,
   type JsonLdNode,
+  type VisibleSearchSource,
 } from './seo'
 
 export type { CuratedCategory } from './catalog'
@@ -128,7 +130,7 @@ function withoutContext(node: JsonLdNode): JsonLdNode {
 export function categoryHubJsonLd(
   locale: Locale,
   category: CuratedCategory,
-  result: Pick<SearchResult, 'items'>,
+  result: VisibleSearchSource,
 ): JsonLdNode[] {
   const title = curatedCategoryTitle(category, locale)
   const description = categoryHubDescription(locale, category)
@@ -147,7 +149,7 @@ export function categoryHubJsonLd(
       name: 'reklama55',
       url: SITE_URL,
     },
-    mainEntity: withoutContext(searchItemListJsonLd(locale, result)),
+    mainEntity: withoutContext(searchItemListJsonLd(locale, { items: visibleSearchAds(result) })),
   }
   return [breadcrumbJsonLd(categoryHubBreadcrumbItems(locale, category)), collection]
 }

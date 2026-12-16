@@ -12,6 +12,7 @@ import {
   adJsonLd,
   breadcrumbJsonLd,
   canonicalLinks,
+  dedupeAdsById,
   isIndexableSearchState,
   localizedAlternateUrls,
   ogLocale,
@@ -19,6 +20,8 @@ import {
   searchItemListJsonLd,
   searchPageUrl,
   serializeJsonLd,
+  splitVisibleSearchAds,
+  visibleSearchAds,
   websiteJsonLd,
 } from '#/lib/seo'
 
@@ -285,6 +288,80 @@ describe('structured data builders', () => {
       numberOfItems: 0,
       itemListElement: [],
     })
+  })
+
+  test('visible listing helpers dedupe promoted/organic duplicates without reordering', () => {
+    const promoted = {
+      ...makeSummary(2, 'Promoted 2'),
+      badges: { ...makeSummary(2).badges, promoted: true },
+    }
+    const result = {
+      promoted: [promoted, { ...promoted, title: 'Promoted 2 duplicate' }],
+      organic: [
+        makeSummary(2, 'Organic duplicate 2'),
+        makeSummary(3, 'Organic 3'),
+        makeSummary(3, 'Organic 3 duplicate'),
+      ],
+      items: [makeSummary(3), promoted, makeSummary(2)],
+    }
+    expect(
+      dedupeAdsById([makeSummary(1), makeSummary(1), makeSummary(2)]).map((ad) => ad.id),
+    ).toEqual([1, 2])
+    const visible = visibleSearchAds(result)
+    expect(visible.map((ad) => ad.id)).toEqual([2, 3])
+    expect(visible[0]?.title).toBe('Promoted 2')
+    expect(visibleSearchAds(result, 1).map((ad) => ad.id)).toEqual([2])
+    expect(visibleSearchAds(result, 0)).toEqual([])
+
+    const split = splitVisibleSearchAds(result)
+    expect(split.promoted.map((ad) => ad.id)).toEqual([2])
+    expect(split.organic.map((ad) => ad.id)).toEqual([3])
+    expect(
+      visibleSearchAds({ items: [makeSummary(4), makeSummary(4), makeSummary(5)] }).map(
+        (ad) => ad.id,
+      ),
+    ).toEqual([4, 5])
+  })
+
+  test('searchItemListJsonLd dedupes visible items before capping and keeps positions truthful', () => {
+    const promoted = {
+      ...makeSummary(100, 'Promoted first'),
+      badges: { ...makeSummary(100).badges, promoted: true },
+    }
+    const organic = Array.from({ length: 12 }, (_, index) =>
+      makeSummary(index + 1, `Car ${index + 1}`),
+    )
+    const list = searchItemListJsonLd('en', {
+      promoted: [promoted, { ...promoted, title: 'Promoted duplicate' }],
+      organic: [
+        makeSummary(100, 'Promoted repeated in organic'),
+        ...organic,
+        makeSummary(1, 'Car 1 duplicate'),
+      ],
+      items: [makeSummary(1, 'Raw duplicate'), promoted, ...organic],
+    })
+    expect(list.numberOfItems).toBe(10)
+    const elements = list.itemListElement as Array<Record<string, unknown>>
+    expect(elements).toHaveLength(10)
+    expect(elements.map((item) => item.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(elements.map((item) => item.url)).toEqual(
+      [100, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => `${SITE_URL}/en/ad/${id}`),
+    )
+    expect(new Set(elements.map((item) => item.url)).size).toBe(10)
+
+    // Deduping happens before applying the limit, so duplicates do not consume slots.
+    const capped = searchItemListJsonLd(
+      'mk',
+      { items: [makeSummary(1), makeSummary(1), makeSummary(2), makeSummary(3)] },
+      { limit: 2 },
+    )
+    const cappedElements = capped.itemListElement as Array<Record<string, unknown>>
+    expect(capped.numberOfItems).toBe(2)
+    expect(cappedElements.map((item) => item.url)).toEqual([
+      `${SITE_URL}/mk/ad/1`,
+      `${SITE_URL}/mk/ad/2`,
+    ])
+    expect(cappedElements.map((item) => item.position)).toEqual([1, 2])
   })
 
   test('adJsonLd emits fixed-price Offer with seller and excerpts description', () => {

@@ -1,4 +1,4 @@
-import type { AdDetail, CurrencyCode, Locale, SearchResult } from './domain'
+import type { AdDetail, AdSummary, CurrencyCode, Locale, SearchResult } from './domain'
 import { t } from './i18n'
 import {
   FILTER_KEY_PATTERN,
@@ -49,6 +49,64 @@ export interface SeoLink {
 
 export interface SearchItemListOptions {
   limit?: number
+}
+
+export interface VisibleSearchSource {
+  items?: readonly AdSummary[]
+  promoted?: readonly AdSummary[]
+  organic?: readonly AdSummary[]
+}
+
+/** Deduplicates listings by ad id while preserving first-seen order. */
+export function dedupeAdsById<T extends { id: number }>(ads: readonly T[]): T[] {
+  const seen = new Set<number>()
+  const unique: T[] = []
+  for (const ad of ads) {
+    if (seen.has(ad.id)) continue
+    seen.add(ad.id)
+    unique.push(ad)
+  }
+  return unique
+}
+
+/**
+ * Visible listing order shared by search rows, hub grids and JSON-LD:
+ * promoted ads first, then organic ads, with duplicate ids removed (upstream
+ * can repeat a promoted ad inside organic results). Any remaining raw items
+ * are appended last without duplicating ids.
+ */
+export function visibleSearchAds(result: VisibleSearchSource, limit?: number): AdSummary[] {
+  const promoted = result.promoted ?? []
+  const organic = result.organic ?? []
+  const source =
+    promoted.length > 0 || organic.length > 0
+      ? [...promoted, ...organic, ...(result.items ?? [])]
+      : (result.items ?? [])
+  const unique = dedupeAdsById(source)
+  if (limit === undefined) return unique
+  const capped = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : unique.length
+  return unique.slice(0, capped)
+}
+
+/** Deduped promoted/organic split matching the rendered search page order. */
+export function splitVisibleSearchAds(result: Pick<SearchResult, 'promoted' | 'organic'>): {
+  promoted: AdSummary[]
+  organic: AdSummary[]
+} {
+  const seen = new Set<number>()
+  const promoted: AdSummary[] = []
+  for (const ad of result.promoted) {
+    if (seen.has(ad.id)) continue
+    seen.add(ad.id)
+    promoted.push(ad)
+  }
+  const organic: AdSummary[] = []
+  for (const ad of result.organic) {
+    if (seen.has(ad.id)) continue
+    seen.add(ad.id)
+    organic.push(ad)
+  }
+  return { promoted, organic }
 }
 
 export function absoluteUrl(path: string): string {
@@ -200,12 +258,12 @@ export function websiteJsonLd(locale: Locale): JsonLdNode {
 
 export function searchItemListJsonLd(
   locale: Locale,
-  result: Pick<SearchResult, 'items'>,
+  result: VisibleSearchSource,
   options: SearchItemListOptions = {},
 ): JsonLdNode {
   const requested = options.limit ?? 10
   const limit = Number.isFinite(requested) ? Math.max(0, Math.min(Math.trunc(requested), 50)) : 10
-  const items = result.items.slice(0, limit)
+  const items = visibleSearchAds(result, limit)
   return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
