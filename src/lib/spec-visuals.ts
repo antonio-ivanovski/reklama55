@@ -59,7 +59,10 @@ export type SpecIdentity =
 
 export interface SpecView {
   identity: SpecIdentity | null
+  /** Compact preview tokens in compact order, with identity consumed. */
   tokens: SpecToken[]
+  /** All tokens in full relevance order, including identity tokens. */
+  fullTokens: SpecToken[]
 }
 
 export interface SpecViewOptions {
@@ -70,7 +73,10 @@ export interface SpecViewOptions {
 
 interface SpecProfile {
   identityKeys: readonly string[]
+  /** Compact inline preview order; identity tokens are omitted from previews. */
   priority: readonly string[]
+  /** Optional full-surface override; defaults to identityKeys + priority. */
+  fullPriority?: readonly string[]
 }
 
 const APARTMENT_SLUGS = new Set([
@@ -223,7 +229,7 @@ export function specFamilyFor(
   if (/motorcikl|motorcycle|skuter|scooter/.test(foldedName)) return 'motorcycles'
   if (/velosiped|bicycle|\bbikes?\b/.test(foldedName)) return 'bicycles'
   if (/kukja|villa|house/.test(foldedName)) return 'property-house'
-  if (/apartman|stan|apartment|\bflat\b/.test(foldedName)) return 'property-apartment'
+  if (/apartman|\bstan|apartment|\bflat\b/.test(foldedName)) return 'property-apartment'
   if (/zemjishte|plac|parcel|\bland\b|plot/.test(foldedName)) return 'property-land'
   if (/telefon|phone|tablet/.test(foldedName)) return 'phones'
   if (/kompjuter|computer|laptop|desktop/.test(foldedName)) return 'computers'
@@ -258,6 +264,24 @@ const PROFILES: Record<SpecFamily, SpecProfile> = {
       'doors',
       'drivetrain',
       'emission',
+      'weight',
+      'warranty',
+    ],
+    fullPriority: [
+      'brand',
+      'model',
+      'year',
+      'mileage',
+      'body',
+      'fuel',
+      'transmission',
+      'power',
+      'engine',
+      'emission',
+      'registration',
+      'color',
+      'doors',
+      'drivetrain',
       'weight',
       'warranty',
     ],
@@ -310,6 +334,22 @@ const PROFILES: Record<SpecFamily, SpecProfile> = {
       'document',
       'warranty',
     ],
+    fullPriority: [
+      'houseType',
+      'area',
+      'rooms',
+      'floor',
+      'condition',
+      'heating',
+      'parking',
+      'furnishing',
+      'lift',
+      'balcony',
+      'bathrooms',
+      'orientation',
+      'document',
+      'warranty',
+    ],
   },
   'property-house': {
     identityKeys: ['houseType', 'rooms', 'area', 'plot'],
@@ -326,10 +366,28 @@ const PROFILES: Record<SpecFamily, SpecProfile> = {
       'document',
       'warranty',
     ],
+    fullPriority: [
+      'houseType',
+      'area',
+      'plot',
+      'rooms',
+      'condition',
+      'heating',
+      'floor',
+      'parking',
+      'furnishing',
+      'lift',
+      'balcony',
+      'bathrooms',
+      'orientation',
+      'document',
+      'warranty',
+    ],
   },
   'property-land': {
     identityKeys: ['landType', 'plot', 'area'],
     priority: ['orientation', 'document', 'condition', 'warranty'],
+    fullPriority: ['landType', 'plot', 'area', 'document', 'orientation', 'condition', 'warranty'],
   },
   phones: {
     identityKeys: ['brand', 'model'],
@@ -340,6 +398,19 @@ const PROFILES: Record<SpecFamily, SpecProfile> = {
       'color',
       'battery',
       'condition',
+      'network',
+      'resolution',
+      'warranty',
+    ],
+    fullPriority: [
+      'brand',
+      'model',
+      'hardDrive',
+      'memory',
+      'condition',
+      'battery',
+      'screen',
+      'color',
       'network',
       'resolution',
       'warranty',
@@ -381,10 +452,24 @@ const PROFILES: Record<SpecFamily, SpecProfile> = {
       'condition',
       'warranty',
     ],
+    fullPriority: [
+      'brand',
+      'model',
+      'type',
+      'volume',
+      'energyClass',
+      'dimensions',
+      'color',
+      'material',
+      'weight',
+      'condition',
+      'warranty',
+    ],
   },
   fashion: {
     identityKeys: ['brand', 'model', 'type', 'size'],
     priority: ['color', 'material', 'condition'],
+    fullPriority: ['brand', 'type', 'size', 'model', 'condition', 'material', 'color'],
   },
   sports: {
     identityKeys: ['brand', 'type', 'size'],
@@ -445,8 +530,17 @@ const PROFILES: Record<SpecFamily, SpecProfile> = {
   },
 }
 
+function fullPriorityFor(profile: SpecProfile): readonly string[] {
+  return profile.fullPriority ?? [...profile.identityKeys, ...profile.priority]
+}
+
 export function profileForFamily(family: SpecFamily): SpecProfile {
   return PROFILES[family]
+}
+
+/** Full-surface relevance order (identity first, then key buying facts). */
+export function fullPriorityForFamily(family: SpecFamily): readonly string[] {
+  return fullPriorityFor(PROFILES[family])
 }
 
 export function parseCountValue(raw: string): number | null {
@@ -725,14 +819,14 @@ function makeToken(pill: SpecPill, family: SpecFamily): SpecToken {
   return { ...pill, visual, frame }
 }
 
-function sortTokensByProfile(tokens: SpecToken[], profile: SpecProfile): SpecToken[] {
-  if (profile.priority.length === 0) return tokens
-  const order = new Map(profile.priority.map((key, index) => [key, index]))
+function sortTokensByPriority(tokens: SpecToken[], priority: readonly string[]): SpecToken[] {
+  if (priority.length === 0) return tokens
+  const order = new Map(priority.map((key, index) => [key, index]))
   return tokens
     .map((token, index) => ({
       token,
       index,
-      rank: order.get(token.descriptor) ?? profile.priority.length,
+      rank: order.get(token.descriptor) ?? priority.length,
     }))
     .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
     .map((entry) => entry.token)
@@ -851,7 +945,11 @@ export function buildSpecView(
   const profile = PROFILES[family]
   const tokens = pills.map((pill) => makeToken(pill, family))
   const { identity, remaining } = buildIdentity(tokens, profile, locale)
-  return { identity, tokens: sortTokensByProfile(remaining, profile) }
+  return {
+    identity,
+    tokens: sortTokensByPriority(remaining, profile.priority),
+    fullTokens: sortTokensByPriority(tokens, fullPriorityFor(profile)),
+  }
 }
 
 export function identityRepeatsTitle(identity: SpecIdentity | null, title: string): boolean {
@@ -866,7 +964,7 @@ export function identityRepeatsTitle(identity: SpecIdentity | null, title: strin
   )
 }
 
-/** Builds all specs as visual tokens (used by detail spec grids and compare). */
+/** Builds all specs as visual tokens in full relevance order (detail grids and compare). */
 export function buildSpecTokens(
   pills: SpecPill[],
   categoryId?: number | null,
@@ -875,5 +973,5 @@ export function buildSpecTokens(
   const family = specFamilyFor(categoryId, categoryName)
   const profile = PROFILES[family]
   const tokens = pills.map((pill) => makeToken(pill, family))
-  return sortTokensByProfile(tokens, profile)
+  return sortTokensByPriority(tokens, fullPriorityFor(profile))
 }

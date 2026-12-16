@@ -178,7 +178,7 @@ const SPEC_CELL_STYLE: Record<SpecTileVariant, SpecCellStyle> = {
     value: 'text-[13px]',
   },
   detail: {
-    root: 'border-ink/10 min-w-0 border-t pt-3.5 pb-4',
+    root: 'border-ink/10 min-w-0 border-t py-2.5',
     label: 'text-xs',
     value: 'text-[15px]',
   },
@@ -297,6 +297,7 @@ export function SpecIdentityLine({
 export function SpecLine({
   identity,
   tokens,
+  fullTokens,
   locale,
   title,
   max,
@@ -305,6 +306,8 @@ export function SpecLine({
 }: {
   identity: SpecIdentity | null
   tokens: SpecToken[]
+  /** All specs including identity for the +N passport; defaults to `tokens`. */
+  fullTokens?: SpecToken[]
   locale: Locale
   /** Listing title, used to skip repeating an identity already stated there. */
   title?: string | null
@@ -451,7 +454,13 @@ export function SpecLine({
           </button>
         )}
       </div>
-      {open && <SpecPassport tokens={tokens} locale={locale} onClose={() => setOpen(false)} />}
+      {open && (
+        <SpecPassport
+          tokens={fullTokens ?? tokens}
+          locale={locale}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </div>
   )
 }
@@ -498,12 +507,15 @@ function SpecPassport({
  */
 export function SpecTiles({
   tokens,
+  fullTokens,
   locale,
   max,
   variant = 'row',
   className,
 }: {
   tokens: SpecToken[]
+  /** All specs including identity for the +N passport; defaults to `tokens`. */
+  fullTokens?: SpecToken[]
   locale: Locale
   max?: number
   variant?: 'row' | 'compact'
@@ -565,7 +577,13 @@ export function SpecTiles({
           </button>
         )}
       </div>
-      {open && <SpecPassport tokens={tokens} locale={locale} onClose={() => setOpen(false)} />}
+      {open && (
+        <SpecPassport
+          tokens={fullTokens ?? tokens}
+          locale={locale}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </div>
   )
 }
@@ -585,7 +603,7 @@ export function SpecGrid({
   const tokens = buildSpecTokens(presentSpecs(specs, locale), categoryId, categoryName)
   if (tokens.length === 0) return null
   return (
-    <dl data-spec-grid className="mt-4 grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+    <dl data-spec-grid className="mt-3 grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
       {tokens.map((token) => (
         <SpecDefinitionItem key={token.key} token={token} locale={locale} variant="detail" />
       ))}

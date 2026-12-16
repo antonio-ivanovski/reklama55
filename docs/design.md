@@ -53,6 +53,12 @@ Use the ink lowercase lettering and cobalt numerals as a single wordmark, or pri
 - Ad cards split the frame: right-side allowlisted listing photo with cover crop, left paper panel with category label, sanitized title clamped to three lines, rotated butter price sticker using the listing price (fixed, negotiable or on request), up to two truthful spec pills, location/date/#id and only truthful status badges. Missing or failed photos use a category-tone poster with the custom 55 sticker and „Нема слика“/“No photo”; never a broken image, raw HTML or seller contact details.
 - Routes: `/og/{locale}/{kind}.png` (including dynamic home/search/compare base cards), `/og/{locale}/search.png?{normalized state}` (`q`, `cat`, `city`, `priceFrom`, `priceTo`, `sort`, validated `f*` filters; presentation-only `view` excluded), `/og/{locale}/compare.png?ids=1,2,3,4`, `/og/{locale}/c/{slug}.png`, `/og/{locale}/b/{slug}.png`, `/og/{locale}/ad/{id}.png`. Generated cards are edge-cached (dynamic summary cards shorter than static pages, ads 30 min/1 h); render failures serve a prebuilt locale fallback PNG. Cards are public read-only image responses (CORP cross-origin), never API/JSON surfaces or service-worker precache entries. Metadata descriptions/titles/alt text are built from the same live summary as the card; missing/404 metadata falls back safely.
 
+## Listing details
+
+- The header holds the posting date, location and available map link. The gallery owns the photo count.
+- Below the gallery, one card presents characteristics before the description. Only show a divider when both sections exist. Seller contact includes a distinct safety and reporting footer; price analysis stays independent.
+- Order full specs by what buyers check first in each category: make, model, year and mileage for cars; type, area and rooms for apartments. Use the same order in the `+N` dialog and same-category comparisons, including identity fields omitted from compact previews. Keep unranked fields in source order at the end.
+
 ## Mobile vs desktop
 
 - Shared tokens and primitives, different compositions: bottom tab bar + bottom sheets + sticky CTA on mobile; persistent search header + filter rail + grid + keyboard shortcuts on desktop.

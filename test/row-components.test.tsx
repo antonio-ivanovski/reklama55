@@ -234,6 +234,40 @@ describe('SpecTiles', () => {
     })
     expect(document.activeElement).toBe(trigger)
   })
+
+  test('keeps the compact +N count while showing identity tokens in the full passport', async () => {
+    const user = userEvent.setup()
+    const view = buildSpecView(
+      presentSpecs(
+        [
+          { propertyId: 1, label: 'Бренд', value: 'VW Volkswagen' },
+          { propertyId: 2, label: 'Модел', value: 'Golf 7' },
+          { propertyId: 3, label: 'Боја', value: 'Црна' },
+          { propertyId: 4, label: 'Година', value: '2015' },
+          { propertyId: 5, label: 'Гориво', value: 'Дизел' },
+          { propertyId: 6, label: 'Менувач', value: 'Автоматски' },
+          { propertyId: 7, label: 'Каросерија', value: 'Караван' },
+        ],
+        'mk',
+      ),
+      { categoryId: 24, categoryName: 'Автомобили', locale: 'mk' },
+    )
+    expect(view.tokens).toHaveLength(5)
+    render(<SpecTiles tokens={view.tokens} fullTokens={view.fullTokens} locale="mk" max={3} />)
+
+    await user.click(screen.getByRole('button', { name: '+2' }))
+    const dialog = screen.getByRole('dialog', { name: 'Карактеристики' })
+    expect(Array.from(dialog.querySelectorAll('dt')).map((node) => node.textContent)).toEqual([
+      'Бренд',
+      'Модел',
+      'Година',
+      'Каросерија',
+      'Гориво',
+      'Менувач',
+      'Боја',
+    ])
+    expect(dialog.querySelectorAll('[data-spec-cell="passport"]')).toHaveLength(7)
+  })
 })
 
 function makeAd(overrides: Partial<AdSummary> = {}): AdSummary {
@@ -307,6 +341,7 @@ describe('ListingRow', () => {
   })
 
   test('renders the brand identity line and value-aware tiles from enriched specs', async () => {
+    const user = userEvent.setup()
     const ad = makeAd()
     await renderListingRow(ad, {
       enrichment: {
@@ -332,7 +367,19 @@ describe('ListingRow', () => {
     expect(
       document.querySelector('img[src="/illustrations/subjects/gearbox-auto.svg"]'),
     ).not.toBeNull()
-    expect(screen.getByRole('button', { name: '+1' })).toBeTruthy()
+    const overflow = screen.getByRole('button', { name: '+1' })
+    await user.click(overflow)
+    const dialog = screen.getByRole('dialog', { name: 'Карактеристики' })
+    expect(Array.from(dialog.querySelectorAll('dt')).map((node) => node.textContent)).toEqual([
+      'Марка',
+      'Модел',
+      'Година',
+      'Каросерија',
+      'Гориво',
+      'Менувач',
+      'Боја',
+    ])
+    expect(dialog.querySelectorAll('[data-spec-cell="passport"]')).toHaveLength(7)
   })
 })
 

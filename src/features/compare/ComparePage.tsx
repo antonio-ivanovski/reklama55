@@ -34,6 +34,7 @@ import { adPrimaryImageSet } from '#/lib/images'
 import { clearCompare, MAX_COMPARE, removeCompare } from '#/lib/local-store'
 import { specSubjectIcon, type SpecIconName } from '#/lib/spec-presentation'
 import { presentSpecs } from '#/lib/spec-presentation'
+import { fullPriorityForFamily, specFamilyFor } from '#/lib/spec-visuals'
 import { useLocalStore } from '#/lib/use-local-store'
 import { getCompareData } from '#/server/public.functions'
 
@@ -79,26 +80,80 @@ function makeRow(
   }
 }
 
+function sharedCategoryFor(
+  ads: AdDetail[],
+): { categoryId: number | null; categoryName: string | null } | null {
+  const first = ads[0]
+  if (!first) return null
+  if (ads.some((ad) => ad.categoryId != null)) {
+    if (first.categoryId != null && ads.every((ad) => ad.categoryId === first.categoryId)) {
+      return { categoryId: first.categoryId, categoryName: first.categoryName }
+    }
+    return null
+  }
+  const name = first.categoryName?.trim()
+  if (!name) return null
+  const normalized = normalizeValue(name)
+  if (
+    ads.every(
+      (ad) => ad.categoryName !== null && normalizeValue(ad.categoryName.trim()) === normalized,
+    )
+  ) {
+    return { categoryId: null, categoryName: first.categoryName }
+  }
+  return null
+}
+
 function buildSpecRows(ads: AdDetail[], locale: Locale): CompareRow[] {
   const maps = ads.map((ad) => {
     const pills = presentSpecs(ad.specs, locale)
-    const map = new Map<string, { text: string; label: string; icon: SpecIconName }>()
+    const map = new Map<
+      string,
+      { text: string; label: string; icon: SpecIconName; descriptor: string }
+    >()
     for (const pill of pills) {
       const key = normalizeValue(pill.label)
-      if (!map.has(key)) map.set(key, { text: pill.text, label: pill.label, icon: pill.icon })
+      if (!map.has(key)) {
+        map.set(key, {
+          text: pill.text,
+          label: pill.label,
+          icon: pill.icon,
+          descriptor: pill.descriptor,
+        })
+      }
     }
     return map
   })
   const order: string[] = []
-  const meta = new Map<string, { label: string; icon: SpecIconName }>()
+  const meta = new Map<string, { label: string; icon: SpecIconName; descriptor: string }>()
   for (const map of maps) {
     for (const [key, entry] of map) {
       if (meta.has(key)) continue
-      meta.set(key, { label: entry.label, icon: entry.icon })
+      meta.set(key, {
+        label: entry.label,
+        icon: entry.icon,
+        descriptor: entry.descriptor,
+      })
       order.push(key)
     }
   }
-  return order.map((key) => {
+  const category = sharedCategoryFor(ads)
+  let orderedKeys = order
+  if (category) {
+    const fullPriority = fullPriorityForFamily(
+      specFamilyFor(category.categoryId, category.categoryName),
+    )
+    const ranks = new Map(fullPriority.map((descriptor, index) => [descriptor, index]))
+    orderedKeys = order
+      .map((key, index) => ({
+        key,
+        index,
+        rank: ranks.get(meta.get(key)?.descriptor ?? 'generic') ?? fullPriority.length,
+      }))
+      .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
+      .map((entry) => entry.key)
+  }
+  return orderedKeys.map((key) => {
     const label = meta.get(key)
     const cells = maps.map((map) => map.get(key)?.text ?? null)
     return makeRow(

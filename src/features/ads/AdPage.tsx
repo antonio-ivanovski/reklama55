@@ -4,18 +4,13 @@ import {
   Banknote,
   Building2,
   CalendarDays,
-  CheckCircle2,
   ChevronRight,
   Clapperboard,
   FileText,
-  Flag,
   HandCoins,
-  Images,
   ListChecks,
-  Map,
   MapPin,
   Ruler,
-  ShieldCheck,
   Sparkles,
   Tag,
 } from 'lucide-react'
@@ -36,7 +31,7 @@ import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider
 import { categoryOptionLabel } from '#/lib/categories'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdDetail, AdSummary, Category, Locale } from '#/lib/domain'
-import { formatDate, formatDateTime, formatNumber } from '#/lib/format'
+import { formatDateTime } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import { formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
 
@@ -202,11 +197,23 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
             </h1>
 
             <div className="text-muted mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold">
-              {ad.locationText && (
-                <span className="inline-flex items-center gap-1.5">
+              {mapUrl ? (
+                <a
+                  href={mapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-ink inline-flex items-center gap-1.5 underline underline-offset-4 transition-colors"
+                >
                   <MapPin aria-hidden="true" className="text-cobalt size-4" />
-                  {ad.locationText}
-                </span>
+                  {ad.locationText?.trim() || (locale === 'mk' ? 'Отвори на карта' : 'Open on map')}
+                </a>
+              ) : (
+                ad.locationText && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin aria-hidden="true" className="text-cobalt size-4" />
+                    {ad.locationText}
+                  </span>
+                )
               )}
               {ad.publishedAt && (
                 <span className="inline-flex items-center gap-1.5">
@@ -283,51 +290,37 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
               categoryName={ad.categoryName}
             />
 
-            {ad.description && (
+            {(ad.specs.length > 0 || Boolean(ad.description)) && (
               <section className="rounded-card border-ink/10 bg-surface shadow-card border p-5 sm:p-7">
-                <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
-                  <FileText aria-hidden="true" className="text-cobalt size-5 shrink-0" />
-                  {t(locale, 'ad.description')}
-                </h2>
-                <p className="text-ink/85 mt-4 text-[15px] leading-[1.75] whitespace-pre-line">
-                  {ad.description}
-                </p>
+                {ad.specs.length > 0 && (
+                  <>
+                    <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+                      <ListChecks aria-hidden="true" className="text-cobalt size-5 shrink-0" />
+                      {t(locale, 'ad.specs')}
+                    </h2>
+                    <SpecGrid
+                      specs={ad.specs}
+                      locale={locale}
+                      categoryId={ad.categoryId}
+                      categoryName={ad.categoryName}
+                    />
+                  </>
+                )}
+                {ad.description && (
+                  <div
+                    className={ad.specs.length > 0 ? 'border-ink/10 mt-3 border-t pt-5' : undefined}
+                  >
+                    <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+                      <FileText aria-hidden="true" className="text-cobalt size-5 shrink-0" />
+                      {t(locale, 'ad.description')}
+                    </h2>
+                    <p className="text-ink/85 mt-4 text-[15px] leading-[1.75] wrap-anywhere whitespace-pre-line">
+                      {ad.description}
+                    </p>
+                  </div>
+                )}
               </section>
             )}
-
-            {ad.specs.length > 0 && (
-              <section className="rounded-card border-ink/10 bg-surface shadow-card border p-5 sm:p-7">
-                <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
-                  <ListChecks aria-hidden="true" className="text-cobalt size-5 shrink-0" />
-                  {t(locale, 'ad.specs')}
-                </h2>
-                <SpecGrid
-                  specs={ad.specs}
-                  locale={locale}
-                  categoryId={ad.categoryId}
-                  categoryName={ad.categoryName}
-                />
-              </section>
-            )}
-
-            <section className="rounded-card border-ink/10 bg-surface shadow-card border p-5 sm:p-7">
-              <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
-                <MapPin aria-hidden="true" className="text-cobalt size-5" />
-                {t(locale, 'ad.location')}
-              </h2>
-              <p className="text-ink mt-3 text-[15px] font-semibold">{ad.locationText ?? '—'}</p>
-              {mapUrl && (
-                <a
-                  href={mapUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="border-line bg-surface text-ink hover:border-ink mt-4 inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors"
-                >
-                  <Map aria-hidden="true" className="size-4 shrink-0" />
-                  {locale === 'mk' ? 'Отвори на карта' : 'Open on map'}
-                </a>
-              )}
-            </section>
           </div>
 
           <aside className="flex flex-col gap-5 lg:sticky lg:top-24">
@@ -341,47 +334,7 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
               onRevealEmail={revealEmail}
             />
 
-            <section className="rounded-card border-ink bg-peachblock/65 border-2 p-5">
-              <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-[-0.01em]">
-                <ShieldCheck aria-hidden="true" className="size-4" />
-                {t(locale, 'ad.safety.title')}
-              </h2>
-              <p className="text-ink/80 mt-2 text-[13px] leading-relaxed">
-                {t(locale, 'ad.safety.body')}
-              </p>
-              <a
-                href={ad.originalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-ink hover:text-cobalt mt-3 inline-flex items-center gap-1.5 text-[13px] font-bold underline underline-offset-2"
-              >
-                <Flag aria-hidden="true" className="size-3.5 shrink-0" />
-                {locale === 'mk' ? 'Пријави оглас на изворот' : 'Report listing at source'}
-              </a>
-            </section>
-
             <PriceContextCard adId={ad.id} locale={locale} />
-
-            <dl className="rounded-card border-ink/10 bg-surface shadow-card grid grid-cols-2 gap-3 border p-5 text-sm">
-              <div>
-                <dt className="text-muted flex items-center gap-1.5 text-xs font-semibold">
-                  <CheckCircle2 aria-hidden="true" className="text-success size-3.5" />
-                  {t(locale, 'ad.posted')}
-                </dt>
-                <dd className="text-ink mt-1 font-bold">
-                  {ad.publishedAt ? formatDate(ad.publishedAt, locale) : '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted inline-flex items-center gap-1.5 text-xs font-semibold">
-                  <Images aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
-                  {t(locale, 'ad.images')}
-                </dt>
-                <dd className="text-ink mt-1 font-bold tabular-nums">
-                  {formatNumber(ad.images.length, locale)}
-                </dd>
-              </div>
-            </dl>
           </aside>
         </div>
 

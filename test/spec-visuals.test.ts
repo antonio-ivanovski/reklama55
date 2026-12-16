@@ -47,6 +47,7 @@ describe('specFamilyFor', () => {
     expect(specFamilyFor(999999, 'Непозната категорија')).toBe('generic')
     expect(specFamilyFor(999998, 'Куќи и вили')).toBe('property-house')
     expect(specFamilyFor(999997, 'Лаптопи')).toBe('computers')
+    expect(specFamilyFor(999996, 'Останато')).toBe('generic')
   })
 })
 
@@ -139,6 +140,21 @@ describe('buildSpecView', () => {
       'doors',
       'drivetrain',
       'emission',
+    ])
+    expect(view.fullTokens.map((token) => token.descriptor)).toEqual([
+      'brand',
+      'model',
+      'year',
+      'mileage',
+      'body',
+      'fuel',
+      'transmission',
+      'power',
+      'emission',
+      'registration',
+      'color',
+      'doors',
+      'drivetrain',
     ])
     const [body, year, mileage, fuel, transmission, , registration, color, , drivetrain] =
       view.tokens
@@ -366,5 +382,226 @@ describe('buildSpecView', () => {
       visual: { kind: 'glyph', slug: 'fuel-electric' },
       frame: 'plain',
     })
+  })
+})
+
+describe('full spec priority', () => {
+  const locales = ['mk', 'en'] as const
+
+  test('orders cars by identity and key facts with both registration fields and stable unknowns', () => {
+    const specs = [
+      spec(1, 'Боја', 'Црна'),
+      spec(2, 'Регистрирана до', '08.2026'),
+      spec(3, 'Непознато второ', 'Вредност 2'),
+      spec(4, 'Емисија', 'Еуро 6'),
+      spec(5, 'Сила на мотор', '110 kW'),
+      spec(6, 'Модел', 'Golf 7'),
+      spec(7, 'Каросерија', 'Караван'),
+      spec(8, 'Гориво', 'Дизел'),
+      spec(9, 'Менувач', 'Автоматски'),
+      spec(10, 'Мотор', '2.0 TDI'),
+      spec(11, 'Регистрација', 'Регистрирана'),
+      spec(12, 'Бренд', 'VW Volkswagen'),
+      spec(13, 'Година', '2015'),
+      spec(14, 'Километри', '138000'),
+      spec(15, 'Непознато прво', 'Вредност 1'),
+    ] as const
+    const expected = [
+      'brand',
+      'model',
+      'year',
+      'mileage',
+      'body',
+      'fuel',
+      'transmission',
+      'power',
+      'engine',
+      'emission',
+      'registration',
+      'registration',
+      'color',
+      'generic',
+      'generic',
+    ]
+    for (const locale of locales) {
+      const tokens = buildSpecTokens(presentSpecs([...specs], locale), 24, 'Автомобили')
+      expect(tokens.map((token) => token.descriptor)).toEqual(expected)
+      expect(tokens.slice(-2).map((token) => token.text)).toEqual(['Вредност 2', 'Вредност 1'])
+    }
+  })
+
+  test('aligns land documentation, appliance capacity/energy and clothing type/size before model', () => {
+    const land = buildSpecTokens(
+      presentSpecs(
+        [
+          spec(1, 'Документ', 'Имотен лист'),
+          spec(2, 'Ориентација', 'Југ'),
+          spec(3, 'Тип на земјиште', 'Градежно'),
+        ],
+        'mk',
+      ),
+      173,
+      'Земјиште',
+    )
+    expect(land.map((token) => token.descriptor)).toEqual(['landType', 'document', 'orientation'])
+
+    const home = buildSpecTokens(
+      presentSpecs(
+        [
+          spec(1, 'Енергетска класа', 'A++'),
+          spec(2, 'Капацитет', '300 l'),
+          spec(3, 'Тип', 'Фрижидер'),
+          spec(4, 'Модел', 'X1'),
+          spec(5, 'Бренд', 'Bosch'),
+        ],
+        'mk',
+      ),
+      189,
+      'Дом и градина',
+    )
+    expect(home.map((token) => token.descriptor)).toEqual([
+      'brand',
+      'model',
+      'type',
+      'volume',
+      'energyClass',
+    ])
+
+    const fashion = buildSpecTokens(
+      presentSpecs(
+        [
+          spec(1, 'Боја', 'Црна'),
+          spec(2, 'Материјал', 'Памук'),
+          spec(3, 'Состојба', 'Нова'),
+          spec(4, 'Модел', 'Air'),
+          spec(5, 'Големина', '42'),
+          spec(6, 'Тип на облека', 'Патики'),
+          spec(7, 'Бренд', 'Nike'),
+        ],
+        'mk',
+      ),
+      397,
+      'Женска облека',
+    )
+    expect(fashion.map((token) => token.descriptor)).toEqual([
+      'brand',
+      'type',
+      'size',
+      'model',
+      'condition',
+      'material',
+      'color',
+    ])
+  })
+
+  test('orders apartments, houses, phones, computers and fashion by their full profiles', () => {
+    const cases: Array<{
+      categoryId: number
+      categoryName: string
+      specs: AdSpec[]
+      expected: string[]
+    }> = [
+      {
+        categoryId: 159,
+        categoryName: 'Станови',
+        specs: [
+          spec(1, 'Паркинг', 'Да'),
+          spec(2, 'Непознато', 'X'),
+          spec(3, 'Греење', 'Парно'),
+          spec(4, 'Соби', '3'),
+          spec(5, 'Состојба', 'Реновиран'),
+          spec(6, 'Квадратура', '78'),
+          spec(7, 'Тип на стан', 'Стан'),
+          spec(8, 'Спрат', '3. спрат'),
+        ],
+        expected: [
+          'houseType',
+          'area',
+          'rooms',
+          'floor',
+          'condition',
+          'heating',
+          'parking',
+          'generic',
+        ],
+      },
+      {
+        categoryId: 158,
+        categoryName: 'Куќи',
+        specs: [
+          spec(1, 'Греење', 'Парно'),
+          spec(2, 'Тип на дом', 'Куќа'),
+          spec(3, 'Соби', '4'),
+          spec(4, 'Непознато', 'Y'),
+          spec(5, 'Состојба', 'Нова'),
+          spec(6, 'Парцела', '500 m²'),
+          spec(7, 'Површина', '180 m²'),
+        ],
+        expected: ['houseType', 'area', 'plot', 'rooms', 'condition', 'heating', 'generic'],
+      },
+      {
+        categoryId: 559,
+        categoryName: 'Мобилни телефони',
+        specs: [
+          spec(1, 'Батерија', '3200 mAh'),
+          spec(2, 'Бренд', 'Apple'),
+          spec(3, 'Големина на екран', '6.1 инчи'),
+          spec(4, 'Меморија', '128 GB'),
+          spec(5, 'Модел', 'iPhone 13'),
+          spec(6, 'РАМ Меморија', '4 GB'),
+          spec(7, 'Состојба', 'Половен'),
+          spec(8, 'Непознато', 'Z'),
+        ],
+        expected: [
+          'brand',
+          'model',
+          'hardDrive',
+          'memory',
+          'condition',
+          'battery',
+          'screen',
+          'generic',
+        ],
+      },
+      {
+        categoryId: 582,
+        categoryName: 'Лаптопи',
+        specs: [
+          spec(1, 'Екран', '15.6 инчи'),
+          spec(2, 'Меморија', '512 GB SSD'),
+          spec(3, 'Процесор', 'Intel i7'),
+          spec(4, 'Графичка', 'RTX 3060'),
+          spec(5, 'Бренд', 'Lenovo'),
+          spec(6, 'РАМ Меморија', '16 GB'),
+          spec(7, 'Модел', 'Legion 5'),
+          spec(8, 'Непознато', 'W'),
+        ],
+        expected: ['brand', 'model', 'cpu', 'gpu', 'memory', 'hardDrive', 'screen', 'generic'],
+      },
+      {
+        categoryId: 397,
+        categoryName: 'Женска облека',
+        specs: [
+          spec(1, 'Боја', 'Црна'),
+          spec(2, 'Материјал', 'Памук'),
+          spec(3, 'Состојба', 'Нова'),
+          spec(4, 'Големина', 'L'),
+          spec(5, 'Тип на облека', 'Маица'),
+          spec(6, 'Бренд', 'Nike'),
+          spec(7, 'Непознато', 'V'),
+        ],
+        expected: ['brand', 'type', 'size', 'condition', 'material', 'color', 'generic'],
+      },
+    ]
+    for (const locale of locales) {
+      for (const entry of cases) {
+        const tokens = buildSpecTokens(
+          presentSpecs(entry.specs, locale),
+          entry.categoryId,
+          entry.categoryName,
+        )
+        expect(tokens.map((token) => token.descriptor)).toEqual(entry.expected)
+      }
+    }
   })
 })

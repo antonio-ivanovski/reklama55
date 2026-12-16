@@ -104,6 +104,7 @@ export function ListingRow({
           <SpecLine
             identity={specView.identity}
             tokens={specView.tokens}
+            fullTokens={specView.fullTokens}
             locale={locale}
             title={ad.title}
             max={4}

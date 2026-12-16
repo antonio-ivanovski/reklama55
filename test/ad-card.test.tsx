@@ -12,7 +12,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { AdCard } from '#/components/AdCard'
-import type { AdImageSet, AdSummary } from '#/lib/domain'
+import type { AdImageSet, AdSummary, RowEnrichment } from '#/lib/domain'
 
 const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
 
@@ -104,7 +104,7 @@ function makeAd(overrides: Partial<AdSummary> = {}): AdSummary {
   }
 }
 
-async function renderAdCard(ad: AdSummary) {
+async function renderAdCard(ad: AdSummary, enrichment?: RowEnrichment | null) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   })
@@ -113,7 +113,7 @@ async function renderAdCard(ad: AdSummary) {
   const adRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/$locale/ad/$adId',
-    component: () => <AdCard ad={ad} locale="mk" />,
+    component: () => <AdCard ad={ad} locale="mk" enrichment={enrichment} />,
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([adRoute]),
@@ -196,5 +196,34 @@ describe('AdCard', () => {
     expect(screen.getByText('Нема слика')).toBeTruthy()
     expect(document.querySelector('.pattern-grid')).toBeNull()
     expect(document.querySelector('img[src^="/illustrations/categories/"]')).not.toBeNull()
+  })
+
+  test('keeps the compact card line and +N count while showing identity in the passport', async () => {
+    const user = userEvent.setup()
+    await renderAdCard(makeAd(), {
+      descriptionExcerpt: null,
+      specs: [
+        { propertyId: 1, label: 'Марка', value: 'VW Volkswagen' },
+        { propertyId: 2, label: 'Модел', value: 'Golf 7' },
+        { propertyId: 3, label: 'Боја', value: 'Црна' },
+        { propertyId: 4, label: 'Година', value: '2015' },
+        { propertyId: 5, label: 'Гориво', value: 'Дизел' },
+        { propertyId: 6, label: 'Менувач', value: 'Автоматски' },
+        { propertyId: 7, label: 'Каросерија', value: 'Караван' },
+      ],
+    })
+
+    await user.click(screen.getByRole('button', { name: '+3' }))
+    const dialog = screen.getByRole('dialog', { name: 'Карактеристики' })
+    expect(Array.from(dialog.querySelectorAll('dt')).map((node) => node.textContent)).toEqual([
+      'Марка',
+      'Модел',
+      'Година',
+      'Каросерија',
+      'Гориво',
+      'Менувач',
+      'Боја',
+    ])
+    expect(dialog.querySelectorAll('[data-spec-cell="passport"]')).toHaveLength(7)
   })
 })

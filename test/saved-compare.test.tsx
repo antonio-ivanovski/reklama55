@@ -16,8 +16,9 @@ import type { ReactElement, ReactNode } from 'react'
 import { CompareButton, SaveButton } from '#/components/AdActions'
 import { CompareTray } from '#/components/CompareTray'
 import { SaveSearchButton } from '#/components/SaveSearchButton'
+import { ComparePage } from '#/features/compare/ComparePage'
 import { SavedPage } from '#/features/saved/SavedPage'
-import type { AdSummary, Taxonomy } from '#/lib/domain'
+import type { AdDetail, AdSummary, Locale, Taxonomy } from '#/lib/domain'
 import {
   addSavedAd,
   clearAllData,
@@ -114,6 +115,76 @@ async function renderWithRouter(element: ReactNode) {
   })
   await router.load()
   return render(withQuery(<RouterProvider router={router} />))
+}
+
+function makeDetail(id: number, overrides: Partial<AdDetail> = {}): AdDetail {
+  return {
+    ...makeAd(id),
+    images: [],
+    description: '',
+    specs: [],
+    latitude: null,
+    longitude: null,
+    locationText: null,
+    categoryText: null,
+    seller: null,
+    originalUrl: `https://reklama5.mk/ad/${id}`,
+    videoUrl: null,
+    adType: null,
+    ...overrides,
+  }
+}
+
+async function renderComparePage(ads: AdDetail[], locale: Locale = 'mk') {
+  const ids = ads.map((ad) => ad.id)
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  queryClient.setQueryData(['compare', ids.join(',')], { ads })
+  const rootRoute = createRootRoute({ component: () => <Outlet /> })
+  const localeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/$locale',
+    component: () => <Outlet />,
+  })
+  const compareRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/compare',
+    component: () => <ComparePage locale={locale} urlIds={ids} />,
+  })
+  const savedRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/saved',
+    component: () => <div>saved</div>,
+  })
+  const searchRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/search',
+    component: () => <div>search</div>,
+  })
+  const adRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/ad/$adId',
+    component: () => <div>ad</div>,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      localeRoute.addChildren([compareRoute, savedRoute, searchRoute, adRoute]),
+    ]),
+    history: createMemoryHistory({ initialEntries: [`/${locale}/compare`] }),
+  })
+  await router.load()
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+}
+
+function compareRowLabels(): string[] {
+  return screen
+    .getAllByRole('rowheader')
+    .map((header) => header.textContent?.replace(/\s+/g, ' ').trim() ?? '')
 }
 
 beforeEach(async () => {
@@ -248,6 +319,84 @@ describe('CompareTray', () => {
     await user.click(within(region).getByRole('button', { name: 'Исчисти споредба' }))
     expect(getLocalSnapshot().compare).toEqual([])
     expect(screen.queryByRole('region', { name: 'Споредба на огласи' })).toBeNull()
+  })
+})
+
+describe('ComparePage', () => {
+  test('orders the spec union by the shared full profile for same-category ads', async () => {
+    await renderComparePage([
+      makeDetail(601, {
+        specs: [
+          { propertyId: 1, label: 'Боја', value: 'Црна' },
+          { propertyId: 2, label: 'Мистерија 1', value: 'А' },
+          { propertyId: 3, label: 'Година', value: '2018' },
+          { propertyId: 4, label: 'Бренд', value: 'BMW' },
+          { propertyId: 5, label: 'Каросерија', value: 'Седан' },
+        ],
+      }),
+      makeDetail(602, {
+        specs: [
+          { propertyId: 1, label: 'Мистерија 2', value: 'Б' },
+          { propertyId: 2, label: 'Регистрација', value: 'Да' },
+          { propertyId: 3, label: 'Модел', value: '320d' },
+          { propertyId: 4, label: 'Сила на мотор', value: '140 kW' },
+          { propertyId: 5, label: 'Емисија', value: 'Еуро 6' },
+          { propertyId: 6, label: 'Километри', value: '120000' },
+          { propertyId: 7, label: 'Регистрирана до', value: '05.2026' },
+          { propertyId: 8, label: 'Гориво', value: 'Дизел' },
+        ],
+      }),
+    ])
+
+    expect(compareRowLabels()).toEqual([
+      'Цена',
+      'Локација',
+      'Категорија',
+      'Објавено',
+      'Бренд',
+      'Модел',
+      'Година',
+      'Километри',
+      'Каросерија',
+      'Гориво',
+      'Сила на мотор',
+      'Емисија',
+      'Регистрација',
+      'Регистрирана до',
+      'Боја',
+      'Мистерија 1',
+      'Мистерија 2',
+    ])
+  })
+
+  test('keeps fixed rows and first-seen order when category ids conflict with the same name', async () => {
+    await renderComparePage([
+      makeDetail(701, {
+        specs: [
+          { propertyId: 1, label: 'Боја', value: 'Црна' },
+          { propertyId: 2, label: 'Година', value: '2018' },
+        ],
+      }),
+      makeDetail(702, {
+        categoryId: 159,
+        categoryName: 'Автомобили',
+        specs: [
+          { propertyId: 1, label: 'Соби', value: '3' },
+          { propertyId: 2, label: 'Квадратура', value: '78' },
+        ],
+      }),
+    ])
+
+    expect(compareRowLabels()).toEqual([
+      'Цена',
+      'Локација',
+      'Категорија',
+      'Објавено',
+      'Боја',
+      'Година',
+      'Соби',
+      'Квадратура',
+    ])
   })
 })
 
