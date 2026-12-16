@@ -366,6 +366,14 @@ describe('security response headers', () => {
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff')
   })
 
+  test('finalizing a signed unsubscribe page preserves its stricter referrer policy', () => {
+    const response = finalizeWorkerResponse(
+      new Response('', { headers: { 'Referrer-Policy': 'no-referrer' } }),
+      { requestUrl: 'https://reklama55.example/api/notifications/unsubscribe', requestId: 'req' },
+    )
+    expect(response.headers.get('Referrer-Policy')).toBe('no-referrer')
+  })
+
   test('finalizeWorkerResponse adds request id plus security headers', async () => {
     const response = finalizeWorkerResponse(
       new Response('{"ok":true}', {

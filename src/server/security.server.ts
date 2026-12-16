@@ -274,7 +274,11 @@ export function isHtmlResponse(response: Response): boolean {
  */
 export function withSecurityHeaders(response: Response, headers: Record<string, string>): Response {
   const next = new Headers(response.headers)
-  for (const [name, value] of Object.entries(headers)) next.set(name, value)
+  for (const [name, value] of Object.entries(headers)) {
+    // Signed unsubscribe links must not leak into even same-origin referrers.
+    if (name === 'Referrer-Policy' && next.get(name) === 'no-referrer') continue
+    next.set(name, value)
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
