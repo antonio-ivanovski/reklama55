@@ -303,6 +303,110 @@ describe('sanitizeFiltersWithSchema', () => {
     expect(normalizeRangeFilterValue('1.5')).toBe('1,5')
     expect(parseFilterNumber('1,5')).toBe(1.5)
   })
+
+  test('drops dependent values without a surviving valid parent, including base options and chains', () => {
+    const brandModelSchema: FilterSchema = {
+      categoryId: 24,
+      controls: [
+        {
+          kind: 'select',
+          key: 'f32',
+          propertyId: 32,
+          label: 'Модел',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          dependsOn: 'f31',
+          options: [
+            { value: '321', label: '320d', parentValue: '84' },
+            { value: '999', label: 'Заеднички' },
+          ],
+        },
+        {
+          kind: 'select',
+          key: 'f31',
+          propertyId: 31,
+          label: 'Марка',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          options: [
+            { value: '84', label: 'BMW' },
+            { value: '85', label: 'Audi' },
+          ],
+        },
+      ],
+    }
+
+    // An invalid or missing parent cannot keep a dependent base option alive.
+    expect(sanitizeFiltersWithSchema({ f31: 'bogus', f32: '999' }, brandModelSchema)).toEqual({})
+    expect(sanitizeFiltersWithSchema({ f32: '999' }, brandModelSchema)).toEqual({})
+    // A valid parent keeps matching and base dependent options; mismatches drop.
+    expect(sanitizeFiltersWithSchema({ f31: '84', f32: '321' }, brandModelSchema)).toEqual({
+      f31: '84',
+      f32: '321',
+    })
+    expect(sanitizeFiltersWithSchema({ f31: '84', f32: '999' }, brandModelSchema)).toEqual({
+      f31: '84',
+      f32: '999',
+    })
+    expect(sanitizeFiltersWithSchema({ f31: '85', f32: '321' }, brandModelSchema)).toEqual({
+      f31: '85',
+    })
+    expect(sanitizeFiltersWithSchema({ f31: '84', f32: 'missing' }, brandModelSchema)).toEqual({
+      f31: '84',
+    })
+
+    const chainSchema: FilterSchema = {
+      categoryId: 24,
+      controls: [
+        {
+          kind: 'select',
+          key: 'f33',
+          propertyId: 33,
+          label: 'Подмодел',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          dependsOn: 'f32',
+          options: [{ value: '333', label: 'M3', parentValue: '321' }],
+        },
+        {
+          kind: 'select',
+          key: 'f32',
+          propertyId: 32,
+          label: 'Модел',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          dependsOn: 'f31',
+          options: [{ value: '321', label: '320d', parentValue: '84' }],
+        },
+        {
+          kind: 'select',
+          key: 'f31',
+          propertyId: 31,
+          label: 'Марка',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          options: [{ value: '84', label: 'BMW' }],
+        },
+      ],
+    }
+
+    // Invalid root drops the model and its child even when raw filters contain
+    // valid-looking intermediate values, regardless of control order.
+    expect(sanitizeFiltersWithSchema({ f31: 'bad', f32: '321', f33: '333' }, chainSchema)).toEqual(
+      {},
+    )
+    expect(sanitizeFiltersWithSchema({ f32: '321', f33: '333' }, chainSchema)).toEqual({})
+    expect(sanitizeFiltersWithSchema({ f33: '333', f32: '321', f31: '84' }, chainSchema)).toEqual({
+      f31: '84',
+      f32: '321',
+      f33: '333',
+    })
+  })
 })
 
 describe('filter draft helpers', () => {
@@ -310,8 +414,57 @@ describe('filter draft helpers', () => {
     const schema = carSchema()
     const draft = { f31: '84', f32: '321' }
     expect(setDraftFilterValue(draft, schema, 'f31', '84')).toEqual({ f31: '84', f32: '321' })
-    expect(setDraftFilterValue(draft, schema, 'f31', '85')).toEqual({ f31: '85' })
+    expect(setDraftFilterValue(draft, schema, 'f31', '85')).toEqual({
+      f31: '85',
+    })
     expect(setDraftFilterValue(draft, schema, 'f31', '')).toEqual({})
+  })
+
+  test('setDraftFilterValue drops orphan dependents and cascades clearing through chains', () => {
+    const schema: FilterSchema = {
+      categoryId: 24,
+      controls: [
+        {
+          kind: 'select',
+          key: 'f31',
+          propertyId: 31,
+          label: 'Марка',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          options: [{ value: '84', label: 'BMW' }],
+        },
+        {
+          kind: 'select',
+          key: 'f32',
+          propertyId: 32,
+          label: 'Модел',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          dependsOn: 'f31',
+          options: [{ value: '321', label: '320d', parentValue: '84' }],
+        },
+        {
+          kind: 'select',
+          key: 'f33',
+          propertyId: 33,
+          label: 'Подмодел',
+          multiple: false,
+          display: 'chips',
+          group: 'primary',
+          dependsOn: 'f32',
+          options: [{ value: '333', label: 'M3', parentValue: '321' }],
+        },
+      ],
+    }
+    expect(setDraftFilterValue({}, schema, 'f32', '321')).toEqual({})
+    expect(setDraftFilterValue({ f31: '84', f32: '321', f33: '333' }, schema, 'f31', '')).toEqual(
+      {},
+    )
+    expect(setDraftFilterValue({ f31: '84', f32: '321', f33: '333' }, schema, 'f32', '')).toEqual({
+      f31: '84',
+    })
   })
 
   test('composeFilterState keeps sort/view, drops junk, swaps prices and orders ranges', () => {

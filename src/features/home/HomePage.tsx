@@ -44,7 +44,7 @@ const QUICK_SEARCHES = [
     key: 'stan',
     mk: 'Станови во Скопје',
     en: 'Apartments in Skopje',
-    search: { cat: 157, city: 1 },
+    search: { cat: 159, city: 1 },
     icon: Building2,
   },
   { key: 'iphone', mk: 'iPhone', en: 'iPhone', search: { q: 'iphone' }, icon: Smartphone },

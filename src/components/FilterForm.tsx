@@ -1,12 +1,12 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronDown, Info, RotateCcw, SlidersHorizontal } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { FilterIconChip } from '#/components/FilterIcon'
 import { BrandModelField } from '#/components/filters/BrandModelField'
 import { CategoryPicker } from '#/components/filters/CategoryPicker'
 import { FilterControlField } from '#/components/filters/FilterControls'
-import { categoryChildren, rootCities } from '#/lib/categories'
+import { categoryChildren, groupedCities } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
 import {
@@ -16,12 +16,20 @@ import {
   filterControlKey,
   identityControlKeys,
   identityPairForSchema,
+  normalizeRangeFilterValue,
+  parseFilterNumber,
+  parsePriceInput,
   setDraftFilterValue,
   type FilterControl,
   type FilterDraftValues,
   type FilterSchema,
 } from '#/lib/filters'
-import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
+import {
+  buildSearchQueryString,
+  cleanSearchState,
+  extractFilters,
+  type SearchUrlState,
+} from '#/lib/search-params'
 
 interface FilterFormProps {
   locale: Locale
@@ -48,6 +56,71 @@ function controlForChange(controls: FilterControl[], key: string): FilterControl
         : control.key === key,
     ) ?? null
   )
+}
+
+/**
+ * When live sanitization swapped inverted bounds in the URL, mirror those
+ * swapped values back into the visible draft. Verification against the latest
+ * draft prevents stale navigations from clobbering active typing.
+ */
+function reconcileSwappedDraft(
+  draft: FilterDraftValues,
+  state: SearchUrlState,
+  schema: FilterSchema | null,
+): FilterDraftValues | null {
+  let next = draft
+  let changed = false
+  const stateFilters = extractFilters(state)
+
+  const priceFrom = parsePriceInput(draft.priceFrom)
+  const priceTo = parsePriceInput(draft.priceTo)
+  if (
+    priceFrom !== null &&
+    priceTo !== null &&
+    priceFrom > priceTo &&
+    state.priceFrom === priceTo &&
+    state.priceTo === priceFrom
+  ) {
+    const nextFrom = String(priceTo)
+    const nextTo = String(priceFrom)
+    if (draft.priceFrom !== nextFrom || draft.priceTo !== nextTo) {
+      next = { ...next, priceFrom: nextFrom, priceTo: nextTo }
+      changed = true
+    }
+  }
+
+  for (const control of schema?.controls ?? []) {
+    if (control.kind !== 'range') continue
+    const normalizedFrom = normalizeRangeFilterValue(draft.filters[control.fromKey])
+    const normalizedTo = normalizeRangeFilterValue(draft.filters[control.toKey])
+    if (normalizedFrom === null || normalizedTo === null) continue
+    const fromNumber = parseFilterNumber(normalizedFrom)
+    const toNumber = parseFilterNumber(normalizedTo)
+    if (fromNumber === null || toNumber === null || fromNumber <= toNumber) continue
+    if (
+      stateFilters[control.fromKey] !== normalizedTo ||
+      stateFilters[control.toKey] !== normalizedFrom
+    ) {
+      continue
+    }
+    if (
+      draft.filters[control.fromKey] === normalizedTo &&
+      draft.filters[control.toKey] === normalizedFrom
+    ) {
+      continue
+    }
+    next = {
+      ...next,
+      filters: {
+        ...next.filters,
+        [control.fromKey]: normalizedTo,
+        [control.toKey]: normalizedFrom,
+      },
+    }
+    changed = true
+  }
+
+  return changed ? next : null
 }
 
 export function FilterForm({
@@ -120,11 +193,11 @@ export function FilterForm({
   const activeMoreCount = moreControls.filter((control) =>
     hasFilterValue(control, draft.filters),
   ).length
-  const cities = rootCities(taxonomy)
+  const cities = groupedCities(taxonomy)
 
   // Sync the local draft when the URL changes externally (chip removal, back/forward,
   // category change, reset). Local live navigations are recognised by their key so
-  // typing and focus stay untouched.
+  // typing and focus stay untouched, except swapped bounds that must mirror sanitized URL.
   useEffect(() => {
     if (!isDesktop) return
     if (stateKey === lastStateKeyRef.current) return
@@ -132,10 +205,20 @@ export function FilterForm({
     if (optimisticKeyRef.current === stateKey) {
       optimisticKeyRef.current = null
       pendingKeysRef.current.delete(stateKey)
+      const reconciled = reconcileSwappedDraft(draftRef.current, state, schemaRef.current)
+      if (reconciled) {
+        draftRef.current = reconciled
+        setDraft(reconciled)
+      }
       return
     }
     if (pendingKeysRef.current.has(stateKey)) {
       pendingKeysRef.current.delete(stateKey)
+      const reconciled = reconcileSwappedDraft(draftRef.current, state, schemaRef.current)
+      if (reconciled) {
+        draftRef.current = reconciled
+        setDraft(reconciled)
+      }
       return
     }
     pendingKeysRef.current.clear()
@@ -450,11 +533,24 @@ export function FilterForm({
             <option value="">
               {locale === 'mk' ? 'Цела Македонија' : 'All of North Macedonia'}
             </option>
-            {cities.map((city) => (
-              <option key={city.id} value={String(city.id)}>
-                {city.name}
-              </option>
-            ))}
+            {cities.map(({ root, children }) =>
+              children.length === 0 ? (
+                <option key={root.id} value={String(root.id)}>
+                  {root.name}
+                </option>
+              ) : (
+                <Fragment key={root.id}>
+                  <option value={String(root.id)}>{root.name}</option>
+                  <optgroup label={root.name}>
+                    {children.map((child) => (
+                      <option key={child.id} value={String(child.id)}>
+                        {child.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                </Fragment>
+              ),
+            )}
           </select>
           <ChevronDown
             aria-hidden="true"

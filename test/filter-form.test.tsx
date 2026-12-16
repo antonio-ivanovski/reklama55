@@ -25,7 +25,21 @@ const categories: Category[] = [
   { id: 23, parentId: 1, title: 'Мотоцикли', rank: 2, level: 2, hasChildren: false },
 ]
 
-const taxonomy: Taxonomy = { categories, cities: [] }
+const taxonomy: Taxonomy = {
+  categories,
+  cities: [
+    { id: 1, parentId: null, name: 'Скопје', latitude: null, longitude: null, hasChildren: true },
+  ],
+}
+
+const cityTaxonomy: Taxonomy = {
+  categories,
+  cities: [
+    { id: 1, parentId: null, name: 'Скопје', latitude: null, longitude: null, hasChildren: true },
+    { id: 100, parentId: 1, name: 'Центар', latitude: null, longitude: null, hasChildren: false },
+    { id: 2, parentId: null, name: 'Битола', latitude: null, longitude: null, hasChildren: false },
+  ],
+}
 
 const carSchema: FilterSchema = {
   categoryId: 24,
@@ -93,6 +107,10 @@ function parseFlatSearch(searchStr: string): Record<string, unknown> {
   return result
 }
 
+function inputValue(input: HTMLElement): string {
+  return (input as unknown as { value: string }).value
+}
+
 function stringifyFlatSearch(search: Record<string, unknown>): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(search)) {
@@ -107,10 +125,12 @@ async function renderFilterForm({
   variant = 'desktop',
   initialEntry = '/mk/search?cat=24',
   schema = carSchema,
+  taxonomyOverride = taxonomy,
 }: {
   variant?: 'desktop' | 'sheet'
   initialEntry?: string
   schema?: FilterSchema
+  taxonomyOverride?: Taxonomy
 } = {}) {
   function Harness() {
     const search = searchRoute.useSearch() as SearchUrlState
@@ -124,7 +144,7 @@ async function renderFilterForm({
         </Link>
         <FilterForm
           locale="mk"
-          taxonomy={taxonomy}
+          taxonomy={taxonomyOverride}
           state={search}
           schema={schema}
           idPrefix={variant}
@@ -337,6 +357,131 @@ describe('FilterForm live desktop behavior', () => {
       expect(currentState()).toContain('f32=321')
     })
     expect(screen.getByTestId('applied').textContent).toBe('1')
+  })
+
+  test('syncs swapped price bounds into the visible inputs after live sanitization', async () => {
+    const user = userEvent.setup()
+    await renderFilterForm()
+
+    const priceFrom = document.querySelector<HTMLInputElement>('input[name="priceFrom"]')
+    const priceTo = document.querySelector<HTMLInputElement>('input[name="priceTo"]')
+    if (!priceFrom || !priceTo) throw new Error('missing price inputs')
+    await user.type(priceFrom, '10000')
+    await user.type(priceTo, '5000')
+
+    await waitFor(
+      () => {
+        expect(currentState()).toContain('priceFrom=5000')
+        expect(currentState()).toContain('priceTo=10000')
+      },
+      { timeout: 2000 },
+    )
+    await waitFor(() => {
+      expect(priceFrom.value).toBe('5000')
+      expect(priceTo.value).toBe('10000')
+    })
+    expect(document.activeElement).toBe(priceTo)
+  })
+
+  test('syncs swapped range bounds into the visible range inputs', async () => {
+    const user = userEvent.setup()
+    const rangeSchema: FilterSchema = {
+      categoryId: 24,
+      controls: [
+        {
+          kind: 'range',
+          fromKey: 'f33_from',
+          toKey: 'f33_to',
+          propertyId: 33,
+          label: 'Година',
+          labelEn: 'Year',
+          presets: [],
+          group: 'primary',
+        },
+      ],
+    }
+    await renderFilterForm({ schema: rangeSchema })
+
+    const fromInput = screen.getByLabelText(/Година.*Од/)
+    const toInput = screen.getByLabelText(/Година.*До/)
+    await user.type(fromInput, '2020')
+    await user.type(toInput, '2010')
+
+    await waitFor(
+      () => {
+        expect(currentState()).toContain('f33_from=2010')
+        expect(currentState()).toContain('f33_to=2020')
+      },
+      { timeout: 2000 },
+    )
+    await waitFor(() => {
+      expect(inputValue(fromInput)).toBe('2010')
+      expect(inputValue(toInput)).toBe('2020')
+    })
+    expect(document.activeElement).toBe(toInput)
+  })
+
+  test('preserves and allows selecting an active child municipality', async () => {
+    const user = userEvent.setup()
+    await renderFilterForm({
+      initialEntry: '/mk/search?cat=24&city=100',
+      taxonomyOverride: cityTaxonomy,
+    })
+
+    const citySelect = screen.getByLabelText('Локација')
+    const selectValue = () => (citySelect as unknown as { value: string }).value
+    const selectOptions = () =>
+      Array.from(
+        (
+          citySelect as unknown as {
+            options: ArrayLike<{ value: string; textContent: string | null }>
+          }
+        ).options,
+      )
+    expect(selectValue()).toBe('100')
+    const childOption = selectOptions().find((option) => option.value === '100')
+    expect(childOption?.textContent).toBe('Центар')
+    expect(
+      citySelect.querySelector('optgroup[label="Скопје"] option[value="100"]')?.textContent,
+    ).toBe('Центар')
+
+    await user.type(screen.getByLabelText('Клучен збор'), 'x')
+    await waitFor(
+      () => {
+        expect(currentState()).toContain('q=x')
+      },
+      { timeout: 1500 },
+    )
+    expect(currentState()).toContain('city=100')
+    expect(selectValue()).toBe('100')
+
+    await user.selectOptions(citySelect, '2')
+    await waitFor(() => expect(currentState()).toContain('city=2'))
+    await user.selectOptions(citySelect, '100')
+    await waitFor(() => expect(selectValue()).toBe('100'))
+    expect(currentState()).toContain('city=100')
+  })
+
+  test('category changes clear property filters and page while keeping common options', async () => {
+    const user = userEvent.setup()
+    await renderFilterForm({
+      initialEntry: '/mk/search?cat=24&q=bmw&city=1&priceFrom=1000&page=2&f31=84&f32=321&f38=311',
+    })
+
+    await user.click(screen.getByRole('button', { name: /Автомобили/ }))
+    const listbox = await screen.findByRole('listbox', { name: 'Категории' })
+    await user.click(within(listbox).getByRole('option', { name: 'Мотоцикли' }))
+
+    await waitFor(() => {
+      expect(currentState()).toContain('cat=23')
+    })
+    expect(currentState()).toContain('q=bmw')
+    expect(currentState()).toContain('city=1')
+    expect(currentState()).toContain('priceFrom=1000')
+    expect(currentState()).not.toContain('f31=')
+    expect(currentState()).not.toContain('f32=')
+    expect(currentState()).not.toContain('f38=')
+    expect(currentState()).not.toContain('page=')
   })
 })
 

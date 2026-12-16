@@ -362,25 +362,32 @@ function SearchableCombobox({
 
 function ChipsSelect({
   control,
+  options,
   value,
   locale,
   idPrefix,
+  disabled = false,
   onChange,
 }: {
   control: SelectFilterControl
+  options: FilterOption[]
   value: string
   locale: Locale
   idPrefix: string
+  disabled?: boolean
   onChange: (value: string) => void
 }) {
   const anyLabel = locale === 'mk' ? 'Сите' : 'All'
   const groupName = `${idPrefix}-${control.key}`
   const chipClass = (selected: boolean) =>
     cn(
-      'focus-within:ring-cobalt/40 inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] font-semibold transition-colors focus-within:ring-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
+      'focus-within:ring-cobalt/40 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] font-semibold transition-colors focus-within:ring-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
+      disabled && 'cursor-not-allowed opacity-60',
       selected
         ? 'border-ink bg-ink text-surface'
-        : 'border-line bg-surface text-ink hover:border-ink',
+        : disabled
+          ? 'border-line bg-surface text-ink'
+          : 'border-line bg-surface text-ink hover:border-ink',
     )
 
   return (
@@ -391,12 +398,13 @@ function ChipsSelect({
           name={groupName}
           value=""
           checked={value === ''}
+          disabled={disabled}
           onChange={() => onChange('')}
           className="sr-only"
         />
         {anyLabel}
       </label>
-      {control.options.map((option) => {
+      {options.map((option) => {
         const selected = value === option.value
         const label = filterOptionLabel(option, locale)
         const visual = chipOptionVisual(control, option)
@@ -407,6 +415,7 @@ function ChipsSelect({
               name={groupName}
               value={option.value}
               checked={selected}
+              disabled={disabled}
               onChange={() => onChange(option.value)}
               className="sr-only"
             />
@@ -552,25 +561,6 @@ export function FilterControlField({
     )
   }
 
-  if (control.kind === 'select' && control.display === 'chips') {
-    return (
-      <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className="text-ink mb-1.5 text-[13px] font-bold">
-          <span className="inline-flex items-center gap-2">
-            <LabelWithIcon control={control} label={label} locale={locale} />
-          </span>
-        </legend>
-        <ChipsSelect
-          control={control}
-          value={values[control.key] ?? ''}
-          locale={locale}
-          idPrefix={idPrefix}
-          onChange={(value) => onChange(control.key, value)}
-        />
-      </fieldset>
-    )
-  }
-
   if (control.kind === 'select') {
     const parentValue = control.dependsOn ? (values[control.dependsOn] ?? '') : ''
     const parentControl = control.dependsOn
@@ -581,14 +571,46 @@ export function FilterControlField({
       : locale === 'mk'
         ? 'претходниот филтер'
         : 'the previous filter'
-    const disabled = Boolean(control.dependsOn && !parentValue)
+    const parentValid =
+      Boolean(parentValue) &&
+      (parentControl?.kind !== 'select' ||
+        parentControl.options.some((option) => option.value === parentValue))
+    const disabled = Boolean(control.dependsOn && !parentValid)
     const options = disabled
-      ? control.options
+      ? []
       : control.dependsOn
         ? control.options.filter(
             (option) => !option.parentValue || option.parentValue === parentValue,
           )
         : control.options
+    const disabledHint = disabled
+      ? locale === 'mk'
+        ? `Прво избери ${parentLabel}`
+        : `Choose ${parentLabel} first`
+      : undefined
+
+    if (control.display === 'chips') {
+      return (
+        <fieldset className="m-0 min-w-0 border-0 p-0">
+          <legend className="text-ink mb-1.5 text-[13px] font-bold">
+            <span className="inline-flex items-center gap-2">
+              <LabelWithIcon control={control} label={label} locale={locale} />
+            </span>
+          </legend>
+          <ChipsSelect
+            control={control}
+            options={options}
+            value={values[control.key] ?? ''}
+            locale={locale}
+            idPrefix={idPrefix}
+            disabled={disabled}
+            onChange={(value) => onChange(control.key, value)}
+          />
+          {disabledHint && <p className="text-muted mt-1.5 text-xs font-medium">{disabledHint}</p>}
+        </fieldset>
+      )
+    }
+
     return (
       <div className="flex flex-col gap-1.5">
         <label
@@ -610,13 +632,7 @@ export function FilterControlField({
               : undefined
           }
           disabled={disabled}
-          disabledHint={
-            disabled
-              ? locale === 'mk'
-                ? `Прво избери ${parentLabel}`
-                : `Choose ${parentLabel} first`
-              : undefined
-          }
+          disabledHint={disabledHint}
         />
       </div>
     )

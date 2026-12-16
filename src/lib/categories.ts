@@ -17,6 +17,40 @@ export function rootCities(taxonomy: Taxonomy): City[] {
     })
 }
 
+export interface CityGroup {
+  root: City
+  children: City[]
+}
+
+/** Root cities ordered for selectors, with child municipalities grouped under their root. */
+export function groupedCities(taxonomy: Taxonomy): CityGroup[] {
+  const roots = rootCities(taxonomy)
+  const rootIds = new Set(roots.map((city) => city.id))
+  const byId = new Map(taxonomy.cities.map((city) => [city.id, city]))
+  const childrenByRoot = new Map<number, City[]>()
+
+  for (const city of taxonomy.cities) {
+    if (city.parentId === null || rootIds.has(city.id)) continue
+    let current: City | undefined = city
+    let guard = 0
+    while (current && current.parentId != null && guard < 10) {
+      current = byId.get(current.parentId)
+      guard += 1
+    }
+    if (!current || current.parentId !== null || !rootIds.has(current.id)) continue
+    const children = childrenByRoot.get(current.id) ?? []
+    children.push(city)
+    childrenByRoot.set(current.id, children)
+  }
+
+  return roots.map((root) => ({
+    root,
+    children: (childrenByRoot.get(root.id) ?? []).toSorted(
+      (a, b) => a.name.localeCompare(b.name, 'mk') || a.id - b.id,
+    ),
+  }))
+}
+
 export function categoryOptionLabel(
   locale: Locale,
   category: { id: number; title: string },

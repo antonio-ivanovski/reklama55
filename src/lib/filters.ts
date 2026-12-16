@@ -451,6 +451,7 @@ export function parseFilterNumber(raw: string | null | undefined): number | null
 /**
  * Validates URL/draft property filters against the active schema: drops unknown
  * keys, invalid options, stale dependent values and orders range endpoints.
+ * Dependents only survive when their parent survives as a valid option.
  */
 export function sanitizeFiltersWithSchema(
   filters: Record<string, string>,
@@ -458,19 +459,14 @@ export function sanitizeFiltersWithSchema(
 ): Record<string, string> {
   if (!schema || schema.controls.length === 0) return {}
   const clean: Record<string, string> = {}
+  const selects: SelectFilterControl[] = []
+
   for (const control of schema.controls) {
     if (control.kind === 'select') {
-      const value = filters[control.key]
-      if (!value) continue
-      const option = control.options.find((item) => item.value === value)
-      if (!option) continue
-      if (control.dependsOn) {
-        const parentValue = clean[control.dependsOn] ?? filters[control.dependsOn]
-        if (!parentValue) continue
-        if (option.parentValue && option.parentValue !== parentValue) continue
-      }
-      clean[control.key] = value
-    } else if (control.kind === 'range') {
+      selects.push(control)
+      continue
+    }
+    if (control.kind === 'range') {
       let from = normalizeRangeFilterValue(filters[control.fromKey])
       let to = normalizeRangeFilterValue(filters[control.toKey])
       const fromNumber = from !== null ? parseFilterNumber(from) : null
@@ -489,7 +485,49 @@ export function sanitizeFiltersWithSchema(
       if (value !== null) clean[control.key] = value
     }
   }
-  return clean
+
+  // Resolve selects iteratively until stable so chains resolve regardless of
+  // control order and invalid parents cannot keep dependent orphans alive.
+  const settled = new Set<string>()
+  let progress = true
+  while (progress) {
+    progress = false
+    for (const control of selects) {
+      if (settled.has(control.key)) continue
+      const value = filters[control.key]
+      if (!value) continue
+      const option = control.options.find((item) => item.value === value)
+      if (!option) {
+        settled.add(control.key)
+        continue
+      }
+      if (control.dependsOn) {
+        const parentValue = clean[control.dependsOn]
+        if (!parentValue) continue
+        if (option.parentValue && option.parentValue !== parentValue) {
+          settled.add(control.key)
+          continue
+        }
+      }
+      clean[control.key] = value
+      settled.add(control.key)
+      progress = true
+    }
+  }
+
+  const ordered: Record<string, string> = {}
+  for (const control of schema.controls) {
+    if (control.kind === 'range') {
+      const from = clean[control.fromKey]
+      const to = clean[control.toKey]
+      if (from !== undefined) ordered[control.fromKey] = from
+      if (to !== undefined) ordered[control.toKey] = to
+    } else {
+      const value = clean[control.key]
+      if (value !== undefined) ordered[control.key] = value
+    }
+  }
+  return ordered
 }
 
 export function setDraftFilterValue(
@@ -501,17 +539,25 @@ export function setDraftFilterValue(
   const next = { ...draft }
   if (value) next[key] = value
   else delete next[key]
-  for (const control of schema?.controls ?? []) {
-    if (control.kind !== 'select' || control.dependsOn !== key) continue
-    const dependentValue = next[control.key]
-    if (!dependentValue) continue
-    if (!value) {
-      delete next[control.key]
-      continue
-    }
-    const option = control.options.find((item) => item.value === dependentValue)
-    if (!option || (option.parentValue && option.parentValue !== value)) {
-      delete next[control.key]
+  const controls = schema?.controls ?? []
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const control of controls) {
+      if (control.kind !== 'select' || !control.dependsOn) continue
+      const dependentValue = next[control.key]
+      if (!dependentValue) continue
+      const parentValue = next[control.dependsOn]
+      if (!parentValue) {
+        delete next[control.key]
+        changed = true
+        continue
+      }
+      const option = control.options.find((item) => item.value === dependentValue)
+      if (!option || (option.parentValue && option.parentValue !== parentValue)) {
+        delete next[control.key]
+        changed = true
+      }
     }
   }
   return next
@@ -537,8 +583,22 @@ export function removeFilterFromState(
     deleteKey(control.toKey)
   } else if (control?.kind === 'select') {
     deleteKey(control.key)
-    for (const other of schema?.controls ?? []) {
-      if (other.kind === 'select' && other.dependsOn === control.key) deleteKey(other.key)
+    const removed = new Set<string>([control.key])
+    let changed = true
+    while (changed) {
+      changed = false
+      for (const other of schema?.controls ?? []) {
+        if (
+          other.kind === 'select' &&
+          other.dependsOn &&
+          removed.has(other.dependsOn) &&
+          !removed.has(other.key)
+        ) {
+          deleteKey(other.key)
+          removed.add(other.key)
+          changed = true
+        }
+      }
     }
   } else {
     deleteKey(key)
@@ -604,6 +664,20 @@ export function describeActiveFilters(
       if (!value) continue
       covered.add(control.key)
       const option = control.options.find((item) => item.value === value)
+      if (control.dependsOn) {
+        const parentValue = filters[control.dependsOn]
+        if (!parentValue) continue
+        const parentControl = schema?.controls.find(
+          (item) => item.kind === 'select' && item.key === control.dependsOn,
+        )
+        if (
+          parentControl?.kind === 'select' &&
+          !parentControl.options.some((item) => item.value === parentValue)
+        ) {
+          continue
+        }
+        if (option?.parentValue && option.parentValue !== parentValue) continue
+      }
       const optionLabel = option
         ? filterOptionLabel(option, locale)
         : { text: value, fallback: false }
@@ -666,7 +740,7 @@ export function draftFromState(state: SearchUrlState): FilterDraftValues {
   }
 }
 
-function parsePriceInput(raw: string): number | null {
+export function parsePriceInput(raw: string): number | null {
   const trimmed = raw.trim()
   if (!trimmed || !FILTER_VALUE_PATTERN.test(trimmed) || trimmed.startsWith('-')) return null
   const parsed = parseNumericAmount(trimmed)
