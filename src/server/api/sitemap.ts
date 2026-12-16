@@ -1,6 +1,7 @@
 import { listBrandHubPairs } from '#/lib/brand-hubs'
 import { CURATED_CATEGORIES } from '#/lib/catalog'
 import { listCategoryHubPairs } from '#/lib/category-hubs'
+import { listPriceGuidePairs } from '#/lib/price-guides'
 
 import { SITE_URL } from './meta'
 import { normalizeSiteOrigin } from './origin'
@@ -52,6 +53,10 @@ export async function buildSitemapXml(origin: string = SITE_URL): Promise<string
 
   for (const hub of listBrandHubPairs()) {
     pairs.push({ mk: hub.mk, en: hub.en })
+  }
+
+  for (const guide of listPriceGuidePairs()) {
+    pairs.push({ mk: guide.mk, en: guide.en })
   }
 
   const categoryIds: number[] = KEY_SUBCATEGORY_IDS.filter(

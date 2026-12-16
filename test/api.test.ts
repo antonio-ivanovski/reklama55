@@ -320,9 +320,11 @@ describe('API discovery endpoints', () => {
     expect(xml).not.toContain('https://live.example/mk/compare</loc>')
     expect(xml).not.toContain('https://live.example/mk/account</loc>')
     expect(xml).toContain('https://live.example/mk/agent</loc>')
+    expect(xml).toContain('https://live.example/mk/prices</loc>')
+    expect(xml).toContain('https://live.example/en/prices/bmw-118</loc>')
     const urlCount = xml.match(/<url>/g)?.length ?? 0
     expect(urlCount).toBeGreaterThan(30)
-    // Bounded static set: pages + category hubs + brand hubs + key searches (+ capped cities).
+    // Bounded static set: pages + category hubs + brand hubs + price guides + key searches (+ capped cities).
     expect(urlCount).toBeLessThan(300)
   })
 

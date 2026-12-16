@@ -120,6 +120,9 @@ describe('PriceContextCardContent', () => {
     expect(url.searchParams.get('f33_to')).toBe('2012')
     expect(url.searchParams.get('city')).toBe('1')
     expect(url.searchParams.has('q')).toBe(false)
+
+    const guideLink = screen.getByRole('link', { name: /See prices by year/ })
+    expect(guideLink.getAttribute('href')).toBe('/en/prices/bmw-118')
   })
 
   test('uses model-regression caveat when basis is model-regression', async () => {

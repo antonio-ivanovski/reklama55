@@ -16,6 +16,7 @@ import type { Locale } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import type { AdPriceContext, PricePosition } from '#/lib/price-context'
+import { findPriceGuideForComparable, priceGuidePath } from '#/lib/price-guides'
 import { FILTER_KEY_PATTERN, type SearchUrlState } from '#/lib/search-params'
 import { useLocalDisplayCurrency } from '#/lib/use-local-store'
 import { getPriceContextData } from '#/server/price-context.functions'
@@ -35,6 +36,7 @@ interface PriceContextStrings {
   caveat: string
   modelCaveat: string
   seeSimilar: string
+  seePriceGuide: string
   deferredHint: string
   showEstimate: string
 }
@@ -55,6 +57,7 @@ const STRINGS: Record<Locale, PriceContextStrings> = {
     modelCaveat:
       'Проценка од модел на слични огласи според година, километри или површина. Не е официјална проценка на вредноста.',
     seeSimilar: 'Види слични огласи',
+    seePriceGuide: 'Види цени по години',
     deferredHint: 'Проценката се вчитува кога ќе дојдеш до овој дел.',
     showEstimate: 'Прикажи проценка',
   },
@@ -73,6 +76,7 @@ const STRINGS: Record<Locale, PriceContextStrings> = {
     modelCaveat:
       'Model estimate from comparable listings by year, mileage or area. Not an official valuation.',
     seeSimilar: 'See similar listings',
+    seePriceGuide: 'See prices by year',
     deferredHint: 'The estimate loads when this section comes into view.',
     showEstimate: 'Show estimate',
   },
@@ -169,6 +173,7 @@ export function PriceContextCardContent({
     if (isFilterKey(key)) similarSearch[key] = value
   }
   if (comparable.cityId) similarSearch.city = comparable.cityId
+  const priceGuide = findPriceGuideForComparable(comparable)
 
   return (
     <section
@@ -249,6 +254,16 @@ export function PriceContextCardContent({
         <Search aria-hidden="true" className="size-4 shrink-0" />
         {strings.seeSimilar}
       </Link>
+
+      {priceGuide && (
+        <a
+          href={priceGuidePath(locale, priceGuide.slug)}
+          className="border-line bg-surface text-ink hover:border-ink mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors"
+        >
+          <ChartNoAxesColumnIncreasing aria-hidden="true" className="size-4 shrink-0" />
+          {strings.seePriceGuide}
+        </a>
+      )}
     </section>
   )
 }
