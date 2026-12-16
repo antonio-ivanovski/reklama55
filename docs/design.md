@@ -45,6 +45,13 @@ Use the ink lowercase lettering and cobalt numerals as a single wordmark, or pri
 - Cards are photography-first with one shared overlay system on mobile and desktop: compact promo stamp top-left, grouped Save/price-alert/Compare action pill top-right, compact photo counter bottom-left and the calmer price sticker bottom-right. Desktop grid cards reveal slim subtle carousel arrows on image hover or keyboard focus; touch keeps quiet always-visible arrows. Mobile gets single-column full-width cards and a sticky ad action bar; desktop grids only scale spacing and columns.
 - No purple gradients, no glassmorphism, no generic three-feature marketing row, no dense newspaper columns, no warm cream + serif + terracotta default.
 
+### Open Graph & social cards
+
+- Every page has a self-hosted 1200×630 PNG card generated in the Worker with Satori + `@resvg/resvg-wasm`, using small static Cyrillic+Latin subsets of Unbounded and Onest (self-hosted, no runtime font fetch) and the same ink/cobalt/butter/tone family palette. Shared frame: paper canvas, white surface, 3px ink border, hard offset shadow, wordmark left and locale pill right.
+- Static section cards (home, search, assistant, playground, saved, compare, account, post, edit, default), category hub cards, and brand hub cards use short localized labels, truthful copy and category tone poster panels. No invented counts or fake ratings.
+- Ad cards split the frame: right-side allowlisted listing photo with cover crop, left paper panel with category label, sanitized title clamped to three lines, rotated butter price sticker using the listing price (fixed, negotiable or on request), location/date/#id and only truthful status badges. Missing or failed photos use a category-tone poster with the custom 55 sticker and „Нема слика“/“No photo”; never a broken image, raw HTML or seller contact details.
+- Routes: `/og/{locale}/{kind}.png`, `/og/{locale}/c/{slug}.png`, `/og/{locale}/b/{slug}.png`, `/og/{locale}/ad/{id}.png`. Generated cards are edge-cached; render failures serve a prebuilt locale fallback PNG. Cards are public read-only image responses (CORP cross-origin), never API/JSON surfaces or service-worker precache entries.
+
 ## Mobile vs desktop
 
 - Shared tokens and primitives, different compositions: bottom tab bar + bottom sheets + sticky CTA on mobile; persistent search header + filter rail + grid + keyboard shortcuts on desktop.

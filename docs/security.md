@@ -10,11 +10,20 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
 ## Scope and threat model
 
 - **Public read surfaces + same-origin account BFF.** The site and the `/api/v1/*`, `/mcp`,
-  discovery-doc and sitemap endpoints serve normalized public listings and remain read-only (no
-  account or write operations are exposed there). Signed-in account features live behind the
-  same-origin account BFF at `/api/v1/account/*`, which is excluded from wildcard CORS, uses
-  `Cache-Control: no-store`, and requires the `__Host-r5_session` cookie plus CSRF checks for
-  mutations. Visitors can browse, save and compare locally without signing in.
+  discovery-doc, sitemap and `/og/*` endpoints serve normalized public listings or generated
+  Open Graph PNG cards and remain read-only (no account or write operations are exposed there).
+  Signed-in account features live behind the same-origin account BFF at `/api/v1/account/*`,
+  which is excluded from wildcard CORS, uses `Cache-Control: no-store`, and requires the
+  `__Host-r5_session` cookie plus CSRF checks for mutations. Visitors can browse, save and
+  compare locally without signing in.
+- **Open Graph card rendering.** `/og/*` cards are generated server-side with Satori and
+  `@resvg/resvg-wasm` using bundled static font subsets, typed templates and plain-text listing
+  data (no raw HTML or seller contact details). Ad photos are fetched server-side only after HTTPS
+  + `reklama5.mk`/`r5.mk` allowlist validation, with `redirect: 'manual'`, a 1.5 s timeout, a 3 MB
+  cap and JPEG/PNG magic-byte checks; failures render the category-tone no-photo layout or a
+  prebuilt fallback PNG. Invalid routes are closed by strict locale/kind/slug/id parsing before
+  any upstream lookup; generated images are edge-cached and excluded from API rate-limit buckets
+  and service-worker precache.
 - **AI assistant chat (same-origin).** `POST /api/agent/chat` is a same-origin streaming endpoint
   excluded from the public API, wildcard CORS, OpenAPI and MCP. It rejects cross-site
   `Sec-Fetch-Site` and mismatched `Origin` values, validates the request body (96 KB cap, ≤80
@@ -175,7 +184,7 @@ adds `X-Request-Id`. Hono also sets `X-Content-Type-Options: nosniff` on API res
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Same |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | Same |
 | `Cross-Origin-Opener-Policy` | `same-origin` | Same |
-| `Cross-Origin-Resource-Policy` | `same-origin` | Same |
+| `Cross-Origin-Resource-Policy` | `same-origin`; `/og/*` public card responses use `cross-origin` so social crawlers can fetch them | Same |
 | `X-Content-Type-Options` | `nosniff` | Same |
 | `X-Request-Id` | Per-request id (incoming value ignored) | Same |
 
@@ -207,7 +216,9 @@ Public API surfaces and account routes use Cloudflare Workers Rate Limiting conf
   (`login`, `register`, `password`, `write`), with fail-closed binding errors on auth/write
   mutations. Logout is exempt but CSRF-checked.
 - **AI assistant chat:** dedicated `AGENT_RATE_LIMITER`, 20 requests / 60 s per IP, fail-closed on
-  binding errors so a limiter outage cannot become uncapped model spending.
+  binding errors so a limiter outage cannot become uncapped model spending. Public `/og/*` PNG
+  cards are not in an API bucket; they validate routes strictly, edge-cache successful cards and
+  fall back to prebuilt images on render failure.
 
 Limits are approximate and per-colo; they are not a global quota. Exceeding a limit returns HTTP
 429 with `Retry-After: 60` and code `RATE_LIMITED` (MCP returns the HTTP-level error body). The
@@ -253,14 +264,17 @@ site URLs and D1 database ids.
 ## CI/CD
 
 `.github/workflows/ci.yml` runs `verify` (`bun run check`, `bun test`, `bun run build`) on pull
-requests and pushes. On `main` (push or manual dispatch) it builds the Worker with `VITE_SITE_URL`
-from repository variable `SITE_URL`, injects the real D1 database id from repository secret
+requests and pushes. On `main` (push or manual dispatch) it validates that repository variable
+`SITE_URL` is a public HTTPS origin with `scripts/check-site-url.mjs`, builds the Worker with
+`VITE_SITE_URL` from that variable, injects the real D1 database id from repository secret
 `CLOUDFLARE_D1_DATABASE_ID` into the generated `dist/server/wrangler.json`, applies remote D1
 migrations (`wrangler d1 migrations apply reklama55-accounts --remote`) and deploys with
 `wrangler deploy --config dist/server/wrangler.json` using repository secrets
 `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, Containers: Edit, D1: Edit, Account Settings: Read)
-and `CLOUDFLARE_ACCOUNT_ID`. `UPSTREAM_PROXY_TOKEN` and optional `SESSION_ENCRYPTION_KEY` stay
-Cloudflare Worker secrets and are never stored in GitHub. Never echo secrets in workflow steps/logs.
+and `CLOUDFLARE_ACCOUNT_ID`. `/sitemap.xml` and the `Sitemap:` line in `/robots.txt` derive their
+origin from the incoming request host, so sitemap entries always match the sitemap location even
+if `VITE_SITE_URL` differs; canonical/hreflang/OG metadata still depends on the build-time
+`VITE_SITE_URL`, which is why missing or placeholder deploy origins are rejected.
 Local dev needs no Docker (`dev.enable_containers: false`); only deploy builds the container image.
 Apply local migrations with `bun run db:migrate:local` before local account testing.
 

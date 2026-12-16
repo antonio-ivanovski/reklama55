@@ -166,6 +166,8 @@ export interface SecurityHeaderOptions {
   isProduction: boolean
   isHtml?: boolean
   requestUrl?: string
+  /** Public OG image cards must be fetchable by social crawlers. */
+  isOgImage?: boolean
 }
 
 const FULL_CSP_DIRECTIVES = [
@@ -210,6 +212,11 @@ export function isProductionRequestUrl(requestUrl: string | undefined): boolean 
   }
 }
 
+/** Public OG card paths may be embedded/fetched cross-origin by social crawlers. */
+export function isPublicOgImagePath(pathname: string): boolean {
+  return pathname === '/og' || pathname.startsWith('/og/')
+}
+
 /**
  * Pure builder for security headers shared by the Worker entry and tests.
  *
@@ -234,7 +241,7 @@ export function buildSecurityHeaders(options: SecurityHeaderOptions): Record<str
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     'Cross-Origin-Opener-Policy': 'same-origin',
-    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': options.isOgImage ? 'cross-origin' : 'same-origin',
   }
 
   if (!isHtml) {
@@ -306,11 +313,13 @@ export function finalizeWorkerResponse(
   options: FinalizeResponseOptions,
 ): Response {
   const isProduction = options.isProduction ?? isProductionRequestUrl(options.requestUrl)
+  const requestPath = options.requestUrl ? (safeUrl(options.requestUrl)?.pathname ?? '') : ''
   const headers = {
     ...buildSecurityHeaders({
       isProduction,
       isHtml: isHtmlResponse(response),
       requestUrl: options.requestUrl,
+      isOgImage: isPublicOgImagePath(requestPath),
     }),
     'X-Request-Id': options.requestId,
   }

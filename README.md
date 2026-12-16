@@ -74,9 +74,11 @@ bun run db:migrate:local   # apply D1 account-session migrations to local .wrang
 
 ## Configuration
 
-- **Public site origin:** set `VITE_SITE_URL` at build time (for example `https://your-demo.example`).
-  It is used for canonical links, OpenAPI `servers`, sitemap and discovery output. Without it the
-  build uses the reserved placeholder `https://reklama55.example`.
+- **Public site origin:** set `VITE_SITE_URL` at build time (a public HTTPS origin). It is used for
+  canonical links, Open Graph/Twitter URLs, JSON-LD, OpenAPI `servers` and discovery output; without
+  it local/dev builds use the reserved placeholder `https://reklama55.example`. Deploy builds are
+  guarded by `scripts/check-site-url.mjs` and fail if the variable is missing or a placeholder;
+  `/sitemap.xml` and `/robots.txt` derive their origin from the incoming request host.
 - **D1 database id:** `wrangler.jsonc` contains a placeholder `database_id`. For local deploys, fill
   in the id returned by `wrangler d1 create reklama55-accounts` without committing it. The deploy
   workflow injects the real id from the `CLOUDFLARE_D1_DATABASE_ID` secret into the generated
@@ -99,7 +101,9 @@ CI/CD lives in `.github/workflows/ci.yml`:
 
 Repository secrets used by the deploy job: `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit,
 Containers: Edit, D1: Edit, Account Settings: Read), `CLOUDFLARE_ACCOUNT_ID`, and
-`CLOUDFLARE_D1_DATABASE_ID`. A repository variable `SITE_URL` supplies `VITE_SITE_URL` for the build.
+`CLOUDFLARE_D1_DATABASE_ID`. A repository variable `SITE_URL` supplies `VITE_SITE_URL` for the
+build; the deploy job validates it with `scripts/check-site-url.mjs` and fails rather than shipping
+placeholder `.example` canonical/Open Graph URLs.
 
 For a manual local deploy (requires Docker for the container image), create the D1 database, put its
 id in `wrangler.jsonc` locally, set the Worker secrets and run `bun run deploy`:

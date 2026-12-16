@@ -3,6 +3,8 @@ import handler from '@tanstack/react-start/server-entry'
 import { apiApp } from './server/api/app'
 import { deliverAlerts } from './server/notifications/email.server'
 import { monitorAlerts } from './server/notifications/monitor.server'
+import { isOgPath } from './server/og/routes'
+import { handleOgRequest } from './server/og/runtime.server'
 import { finalizeWorkerResponse } from './server/security.server'
 
 export { Reklama5ProxyContainer } from './server/reklama5-proxy.server'
@@ -48,11 +50,18 @@ export default {
     const url = new URL(request.url)
     const requestId = crypto.randomUUID()
     const isApi = isApiPath(url.pathname)
+    const isOg = isOgPath(url.pathname)
 
     let response: Response
     let errorMessage: string | null = null
     try {
-      response = isApi ? await apiApp.fetch(request, env, ctx) : await handler.fetch(request)
+      if (isOg) {
+        response = await handleOgRequest(request, url)
+      } else if (isApi) {
+        response = await apiApp.fetch(request, env, ctx)
+      } else {
+        response = await handler.fetch(request)
+      }
     } catch (error) {
       errorMessage = (error instanceof Error ? error.message : String(error)).slice(
         0,
