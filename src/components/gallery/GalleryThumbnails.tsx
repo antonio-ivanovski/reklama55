@@ -1,12 +1,25 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- thumbnail strip group has no native element equivalent here */
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useSyncExternalStore, type KeyboardEvent } from 'react'
 
 import { cn } from '#/lib/cn'
 import type { AdImageSet, Locale } from '#/lib/domain'
+import { imageSrcSet } from '#/lib/images'
+import { useNearViewport } from '#/lib/use-image-upgrade'
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+const subscribeNoop = () => () => {}
+
+/** False on SSR/hydration, true on the client; avoids hydration mismatches. */
+function useMounted(): boolean {
+  return useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  )
 }
 
 export function GalleryThumbnails({
@@ -18,6 +31,7 @@ export function GalleryThumbnails({
   size = 'md',
   label,
   className,
+  priority = false,
 }: {
   images: AdImageSet[]
   activeIndex: number
@@ -27,8 +41,10 @@ export function GalleryThumbnails({
   size?: 'sm' | 'md'
   label: string
   className?: string
+  priority?: boolean
 }) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const { ref: containerRef, near } = useNearViewport(priority)
+  const mounted = useMounted()
   const total = images.length
 
   useEffect(() => {
@@ -47,7 +63,7 @@ export function GalleryThumbnails({
     } else {
       container.scrollLeft = left
     }
-  }, [activeIndex, total])
+  }, [activeIndex, containerRef, total])
 
   function focusThumb(index: number) {
     const container = containerRef.current
@@ -74,6 +90,7 @@ export function GalleryThumbnails({
 
   const photoLabel = (position: number) =>
     locale === 'mk' ? `Слика ${position}` : `Photo ${position}`
+  const loadImages = mounted && near
 
   return (
     <div
@@ -85,38 +102,43 @@ export function GalleryThumbnails({
         className,
       )}
     >
-      {images.map((image, imageIndex) => (
-        <button
-          key={image.big}
-          type="button"
-          data-gallery-thumb={imageIndex}
-          tabIndex={imageIndex === activeIndex ? 0 : -1}
-          aria-label={photoLabel(imageIndex + 1)}
-          aria-current={imageIndex === activeIndex ? 'true' : undefined}
-          onClick={() => onSelect(imageIndex)}
-          onKeyDown={(event) => handleKeyDown(event, imageIndex)}
-          className={cn(
-            'relative shrink-0 overflow-hidden border-2 transition-[border-color,opacity]',
-            size === 'sm' ? 'h-12 w-16 rounded-lg' : 'h-14 w-20 rounded-xl sm:h-16 sm:w-24',
-            tone === 'dark'
-              ? imageIndex === activeIndex
-                ? 'border-butter opacity-100'
-                : 'border-transparent opacity-60 hover:opacity-100'
-              : imageIndex === activeIndex
-                ? 'border-cobalt opacity-100 ring-2 ring-cobalt/25'
-                : 'border-transparent opacity-70 hover:opacity-100',
-            tone === 'dark' ? 'bg-white/10' : 'bg-ink/5',
-          )}
-        >
-          <img
-            src={image.small}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="size-full object-cover"
-          />
-        </button>
-      ))}
+      {images.map((image, imageIndex) => {
+        const srcSet = imageSrcSet(image)
+        return (
+          <button
+            key={image.big}
+            type="button"
+            data-gallery-thumb={imageIndex}
+            tabIndex={imageIndex === activeIndex ? 0 : -1}
+            aria-label={photoLabel(imageIndex + 1)}
+            aria-current={imageIndex === activeIndex ? 'true' : undefined}
+            onClick={() => onSelect(imageIndex)}
+            onKeyDown={(event) => handleKeyDown(event, imageIndex)}
+            className={cn(
+              'relative shrink-0 overflow-hidden border-2 transition-[border-color,opacity]',
+              size === 'sm' ? 'h-12 w-16 rounded-lg' : 'h-14 w-20 rounded-xl sm:h-16 sm:w-24',
+              tone === 'dark'
+                ? imageIndex === activeIndex
+                  ? 'border-butter opacity-100'
+                  : 'border-transparent opacity-60 hover:opacity-100'
+                : imageIndex === activeIndex
+                  ? 'border-cobalt opacity-100 ring-2 ring-cobalt/25'
+                  : 'border-transparent opacity-70 hover:opacity-100',
+              tone === 'dark' ? 'bg-white/10' : 'bg-ink/5',
+            )}
+          >
+            <img
+              src={loadImages ? image.small : undefined}
+              srcSet={loadImages && srcSet ? srcSet : undefined}
+              sizes={loadImages && srcSet ? (size === 'sm' ? '64px' : '96px') : undefined}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="size-full object-cover"
+            />
+          </button>
+        )
+      })}
     </div>
   )
 }

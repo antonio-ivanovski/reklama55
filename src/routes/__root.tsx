@@ -1,3 +1,5 @@
+import onestCyrillicUrl from '@fontsource-variable/onest/files/onest-cyrillic-wght-normal.woff2?url'
+import onestLatinUrl from '@fontsource-variable/onest/files/onest-latin-wght-normal.woff2?url'
 import { QueryClientProvider } from '@tanstack/react-query'
 import {
   HeadContent,
@@ -39,6 +41,20 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         ...fallback.meta,
       ],
       links: [
+        {
+          rel: 'preload',
+          href: onestCyrillicUrl,
+          as: 'font',
+          type: 'font/woff2',
+          crossOrigin: 'anonymous',
+        },
+        {
+          rel: 'preload',
+          href: onestLatinUrl,
+          as: 'font',
+          type: 'font/woff2',
+          crossOrigin: 'anonymous',
+        },
         { rel: 'stylesheet', href: appCss },
         { rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },

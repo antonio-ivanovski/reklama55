@@ -1,18 +1,19 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, Clock, MapPin, Ruler } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 
 import { AdDiscountBadge, AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { RowGallery } from '#/components/RowGallery'
 import { SpecLine } from '#/components/SpecPills'
 import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
-import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
+import { formatPriceInCurrency } from '#/lib/currency'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 import { formatAdAge } from '#/lib/format'
 import { formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
 import { presentAdSpecs } from '#/lib/spec-presentation'
 import { buildSpecView } from '#/lib/spec-visuals'
+import { useLocalDisplayCurrency } from '#/lib/use-local-store'
 
 interface ListingRowProps {
   ad: AdSummary
@@ -34,17 +35,19 @@ export function ListingRow({
   showCategory = true,
   actions,
 }: ListingRowProps) {
-  const displayCurrency = useDisplayCurrency()
+  const displayCurrency = useLocalDisplayCurrency()
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
   const age = formatAdAge(ad, locale)
   const hasDiscount = ad.price.previousAmount !== null && ad.price.amount !== null
-  const pills = presentAdSpecs(ad, enrichment, locale)
-  const specView = buildSpecView(pills, {
-    categoryId: ad.categoryId,
-    categoryName: ad.categoryName,
-    locale,
-  })
+  const specView = useMemo(() => {
+    const pills = presentAdSpecs({ specs: ad.specs }, enrichment, locale)
+    return buildSpecView(pills, {
+      categoryId: ad.categoryId,
+      categoryName: ad.categoryName,
+      locale,
+    })
+  }, [ad.specs, ad.categoryId, ad.categoryName, enrichment, locale])
   const excerpt = enrichment?.descriptionExcerpt ?? null
   const pricePerSqm = listingPricePerSqm(ad, enrichment?.specs)
   const hasStatusCues = ad.badges.company || ad.badges.isNew || ad.badges.urgent

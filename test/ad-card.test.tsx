@@ -8,7 +8,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { AdCard } from '#/components/AdCard'
@@ -17,6 +17,7 @@ import type { AdImageSet, AdSummary } from '#/lib/domain'
 const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
 
 class MockImage {
+  static created: string[] = []
   decoding = 'auto'
   private currentSrc = ''
   private listeners = new Map<string, Set<() => void>>()
@@ -41,6 +42,7 @@ class MockImage {
   set src(value: string) {
     this.currentSrc = value
     if (value) {
+      MockImage.created.push(value)
       queueMicrotask(() => {
         for (const listener of this.listeners.get('load') ?? []) listener()
       })
@@ -57,6 +59,7 @@ function installMockImage() {
 }
 
 beforeEach(() => {
+  MockImage.created = []
   installMockImage()
 })
 
@@ -125,7 +128,7 @@ async function renderAdCard(ad: AdSummary) {
 }
 
 describe('AdCard', () => {
-  test('shows carousel arrows, navigates photos and upgrades from low-res to full-res', async () => {
+  test('shows carousel arrows and navigates responsive small/medium photos without big preloads', async () => {
     const user = userEvent.setup()
     const ad = makeAd({
       id: 501,
@@ -136,23 +139,22 @@ describe('AdCard', () => {
     await renderAdCard(ad)
 
     expect(screen.getByText('1 / 2')).toBeTruthy()
-    expect(
-      document.querySelector('img[src="https://reklama5.mk/photos/small/a.jpg"]'),
-    ).not.toBeNull()
+    const first = document.querySelector('img[srcset*="/photos/small/a.jpg"]')
+    expect(first).not.toBeNull()
+    expect(first?.getAttribute('srcset')).toContain('/photos/medium/a.jpg')
+    expect(first?.getAttribute('srcset')).not.toContain('/photos/big/')
+    expect(first?.getAttribute('sizes')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'BMW 320d' }).getAttribute('href')).toBe('/mk/ad/501')
 
     await user.click(screen.getByRole('button', { name: 'Следна слика' }))
     expect(screen.getByText('2 / 2')).toBeTruthy()
-    expect(
-      document.querySelector('img[src="https://reklama5.mk/photos/small/b.jpg"]'),
-    ).not.toBeNull()
-
-    await waitFor(() => {
-      expect(
-        document.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]'),
-      ).not.toBeNull()
-    })
-    expect(document.querySelector('img[src="https://reklama5.mk/photos/medium/a.jpg"]')).toBeNull()
+    const second = document.querySelector('img[srcset*="/photos/small/b.jpg"]')
+    expect(second).not.toBeNull()
+    expect(second?.getAttribute('srcset')).toContain('/photos/medium/b.jpg')
+    expect(second?.getAttribute('srcset')).not.toContain('/photos/big/')
+    expect(document.querySelector('img[srcset*="/photos/big/"]')).toBeNull()
+    expect(document.querySelector('img[src*="/photos/big/"]')).toBeNull()
+    expect(MockImage.created).toEqual([])
     expect(screen.queryByRole('button', { name: 'Слика 1' })).toBeNull()
   })
 
@@ -161,9 +163,10 @@ describe('AdCard', () => {
 
     expect(screen.queryByRole('button', { name: 'Следна слика' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Претходна слика' })).toBeNull()
-    expect(
-      document.querySelector('img[src="https://reklama5.mk/photos/small/a.jpg"]'),
-    ).not.toBeNull()
+    const image = document.querySelector('img[srcset*="/photos/small/a.jpg"]')
+    expect(image).not.toBeNull()
+    expect(image?.getAttribute('srcset')).toContain('/photos/medium/a.jpg')
+    expect(image?.getAttribute('srcset')).not.toContain('/photos/big/')
   })
 
   test('keeps card actions grouped and the spec line on a single slot', async () => {

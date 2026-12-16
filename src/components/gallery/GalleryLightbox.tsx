@@ -134,6 +134,7 @@ export function GalleryLightbox({
               tone="dark"
               size="md"
               label={locale === 'mk' ? 'Слики' : 'Photos'}
+              priority
             />
           </div>
         )}

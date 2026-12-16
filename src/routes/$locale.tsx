@@ -1,9 +1,10 @@
 import { Outlet, createFileRoute, notFound, useRouterState } from '@tanstack/react-router'
+import { Suspense, lazy, useSyncExternalStore } from 'react'
 
 import { SiteFooter } from '#/components/SiteFooter'
 import { SiteHeader } from '#/components/SiteHeader'
 import { AccountSavedSync } from '#/features/account/AccountSavedSync'
-import { GlobalAgentTools } from '#/features/agent/GlobalAgentTools'
+import { isWebMcpSupported } from '#/lib/agent/webmcp-env'
 import type { Locale } from '#/lib/domain'
 import { isLocale } from '#/lib/i18n'
 
@@ -13,6 +14,49 @@ export const Route = createFileRoute('/$locale')({
   },
   component: LocaleLayout,
 })
+
+// Keep the global WebMCP tool code out of the route bundle until a browser
+// feature-detects `document.modelContext` after mount.
+const GlobalAgentTools = lazy(() =>
+  import('#/features/agent/GlobalAgentTools').then((module) => ({
+    default: module.GlobalAgentTools,
+  })),
+)
+
+function subscribeWebMcpSupport(onChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  window.addEventListener('focus', onChange)
+  document.addEventListener('visibilitychange', onChange)
+  return () => {
+    window.removeEventListener('focus', onChange)
+    document.removeEventListener('visibilitychange', onChange)
+  }
+}
+
+function getWebMcpSupportSnapshot(): boolean {
+  return isWebMcpSupported()
+}
+
+function getServerWebMcpSupportSnapshot(): boolean {
+  return false
+}
+
+function LazyGlobalAgentTools({ locale }: { locale: Locale }) {
+  // SSR renders nothing; after hydration React checks the client snapshot and
+  // only then starts the dynamic import of the WebMCP tool bundle.
+  const supported = useSyncExternalStore(
+    subscribeWebMcpSupport,
+    getWebMcpSupportSnapshot,
+    getServerWebMcpSupportSnapshot,
+  )
+
+  if (!supported) return null
+  return (
+    <Suspense fallback={null}>
+      <GlobalAgentTools locale={locale} />
+    </Suspense>
+  )
+}
 
 function LocaleLayout() {
   const raw = Route.useParams().locale
@@ -33,7 +77,7 @@ function LocaleLayout() {
         <Outlet />
       </main>
       <SiteFooter locale={locale} />
-      <GlobalAgentTools locale={locale} />
+      <LazyGlobalAgentTools locale={locale} />
     </>
   )
 }

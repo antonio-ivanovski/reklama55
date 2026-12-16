@@ -19,7 +19,7 @@ import {
   toggleSavedAd,
 } from '#/lib/local-store'
 import type { SearchUrlState } from '#/lib/search-params'
-import { useLocalStore } from '#/lib/use-local-store'
+import { useLocalStoreHydrated } from '#/lib/use-local-store'
 import {
   getAdPageData,
   getFilterSchemaData,
@@ -112,11 +112,11 @@ export function GlobalAgentTools({ locale }: { locale: Locale }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const queryClient = useQueryClient()
   const session = useCachedAccountSession()
-  const store = useLocalStore()
+  const hydrated = useLocalStoreHydrated()
   const [hydrationPromise] = useState<Promise<void> | null>(() =>
     typeof window === 'undefined' ? null : ensureLocalStoreHydrated(),
   )
-  useToolsReady(store.hydrated ? null : hydrationPromise)
+  useToolsReady(hydrated ? null : hydrationPromise)
 
   const assertActionAllowed = useCallback(
     (action: GlobalAgentAction) => {
@@ -197,7 +197,7 @@ export function GlobalAgentTools({ locale }: { locale: Locale }) {
 
   const availability = globalAgentToolAvailability({
     pathname,
-    hydrated: store.hydrated,
+    hydrated,
     session,
   })
 

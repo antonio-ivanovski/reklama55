@@ -42,6 +42,7 @@ export function RowGallery({
       priority={priority}
       className={cn('gap-2', className)}
       frameClassName="border-line bg-line aspect-[4/3] rounded-card border overflow-hidden"
+      sizes="(min-width: 1024px) 292px, (min-width: 768px) 232px, calc(100vw - 24px)"
       zoomHint
       zoomHintClassName="right-2 bottom-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
     />

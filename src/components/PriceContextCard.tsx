@@ -12,13 +12,14 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react'
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
-import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
+import { formatPriceInCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import type { ComparableLevel, PricePosition } from '#/lib/price-context'
+import { useLocalDisplayCurrency } from '#/lib/use-local-store'
 import { getPriceContextData } from '#/server/price-context.functions'
 
 interface PriceContextCardProps {
@@ -40,6 +41,8 @@ interface PriceContextStrings {
   position: Record<PricePosition, string>
   caveat: string
   seeSimilar: string
+  deferredHint: string
+  showEstimate: string
 }
 
 const STRINGS: Record<Locale, PriceContextStrings> = {
@@ -65,6 +68,8 @@ const STRINGS: Record<Locale, PriceContextStrings> = {
     },
     caveat: 'Проценка од слични активни огласи. Не е официјална проценка на вредноста.',
     seeSimilar: 'Види слични огласи',
+    deferredHint: 'Проценката се вчитува кога ќе дојдеш до овој дел.',
+    showEstimate: 'Прикажи проценка',
   },
   en: {
     basedOn: (count) => `Based on ${count} similar listings`,
@@ -88,6 +93,8 @@ const STRINGS: Record<Locale, PriceContextStrings> = {
     },
     caveat: 'Estimate from comparable active listings. Not an official valuation.',
     seeSimilar: 'See similar listings',
+    deferredHint: 'The estimate loads when this section comes into view.',
+    showEstimate: 'Show estimate',
   },
 }
 
@@ -108,12 +115,55 @@ function formatContextPrice(value: number, locale: Locale, displayCurrency: 'EUR
   )
 }
 
+/**
+ * SSR-safe one-shot visibility observer. Starts hidden on both server and
+ * hydration so deferred placeholders match, then enables once near the
+ * viewport (or immediately when IntersectionObserver is unavailable).
+ */
+function useNearViewportOnce<T extends HTMLElement>() {
+  const ref = useRef<T | null>(null)
+  const [near, setNear] = useState(false)
+
+  useEffect(() => {
+    if (near) return undefined
+    const node = ref.current
+    if (!node) return undefined
+    if (typeof IntersectionObserver === 'undefined') {
+      const timer = setTimeout(() => {
+        setNear(true)
+      }, 0)
+      return () => clearTimeout(timer)
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setNear(true)
+            observer.disconnect()
+            break
+          }
+        }
+      },
+      { rootMargin: '300px' },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [near])
+
+  return { ref, near }
+}
+
 export function PriceContextCard({ adId, locale }: PriceContextCardProps) {
   const headingId = useId()
-  const displayCurrency = useDisplayCurrency()
+  const displayCurrency = useLocalDisplayCurrency()
+  const { ref: sectionRef, near } = useNearViewportOnce<HTMLElement>()
+  const [requested, setRequested] = useState(false)
+  const active = near || requested
+  const strings = STRINGS[locale]
   const query = useQuery({
     queryKey: ['price-context', adId] as const,
     queryFn: () => getPriceContextData({ data: { id: adId } }),
+    enabled: active,
     staleTime: 10 * 60_000,
     retry: 0,
   })
@@ -130,6 +180,38 @@ export function PriceContextCard({ adId, locale }: PriceContextCardProps) {
     </h2>
   )
 
+  if (!active) {
+    return (
+      <section
+        ref={sectionRef}
+        aria-labelledby={headingId}
+        className="rounded-card border-ink/10 bg-surface shadow-card border p-5"
+      >
+        {heading}
+        <div className="text-muted mt-3 flex min-h-[17rem] flex-col items-center justify-center gap-2.5 text-center">
+          <span
+            aria-hidden="true"
+            className="border-ink/10 bg-canvas text-muted grid size-10 place-items-center rounded-xl border"
+          >
+            <ChartNoAxesColumnIncreasing className="size-5" />
+          </span>
+          <p className="max-w-[15rem] text-xs leading-relaxed font-semibold">
+            {strings.deferredHint}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setRequested(true)
+            }}
+            className="border-line bg-surface text-ink hover:border-ink mt-1 inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-xs font-bold transition-colors"
+          >
+            {strings.showEstimate}
+          </button>
+        </div>
+      </section>
+    )
+  }
+
   if (query.isPending && !query.isError) {
     return (
       <section
@@ -138,7 +220,7 @@ export function PriceContextCard({ adId, locale }: PriceContextCardProps) {
         className="rounded-card border-ink/10 bg-surface shadow-card border p-5"
       >
         {heading}
-        <output aria-live="polite" className="mt-3 block">
+        <output aria-live="polite" className="mt-3 block min-h-[17rem]">
           <p className="text-muted flex items-center gap-2 text-xs font-semibold">
             <span
               aria-hidden="true"
@@ -159,7 +241,6 @@ export function PriceContextCard({ adId, locale }: PriceContextCardProps) {
   const context = query.data?.context
   if (query.isError || !context) return null
 
-  const strings = STRINGS[locale]
   const comparable = context.comparable
   const PositionIcon =
     context.position === 'below' ? TrendingDown : context.position === 'above' ? TrendingUp : Minus

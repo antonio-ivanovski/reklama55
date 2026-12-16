@@ -9,7 +9,7 @@ import { cn } from '#/lib/cn'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
 import { MAX_COMPARE, toggleCompare } from '#/lib/local-store'
-import { useLocalStore } from '#/lib/use-local-store'
+import { useIsAdInCompare, useIsAdSaved, useLocalStoreHydrated } from '#/lib/use-local-store'
 
 export type AdActionVariant = 'row' | 'card' | 'detail' | 'icon'
 
@@ -61,14 +61,14 @@ export function SaveButton({
   showLabel,
   className,
 }: ActionButtonProps) {
-  const store = useLocalStore()
+  const hydrated = useLocalStoreHydrated()
+  const saved = useIsAdSaved(ad.id)
   const actions = useSavedItemActions(locale)
   const anchorRef = useRef<HTMLSpanElement | null>(null)
   const [pending, setPending] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
   const [notice, setNotice] = useState('')
   const [offerOpen, setOfferOpen] = useState(false)
-  const saved = Boolean(store.savedAds[String(ad.id)])
   const withText = showLabel ?? variant === 'detail'
   const isCard = variant === 'card' && !withText
   const text = saved ? t(locale, 'ad.saved') : t(locale, 'ad.save')
@@ -76,7 +76,7 @@ export function SaveButton({
   const addLabel = locale === 'mk' ? 'Зачувај оглас' : 'Save listing'
 
   async function handleClick() {
-    if (!store.hydrated || pending) return
+    if (!hydrated || pending) return
     const wasSaved = saved
     setSyncMessage('')
     setNotice('')
@@ -116,7 +116,7 @@ export function SaveButton({
         aria-expanded={offerOpen}
         aria-label={`${saved ? removeLabel : addLabel}: ${ad.title}`}
         title={syncMessage || text}
-        disabled={!store.hydrated || pending}
+        disabled={!hydrated || pending}
         onClick={() => {
           void handleClick()
         }}
@@ -186,10 +186,10 @@ export function CompareButton({
   showLabel,
   className,
 }: ActionButtonProps) {
-  const store = useLocalStore()
+  const hydrated = useLocalStoreHydrated()
+  const inCompare = useIsAdInCompare(ad.id)
   const [limitHit, setLimitHit] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const inCompare = store.compare.some((entry) => entry.id === ad.id)
   const withText = showLabel ?? variant === 'detail'
   const isCard = variant === 'card' && !withText
   const text = inCompare
@@ -208,7 +208,7 @@ export function CompareButton({
   )
 
   function handleClick() {
-    if (!store.hydrated) return
+    if (!hydrated) return
     const result = toggleCompare(ad)
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current)
@@ -232,7 +232,7 @@ export function CompareButton({
         aria-pressed={inCompare}
         aria-label={`${inCompare ? removeLabel : addLabel}: ${ad.title}`}
         title={text}
-        disabled={!store.hydrated}
+        disabled={!hydrated}
         onClick={handleClick}
         className={cn(
           'inline-flex shrink-0 items-center justify-center rounded-full font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',

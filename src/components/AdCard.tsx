@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Clock, MapPin, Ruler } from 'lucide-react'
+import { useMemo } from 'react'
 
 import { AdActions } from '#/components/AdActions'
 import { AdDiscountBadge, AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
@@ -9,12 +10,13 @@ import { ListingFallback } from '#/components/ListingFallback'
 import { SpecLine } from '#/components/SpecPills'
 import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
-import { useDisplayCurrency } from '#/lib/currency'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 import { formatAdAge } from '#/lib/format'
+import { imageSetFromUrl, imageSrcSet, imageVariantUrl } from '#/lib/images'
 import { discountPercent, formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
 import { presentAdSpecs } from '#/lib/spec-presentation'
 import { buildSpecView } from '#/lib/spec-visuals'
+import { useLocalDisplayCurrency } from '#/lib/use-local-store'
 
 interface AdCardProps {
   ad: AdSummary
@@ -35,7 +37,7 @@ export function AdCard({
   enrichment,
   enrichmentLoading = false,
 }: AdCardProps) {
-  const displayCurrency = useDisplayCurrency()
+  const displayCurrency = useLocalDisplayCurrency()
   const curated = getCuratedCategory(ad.categoryId)
   const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
   const age = formatAdAge(ad, locale)
@@ -43,13 +45,17 @@ export function AdCard({
   const hasDiscount = discount !== null && discount > 0
   const hasStatusCues = ad.badges.company || ad.badges.isNew || ad.badges.urgent
   const pricePerSqm = listingPricePerSqm(ad, enrichment?.specs)
-  const pills = presentAdSpecs({ specs: ad.specs }, enrichment, locale)
-  const specView = buildSpecView(pills, {
-    categoryId: ad.categoryId,
-    categoryName: ad.categoryName,
-    locale,
-  })
+  const specView = useMemo(() => {
+    const pills = presentAdSpecs({ specs: ad.specs }, enrichment, locale)
+    return buildSpecView(pills, {
+      categoryId: ad.categoryId,
+      categoryName: ad.categoryName,
+      locale,
+    })
+  }, [ad.specs, ad.categoryId, ad.categoryName, enrichment, locale])
   const hasSpecs = Boolean(specView.identity) || specView.tokens.length > 0
+  const fallbackImage = ad.images.length === 0 ? imageSetFromUrl(ad.imageUrl) : null
+  const fallbackSrcSet = fallbackImage ? imageSrcSet(fallbackImage) : ''
 
   return (
     <article className={cn('group relative flex min-w-0 flex-col', className)}>
@@ -65,6 +71,7 @@ export function AdCard({
             className="size-full"
             frameClassName="size-full"
             counterClassName="bottom-2.5 left-2.5"
+            sizes="(min-width: 1280px) 300px, (min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
           />
         ) : (
           <Link
@@ -74,9 +81,15 @@ export function AdCard({
             aria-hidden="true"
             className="block size-full"
           >
-            {ad.imageUrl ? (
+            {fallbackImage ? (
               <img
-                src={ad.imageUrl}
+                src={imageVariantUrl(fallbackImage, 'medium')}
+                srcSet={fallbackSrcSet || undefined}
+                sizes={
+                  fallbackSrcSet
+                    ? '(min-width: 1280px) 300px, (min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw'
+                    : undefined
+                }
                 alt=""
                 loading={priority ? 'eager' : 'lazy'}
                 decoding="async"

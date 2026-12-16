@@ -1,21 +1,21 @@
 import type { ReactNode } from 'react'
 
-import { ProgressiveImage } from '#/components/gallery/ProgressiveImage'
 import { ListingFallback } from '#/components/ListingFallback'
 import { cn } from '#/lib/cn'
 import type { AdImageSet, Locale } from '#/lib/domain'
-import { isSaveDataEnabled, useNearViewport } from '#/lib/use-image-upgrade'
+import { imageSrcSet, imageVariantUrl } from '#/lib/images'
 
 /**
- * Shared progressive thumbnail for non-gallery ad surfaces (saved, compare,
- * recently viewed, account lists). Uses the same low-res → high-res contract
- * as the galleries without carousel controls.
+ * Shared responsive thumbnail for non-gallery ad surfaces (saved, compare,
+ * recently viewed, account lists). Rows and cards only need small/medium
+ * variants, so the browser picks one source natively without a second request.
  */
 export function AdThumbnail({
   image,
   alt = '',
   className,
   imgClassName,
+  sizes = '180px',
   priority = false,
   fit = 'cover',
   fallback,
@@ -27,6 +27,7 @@ export function AdThumbnail({
   alt?: string
   className?: string
   imgClassName?: string
+  sizes?: string
   priority?: boolean
   fit?: 'cover' | 'contain'
   fallback?: ReactNode
@@ -34,20 +35,21 @@ export function AdThumbnail({
   categoryName?: string | null
   locale?: Locale
 }) {
-  const { ref, near } = useNearViewport<HTMLSpanElement>(priority)
-  const enabled = priority || (near && !isSaveDataEnabled())
+  const fitClass = fit === 'cover' ? 'object-cover' : 'object-contain'
+  const srcSet = image ? imageSrcSet(image) : ''
 
   return (
-    <span ref={ref} className={cn('relative block overflow-hidden', className)}>
+    <span className={cn('relative block overflow-hidden', className)}>
       {image ? (
-        <ProgressiveImage
-          lowSrc={image.small}
-          highSrc={image.big}
+        <img
+          src={imageVariantUrl(image, 'small')}
+          srcSet={srcSet || undefined}
+          sizes={srcSet ? sizes : undefined}
           alt={alt}
-          enabled={enabled}
-          priority={priority}
-          fit={fit}
-          imgClassName={imgClassName}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={priority ? 'high' : 'auto'}
+          className={cn('absolute inset-0 size-full', fitClass, imgClassName)}
         />
       ) : (
         (fallback ?? (

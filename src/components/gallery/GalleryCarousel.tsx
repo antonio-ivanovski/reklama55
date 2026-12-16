@@ -10,15 +10,15 @@ import { ProgressiveImage } from '#/components/gallery/ProgressiveImage'
 import { useGalleryState, useSwipeNavigation } from '#/components/gallery/use-gallery'
 import { cn } from '#/lib/cn'
 import type { AdImageSet, Locale } from '#/lib/domain'
-import { isSaveDataEnabled, useNearViewport } from '#/lib/use-image-upgrade'
+import { imageSrcSet, imageVariantUrl } from '#/lib/images'
 
 const LIGHTBOX_BUTTON_CLASS = 'absolute inset-0 z-[1] block cursor-zoom-in text-left'
 
 /**
  * Shared carousel used by search rows, ad cards and the ad detail gallery.
- * Renders the low-res slide immediately and upgrades the active image to its
- * full-res `big` URL once near the viewport or after interaction. Arrows and
- * swipe/keyboard navigation are available whenever there is more than one photo.
+ * Rows and cards render responsive `small`/`medium` sources natively (one
+ * request per photo); the detail gallery can include `big`, and the lightbox
+ * loads `big` only when the user explicitly opens it.
  */
 export function GalleryCarousel({
   images,
@@ -39,6 +39,8 @@ export function GalleryCarousel({
   arrowClassName,
   counterClassName,
   imageClassName,
+  sizes = '(min-width: 640px) 320px, 100vw',
+  highRes = false,
   children,
 }: {
   images: AdImageSet[]
@@ -60,24 +62,22 @@ export function GalleryCarousel({
   arrowClassName?: string
   counterClassName?: string
   imageClassName?: string
+  sizes?: string
+  /** Include the wide `big` variant in the responsive source set (detail page). */
+  highRes?: boolean
   children?: ReactNode
 }) {
   const total = images.length
   const { index, setIndex, go, handleKeyDown } = useGalleryState(total)
-  const [interacted, setInteracted] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
-  const { ref: rootRef, near } = useNearViewport<HTMLDivElement>(priority)
   const activeIndex = Math.min(index, Math.max(0, total - 1))
   const current = images[activeIndex]
-  const saveData = isSaveDataEnabled()
   const swipe = useSwipeNavigation((delta) => {
-    setInteracted(true)
     go(delta)
   }, total > 1)
 
   if (!current) return null
 
-  const upgradeEnabled = interacted || (near && !saveData)
   const opensLightbox = adId == null
   const prevLabel = locale === 'mk' ? 'Претходна слика' : 'Previous photo'
   const nextLabel = locale === 'mk' ? 'Следна слика' : 'Next photo'
@@ -93,28 +93,27 @@ export function GalleryCarousel({
         : `Open photo: ${title}`
 
   function select(next: number) {
-    setInteracted(true)
     setIndex(next)
   }
 
   function step(delta: number) {
-    setInteracted(true)
     go(delta)
   }
 
   function onRootKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-    setInteracted(true)
     handleKeyDown(event)
   }
 
+  const slideSrcSet = imageSrcSet(current, highRes ? ['small', 'medium', 'big'] : undefined)
   const slide = (
     <ProgressiveImage
       key={current.big}
-      lowSrc={current.small}
-      highSrc={current.big}
+      lowSrc={imageVariantUrl(current, 'medium')}
+      srcSet={slideSrcSet}
+      sizes={slideSrcSet ? sizes : undefined}
       alt={total > 1 ? `${title} — ${activeIndex + 1}` : title}
-      enabled={upgradeEnabled}
+      enabled={false}
       fit={fit}
       priority={priority}
       imgClassName={imageClassName}
@@ -123,7 +122,6 @@ export function GalleryCarousel({
 
   return (
     <div
-      ref={rootRef}
       role="group"
       aria-roledescription="carousel"
       aria-label={title}
@@ -145,6 +143,9 @@ export function GalleryCarousel({
             src={current.small}
             alt=""
             aria-hidden="true"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority="low"
+            decoding="async"
             className="pointer-events-none absolute inset-0 z-0 size-full scale-110 object-cover opacity-60 blur-2xl"
           />
         )}
@@ -163,7 +164,6 @@ export function GalleryCarousel({
           <button
             type="button"
             onClick={() => {
-              setInteracted(true)
               setLightboxOpen(true)
             }}
             aria-label={viewLabel}

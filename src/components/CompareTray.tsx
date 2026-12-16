@@ -6,19 +6,20 @@ import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { adPrimaryImageSet } from '#/lib/images'
 import { clearCompare, MAX_COMPARE } from '#/lib/local-store'
-import { useLocalStore } from '#/lib/use-local-store'
+import { useCompareEntries, useLocalStoreHydrated } from '#/lib/use-local-store'
 
 /**
  * Fixed bottom tray listing ads queued for comparison. Renders nothing until
  * the local store hydrates and at least one ad is queued.
  */
 export function CompareTray({ locale, hidden = false }: { locale: Locale; hidden?: boolean }) {
-  const store = useLocalStore()
-  if (hidden || !store.hydrated || store.compare.length === 0) return null
+  const hydrated = useLocalStoreHydrated()
+  const compare = useCompareEntries()
+  if (hidden || !hydrated || compare.length === 0) return null
 
   const mk = locale === 'mk'
-  const count = store.compare.length
-  const ids = store.compare.map((entry) => entry.id).join(',')
+  const count = compare.length
+  const ids = compare.map((entry) => entry.id).join(',')
 
   return (
     <>
@@ -33,7 +34,7 @@ export function CompareTray({ locale, hidden = false }: { locale: Locale; hidden
               <GitCompareArrows aria-hidden="true" className="size-4" />
             </span>
             <ul className="flex shrink-0 items-center" aria-hidden="true">
-              {store.compare.map((entry, index) => (
+              {compare.map((entry, index) => (
                 <li
                   key={entry.id}
                   className={cn(
@@ -43,6 +44,7 @@ export function CompareTray({ locale, hidden = false }: { locale: Locale; hidden
                 >
                   <AdThumbnail
                     image={adPrimaryImageSet(entry.ad, 'medium')}
+                    sizes="36px"
                     className="size-full"
                     fallback={
                       <span className="pattern-grid text-ink/70 grid size-full place-items-center">

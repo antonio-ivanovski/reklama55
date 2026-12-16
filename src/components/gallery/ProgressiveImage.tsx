@@ -6,6 +6,8 @@ type LoadedImageCache = { current: Set<string> | null }
 export function ProgressiveImage({
   lowSrc,
   highSrc,
+  srcSet,
+  sizes,
   alt,
   enabled,
   fit = 'cover',
@@ -16,6 +18,9 @@ export function ProgressiveImage({
 }: {
   lowSrc: string
   highSrc?: string | null
+  /** Responsive candidates; when present the browser picks one source natively. */
+  srcSet?: string
+  sizes?: string
   alt: string
   enabled: boolean
   fit?: 'cover' | 'contain'
@@ -24,10 +29,32 @@ export function ProgressiveImage({
   className?: string
   imgClassName?: string
 }) {
-  const sameSource = !highSrc || highSrc === lowSrc
-  const loaded = usePreloadedImage(sameSource ? null : highSrc, enabled && !sameSource, cache)
   const fitClass = fit === 'cover' ? 'object-cover' : 'object-contain'
   const baseImageClass = cn('absolute inset-0 size-full', fitClass, imgClassName)
+  const responsive = Boolean(srcSet && srcSet.trim())
+  const sameSource = !highSrc || highSrc === lowSrc
+  const loaded = usePreloadedImage(
+    responsive || sameSource ? null : highSrc,
+    !responsive && enabled && !sameSource,
+    cache,
+  )
+
+  if (responsive) {
+    return (
+      <span className={cn('absolute inset-0 block overflow-hidden', className)}>
+        <img
+          src={lowSrc}
+          srcSet={srcSet}
+          sizes={sizes}
+          alt={alt}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={priority ? 'high' : 'auto'}
+          className={baseImageClass}
+        />
+      </span>
+    )
+  }
 
   return (
     <span className={cn('absolute inset-0 block overflow-hidden', className)}>

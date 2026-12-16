@@ -24,6 +24,7 @@ import { toExcerpt } from '#/lib/text'
 const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
 
 class MockImage {
+  static created: string[] = []
   decoding = 'auto'
   private currentSrc = ''
   private listeners = new Map<string, Set<() => void>>()
@@ -48,6 +49,7 @@ class MockImage {
   set src(value: string) {
     this.currentSrc = value
     if (value) {
+      MockImage.created.push(value)
       queueMicrotask(() => {
         for (const listener of this.listeners.get('load') ?? []) listener()
       })
@@ -64,6 +66,7 @@ function installMockImage() {
 }
 
 beforeEach(() => {
+  MockImage.created = []
   installMockImage()
 })
 
@@ -89,22 +92,36 @@ const images: AdImageSet[] = [
 ]
 
 describe('RowGallery', () => {
-  test('navigates photos and upgrades to the full-res image after preload', async () => {
+  test('navigates responsive photos and loads the full-res image only in the lightbox', async () => {
     const user = userEvent.setup()
     render(<RowGallery images={images} title="Тест оглас" locale="mk" />)
 
     expect(screen.getByText('1 / 2')).toBeTruthy()
+    const first = document.querySelector('img[srcset*="/photos/small/a.jpg"]')
+    expect(first).not.toBeNull()
+    expect(first?.getAttribute('srcset')).toContain('/photos/medium/a.jpg')
+    expect(first?.getAttribute('srcset')).not.toContain('/photos/big/')
+    expect(first?.getAttribute('sizes')).toBeTruthy()
+
     await user.click(screen.getByRole('button', { name: 'Следна слика' }))
     expect(screen.getByText('2 / 2')).toBeTruthy()
-    expect(
-      document.querySelector('img[src="https://reklama5.mk/photos/small/b.jpg"]'),
-    ).not.toBeNull()
+    const second = document.querySelector('img[srcset*="/photos/small/b.jpg"]')
+    expect(second).not.toBeNull()
+    expect(second?.getAttribute('srcset')).toContain('/photos/medium/b.jpg')
+    expect(second?.getAttribute('srcset')).not.toContain('/photos/big/')
+    expect(document.querySelector('img[srcset*="/photos/big/"]')).toBeNull()
+    expect(document.querySelector('img[src*="/photos/big/"]')).toBeNull()
+    expect(MockImage.created).toEqual([])
 
+    await user.click(screen.getByRole('button', { name: /^Отвори галерија/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Галерија — Тест оглас' })
+    expect(within(dialog).getByText('2 / 2')).toBeTruthy()
     await waitFor(() => {
       expect(
         document.querySelector('img[src="https://reklama5.mk/photos/big/b.jpg"]'),
       ).not.toBeNull()
     })
+    expect(MockImage.created).toContain('https://reklama5.mk/photos/big/b.jpg')
   })
 
   test('keeps listing rows to one main photo without a thumbnail strip', async () => {
