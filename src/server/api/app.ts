@@ -12,6 +12,7 @@ import {
   type SearchUrlState,
 } from '#/lib/search-params'
 import { handleAgentChatRequest } from '#/server/agent/chat.server'
+import { unsubscribeApp } from '#/server/notifications/email.server'
 import {
   checkRateLimit,
   getClientIp,
@@ -133,6 +134,7 @@ apiApp.use('*', async (c, next) => {
 apiApp.onError((error, c) => handleApiError(c, error, c.req.path))
 
 apiApp.route('/api/v1/account', accountApp)
+apiApp.route('/api/notifications/unsubscribe', unsubscribeApp)
 
 // Same-origin AI chat endpoint: not part of the public API, OpenAPI, CORS or MCP.
 apiApp.all('/api/agent/chat', (c) => handleAgentChatRequest(c.req.raw, c.env))

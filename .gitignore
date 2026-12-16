@@ -16,3 +16,4 @@ wrangler.deploy.jsonc
 __unconfig*
 todos.json
 .playwright-cli
+test/alert-email-previews/
