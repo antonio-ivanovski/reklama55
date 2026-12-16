@@ -11,11 +11,10 @@ import {
 } from '#/lib/agent/chat'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
 import {
-  clearCompare,
   ensureLocalStoreHydrated,
   flushLocalStoreWrites,
   getLocalSnapshot,
-  toggleCompare,
+  replaceCompare,
   toggleSavedAd,
 } from '#/lib/local-store'
 import { buildSearchQueryString, cleanSearchState, type SearchUrlState } from '#/lib/search-params'
@@ -166,13 +165,7 @@ export async function executeAgentChatAction(
     const summaries = await Promise.all(
       uniqueIds.map(async (adId) => findLocalSummary(adId) ?? (await fetchAdSummary(adId))),
     )
-    clearCompare()
-    for (const summary of summaries) {
-      const result = toggleCompare(summary)
-      if (result.full) {
-        throw new Error(`Comparison holds at most ${AGENT_MAX_COMPARE_IDS} listings.`)
-      }
-    }
+    replaceCompare(summaries)
     await flushLocalStoreWrites()
     return {
       adIds: uniqueIds,

@@ -1157,6 +1157,18 @@ export function removeCompare(id: number): void {
   commit({ ...state, compare: state.compare.filter((entry) => entry.id !== id) })
 }
 
+export function replaceCompare(ads: readonly AdSummary[]): void {
+  if (ads.length > MAX_COMPARE) {
+    throw new Error(`Comparison holds at most ${MAX_COMPARE} listings.`)
+  }
+  if (new Set(ads.map((ad) => ad.id)).size !== ads.length) {
+    throw new Error('Comparison listings must be distinct.')
+  }
+  const existing = new Map(state.compare.map((entry) => [entry.id, entry]))
+  const compare = ads.map((ad) => existing.get(ad.id) ?? { id: ad.id, ad, addedAt: nowIso() })
+  commit({ ...state, compare })
+}
+
 export function clearCompare(): void {
   if (state.compare.length === 0) return
   commit({ ...state, compare: [] })

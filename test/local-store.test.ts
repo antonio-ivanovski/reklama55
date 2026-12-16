@@ -27,6 +27,7 @@ import {
   removeSavedAd,
   removeSavedSearch,
   renameCollection,
+  replaceCompare,
   resetLocalStoreForTests,
   sanitizeLocalData,
   saveSearch,
@@ -435,6 +436,22 @@ describe('compare', () => {
     clearCompare()
     expect(getLocalSnapshot().compare).toEqual([])
     clearCompare()
+  })
+
+  test('replaces the list atomically and rejects oversized or duplicate input', async () => {
+    await ensureLocalStoreHydrated()
+    toggleCompare(makeAd(1))
+    await flushLocalStoreWrites()
+    const before = getLocalSnapshot().compare
+    expect(() => replaceCompare([makeAd(2), makeAd(2)])).toThrow('distinct')
+    expect(() =>
+      replaceCompare(Array.from({ length: MAX_COMPARE + 1 }, (_, i) => makeAd(i))),
+    ).toThrow('at most')
+    expect(getLocalSnapshot().compare).toBe(before)
+
+    replaceCompare([makeAd(1), makeAd(2)])
+    expect(getLocalSnapshot().compare.map((entry) => entry.id)).toEqual([1, 2])
+    expect(getLocalSnapshot().compare[0]).toBe(before[0])
   })
 })
 
