@@ -244,9 +244,9 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 ### AI assistant
 
 - Same-origin streaming endpoint `POST /api/agent/chat` (not part of the public API, OpenAPI, CORS or MCP) with `Cache-Control: no-store`, same-origin `Origin`/`Sec-Fetch-Site` checks, a 96 KB body cap and `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed).
-- Uses AI SDK 7 (`streamText`, bounded multi-step tool loop, UI message streams) with the OpenCode Go provider: model `deepseek-v4.1-flash`, low reasoning effort, stable per-conversation session id sent as `x-opencode-session`, own User-Agent, and server-only `OPENCODE_API_KEY` env secret. An `AGENT_ENABLED=false` kill switch disables chat.
-- Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; listing content is untrusted data.
-- Chat UI renders typed tool parts as listing cards, price-context cards and action notes; streaming text is rendered with a safe Markdown subset (no raw HTML, allowlisted links).
+- Uses AI SDK 7 (`streamText`, bounded multi-step tool loop, UI message streams) with the OpenCode Go provider: model `deepseek-v4.1-flash`, low reasoning effort, stable per-conversation session id sent as `x-opencode-session`, own User-Agent, and server-only `OPENCODE_API_KEY` env secret. An `AGENT_ENABLED=false` kill switch disables chat. The tool loop is capped at 8 steps and the final step is forced text-only so complex lookups still end with a concise answer.
+- Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; contact details in listing text are redacted from tool output and listing content is untrusted data. `search_ads` drops promoted listings that clearly violate explicit EUR price bounds so result cards match the user's budget.
+- Chat UI renders typed tool parts as listing cards, price-context cards and action notes; streaming text is rendered with a safe Markdown subset (no raw HTML, allowlisted links), including compact paragraph-plus-list formatting, and keeps the thinking indicator visible until assistant content appears.
 
 ### WebMCP
 

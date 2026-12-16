@@ -26,7 +26,7 @@ const AGENT_USER_AGENT = 'reklama55-agent/1.0'
 const MAX_BODY_CHARS = 96_000
 const MAX_HISTORY_TEXT_CHARS = 20_000
 const MAX_OUTPUT_TOKENS = 1_400
-const MAX_TOOL_STEPS = 6
+export const AGENT_MAX_TOOL_STEPS = 8
 
 function jsonResponse(body: unknown, status: number, headers?: HeadersInit): Response {
   const merged = new Headers(headers)
@@ -243,7 +243,11 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
       instructions: buildAgentSystemPrompt({ locale, context }),
       messages: modelMessages,
       tools,
-      stopWhen: stepCountIs(MAX_TOOL_STEPS),
+      stopWhen: stepCountIs(AGENT_MAX_TOOL_STEPS),
+      // Reserve the last step for a final text answer even if the model still
+      // wants another tool call (for example after a complex filter lookup).
+      prepareStep: ({ stepNumber }) =>
+        stepNumber >= AGENT_MAX_TOOL_STEPS - 1 ? { toolChoice: 'none' } : {},
       reasoning: AGENT_REASONING,
       providerOptions: { opencode: { sessionId: conversationId } },
       maxOutputTokens: MAX_OUTPUT_TOKENS,

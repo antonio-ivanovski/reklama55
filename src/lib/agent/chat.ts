@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { EUR_TO_MKD } from '#/lib/currency'
 import type { Price } from '#/lib/domain'
 
 export const AGENT_CHAT_API = '/api/agent/chat'
@@ -51,6 +52,43 @@ export const agentFiltersSchema = z.record(z.string(), z.union([z.string(), z.nu
 
 const optionalPrice = z.number().min(0).max(MAX_ID)
 
+/**
+ * Removes emails, URLs and phone-like numbers from listing text before it is
+ * passed to the model. Seller contact details stay on the listing page.
+ */
+export function redactAgentContactDetails(input: string): string {
+  return input
+    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[contact removed]')
+    .replace(/https?:\/\/[^\s]+|www\.[^\s]+/gi, (match) => {
+      const trimmed = match.replace(/[.,;:!?)]+$/u, '')
+      return `[link removed]${match.slice(trimmed.length)}`
+    })
+    .replace(
+      /(?<!\d)(?:\+?389[\s\-/]?\d{2,3}[\s\-/]?\d{3}[\s\-/]?\d{3}|0(?:7\d|[2-4]\d?)[\s\-/]?\d{3}[\s\-/]?\d{3,4})(?!\d)/g,
+      '[contact removed]',
+    )
+    .replace(/\[contact removed\](?:\s*\[contact removed\])+/g, '[contact removed]')
+}
+
+/** Returns false only when a fixed EUR/MKD price clearly violates explicit EUR bounds. */
+export function isAgentPriceWithinBounds(
+  price: Price,
+  priceFrom?: number,
+  priceTo?: number,
+): boolean {
+  if (price.kind !== 'fixed' || price.amount === null) return true
+  const eurAmount =
+    price.currency === 'EUR'
+      ? price.amount
+      : price.currency === 'MKD'
+        ? price.amount / EUR_TO_MKD
+        : null
+  if (eurAmount === null || !Number.isFinite(eurAmount)) return true
+  if (priceFrom !== undefined && eurAmount < priceFrom) return false
+  if (priceTo !== undefined && eurAmount > priceTo) return false
+  return true
+}
+
 export const agentSearchAdsInputSchema = z.object({
   query: z
     .string()
@@ -70,7 +108,9 @@ export const agentSearchAdsInputSchema = z.object({
   priceTo: optionalPrice.describe('Maximum price in whole euros.').optional(),
   sort: z
     .enum(['newest', 'price_asc'])
-    .describe('Use price_asc for cheapest first, otherwise newest.')
+    .describe(
+      'Default is newest. Use price_asc only when the user asks for cheapest or lowest price first.',
+    )
     .optional(),
   page: z.number().int().min(1).max(500).describe('Result page, starting at 1.').optional(),
   filters: agentFiltersSchema

@@ -21,8 +21,8 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   messages, history trimmed to 30 messages / 20k text chars), uses `Cache-Control: no-store`, and
   is limited by `AGENT_RATE_LIMITER` (20 requests / 60 s per IP, fail-closed on binding errors).
   Model calls go to OpenCode Go with a server-only `OPENCODE_API_KEY` and per-conversation
-  `x-opencode-session` id. Tool steps are bounded (6 steps, 60 s total, per-step/tool timeouts,
-  1,400 output tokens).
+  `x-opencode-session` id. Tool steps are bounded (8 steps with the final step forced text-only,
+  60 s total, per-step/tool timeouts, 1,400 output tokens).
   Server tools are read-only catalog lookups; client tools only update local UI/search/saved/
   compare state. No account, messaging, posting, payment or seller-contact tools exist, and
   listing text is passed as untrusted data with prompt-injection instructions.

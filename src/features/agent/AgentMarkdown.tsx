@@ -84,34 +84,6 @@ export function AgentMarkdown({ text, className }: { text: string; className?: s
         const block = rawBlock.trim()
         if (!block) return null
         const lines = block.split('\n')
-        const bulletLines = lines
-          .map((line) => /^\s*[-*]\s+(.*)$/.exec(line)?.[1])
-          .filter((value): value is string => value !== undefined)
-        if (bulletLines.length === lines.length && bulletLines.length > 0) {
-          return (
-            <ul key={`block-${blockIndex}`} className="list-disc space-y-1 pl-5">
-              {bulletLines.map((line, index) => (
-                <li key={`bullet-${blockIndex}-${index}`}>
-                  {renderInline(line, `bullet-${blockIndex}-${index}`)}
-                </li>
-              ))}
-            </ul>
-          )
-        }
-        const numberedLines = lines
-          .map((line) => /^\s*\d+[.)]\s+(.*)$/.exec(line)?.[1])
-          .filter((value): value is string => value !== undefined)
-        if (numberedLines.length === lines.length && numberedLines.length > 0) {
-          return (
-            <ol key={`block-${blockIndex}`} className="list-decimal space-y-1 pl-5">
-              {numberedLines.map((line, index) => (
-                <li key={`number-${blockIndex}-${index}`}>
-                  {renderInline(line, `number-${blockIndex}-${index}`)}
-                </li>
-              ))}
-            </ol>
-          )
-        }
         const heading = /^#{1,4}\s+(.*)$/.exec(block)
         if (heading && lines.length === 1) {
           return (
@@ -120,11 +92,58 @@ export function AgentMarkdown({ text, className }: { text: string; className?: s
             </p>
           )
         }
-        return (
-          <p key={`block-${blockIndex}`}>
-            {renderParagraphLines(block, `paragraph-${blockIndex}`)}
-          </p>
-        )
+        const nodes: ReactNode[] = []
+        let lineIndex = 0
+        while (lineIndex < lines.length) {
+          const line = lines[lineIndex] ?? ''
+          const bulletMatch = /^\s*[-*]\s+(.*)$/.exec(line)
+          const numberedMatch = /^\s*\d+[.)]\s+(.*)$/.exec(line)
+          if (bulletMatch || numberedMatch) {
+            const ordered = Boolean(numberedMatch)
+            const items: string[] = []
+            const startIndex = lineIndex
+            while (lineIndex < lines.length) {
+              const current = lines[lineIndex] ?? ''
+              const match = ordered
+                ? /^\s*\d+[.)]\s+(.*)$/.exec(current)
+                : /^\s*[-*]\s+(.*)$/.exec(current)
+              if (!match) break
+              items.push(match[1] ?? '')
+              lineIndex += 1
+            }
+            const ListTag = ordered ? 'ol' : 'ul'
+            nodes.push(
+              <ListTag
+                key={`list-${blockIndex}-${startIndex}`}
+                className={`${ordered ? 'list-decimal' : 'list-disc'} space-y-1 pl-5`}
+              >
+                {items.map((item, index) => (
+                  <li key={`item-${blockIndex}-${startIndex}-${index}`}>
+                    {renderInline(item, `item-${blockIndex}-${startIndex}-${index}`)}
+                  </li>
+                ))}
+              </ListTag>,
+            )
+            continue
+          }
+          const paragraphLines: string[] = []
+          const startIndex = lineIndex
+          while (lineIndex < lines.length) {
+            const current = lines[lineIndex] ?? ''
+            if (/^\s*[-*]\s+/.test(current) || /^\s*\d+[.)]\s+/.test(current)) break
+            paragraphLines.push(current)
+            lineIndex += 1
+          }
+          nodes.push(
+            <p key={`paragraph-${blockIndex}-${startIndex}`}>
+              {renderParagraphLines(
+                paragraphLines.join('\n'),
+                `paragraph-${blockIndex}-${startIndex}`,
+              )}
+            </p>,
+          )
+        }
+        return <Fragment key={`block-${blockIndex}`}>{nodes}</Fragment>
       })}
     </div>
   )

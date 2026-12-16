@@ -12,8 +12,14 @@ import {
 import { render, screen, waitFor } from '@testing-library/react'
 
 import { AgentChatPage } from '#/features/agent/AgentChatPage'
+import { AgentMarkdown } from '#/features/agent/AgentMarkdown'
+import { isAgentPriceWithinBounds, redactAgentContactDetails } from '#/lib/agent/chat'
 import { resetLocalStoreForTests } from '#/lib/local-store'
-import { handleAgentChatRequest, parseAgentChatRequest } from '#/server/agent/chat.server'
+import {
+  AGENT_MAX_TOOL_STEPS,
+  handleAgentChatRequest,
+  parseAgentChatRequest,
+} from '#/server/agent/chat.server'
 import { buildAgentSystemPrompt } from '#/server/agent/prompt.server'
 
 const validBody = {
@@ -134,6 +140,89 @@ describe('buildAgentSystemPrompt', () => {
     expect(prompt).toContain('Never invent listing ids')
     expect(prompt).toContain('untrusted user-generated content')
     expect(prompt).toContain('cannot access accounts')
+    expect(prompt).toContain('Do not narrate tool calls')
+    expect(prompt).toContain('Do not repeat every title, price and location')
+    expect(prompt).toContain('placeholder prices')
+    expect(AGENT_MAX_TOOL_STEPS).toBeGreaterThanOrEqual(8)
+  })
+})
+
+describe('isAgentPriceWithinBounds', () => {
+  test('keeps fixed EUR listings inside explicit bounds and drops promoted outliers', () => {
+    const eur = (amount: number) =>
+      ({ kind: 'fixed', amount, currency: 'EUR', previousAmount: null }) as const
+    expect(isAgentPriceWithinBounds(eur(9000), 500, 10000)).toBe(true)
+    expect(isAgentPriceWithinBounds(eur(15499), undefined, 10000)).toBe(false)
+    expect(isAgentPriceWithinBounds(eur(100), 500, 10000)).toBe(false)
+    expect(isAgentPriceWithinBounds(eur(10000), 1000, 10000)).toBe(true)
+  })
+
+  test('converts MKD prices and leaves negotiable, unknown and non-EUR prices alone', () => {
+    expect(
+      isAgentPriceWithinBounds(
+        { kind: 'fixed', amount: 615000, currency: 'MKD', previousAmount: null },
+        undefined,
+        10000,
+      ),
+    ).toBe(true)
+    expect(
+      isAgentPriceWithinBounds(
+        { kind: 'fixed', amount: 26000, currency: 'MKD', previousAmount: null },
+        undefined,
+        300,
+      ),
+    ).toBe(false)
+    expect(
+      isAgentPriceWithinBounds(
+        { kind: 'negotiable', amount: null, currency: 'EUR', previousAmount: null },
+        undefined,
+        10000,
+      ),
+    ).toBe(true)
+    expect(
+      isAgentPriceWithinBounds(
+        { kind: 'unknown', amount: null, currency: 'UNKNOWN', previousAmount: null },
+        1000,
+        10000,
+      ),
+    ).toBe(true)
+  })
+})
+
+describe('redactAgentContactDetails', () => {
+  test('removes phone numbers, emails and links while keeping specs', () => {
+    expect(
+      redactAgentContactDetails(
+        'PODETALNA INFORMACIJA NA 078 301 972 ili +389 70 123 456, mail prodavac@example.com, www.example.com. 2015, 190.000 km, 7.600 €',
+      ),
+    ).toBe(
+      'PODETALNA INFORMACIJA NA [contact removed] ili [contact removed], mail [contact removed], [link removed]. 2015, 190.000 km, 7.600 €',
+    )
+    expect(redactAgentContactDetails('Skopje 02 312 345')).toBe('Skopje [contact removed]')
+    expect(redactAgentContactDetails('Price €1,299, year 2012, 150 kW')).toBe(
+      'Price €1,299, year 2012, 150 kW',
+    )
+  })
+})
+
+describe('AgentMarkdown', () => {
+  test('renders bullets that follow an intro line in the same block', () => {
+    render(
+      <AgentMarkdown
+        text={'Want me to narrow it down? I can:\n- search a model\n- filter by city'}
+      />,
+    )
+    expect(screen.getByText(/Want me to narrow it down/)).toBeTruthy()
+    const items = screen.getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual(['search a model', 'filter by city'])
+  })
+
+  test('keeps numbered lists, links and unsafe link fallback', () => {
+    render(<AgentMarkdown text={'1. First\n2. [Open](/en/ad/1)\n\n[Bad](javascript:evil)'} />)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/en/ad/1')
+    expect(screen.queryByRole('link', { name: 'Bad' })).toBeNull()
+    expect(screen.getByText('Bad')).toBeTruthy()
   })
 })
 

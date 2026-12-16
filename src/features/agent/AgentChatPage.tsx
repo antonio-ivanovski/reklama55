@@ -118,8 +118,8 @@ const EXAMPLE_PROMPTS: ExamplePrompt[] = [
     id: 'compare',
     icon: GitCompareArrows,
     text: {
-      mk: 'Спореди ги првите два огласи од пребарувањето',
-      en: 'Compare the first two listings from the search',
+      mk: 'Најди два автомобили до 15.000 € и спореди ги',
+      en: 'Find two cars under €15,000 and compare them',
     },
   },
 ]
@@ -211,6 +211,21 @@ function mapChatError(error: Error, locale: Locale): string {
     : 'The assistant is temporarily unavailable. Try again.'
 }
 
+function assistantHasVisibleContent(message: UIMessage | undefined): boolean {
+  if (!message || message.role !== 'assistant') return false
+  return message.parts.some((part) => {
+    if (isTextUIPart(part)) return part.text.trim().length > 0
+    if (!isToolUIPart(part)) return false
+    if (part.state === 'input-streaming' || part.state === 'input-available') return true
+    if (part.state === 'output-error' || part.state === 'output-denied') return true
+    if (part.state === 'output-available') {
+      const toolName = getToolName(part)
+      return toolName !== 'list_categories' && toolName !== 'list_cities'
+    }
+    return false
+  })
+}
+
 function isAgentListingLike(value: unknown): value is AdSummary {
   return (
     isRecord(value) &&
@@ -268,15 +283,17 @@ function ContextChip({
     parts.push(locale === 'mk' ? `Оглас #${context.adId}` : `Listing #${context.adId}`)
   }
   if (context.search) {
-    if (context.search.q) parts.push(`„${context.search.q}“`)
-    if (context.search.cat !== undefined) {
-      parts.push(
-        locale === 'mk' ? `категорија #${context.search.cat}` : `category #${context.search.cat}`,
-      )
+    const searchParts: string[] = []
+    if (context.search.q) searchParts.push(`„${context.search.q}“`)
+    if (
+      context.search.cat !== undefined ||
+      context.search.city !== undefined ||
+      context.search.priceFrom !== undefined ||
+      context.search.priceTo !== undefined
+    ) {
+      searchParts.push(locale === 'mk' ? 'со филтри' : 'with filters')
     }
-    if (context.search.city !== undefined) {
-      parts.push(locale === 'mk' ? `град #${context.search.city}` : `city #${context.search.city}`)
-    }
+    if (searchParts.length > 0) parts.push(searchParts.join(' '))
   }
   if (parts.length === 0) return null
   return (
@@ -337,6 +354,9 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   const [input, setInput] = useState(() => initialPromptFor(locale, context))
   const [chatError, setChatError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const stickToBottomRef = useRef(true)
+  const suppressAutoSendRef = useRef(false)
   const messagesRef = useRef<UIMessage[]>([])
   const navigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -356,7 +376,9 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
 
   const { messages, sendMessage, status, stop, setMessages, addToolOutput, clearError } = useChat({
     transport,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    sendAutomaticallyWhen: ({ messages: nextMessages }) =>
+      !suppressAutoSendRef.current &&
+      lastAssistantMessageIsCompleteWithToolCalls({ messages: nextMessages }),
     onError: (error) => {
       setChatError(mapChatError(error, locale))
     },
@@ -486,6 +508,9 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
     void (async () => {
       try {
         const output = await executeClientTool(toolName, rawInput)
+        if (toolName === 'apply_search' || toolName === 'open_ad') {
+          suppressAutoSendRef.current = true
+        }
         addToolOutput({ tool: toolName, toolCallId, output })
       } catch (error) {
         addToolOutput({
@@ -541,8 +566,26 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   useEffect(() => {
     const container = scrollRef.current
     if (!container) return
+    const textarea = inputRef.current
+    if (textarea) {
+      textarea.style.height = 'auto'
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 144)}px`
+    }
+  }, [input])
+
+  useEffect(() => {
+    if (!stickToBottomRef.current) return
+    const container = scrollRef.current
+    if (!container) return
     container.scrollTop = container.scrollHeight
   }, [messages, status])
+
+  function handleConversationScroll() {
+    const container = scrollRef.current
+    if (!container) return
+    stickToBottomRef.current =
+      container.scrollHeight - container.scrollTop - container.clientHeight < 96
+  }
 
   function persistChat(chatMessages: UIMessage[]) {
     const currentConversationId = conversationIdRef.current
@@ -572,6 +615,8 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
     const text = raw.trim()
     if (!text || !hydrated || busy) return
     if (text.length > 2000) return
+    suppressAutoSendRef.current = false
+    stickToBottomRef.current = true
     setChatError(null)
     clearError()
     setInput('')
@@ -601,6 +646,8 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
     conversationIdRef.current = newId
     setConversationId(newId)
     lastPersistedRef.current = ''
+    suppressAutoSendRef.current = false
+    stickToBottomRef.current = true
     removeDraft(AGENT_CHAT_STORAGE_KEY)
     setMessages([])
     setInput(initialPromptFor(locale, context))
@@ -696,6 +743,9 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
   }
 
   const isEmpty = messages.length === 0
+  const showThinking =
+    status === 'submitted' ||
+    (status === 'streaming' && !assistantHasVisibleContent(messages.at(-1)))
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -752,6 +802,8 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
           role="log"
           aria-live="polite"
           aria-relevant="additions text"
+          aria-busy={busy}
+          onScroll={handleConversationScroll}
           className="flex max-h-[min(64dvh,720px)] min-h-[340px] flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
         >
           {isEmpty ? (
@@ -797,7 +849,7 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
           ) : (
             messages.map((message) => renderMessage(message))
           )}
-          {status === 'submitted' && (
+          {showThinking && (
             <div className="text-muted flex items-center gap-2.5 text-xs font-bold">
               <span className="border-ink bg-butter grid size-8 place-items-center rounded-xl border-2">
                 <Bot aria-hidden="true" className="size-4" />
@@ -837,6 +889,7 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
             </label>
             <div className="border-ink/20 bg-surface focus-within:border-cobalt focus-within:ring-cobalt/20 flex items-end gap-2 rounded-[22px] border-2 p-2 transition-colors focus-within:ring-2">
               <textarea
+                ref={inputRef}
                 id="agent-chat-input"
                 name="message"
                 autoComplete="off"
@@ -851,7 +904,7 @@ export function AgentChatPage({ locale, context }: AgentChatPageProps) {
                     ? 'Напиши што бараш… (Enter за испраќање, Shift+Enter за нов ред)'
                     : 'Describe what you need… (Enter to send, Shift+Enter for newline)'
                 }
-                className="text-ink placeholder:text-muted/75 focus-visible:ring-cobalt/40 max-h-36 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 text-sm leading-relaxed focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
+                className="text-ink placeholder:text-muted/75 focus-visible:ring-cobalt/40 max-h-36 min-h-10 w-full resize-none overflow-y-auto bg-transparent px-2.5 py-2 text-sm leading-relaxed focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
               />
               {busy ? (
                 <button

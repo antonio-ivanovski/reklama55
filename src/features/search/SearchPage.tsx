@@ -265,6 +265,8 @@ export function SearchPage({
         ...(state.q ? { q: state.q } : {}),
         ...(state.cat ? { cat: state.cat } : {}),
         ...(state.city ? { city: state.city } : {}),
+        ...(state.priceFrom ? { priceFrom: state.priceFrom } : {}),
+        ...(state.priceTo ? { priceTo: state.priceTo } : {}),
       })}`}
       className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-bold transition-colors"
     >

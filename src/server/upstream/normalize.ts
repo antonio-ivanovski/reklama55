@@ -53,6 +53,8 @@ export function normalizeCurrency(raw: string | null | undefined): CurrencyCode 
   if (
     value === 'ден' ||
     value === 'ден.' ||
+    value === 'мкд' ||
+    value === 'мкд.' ||
     value === 'mkd' ||
     value === 'den' ||
     value === 'denari'

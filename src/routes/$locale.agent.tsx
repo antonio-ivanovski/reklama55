@@ -12,6 +12,8 @@ export interface AgentSearchParams {
   q?: string
   cat?: number
   city?: number
+  priceFrom?: number
+  priceTo?: number
 }
 
 function parsePositiveInt(value: unknown, max: number): number | undefined {
@@ -38,6 +40,10 @@ function validateAgentSearch(search: Record<string, unknown>): AgentSearchParams
   if (cat !== undefined) params.cat = cat
   const city = parsePositiveInt(search.city, 1_000_000_000)
   if (city !== undefined) params.city = city
+  const priceFrom = parsePositiveInt(search.priceFrom, 1_000_000_000)
+  if (priceFrom !== undefined) params.priceFrom = priceFrom
+  const priceTo = parsePositiveInt(search.priceTo, 1_000_000_000)
+  if (priceTo !== undefined) params.priceTo = priceTo
   return params
 }
 
@@ -74,19 +80,24 @@ function AgentRoute() {
   const raw = Route.useParams().locale
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   const search = Route.useSearch()
-  const context: AgentRequestContext | undefined =
-    search.ad !== undefined ||
+  const hasSearchContext =
     search.q !== undefined ||
     search.cat !== undefined ||
-    search.city !== undefined
+    search.city !== undefined ||
+    search.priceFrom !== undefined ||
+    search.priceTo !== undefined
+  const context: AgentRequestContext | undefined =
+    search.ad !== undefined || hasSearchContext
       ? {
           ...(search.ad !== undefined ? { adId: search.ad } : {}),
-          ...(search.q !== undefined || search.cat !== undefined || search.city !== undefined
+          ...(hasSearchContext
             ? {
                 search: {
                   ...(search.q !== undefined ? { q: search.q } : {}),
                   ...(search.cat !== undefined ? { cat: search.cat } : {}),
                   ...(search.city !== undefined ? { city: search.city } : {}),
+                  ...(search.priceFrom !== undefined ? { priceFrom: search.priceFrom } : {}),
+                  ...(search.priceTo !== undefined ? { priceTo: search.priceTo } : {}),
                 },
               }
             : {}),

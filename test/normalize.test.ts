@@ -43,6 +43,7 @@ describe('parsePrice', () => {
     })
     expect(parsePrice(null, '€').kind).toBe('unknown')
     expect(parsePrice('1.500', 'ден').currency).toBe('MKD')
+    expect(parsePrice('27.000', 'МКД').currency).toBe('MKD')
   })
 
   test('only keeps a discount when previous price is higher', () => {
