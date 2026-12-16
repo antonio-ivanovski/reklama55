@@ -705,9 +705,8 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 - [x] **V2 Brand marks:** `BrandLogo` + `src/lib/brand-logos.ts` alias registry and monochrome
   Simple Icons SVG subset in `public/logos/brands/` (83 assets, CC0 notice in
   `THIRD_PARTY_NOTICES.md`, CSS mask tint, monogram fallback, no runtime fetching).
-- [x] **V3 Compact home tiles + all categories:** 5-column compact tile grid with curated
-  categories using `CategoryVisual`; `AllCategoriesGrid` disclosure for the remaining top-level
-  categories.
+- [x] **V3 Illustrated home directory:** responsive cards with `CategoryVisual` and direct
+  subcategory links; `AllCategoriesGrid` disclosure for the remaining top-level categories.
 - [x] **V4 BrowseRail + hero filters:** top-row `BrowseRail` on search (sibling/child category
   tiles, parent “All” tile), category picker and filter hints; `src/lib/filter-heroes.ts` hero
   configs for 18 category IDs (cars body/brand/fuel, motorcycles, real estate, phones, computers,

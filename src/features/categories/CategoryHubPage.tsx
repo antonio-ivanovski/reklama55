@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
+  ChevronDown,
   ChevronRight,
   Clock,
   Database,
@@ -13,6 +14,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react'
+import { useId, useState } from 'react'
 
 import { CategoryVisual, CategoryVisualTile } from '#/components/CategoryVisual'
 import { ResultCard } from '#/features/search/ResultCard'
@@ -26,7 +28,7 @@ import {
 } from '#/lib/catalog'
 import { categoryChildren, categoryOptionLabel } from '#/lib/categories'
 import { cn } from '#/lib/cn'
-import type { Locale, SearchHubResult, Taxonomy } from '#/lib/domain'
+import type { Category, Locale, SearchHubResult, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import type { SearchUrlState } from '#/lib/search-params'
@@ -40,7 +42,7 @@ interface CategoryHubPageProps {
   state: SearchUrlState
 }
 
-const MAX_CHILDREN = 16
+const SUBCATEGORY_PREVIEW_COUNT = 12
 const MAX_LISTINGS = 12
 
 export function CategoryHubPage({
@@ -54,8 +56,6 @@ export function CategoryHubPage({
   const tone = TONE_CLASS[category.tone]
   const totalLabel = formatNumber(result.total, locale)
   const children = categoryChildren(taxonomy.categories, category.id)
-  const visibleChildren = children.slice(0, MAX_CHILDREN)
-  const hiddenChildren = children.length - visibleChildren.length
   const listings = visibleSearchAds(result, MAX_LISTINGS)
   const related = CURATED_CATEGORIES.filter((item) => item.id !== category.id)
   const searchLabel = t(locale, 'nav.search')
@@ -210,67 +210,8 @@ export function CategoryHubPage({
           </div>
         </section>
 
-        {visibleChildren.length > 0 && (
-          <section aria-labelledby="category-hub-subcategories" className="mt-12 sm:mt-14">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
-                  <LayoutGrid aria-hidden="true" className="size-3.5 shrink-0" />
-                  {locale === 'mk' ? 'Разгледај потесно' : 'Narrow it down'}
-                </p>
-                <h2
-                  id="category-hub-subcategories"
-                  className="font-display mt-2 flex flex-wrap items-center gap-3 text-[clamp(1.45rem,2.5vw,2rem)] leading-tight font-extrabold tracking-[-0.04em]"
-                >
-                  {locale === 'mk' ? 'Поткатегории' : 'Subcategories'}
-                  <span className="border-ink/15 bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">
-                    {formatNumber(children.length, locale)}
-                  </span>
-                </h2>
-              </div>
-              {hiddenChildren > 0 && (
-                <Link
-                  to="/$locale/search"
-                  params={{ locale }}
-                  search={state}
-                  className="text-ink hover:text-cobalt inline-flex shrink-0 items-center gap-1.5 text-sm font-bold transition-colors"
-                >
-                  {locale === 'mk'
-                    ? `Уште ${formatNumber(hiddenChildren, locale)}`
-                    : `${formatNumber(hiddenChildren, locale)} more`}
-                  <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                </Link>
-              )}
-            </div>
-
-            <ul className="mt-5 flex flex-wrap gap-2">
-              {visibleChildren.map((child) => {
-                const presentation = categoryIconFor(child.id, child.title)
-                return (
-                  <li key={child.id} className="max-w-full min-w-0">
-                    <Link
-                      to="/$locale/search"
-                      params={{ locale }}
-                      search={{ cat: child.id }}
-                      className="group border-line bg-surface text-ink hover:border-ink hover:shadow-tag inline-flex max-w-full items-center gap-2 rounded-full border py-1.5 pr-3 pl-1.5 text-sm font-bold transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5"
-                    >
-                      <CategoryVisualTile
-                        categoryId={child.id}
-                        title={child.title}
-                        tone={presentation.tone}
-                        className="size-7 rounded-full"
-                      />
-                      <span className="min-w-0 truncate">{categoryOptionLabel(locale, child)}</span>
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="text-muted size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5"
-                      />
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
+        {children.length > 0 && (
+          <SubcategoryDirectory key={category.id} locale={locale} items={children} />
         )}
 
         <section aria-labelledby="category-hub-listings" className="mt-12 sm:mt-16">
@@ -427,4 +368,116 @@ export function CategoryHubPage({
       </div>
     </RowEnrichmentProvider>
   )
+}
+
+function SubcategoryCard({ locale, child }: { locale: Locale; child: Category }) {
+  const label = categoryOptionLabel(locale, child)
+  const presentation = categoryIconFor(child.id, child.title)
+  return (
+    <li className="min-w-0">
+      <Link
+        to="/$locale/search"
+        params={{ locale }}
+        search={{ cat: child.id }}
+        title={label}
+        className="group border-ink/10 bg-surface text-ink hover:border-ink/30 hover:shadow-card focus-visible:outline-ink flex h-full min-h-18 min-w-0 items-center gap-3 rounded-2xl border p-2 pr-3.5 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        <CategoryVisualTile
+          categoryId={child.id}
+          title={child.title}
+          tone={presentation.tone}
+          visualSize="lg"
+          className="size-14 rounded-2xl"
+        />
+        <span className="min-w-0 flex-1 text-[15px] leading-snug font-bold tracking-[-0.01em] text-pretty break-words">
+          {label}
+        </span>
+        <ChevronRight
+          aria-hidden="true"
+          className="text-muted group-hover:text-cobalt size-4 shrink-0 transition-[color,transform] duration-200 group-hover:translate-x-0.5"
+        />
+      </Link>
+    </li>
+  )
+}
+
+function SubcategoryDirectory({ locale, items }: { locale: Locale; items: Category[] }) {
+  const [expanded, setExpanded] = useState(false)
+  const panelId = useId()
+  const preview = items.slice(0, SUBCATEGORY_PREVIEW_COUNT)
+  const overflow = items.slice(SUBCATEGORY_PREVIEW_COUNT)
+  const hiddenCount = overflow.length
+  const toggleLabel = expanded
+    ? locale === 'mk'
+      ? 'Прикажи помалку'
+      : 'Show fewer'
+    : locale === 'mk'
+      ? `Уште ${formatNumber(hiddenCount, locale)} ${hiddenCount === 1 ? 'поткатегорија' : 'поткатегории'}`
+      : `${formatNumber(hiddenCount, locale)} more ${hiddenCount === 1 ? 'subcategory' : 'subcategories'}`
+
+  return (
+    <section aria-labelledby="category-hub-subcategories" className="mt-12 sm:mt-14">
+      <div>
+        <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+          <LayoutGrid aria-hidden="true" className="size-3.5 shrink-0" />
+          {locale === 'mk' ? 'Разгледај потесно' : 'Narrow it down'}
+        </p>
+        <h2
+          id="category-hub-subcategories"
+          className="font-display mt-2 flex flex-wrap items-center gap-3 text-[clamp(1.45rem,2.5vw,2rem)] leading-tight font-extrabold tracking-[-0.04em]"
+        >
+          {locale === 'mk' ? 'Поткатегории' : 'Subcategories'}
+          <span className="border-ink/15 bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">
+            {formatNumber(items.length, locale)}
+          </span>
+        </h2>
+      </div>
+
+      <ul className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {preview.map((child) => (
+          <SubcategoryCard key={child.id} locale={locale} child={child} />
+        ))}
+      </ul>
+
+      {hiddenCount > 0 && (
+        <>
+          <div
+            id={panelId}
+            hidden={!expanded}
+            ref={expanded ? focusFirstSubcategory : undefined}
+            className="mt-2.5"
+          >
+            <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {overflow.map((child) => (
+                <SubcategoryCard key={child.id} locale={locale} child={child} />
+              ))}
+            </ul>
+          </div>
+          <div className="mt-4 flex justify-center">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={panelId}
+              onClick={() => setExpanded((value) => !value)}
+              className="border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/30 focus-visible:outline-ink inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <LayoutGrid aria-hidden="true" className="text-muted size-4 shrink-0" />
+              {toggleLabel}
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  'size-4 shrink-0 transition-transform duration-200',
+                  expanded && 'rotate-180',
+                )}
+              />
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function focusFirstSubcategory(panel: HTMLDivElement | null) {
+  panel?.querySelector('a')?.focus()
 }

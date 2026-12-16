@@ -14,12 +14,10 @@ import {
 } from 'lucide-react'
 
 import { AllCategoriesGrid } from '#/components/AllCategoriesGrid'
-import { CategoryTileLink } from '#/components/CategoryTileLink'
 import { CompareTray } from '#/components/CompareTray'
 import { SearchStrip, topLevelCategories } from '#/components/SearchStrip'
 import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
-import { CURATED_CATEGORIES, curatedCategoryTitle } from '#/lib/catalog'
 import type { HomeData, Locale, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
@@ -179,7 +177,7 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
         </section>
 
         <section className="mx-auto mt-16 w-full max-w-[1320px] px-4 sm:mt-20 sm:px-6 lg:px-8">
-          <div className="flex items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
             <div>
               <p className="text-cobalt text-xs font-bold tracking-[0.14em] uppercase">
                 {t(locale, 'home.categoriesEyebrow')}
@@ -192,26 +190,16 @@ export function HomePage({ locale, home, taxonomy }: HomePageProps) {
               to="/$locale/search"
               params={{ locale }}
               search={{}}
-              className="text-ink hover:text-cobalt hidden shrink-0 items-center gap-1.5 text-sm font-bold transition-colors sm:inline-flex"
+              className="text-ink hover:text-cobalt inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-bold transition-colors [@media(hover:hover)]:min-h-0"
             >
-              {t(locale, 'home.allCategories')}
-              <ArrowRight aria-hidden="true" className="size-4" />
+              {locale === 'mk' ? 'Сите огласи' : 'All listings'}
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
             </Link>
           </div>
 
-          <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5">
-            {CURATED_CATEGORIES.map((category, index) => (
-              <CategoryTileLink
-                key={category.id}
-                categoryId={category.id}
-                title={curatedCategoryTitle(category, locale)}
-                tone={category.tone}
-                locale={locale}
-                priority={index < 5}
-              />
-            ))}
+          <div className="mt-6 sm:mt-7">
+            <AllCategoriesGrid locale={locale} taxonomy={taxonomy} />
           </div>
-          <AllCategoriesGrid locale={locale} taxonomy={taxonomy} />
         </section>
 
         <RecentActivity locale={locale} />

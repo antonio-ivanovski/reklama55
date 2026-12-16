@@ -8,7 +8,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { BodyTypeRow, BrowseRail } from '#/components/BrowseRail'
@@ -155,6 +155,9 @@ describe('BrowseRail category navigation', () => {
     const active = screen.getByRole('link', { name: 'Автомобили' })
     expect(active.getAttribute('aria-current')).toBe('page')
     expect(active.className).toContain('bg-butter')
+    expect(active.querySelector('img')?.getAttribute('src')).toMatch(
+      /^\/illustrations\/categories\/.+\.svg$/,
+    )
     const activeParams = hrefParams(active)
     expect(activeParams.get('cat')).toBe('24')
     expect(activeParams.get('q')).toBe('bmw')
@@ -184,6 +187,28 @@ describe('BrowseRail category navigation', () => {
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(document.querySelector('img[src="/illustrations/body-types/sedan.svg"]')).toBeNull()
     expect(document.querySelector('img[src="/illustrations/subjects/fuel-diesel.svg"]')).toBeNull()
+  })
+
+  test('keeps long category names readable in compact tone-backed tiles', async () => {
+    const longTitle = 'Електрични и хибридни теренски автомобили'
+    const longTaxonomy: Taxonomy = {
+      categories: [
+        ...categories,
+        { id: 2501, parentId: 1, title: longTitle, rank: 9, level: 4, hasChildren: false },
+      ],
+      cities: [],
+    }
+    await renderRail(
+      <BrowseRail locale="mk" taxonomy={longTaxonomy} state={{ cat: 2501 }} />,
+      '/mk/search?cat=2501',
+    )
+
+    const active = screen.getByRole('link', { name: longTitle })
+    expect(active.getAttribute('aria-current')).toBe('page')
+    const label = within(active).getByText(longTitle)
+    expect(label.className).toContain('line-clamp-2')
+    expect(active.title).toBe(longTitle)
+    expect(label.className).not.toContain('truncate')
   })
 
   test('renders only category tiles for a leaf category', async () => {

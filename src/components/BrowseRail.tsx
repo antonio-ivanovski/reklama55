@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 
-import { CategoryVisual, bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
+import { CategoryVisualTile, bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
 import { SubjectVisual } from '#/components/SubjectVisual'
+import { categoryIconFor } from '#/lib/catalog'
 import {
   categoryBreadcrumb,
   categoryChildren,
@@ -72,21 +73,34 @@ function CategoryTile({
   active?: boolean
 }) {
   const label = categoryOptionLabel(locale, category)
+  const presentation = categoryIconFor(category.id, category.title)
   return (
     <Link
       to="/$locale/search"
       params={{ locale }}
       search={categoryLinkState(state, category.id)}
+      title={label}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full border px-2 pr-3.5 text-[13px] font-bold whitespace-nowrap transition-colors',
+        'group focus-visible:outline-ink inline-flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-full border p-1 pr-3.5 text-left text-[13px] font-bold transition-[border-color,background-color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-3px]',
         active
           ? 'border-ink bg-butter text-ink'
-          : 'border-line bg-surface text-ink hover:border-ink',
+          : 'border-ink/10 bg-surface text-ink hover:border-ink/35 hover:bg-canvas',
       )}
     >
-      <CategoryVisual categoryId={category.id} title={category.title} size="sm" />
-      <span className="max-w-[24ch] truncate">{label}</span>
+      <CategoryVisualTile
+        categoryId={category.id}
+        title={category.title}
+        tone={presentation.tone}
+        visualSize="sm"
+        className={cn(
+          'size-8 rounded-full transition-transform duration-200 group-hover:scale-105',
+          active && 'border-ink/20',
+        )}
+      />
+      <span className="line-clamp-2 max-w-[10rem] leading-snug break-words whitespace-normal">
+        {label}
+      </span>
     </Link>
   )
 }
@@ -110,10 +124,15 @@ function ParentTile({
       params={{ locale }}
       search={categoryLinkState(state, parentId)}
       aria-label={parentLabel ? `${label} — ${parentLabel}` : label}
-      className="border-line bg-canvas text-ink hover:border-ink inline-flex h-10 shrink-0 snap-start items-center gap-1.5 rounded-full border px-3 text-[13px] font-bold whitespace-nowrap transition-colors"
+      className="border-ink/25 bg-canvas text-ink/85 hover:border-ink hover:bg-surface hover:text-ink focus-visible:outline-ink inline-flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-full border border-dashed p-1 pr-3.5 text-[13px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px]"
     >
-      <SubjectVisual slug="all-categories" size="xs" />
-      {label}
+      <span
+        aria-hidden="true"
+        className="border-ink/15 bg-surface grid size-8 shrink-0 place-items-center rounded-full border"
+      >
+        <SubjectVisual slug="all-categories" size="xs" />
+      </span>
+      <span className="whitespace-nowrap">{label}</span>
     </Link>
   )
 }

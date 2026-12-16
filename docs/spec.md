@@ -66,8 +66,8 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
 `/mk`.
 
 - Home: bold display headline, search strip with category + city segments and logo-aware typeahead
-  suggestions (categories, brands, cities), compact poster-like category tiles with custom ink+tone
-  illustrations (5-column desktop grid, all 15 curated categories) plus an expander for the
+  suggestions (categories, brands, cities), illustrated category directory with direct subcategory
+  links (4-column desktop grid, all 15 curated categories) plus an expander for the
   remaining top-level categories, client-only recent searches / recently viewed section,
   promoted/featured strip (labeled), recently added listings, and live ad count.
 - Search: URL-driven state (`q`, `cat`, `city`, `priceFrom`, `priceTo`, dynamic `f*` property
@@ -366,8 +366,8 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   metadata/canonical/hreflang/JSON-LD on home/search/ad; custom iconography; CSP/security headers/
   rate limits/request IDs/structured error logs.
 - **Visual exploration:** custom category illustrations covering the observed taxonomy, 99 subject
-  glyphs, 9 car body silhouettes, 83 monochrome Simple Icons brand marks, compact home tiles + all-
-  categories grid, category-only BrowseRail + live sidebar filter card, `SpecLine` inline value
+  glyphs, 9 car body silhouettes, 83 monochrome Simple Icons brand marks, illustrated home
+  directory, category-only BrowseRail + live sidebar filter card, `SpecLine` inline value
   visuals, `ListingFallback` no-photo state, listing facts/cues, price context, category and brand
   hubs, search suggestions + zero-result recovery, recently viewed/searches, grouped language +
   €/MKD preferences.
