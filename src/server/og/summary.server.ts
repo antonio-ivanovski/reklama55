@@ -6,6 +6,7 @@ import type { Locale } from '#/lib/domain'
 import {
   buildHomeSummary,
   buildSearchSummary,
+  buildSellerProfileSummary,
   homeSummaryInputFrom,
   summaryAdsFrom,
   type SummaryCardModel,
@@ -15,6 +16,7 @@ import { visibleSearchAds } from '#/lib/seo'
 import { getBrandHubSearchData, getCategoryHubSearchData } from '#/server/services/ads.server'
 import { getHomeData } from '#/server/services/home.server'
 import { prepareSearchCriteria, searchAds } from '#/server/services/search.server'
+import { getSellerProfile } from '#/server/services/sellers.server'
 
 const PREVIEW_ADS = 3
 
@@ -48,6 +50,15 @@ export async function loadCategoryCardModel(
     total: hub.result.total,
     ads: summaryAdsFrom(visibleSearchAds(hub.result), PREVIEW_ADS),
   }).card
+}
+
+export async function loadSellerCardModel(
+  sellerId: number,
+  locale: Locale,
+): Promise<SummaryCardModel | null> {
+  const profile = await getSellerProfile(sellerId)
+  if (!profile || profile.ads.length === 0) return null
+  return buildSellerProfileSummary(locale, profile).card
 }
 
 export async function loadBrandCardModel(

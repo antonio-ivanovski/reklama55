@@ -5,35 +5,152 @@ import userEvent from '@testing-library/user-event'
 
 import { AdGallery } from '#/components/AdGallery'
 import { SellerContactCard } from '#/components/SellerContactCard'
-import type { AdImageSet } from '#/lib/domain'
+import type { AdImageSet, Seller } from '#/lib/domain'
+
+function makeSeller(overrides: Partial<Seller> = {}): Seller {
+  return {
+    id: 7,
+    name: 'Мурат С',
+    city: 'Скопје',
+    municipality: 'Бутел',
+    address: null,
+    description: null,
+    slogan: null,
+    phone: '+389 70 000 000',
+    email: null,
+    website: null,
+    facebook: null,
+    youtube: null,
+    instagram: null,
+    tiktok: null,
+    isVerified: true,
+    isPremium: false,
+    isCompany: false,
+    logoUrl: null,
+    onViber: false,
+    onWhatsapp: false,
+    activeAdsCount: 0,
+    latestAds: [],
+    ...overrides,
+  }
+}
 
 describe('SellerContactCard', () => {
-  test('reveals phone number on click', async () => {
-    const user = userEvent.setup()
+  test('shows phone number and Viber intent by default without an upstream Viber flag', () => {
     render(
       <SellerContactCard
         locale="mk"
         originalUrl="https://reklama5.mk/AdDetails?ad=1"
-        seller={{
-          id: 7,
-          name: 'Murat S',
-          city: 'Скопје',
-          municipality: 'Бутел',
-          phone: '+389 70 000 000',
-          email: null,
-          website: null,
-          isVerified: true,
-          isPremium: false,
-          isCompany: false,
-          logoUrl: null,
-        }}
+        seller={makeSeller()}
       />,
     )
 
-    expect(screen.queryByRole('link', { name: /\+389 70 000 000/ })).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Прикажи телефон' }))
     const phoneLink = screen.getByRole('link', { name: /\+389 70 000 000/ })
     expect(phoneLink.getAttribute('href')).toBe('tel:+38970000000')
+    const viberLink = screen.getByRole('link', { name: 'Отвори во Viber' })
+    expect(viberLink.getAttribute('href')).toBe('viber://chat?number=%2B38970000000')
+    expect(screen.queryByRole('link', { name: 'Отвори во WhatsApp' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Прикажи телефон' })).toBeNull()
+  })
+
+  test('shows richer details, safe links and in-card premium ads with intents', () => {
+    render(
+      <SellerContactCard
+        locale="mk"
+        originalUrl="https://reklama5.mk/AdDetails?ad=42"
+        seller={makeSeller({
+          id: 890384,
+          name: 'Auto Shop',
+          address: 'ул. Тест 1',
+          description: 'Продавач на гуми и бандажи со долгогодишно искуство.',
+          slogan: 'Најдобри цени',
+          phone: '076270206',
+          email: 'shop@example.com',
+          website: 'https://shop.example/catalog',
+          facebook: 'https://www.facebook.com/shop',
+          instagram: 'https://www.instagram.com/shop',
+          isPremium: true,
+          isCompany: true,
+          onWhatsapp: true,
+          activeAdsCount: 5,
+          latestAds: [
+            {
+              id: 101,
+              title: 'Gumi 195/50/15',
+              price: { kind: 'fixed', amount: 60, currency: 'EUR', previousAmount: null },
+              imageUrl: null,
+              cityName: 'Велес',
+              categoryName: 'Гуми',
+              dateLabel: 'Вчера',
+              isCompany: false,
+            },
+          ],
+        })}
+      />,
+    )
+
+    expect(screen.getByText('Најдобри цени')).toBeTruthy()
+    expect(screen.getByText(/Продавач на гуми/)).toBeTruthy()
+    expect(screen.getByText('ул. Тест 1')).toBeTruthy()
+    const website = screen.getByRole('link', { name: /shop\.example\/catalog/ })
+    expect(website.getAttribute('href')).toBe('https://shop.example/catalog')
+    expect(website.getAttribute('target')).toBe('_blank')
+    expect(website.getAttribute('rel')).toBe('noopener noreferrer nofollow')
+    const facebook = screen.getByRole('link', { name: 'Facebook' })
+    expect(facebook.getAttribute('href')).toBe('https://www.facebook.com/shop')
+    expect(screen.getByRole('link', { name: 'Instagram' }).getAttribute('href')).toBe(
+      'https://www.instagram.com/shop',
+    )
+
+    expect(screen.getByRole('link', { name: /Gumi 195\/50\/15/ }).getAttribute('href')).toBe(
+      '/mk/ad/101',
+    )
+    expect(
+      screen.getByRole('link', { name: /Види ги сите огласи \(5\)/ }).getAttribute('href'),
+    ).toBe('/mk/seller/890384')
+    expect(screen.getByRole('link', { name: /076270206/ }).getAttribute('href')).toBe(
+      'tel:+38976270206',
+    )
+    expect(screen.getByRole('link', { name: 'Отвори во Viber' }).getAttribute('href')).toBe(
+      'viber://chat?number=%2B38976270206',
+    )
+    expect(screen.getByRole('link', { name: 'Отвори во WhatsApp' }).getAttribute('href')).toBe(
+      'https://wa.me/38976270206',
+    )
+    expect(screen.getByRole('link', { name: 'shop@example.com' }).getAttribute('href')).toBe(
+      'mailto:shop@example.com',
+    )
+    expect(screen.queryByRole('button', { name: 'Прикажи телефон' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Прикажи е-пошта' })).toBeNull()
+  })
+
+  test('hides private street addresses and premium seller ads for non-premium sellers', () => {
+    render(
+      <SellerContactCard
+        locale="en"
+        originalUrl="https://reklama5.mk/AdDetails?ad=1"
+        seller={makeSeller({
+          address: 'Private Street 5',
+          isCompany: false,
+          isPremium: false,
+          latestAds: [
+            {
+              id: 101,
+              title: 'Should not render',
+              price: { kind: 'fixed', amount: 10, currency: 'EUR', previousAmount: null },
+              imageUrl: null,
+              cityName: null,
+              categoryName: null,
+              dateLabel: null,
+              isCompany: false,
+            },
+          ],
+        })}
+      />,
+    )
+    expect(screen.queryByText('Private Street 5')).toBeNull()
+    expect(screen.queryByText('Should not render')).toBeNull()
+    expect(screen.queryByRole('link', { name: /View all listings/ })).toBeNull()
   })
 })
 

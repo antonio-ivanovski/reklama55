@@ -117,11 +117,19 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   aggregate valuation JSON-LD. See `docs/price-guides.md`.
 - Ad detail: gallery with thumbnails/lightbox, price + discount + price-per-m², title, location,
   date, consolidated calm hairline spec grid (`<dl>`, flat value-aware cells with inline visuals,
-  same descriptors as cards via `SpecLine`), sanitized description, seller card with reveal
-  contact, share, save, compare, source
-  link, similar ads, price context (structured criteria chips, typical low/median/typical high,
-  sample size, position when reliable, basis-aware caveat and exact-filter similar-search link;
-  hidden when null/suspicious), video badge, source-report link and a safety note.
+  same descriptors as cards via `SpecLine`), sanitized description, richer seller card (slogan,
+  description excerpt, company-only address, website/social links, phone/email shown by default
+  with `tel:`/Viber/WhatsApp/`mailto:` intents, Premium `latestAds` list with seller-page link),
+  share, save, compare, source link, similar ads, price context (structured criteria chips,
+  typical low/median/typical high, sample size, position when reliable, basis-aware caveat and
+  exact-filter similar-search link; hidden when null/suspicious), video badge and source-report
+  link.
+- Premium seller profile at `/{locale}/seller/{sellerId}`: `GetPremiumUserInfo` profile header
+  (logo/cover, verified/premium/company status, location, description/slogan, website/socials,
+  company address, categories, contact intents shown by default) and all compact seller ads in a grid
+  with cached server-side paging; non-Premium/empty sellers are 404 and never linked. Seller pages
+  are `noindex, follow`, have no JSON-LD, use a dynamic seller OG summary card, and are absent from
+  sitemap/API/MCP/agent tools.
 - Compare, Saved (Ads / Searches / Collections), Account (messages, my ads, profile,
   login/register/reset), Post ad wizard.
 - Header & preferences: compact white sticky header with primary navigation, account action on the

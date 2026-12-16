@@ -57,18 +57,84 @@ export interface RowEnrichment {
   specs: AdSpec[]
 }
 
+export interface SellerAdPreview {
+  id: number
+  title: string
+  price: Price
+  imageUrl: string | null
+  cityName: string | null
+  categoryName: string | null
+  dateLabel: string | null
+  isCompany: boolean
+}
+
 export interface Seller {
   id: number | null
   name: string
   city: string | null
   municipality: string | null
+  address: string | null
+  description: string | null
+  slogan: string | null
   phone: string | null
   email: string | null
   website: string | null
+  facebook: string | null
+  youtube: string | null
+  instagram: string | null
+  tiktok: string | null
   isVerified: boolean
   isPremium: boolean
   isCompany: boolean
   logoUrl: string | null
+  onViber: boolean
+  onWhatsapp: boolean
+  activeAdsCount: number
+  latestAds: SellerAdPreview[]
+}
+
+export interface SellerCategory {
+  id: number
+  title: string
+}
+
+export interface SellerProfile {
+  id: number
+  name: string
+  city: string | null
+  municipality: string | null
+  address: string | null
+  description: string | null
+  slogan: string | null
+  phone: string | null
+  email: string | null
+  website: string | null
+  facebook: string | null
+  youtube: string | null
+  instagram: string | null
+  tiktok: string | null
+  logoUrl: string | null
+  coverUrl: string | null
+  isVerified: boolean
+  isPremium: boolean
+  isCompany: boolean
+  onViber: boolean
+  onWhatsapp: boolean
+  categories: SellerCategory[]
+  totalAds: number
+  ads: SellerAdPreview[]
+}
+
+export interface SellerProfilePageData {
+  profile: Omit<SellerProfile, 'ads'>
+  ads: SellerAdPreview[]
+  totalAds: number
+  nextOffset: number | null
+}
+
+export interface SellerAdsPageData {
+  ads: SellerAdPreview[]
+  nextOffset: number | null
 }
 
 export interface AdDetail extends Omit<AdSummary, 'specs' | 'images'> {

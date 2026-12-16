@@ -49,13 +49,23 @@ import { requestOrigin } from './origin'
 import { buildRobotsTxt } from './robots'
 import { buildSitemapXml } from './sitemap'
 
-export type PublicSeller = Omit<Seller, 'phone' | 'email' | 'website'>
+export interface PublicSeller {
+  id: Seller['id']
+  name: Seller['name']
+  city: Seller['city']
+  municipality: Seller['municipality']
+  isVerified: Seller['isVerified']
+  isPremium: Seller['isPremium']
+  isCompany: Seller['isCompany']
+  logoUrl: Seller['logoUrl']
+}
 
 export type PublicAdDetail = Omit<AdDetail, 'seller'> & { seller: PublicSeller | null }
 
 /**
- * Strips seller contact details (phone, email, website) from a public REST ad
- * detail while keeping the seller's public identity fields.
+ * Strips seller contact details, social links, description and listing
+ * previews from a public REST ad detail while keeping the seller's public
+ * identity fields.
  */
 export function toPublicAdDetail(ad: AdDetail): PublicAdDetail {
   if (!ad.seller) return { ...ad, seller: null }

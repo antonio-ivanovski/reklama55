@@ -1,6 +1,14 @@
 import { categoryIconFor, type CategoryTone } from './catalog'
 import { categoryOptionLabel } from './categories'
-import type { AdDetail, AdSummary, HomeData, Locale, Price, Taxonomy } from './domain'
+import type {
+  AdDetail,
+  AdSummary,
+  HomeData,
+  Locale,
+  Price,
+  SellerAdPreview,
+  Taxonomy,
+} from './domain'
 import { describeActiveFilters, type FilterSchema } from './filters'
 import { formatNumber, formatPrice } from './format'
 import { t } from './i18n'
@@ -44,7 +52,7 @@ export interface SummaryCardCount {
   label: string
 }
 
-export type SummaryCardKind = 'search' | 'home' | 'category' | 'brand' | 'compare'
+export type SummaryCardKind = 'search' | 'home' | 'category' | 'brand' | 'compare' | 'seller'
 
 export interface SummaryCardModel {
   kind: SummaryCardKind
@@ -521,6 +529,74 @@ export function buildAdHeadCopy(
     shareTitle,
     description,
     imageAlt: `${shareTitle}${location ? ` · ${location}` : ''}`,
+  }
+}
+
+export interface SellerSummarySource {
+  name: string
+  city: string | null
+  isVerified: boolean
+  isPremium: boolean
+  isCompany: boolean
+  totalAds: number
+  ads: readonly SellerAdPreview[]
+}
+
+/** Public metadata and OG summary for a Premium seller profile page (no contacts). */
+export function buildSellerProfileSummary(
+  locale: Locale,
+  seller: SellerSummarySource,
+): PageSummary {
+  const mk = locale === 'mk'
+  const name = cleanSummaryText(seller.name, 80) || (mk ? 'Продавач' : 'Seller')
+  const count = Math.max(0, Math.trunc(seller.totalAds || seller.ads.length))
+  const countPhrase = mk
+    ? count === 1
+      ? '1 активен оглас'
+      : `${formatNumber(count, locale)} активни огласи`
+    : count === 1
+      ? '1 active listing'
+      : `${formatNumber(count, locale)} active listings`
+  const city = cleanSummaryText(seller.city ?? '', 50)
+  const shareTitle = [name, city].filter(Boolean).join(' · ')
+  const title = `${shareTitle} — ${countPhrase} | reklama55`
+  const description = mk
+    ? `${shareTitle} — ${countPhrase} на reklama55. Прегледај ги сите активни огласи од продавачот.`
+    : `${shareTitle} — ${countPhrase} on reklama55. Browse all active listings from this seller.`
+  const imageAlt = `${shareTitle} — ${countPhrase} · reklama55`
+  const chips = [
+    ...(city ? [city] : []),
+    ...(seller.isVerified ? [mk ? 'Верифициран' : 'Verified'] : []),
+    ...(seller.isCompany ? [mk ? 'Компанија' : 'Company'] : []),
+  ]
+  const listings = seller.ads.slice(0, PREVIEW_LIMIT).map((ad) => ({
+    id: ad.id,
+    title: cleanSummaryText(ad.title, 92) || (mk ? 'Оглас' : 'Listing'),
+    priceText:
+      cleanSummaryText(formatPrice(ad.price, locale), 32) || labelsFor(locale).priceOnRequest,
+    location: cleanSummaryText(ad.cityName ?? city, 40),
+    promoted: false,
+  }))
+  return {
+    title,
+    shareTitle,
+    description,
+    imageAlt,
+    card: {
+      kind: 'seller',
+      locale,
+      eyebrow: mk ? 'Продавач' : 'Seller',
+      title: name,
+      tone: 'sky',
+      count: {
+        value: formatNumber(count, locale),
+        label: mk ? (count === 1 ? 'оглас' : 'огласи') : count === 1 ? 'listing' : 'listings',
+      },
+      chips,
+      listings,
+      emptyTitle: mk ? 'Нема активни огласи во моментов.' : 'No active listings right now.',
+      emptyBody: mk ? 'Пробај повторно за неколку минути.' : 'Try again in a few minutes.',
+    },
   }
 }
 

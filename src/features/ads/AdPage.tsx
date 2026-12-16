@@ -14,8 +14,7 @@ import {
   Sparkles,
   Tag,
 } from 'lucide-react'
-import { Fragment, useCallback, useState, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
+import { Fragment, useCallback, type ReactNode } from 'react'
 
 import { AdActions, ShareButton, adDetailToSummary } from '#/components/AdActions'
 import { AdGallery } from '#/components/AdGallery'
@@ -63,38 +62,8 @@ function SimilarProviderBoundary({
 
 export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH }: AdPageProps) {
   const displayCurrency = useDisplayCurrency()
-  const [revealedContact, setRevealedContact] = useState<{
-    adId: number
-    phone: boolean
-    email: boolean
-  }>({ adId: ad.id, phone: false, email: false })
-  const sameAd = revealedContact.adId === ad.id
-  const phoneRevealed = sameAd && revealedContact.phone
-  const emailRevealed = sameAd && revealedContact.email
-  const revealPhone = useCallback(() => {
-    setRevealedContact((previous) => ({
-      adId: ad.id,
-      phone: true,
-      email: previous.adId === ad.id ? previous.email : false,
-    }))
-  }, [ad.id])
-  const revealEmail = useCallback(() => {
-    setRevealedContact((previous) => ({
-      adId: ad.id,
-      phone: previous.adId === ad.id ? previous.phone : false,
-      email: true,
-    }))
-  }, [ad.id])
-  const revealContact = useCallback(() => {
-    const reveal = () => {
-      setRevealedContact({ adId: ad.id, phone: true, email: true })
-    }
-    try {
-      flushSync(reveal)
-    } catch {
-      reveal()
-    }
-  }, [ad.id])
+  // Contact details are visible by default; the tool callback stays a safe no-op.
+  const revealContact = useCallback(() => undefined, [])
 
   const mapUrl =
     ad.latitude != null && ad.longitude != null
@@ -343,15 +312,7 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
             </div>
 
             <aside className="flex flex-col gap-5 lg:sticky lg:top-24">
-              <SellerContactCard
-                seller={ad.seller}
-                originalUrl={ad.originalUrl}
-                locale={locale}
-                phoneRevealed={phoneRevealed}
-                emailRevealed={emailRevealed}
-                onRevealPhone={revealPhone}
-                onRevealEmail={revealEmail}
-              />
+              <SellerContactCard seller={ad.seller} originalUrl={ad.originalUrl} locale={locale} />
 
               <PriceContextCard adId={ad.id} locale={locale} />
             </aside>

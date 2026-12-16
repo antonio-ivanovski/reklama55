@@ -28,6 +28,7 @@ export interface OgHandlerDeps {
   loadHomeCard: (locale: Locale) => Promise<SummaryCardModel>
   loadCategoryCard: (category: CuratedCategory, locale: Locale) => Promise<SummaryCardModel | null>
   loadBrandCard: (brand: BrandHubSeed, locale: Locale) => Promise<SummaryCardModel | null>
+  loadSellerCard: (sellerId: number, locale: Locale) => Promise<SummaryCardModel | null>
   renderCard: (element: ReactNode) => Promise<Uint8Array>
   fallbackPng: (locale: Locale) => Uint8Array
   fetchPhoto?: (url: string) => Promise<OgPhotoAsset | null>
@@ -81,6 +82,8 @@ function routeLogContext(route: OgRoute): Record<string, unknown> {
       return { cardKind: 'brand', locale: route.locale, slug: route.slug }
     case 'ad':
       return { cardKind: 'ad', locale: route.locale, adId: route.adId }
+    case 'seller':
+      return { cardKind: 'seller', locale: route.locale, sellerId: route.sellerId }
   }
 }
 
@@ -91,6 +94,7 @@ function routeNeedsData(route: OgRoute): boolean {
     case 'category':
     case 'brand':
     case 'ad':
+    case 'seller':
       return true
     case 'page':
       return route.page === 'home'
@@ -370,6 +374,33 @@ export function createOgRequestHandler(deps: OgHandlerDeps): OgRequestHandler {
       }
       if (!model) {
         return serveFallback(route.locale, isHead, 'brand_unavailable', context)
+      }
+      const foundModel = model
+      return renderRouteCard(
+        route,
+        context,
+        () => buildSummaryCardElement(foundModel),
+        isHead,
+        cache,
+        cacheKey,
+      )
+    }
+
+    if (route.type === 'seller') {
+      let model: SummaryCardModel | null
+      try {
+        model = await deps.loadSellerCard(route.sellerId, route.locale)
+      } catch (error) {
+        return serveFallback(
+          route.locale,
+          isHead,
+          'seller_lookup_failed',
+          context,
+          errorName(error),
+        )
+      }
+      if (!model) {
+        return serveFallback(route.locale, isHead, 'seller_unavailable', context)
       }
       const foundModel = model
       return renderRouteCard(

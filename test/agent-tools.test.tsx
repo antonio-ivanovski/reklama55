@@ -2,8 +2,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
 import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
 import type { WebMCP } from 'webmcp-types'
 
 import { SellerContactCard } from '#/components/SellerContactCard'
@@ -313,13 +311,24 @@ function makeSeller(overrides: Partial<Seller> = {}): Seller {
     name: 'Marko Petrović',
     city: 'Скопје',
     municipality: 'Аеродром',
+    address: null,
+    description: null,
+    slogan: null,
     phone: '+389 70 123 456',
     email: 'marko.example@example.mk',
     website: null,
+    facebook: null,
+    youtube: null,
+    instagram: null,
+    tiktok: null,
     isVerified: true,
     isPremium: false,
     isCompany: false,
     logoUrl: null,
+    onViber: false,
+    onWhatsapp: false,
+    activeAdsCount: 0,
+    latestAds: [],
     ...overrides,
   }
 }
@@ -2241,27 +2250,25 @@ describe('tool definitions and docs schema conformance', () => {
   })
 })
 
-function ControlledCard() {
-  const [phoneRevealed, setPhoneRevealed] = useState(false)
+function DefaultContactCard() {
   return (
     <SellerContactCard
       locale="mk"
       originalUrl="https://reklama5.mk/AdDetails?ad=1"
       seller={makeSeller()}
-      phoneRevealed={phoneRevealed}
-      onRevealPhone={() => setPhoneRevealed(true)}
     />
   )
 }
 
-describe('SellerContactCard controlled reveal state', () => {
-  test('reveals the phone link through the lifted state callback', async () => {
-    const user = userEvent.setup()
-    render(<ControlledCard />)
-    expect(screen.queryByRole('link', { name: /\+389 70 123 456/ })).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Прикажи телефон' }))
+describe('SellerContactCard default contact details', () => {
+  test('shows the phone link and app intents without a reveal click', () => {
+    render(<DefaultContactCard />)
     const phoneLink = screen.getByRole('link', { name: /\+389 70 123 456/ })
     expect(phoneLink.getAttribute('href')).toBe('tel:+38970123456')
+    expect(screen.getByRole('link', { name: 'Отвори во Viber' }).getAttribute('href')).toBe(
+      'viber://chat?number=%2B38970123456',
+    )
+    expect(screen.queryByRole('button', { name: 'Прикажи телефон' })).toBeNull()
   })
 })
 

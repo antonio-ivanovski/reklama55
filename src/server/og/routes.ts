@@ -22,6 +22,7 @@ export type OgRoute =
   | { type: 'category'; locale: Locale; slug: string; category: CuratedCategory }
   | { type: 'brand'; locale: Locale; slug: string; brand: BrandHubSeed }
   | { type: 'ad'; locale: Locale; adId: number }
+  | { type: 'seller'; locale: Locale; sellerId: number }
 
 export const OG_STATIC_CACHE_CONTROL =
   'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
@@ -72,6 +73,7 @@ function parseAdId(stem: string): number | null {
  * - `/og/{locale}/c/{slug}.png`
  * - `/og/{locale}/b/{slug}.png`
  * - `/og/{locale}/ad/{id}.png`
+ * - `/og/{locale}/seller/{id}.png`
  *
  * Unknown slugs or malformed/unsupported query params are rejected here so
  * callers never invoke upstream for an invalid card.
@@ -144,6 +146,12 @@ export function parseOgRoute(pathname: string, rawSearch = ''): OgRoute | null {
       if (adId === null) return null
       return { type: 'ad', locale: localeSegment, adId }
     }
+
+    if (marker === 'seller') {
+      const sellerId = parseAdId(stem)
+      if (sellerId === null) return null
+      return { type: 'seller', locale: localeSegment, sellerId }
+    }
   }
 
   return null
@@ -168,6 +176,8 @@ export function ogRoutePath(route: OgRoute): string {
       return ogCardPath(route.locale, { kind: 'brand', slug: route.slug })
     case 'ad':
       return ogCardPath(route.locale, { kind: 'ad', id: route.adId })
+    case 'seller':
+      return ogCardPath(route.locale, { kind: 'seller', id: route.sellerId })
   }
 }
 
@@ -184,6 +194,7 @@ export function cacheControlForRoute(route: OgRoute): string {
     case 'compare':
     case 'category':
     case 'brand':
+    case 'seller':
       return OG_DYNAMIC_CACHE_CONTROL
     case 'page':
       return route.page === 'home' ? OG_DYNAMIC_CACHE_CONTROL : OG_STATIC_CACHE_CONTROL

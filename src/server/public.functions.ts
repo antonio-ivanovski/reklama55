@@ -24,6 +24,7 @@ import {
   loadSearchPageData,
   loadSearchPageViewData,
 } from './services/search.server'
+import { loadSellerProfileAdsPage, loadSellerProfilePageData } from './services/sellers.server'
 import { getTaxonomy } from './services/taxonomy.server'
 
 export const getHomePageData = createServerFn({ method: 'GET' }).handler(async () => {
@@ -152,6 +153,24 @@ const similarAdsInput = adPageInput.extend({
 export const getSimilarAdsData = createServerFn({ method: 'GET' })
   .validator((data: unknown) => similarAdsInput.parse(data))
   .handler(async ({ data }) => getSimilarAdsForIdData(data))
+
+const sellerPageInput = z.object({
+  id: z.coerce.number().int().positive(),
+})
+
+/** Seller profile page loader (Premium sellers with at least one active ad). */
+export const getSellerProfilePageData = createServerFn({ method: 'GET' })
+  .validator((data: unknown) => sellerPageInput.parse(data))
+  .handler(async ({ data }) => loadSellerProfilePageData(data.id))
+
+const sellerAdsPageInput = sellerPageInput.extend({
+  offset: z.coerce.number().int().min(0).max(100_000),
+})
+
+/** Loads the next page of seller listings from the cached profile. */
+export const loadSellerProfileAdsData = createServerFn({ method: 'GET' })
+  .validator((data: unknown) => sellerAdsPageInput.parse(data))
+  .handler(async ({ data }) => loadSellerProfileAdsPage(data.id, data.offset))
 
 export const getTaxonomyData = createServerFn({ method: 'GET' }).handler(async () => {
   const taxonomy = await getTaxonomy()

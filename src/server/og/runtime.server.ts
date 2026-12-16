@@ -26,6 +26,7 @@ import {
   loadCategoryCardModel,
   loadHomeCardModel,
   loadSearchCardModel,
+  loadSellerCardModel,
 } from './summary.server'
 
 function decodeInlineAsset(dataUrl: string): Uint8Array {
@@ -101,6 +102,7 @@ const handler = createOgRequestHandler({
   loadCategoryCard: (category: CuratedCategory, locale) => loadCategoryCardModel(category, locale),
   loadBrandCard: (brand: BrandHubSeed, locale) => loadBrandCardModel(brand, locale),
   checkRateLimit: (env, request) => checkRateLimit(env, rateLimitKey('og', getClientIp(request))),
+  loadSellerCard: (sellerId: number, locale: Locale) => loadSellerCardModel(sellerId, locale),
   renderCard,
   fallbackPng,
 })

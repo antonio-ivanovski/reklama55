@@ -27,6 +27,7 @@ import { Route as LocaleBSlugRouteImport } from './routes/$locale.b.$slug'
 import { Route as LocaleCSlugRouteImport } from './routes/$locale.c.$slug'
 import { Route as LocalePostAdIdRouteImport } from './routes/$locale.post_.$adId'
 import { Route as LocalePricesSlugRouteImport } from './routes/$locale.prices_.$slug'
+import { Route as LocaleSellerSellerIdRouteImport } from './routes/$locale.seller.$sellerId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -118,6 +119,11 @@ const LocalePricesSlugRoute = LocalePricesSlugRouteImport.update({
   path: '/prices/$slug',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocaleSellerSellerIdRoute = LocaleSellerSellerIdRouteImport.update({
+  id: '/seller/$sellerId',
+  path: '/seller/$sellerId',
+  getParentRoute: () => LocaleRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post/$adId': typeof LocalePostAdIdRoute
   '/$locale/prices/$slug': typeof LocalePricesSlugRoute
+  '/$locale/seller/$sellerId': typeof LocaleSellerSellerIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -157,6 +164,7 @@ export interface FileRoutesByTo {
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post/$adId': typeof LocalePostAdIdRoute
   '/$locale/prices/$slug': typeof LocalePricesSlugRoute
+  '/$locale/seller/$sellerId': typeof LocaleSellerSellerIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -178,6 +186,7 @@ export interface FileRoutesById {
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post_/$adId': typeof LocalePostAdIdRoute
   '/$locale/prices_/$slug': typeof LocalePricesSlugRoute
+  '/$locale/seller/$sellerId': typeof LocaleSellerSellerIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -200,6 +209,7 @@ export interface FileRouteTypes {
     | '/$locale/c/$slug'
     | '/$locale/post/$adId'
     | '/$locale/prices/$slug'
+    | '/$locale/seller/$sellerId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -219,6 +229,7 @@ export interface FileRouteTypes {
     | '/$locale/c/$slug'
     | '/$locale/post/$adId'
     | '/$locale/prices/$slug'
+    | '/$locale/seller/$sellerId'
   id:
     | '__root__'
     | '/'
@@ -239,6 +250,7 @@ export interface FileRouteTypes {
     | '/$locale/c/$slug'
     | '/$locale/post_/$adId'
     | '/$locale/prices_/$slug'
+    | '/$locale/seller/$sellerId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -374,6 +386,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocalePricesSlugRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/seller/$sellerId': {
+      id: '/$locale/seller/$sellerId'
+      path: '/seller/$sellerId'
+      fullPath: '/$locale/seller/$sellerId'
+      preLoaderRoute: typeof LocaleSellerSellerIdRouteImport
+      parentRoute: typeof LocaleRoute
+    }
   }
 }
 
@@ -394,6 +413,7 @@ interface LocaleRouteChildren {
   LocaleCSlugRoute: typeof LocaleCSlugRoute
   LocalePostAdIdRoute: typeof LocalePostAdIdRoute
   LocalePricesSlugRoute: typeof LocalePricesSlugRoute
+  LocaleSellerSellerIdRoute: typeof LocaleSellerSellerIdRoute
 }
 
 const LocaleRouteChildren: LocaleRouteChildren = {
@@ -413,6 +433,7 @@ const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleCSlugRoute: LocaleCSlugRoute,
   LocalePostAdIdRoute: LocalePostAdIdRoute,
   LocalePricesSlugRoute: LocalePricesSlugRoute,
+  LocaleSellerSellerIdRoute: LocaleSellerSellerIdRoute,
 }
 
 const LocaleRouteWithChildren =

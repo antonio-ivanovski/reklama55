@@ -32,6 +32,7 @@ export type OgCard =
   | { kind: 'category'; slug: string }
   | { kind: 'brand'; slug: string }
   | { kind: 'ad'; id: number }
+  | { kind: 'seller'; id: number }
   | { kind: PlainOgCardKind }
 
 export const MAX_OG_COMPARE_IDS = 4
@@ -206,6 +207,8 @@ export function ogCardPath(locale: Locale, card: OgCard): string {
       return `/og/${locale}/b/${encodeURIComponent(card.slug)}.png`
     case 'ad':
       return `/og/${locale}/ad/${card.id}.png`
+    case 'seller':
+      return `/og/${locale}/seller/${card.id}.png`
     case 'search':
       return `/og/${locale}/search.png${buildOgSearchQuery(card.state)}`
     case 'compare': {

@@ -83,6 +83,20 @@ export const propertyRowSchema = z.object({
   valueDesc: stringLike,
 })
 
+export const sellerAdRowSchema = z.object({
+  adId: intLike,
+  date: stringLike,
+  time: stringLike,
+  mainImage: stringLike,
+  images: stringList,
+  multipleImages: boolLike,
+  adTitle: stringLike,
+  price: stringLike,
+  isCompany: boolLike,
+  city: stringLike,
+  category: stringLike,
+})
+
 export const sellerRowSchema = z.object({
   userId: intLike,
   userName: stringLike,
@@ -104,6 +118,44 @@ export const sellerRowSchema = z.object({
   isCompany: boolLike,
   OnViber: boolLike,
   OnWhatsup: boolLike,
+  premiumAdsCount: numberLike,
+  latestAds: z
+    .array(sellerAdRowSchema)
+    .nullish()
+    .transform((value) => value ?? []),
+})
+
+export const sellerProfileCategorySchema = z.object({
+  id: intLike,
+  parentId: intLike,
+  title: stringLike,
+  rank: numberLike,
+  hasChilds: boolLike,
+  level: numberLike,
+})
+
+export const sellerProfileResponseSchema = z.object({
+  ...baseEnvelope,
+  id: intLike,
+  name: stringLike,
+  address: stringLike,
+  city: stringLike,
+  description: stringLike,
+  facebookPage: stringLike,
+  phone: stringLike,
+  website: stringLike,
+  email: stringLike,
+  coverPicture: stringLike,
+  profilePicture: stringLike,
+  categories: z
+    .array(sellerProfileCategorySchema)
+    .nullish()
+    .transform((value) => value ?? []),
+  totalAds: numberLike,
+  values: z
+    .array(sellerAdRowSchema)
+    .nullish()
+    .transform((value) => value ?? []),
 })
 
 export const adDetailRowSchema = z.object({
@@ -235,7 +287,9 @@ export const searchPropertiesResponseSchema = z.object({
 
 export type RawAdRow = z.infer<typeof adRowSchema>
 export type RawAdDetailRow = z.infer<typeof adDetailRowSchema>
+export type RawSellerAdRow = z.infer<typeof sellerAdRowSchema>
 export type RawSellerRow = z.infer<typeof sellerRowSchema>
+export type RawSellerProfileResponse = z.infer<typeof sellerProfileResponseSchema>
 export type RawSearchResponse = z.infer<typeof searchResponseSchema>
 export type RawAdDetailResponse = z.infer<typeof adDetailResponseSchema>
 export type RawHomeAdsResponse = z.infer<typeof homeAdsResponseSchema>

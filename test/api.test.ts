@@ -1083,13 +1083,35 @@ function sampleAdDetail(): AdDetail {
       name: 'Murat S',
       city: 'Скопје',
       municipality: 'Бутел',
+      address: 'Private Street 1',
+      description: 'private-bio-text',
+      slogan: 'private-slogan',
       phone: '+389 70 000 000',
       email: 'seller@example.com',
       website: 'https://seller.example',
+      facebook: 'https://www.facebook.com/private-seller',
+      youtube: null,
+      instagram: null,
+      tiktok: null,
       isVerified: true,
       isPremium: false,
       isCompany: false,
       logoUrl: null,
+      onViber: true,
+      onWhatsapp: true,
+      activeAdsCount: 2,
+      latestAds: [
+        {
+          id: 100,
+          title: 'Private other ad',
+          price: { kind: 'fixed', amount: 10, currency: 'EUR', previousAmount: null },
+          imageUrl: null,
+          cityName: null,
+          categoryName: null,
+          dateLabel: null,
+          isCompany: false,
+        },
+      ],
     },
     originalUrl: 'https://reklama5.mk/AdDetails?ad=42',
     videoUrl: null,
@@ -1115,11 +1137,21 @@ describe('public ad detail sanitization', () => {
       expect('phone' in publicAd.seller).toBe(false)
       expect('email' in publicAd.seller).toBe(false)
       expect('website' in publicAd.seller).toBe(false)
+      expect('address' in publicAd.seller).toBe(false)
+      expect('description' in publicAd.seller).toBe(false)
+      expect('slogan' in publicAd.seller).toBe(false)
+      expect('facebook' in publicAd.seller).toBe(false)
+      expect('latestAds' in publicAd.seller).toBe(false)
+      expect('activeAdsCount' in publicAd.seller).toBe(false)
     }
     const serialized = JSON.stringify(publicAd)
     expect(serialized).not.toContain('+389')
     expect(serialized).not.toContain('seller@example.com')
     expect(serialized).not.toContain('seller.example')
+    expect(serialized).not.toContain('private-bio-text')
+    expect(serialized).not.toContain('private-slogan')
+    expect(serialized).not.toContain('facebook.com/private-seller')
+    expect(serialized).not.toContain('Private other ad')
     expect(ad.seller?.phone).toBe('+389 70 000 000')
   })
 
@@ -1137,7 +1169,17 @@ describe('public ad detail sanitization', () => {
     const publicSeller = body.components.schemas.PublicSeller
     expect(publicSeller).toBeDefined()
     const properties = Object.keys(publicSeller?.properties ?? {})
-    for (const forbidden of ['phone', 'email', 'website']) {
+    for (const forbidden of [
+      'phone',
+      'email',
+      'website',
+      'address',
+      'description',
+      'slogan',
+      'facebook',
+      'latestAds',
+      'activeAdsCount',
+    ]) {
       expect(properties).not.toContain(forbidden)
       expect(publicSeller?.required ?? []).not.toContain(forbidden)
     }

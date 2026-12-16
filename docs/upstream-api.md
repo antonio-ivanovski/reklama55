@@ -34,7 +34,7 @@ The site reads normalized data from the Reklama5 API at `https://reklama5.mk/api
 | `GET GetHomePageAds` | Home featured/latest strips | Returns a small set of home listings. |
 | `GET GetTotalAdCount` | Live listing count | Returns the count shown in the home summary. |
 | `GET GetImages?adId=` | Ad images when needed | Detail responses already include image lists. |
-| `GET GetPremiumUserInfo?id={userId}` | Seller profile info | Used where seller identity fields are needed. |
+| `GET GetPremiumUserInfo?id={userId}` | Premium seller profile and listings | Public profile fields, category focus, `totalAds` and compact ad rows (`adId`, date/time, image, title, price string, city, category) in `values` — only populated for Premium sellers. Non-Premium users return profile fields with `totalAds: 0` and `values: []`; no public endpoint exposes a private seller's other ads. The endpoint omits `isVerified`/`isCompany`/social fields, so a seller page merges identity flags and socials from one cached `GetAdById` lookup. |
 
 ### Search and filter behaviour
 
@@ -63,7 +63,17 @@ The site reads normalized data from the Reklama5 API at `https://reklama5.mk/api
   largest variant served, so list surfaces paint a fast preview and progressively upgrade to `big`
   instead of treating `medium` as a display-resolution source.
 - Seller logo paths can be relative or placeholder paths; they are validated before use and fall
-  back to initials in the UI.
+  back to initials in the UI. The profile endpoint's `profilePicture`/`coverPicture` use the same
+  allowlisted image normalization.
+- `GetAdById` `userDetails` also carries seller `description`, `slogan`, `address`, website/social
+  URLs, `OnViber`/`OnWhatsup`, `premiumAdsCount` and up to four `latestAds` rows (Premium sellers
+  only; the current ad is excluded client-side). Only `address` for company sellers is displayed;
+  social URLs must stay on the expected network host, and private street addresses are not shown.
+- Compact seller-ad price strings (`"3.000 МКД"`, `"40 €"`, `"По договор"`) are parsed into the
+  shared `Price` shape so currency conversion/formatting stays consistent.
+- Seller profile pages are web-only, `noindex, follow`, cached briefly and paginated in the UI;
+  public REST/MCP surfaces keep their explicit seller identity allowlist and never expose seller
+  contact details, bios, socials or listing previews.
 
 ## Filter schema survey
 

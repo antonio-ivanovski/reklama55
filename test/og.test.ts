@@ -179,6 +179,13 @@ describe('OG route parsing', () => {
     const brand = parseOgRoute('/og/en/b/mercedes-benz.png')
     expect(brand).toMatchObject({ type: 'brand', locale: 'en', slug: 'mercedes-benz' })
     if (brand?.type === 'brand') expect(brand.brand.displayName).toBe('Mercedes-Benz')
+    expect(parseOgRoute('/og/mk/seller/890384.png')).toEqual({
+      type: 'seller',
+      locale: 'mk',
+      sellerId: 890384,
+    })
+    expect(parseOgRoute('/og/en/seller/0.png')).toBeNull()
+    expect(parseOgRoute('/og/en/seller/abc.png')).toBeNull()
     expect(parseOgRoute('/og/mk/ad/123456.png')).toEqual({
       type: 'ad',
       locale: 'mk',
@@ -268,6 +275,7 @@ describe('OG route parsing', () => {
     const categoryRoute = parseOgRoute('/og/mk/c/vozila.png')
     const brandRoute = parseOgRoute('/og/en/b/bmw.png')
     const adRoute = parseOgRoute('/og/mk/ad/123456.png')
+    const sellerRoute = parseOgRoute('/og/mk/seller/890384.png')
     const searchRoute = parseOgRoute('/og/en/search.png', '?cat=24&q=bmw')
     const compareRoute = parseOgRoute('/og/en/compare.png', '?ids=42,43')
     if (
@@ -290,6 +298,8 @@ describe('OG route parsing', () => {
     expect(cacheControlForRoute(adRoute)).toBe(OG_AD_CACHE_CONTROL)
     expect(OG_FALLBACK_CACHE_CONTROL).toBe('public, max-age=300')
     expect(ogRoutePath(adRoute)).toBe('/og/mk/ad/123456.png')
+    expect(ogRoutePath(sellerRoute!)).toBe('/og/mk/seller/890384.png')
+    expect(sellerRoute ? cacheControlForRoute(sellerRoute) : null).toBe(OG_DYNAMIC_CACHE_CONTROL)
     expect(ogRoutePath(searchRoute)).toBe('/og/en/search.png?q=bmw&cat=24')
     expect(ogRoutePath(compareRoute)).toBe('/og/en/compare.png?ids=42,43')
     expect(ogCacheKey(staticRoute)).toBe('https://cache.reklama55.internal/og-v3/og/mk/agent.png')
@@ -586,6 +596,7 @@ describe('OG request handler', () => {
   function makeHandler(overrides: Partial<OgHandlerDeps> = {}) {
     const state = {
       adIds: [] as number[],
+      sellerIds: [] as number[],
       searchStates: [] as SearchUrlState[],
       homeCalls: 0,
       categoryIds: [] as number[],
@@ -643,6 +654,20 @@ describe('OG request handler', () => {
               locale,
               title: `${brand.displayName} listings — Vehicles`,
               tone: 'butter',
+            }),
+          )
+        }),
+      loadSellerCard:
+        overrides.loadSellerCard ??
+        ((sellerId, locale) => {
+          state.sellerIds.push(sellerId)
+          return Promise.resolve(
+            summaryFixture({
+              kind: 'seller',
+              locale,
+              eyebrow: locale === 'mk' ? 'Продавач' : 'Seller',
+              title: 'Auto Dealer',
+              tone: 'sky',
             }),
           )
         }),
@@ -776,8 +801,14 @@ describe('OG request handler', () => {
     const brand = await harness.handle(new Request(brandUrl), brandUrl)
     expect(brand.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
     expect(harness.brandSlugs).toEqual(['bmw'])
+
+    const sellerUrl = new URL('https://reklama55.example/og/mk/seller/890384.png')
+    const seller = await harness.handle(new Request(sellerUrl), sellerUrl)
+    expect(seller.status).toBe(200)
+    expect(seller.headers.get('Cache-Control')).toBe(OG_DYNAMIC_CACHE_CONTROL)
+    expect(harness.sellerIds).toEqual([890384])
     expect(harness.homeCalls).toBe(1)
-    expect(harness.renderCount).toBe(4)
+    expect(harness.renderCount).toBe(5)
     expect(harness.logs).toEqual([])
   })
 

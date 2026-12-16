@@ -65,13 +65,24 @@ function makeAd(overrides: Partial<AdDetail> = {}): AdDetail {
       name: 'Мурат С',
       city: 'Скопје',
       municipality: 'Бутел',
+      address: null,
+      description: null,
+      slogan: null,
       phone: '+389 70 000 000',
       email: 'seller@example.com',
       website: null,
+      facebook: null,
+      youtube: null,
+      instagram: null,
+      tiktok: null,
       isVerified: true,
       isPremium: false,
       isCompany: false,
       logoUrl: null,
+      onViber: false,
+      onWhatsapp: false,
+      activeAdsCount: 0,
+      latestAds: [],
     },
     originalUrl: 'https://reklama5.mk/AdDetails?ad=42',
     videoUrl: null,
@@ -149,8 +160,8 @@ describe('AdPage three-card detail layout', () => {
 
     const sellerSection = closestSection(screen.getByText('Продавач'))
     expect(
-      within(sellerSection).getByRole('heading', { name: 'Паметно пред состанок' }),
-    ).toBeTruthy()
+      within(sellerSection).queryByRole('heading', { name: 'Паметно пред состанок' }),
+    ).toBeNull()
     const reportLink = within(sellerSection).getByRole('link', {
       name: 'Пријави оглас на изворот',
     })
@@ -159,10 +170,58 @@ describe('AdPage three-card detail layout', () => {
       name: 'Види на изворот',
     })
     expect(sourceLink.getAttribute('href')).toBe('https://reklama5.mk/AdDetails?ad=42')
-    expect(within(sellerSection).getByRole('button', { name: 'Прикажи телефон' })).toBeTruthy()
+    const phoneLink = within(sellerSection).getByRole('link', {
+      name: /\+389 70 000 000/,
+    })
+    expect(phoneLink.getAttribute('href')).toBe('tel:+38970000000')
+    expect(
+      within(sellerSection).getByRole('link', { name: 'Отвори во Viber' }).getAttribute('href'),
+    ).toBe('viber://chat?number=%2B38970000000')
+    expect(within(sellerSection).queryByRole('button', { name: 'Прикажи телефон' })).toBeNull()
 
     const priceContextButton = screen.getByRole('button', { name: 'Прикажи проценка' })
     expect(sellerSection.contains(priceContextButton)).toBe(false)
+    expect(within(sellerSection).queryByText('Други огласи од продавачот')).toBeNull()
+    expect(within(sellerSection).queryByRole('link', { name: /Види ги сите огласи/ })).toBeNull()
+  })
+
+  test('shows other premium-seller listings inside the seller card with a seller page link', async () => {
+    const ad = makeAd()
+    await renderAdPage({
+      ...ad,
+      seller: {
+        ...ad.seller!,
+        id: 890384,
+        name: 'Auto Shop',
+        isPremium: true,
+        activeAdsCount: 154,
+        latestAds: [
+          {
+            id: 101,
+            title: 'Gumi 195/50/15',
+            price: { kind: 'fixed', amount: 60, currency: 'EUR', previousAmount: null },
+            imageUrl: null,
+            cityName: 'Велес',
+            categoryName: 'Гуми',
+            dateLabel: 'Вчера',
+            isCompany: false,
+          },
+        ],
+      },
+    })
+
+    const sellerSection = closestSection(screen.getByText('Продавач'))
+    expect(within(sellerSection).getByText('Други огласи од продавачот')).toBeTruthy()
+    expect(
+      within(sellerSection)
+        .getByRole('link', { name: /Gumi 195\/50\/15/ })
+        .getAttribute('href'),
+    ).toBe('/mk/ad/101')
+    expect(
+      within(sellerSection)
+        .getByRole('link', { name: /Види ги сите огласи \(154\)/ })
+        .getAttribute('href'),
+    ).toBe('/mk/seller/890384')
   })
 
   test('keeps a description-only card without an empty specs shell or stray divider', async () => {

@@ -3,16 +3,24 @@ import { describe, expect, test } from 'bun:test'
 import { formatPrice } from '#/lib/format'
 import { splitSpecs, stripHtml } from '#/lib/text'
 import {
+  mergeSellerProfileIdentity,
   normalizeAdDetail,
   normalizeAdRow,
+  normalizeSellerProfile,
   parseAdDate,
   parseAmount,
   parsePrice,
   sanitizeImageUrl,
+  sanitizeSocialUrl,
   sanitizeVideoUrl,
   sanitizeWebsiteUrl,
 } from '#/server/upstream/normalize'
-import { adDetailRowSchema, adRowSchema, sellerRowSchema } from '#/server/upstream/raw'
+import {
+  adDetailRowSchema,
+  adRowSchema,
+  sellerProfileResponseSchema,
+  sellerRowSchema,
+} from '#/server/upstream/raw'
 
 describe('parseAmount', () => {
   test('handles thousands separators and decimals', () => {
@@ -311,6 +319,222 @@ describe('ad normalizers', () => {
     )
     expect(badDetail?.videoUrl).toBeNull()
     expect(badDetail?.seller?.website).toBeNull()
+  })
+
+  test('normalizes richer seller details, social hosts and premium latest ads', () => {
+    const raw = adDetailRowSchema.parse({
+      adId: 42,
+      title: 'Current ad',
+      price: '100',
+      currencyType: '€',
+      description: '',
+    })
+    const detail = normalizeAdDetail(
+      raw,
+      sellerRowSchema.parse({
+        userId: 890384,
+        userName: 'Auto Shop',
+        city: 'Скопје',
+        opstina: 'Чаир',
+        address: 'ул. Тест 1',
+        phone: '076270206',
+        email: 'shop@example.com',
+        website: 'http://shop.example/catalog',
+        facebook: 'https://www.facebook.com/shop',
+        youtube: 'https://evil.example/video',
+        instagram: 'instagram.com/shop',
+        tikTok: 'javascript:alert(1)',
+        slogan: 'Најдобри цени',
+        description: '<p>Опис <b>продавач</b></p>',
+        isVerified: true,
+        isPremium: true,
+        isCompany: true,
+        userLogo: '//reklama5.mk/img/User/Profile/logo.jpg',
+        OnViber: false,
+        OnWhatsup: true,
+        premiumAdsCount: 9,
+        latestAds: [
+          {
+            adId: 42,
+            date: 'Вчера',
+            mainImage: '//reklama5.mk/photos/medium/current.jpg',
+            adTitle: 'Current ad',
+            price: '100 €',
+            city: 'Скопје',
+            category: 'Гуми',
+          },
+          {
+            adId: 77,
+            date: 'Вчера',
+            time: '09:18',
+            mainImage: '//reklama5.mk/photos/medium/a.jpg',
+            images: ['https://evil.example/x.jpg'],
+            adTitle: '<b>Gumi 205</b>',
+            price: '3.000 МКД',
+            city: 'Велес',
+            category: 'Гуми',
+          },
+          {
+            adId: 77,
+            date: 'Вчера',
+            mainImage: '//reklama5.mk/photos/medium/dup.jpg',
+            adTitle: 'Duplicate',
+            price: '1 €',
+          },
+          {
+            adId: 78,
+            date: '23 мај',
+            mainImage: 'https://evil.example/x.jpg',
+            adTitle: 'Po dogovor',
+            price: 'По договор',
+            city: 'Велес',
+            category: 'Гуми',
+          },
+        ],
+      }),
+    )
+
+    const seller = detail?.seller
+    expect(seller?.name).toBe('Auto Shop')
+    expect(seller?.address).toBe('ул. Тест 1')
+    expect(seller?.description).toBe('Опис продавач')
+    expect(seller?.slogan).toBe('Најдобри цени')
+    expect(seller?.phone).toBe('076270206')
+    expect(seller?.website).toBe('https://shop.example/catalog')
+    expect(seller?.facebook).toBe('https://www.facebook.com/shop')
+    expect(seller?.youtube).toBeNull()
+    expect(seller?.instagram).toBe('https://instagram.com/shop')
+    expect(seller?.tiktok).toBeNull()
+    expect(seller?.logoUrl).toBe('https://reklama5.mk/img/User/Profile/logo.jpg')
+    expect(seller?.onViber).toBe(false)
+    expect(seller?.onWhatsapp).toBe(true)
+    expect(seller?.activeAdsCount).toBe(9)
+    expect(seller?.latestAds.map((ad) => ad.id)).toEqual([77, 78])
+    const ad77 = seller?.latestAds[0]
+    expect(ad77?.title).toBe('Gumi 205')
+    expect(ad77?.price).toEqual({
+      kind: 'fixed',
+      amount: 3000,
+      currency: 'MKD',
+      previousAmount: null,
+    })
+    expect(ad77?.imageUrl).toBe('https://reklama5.mk/photos/medium/a.jpg')
+    expect(ad77?.dateLabel).toBe('Вчера')
+    const ad78 = seller?.latestAds[1]
+    expect(ad78?.price.kind).toBe('negotiable')
+    expect(ad78?.imageUrl).toBeNull()
+
+    expect(sanitizeSocialUrl('https://facebook.com.evil.example/shop', 'facebook')).toBeNull()
+    expect(sanitizeSocialUrl('https://evilfacebook.com/shop', 'facebook')).toBeNull()
+  })
+
+  test('normalizes the seller profile endpoint and merges identity from an ad', () => {
+    const raw = sellerProfileResponseSchema.parse({
+      status: true,
+      id: 890384,
+      name: 'Auto Shop',
+      city: 'Велес',
+      address: '',
+      description: '<p>Профил на <b>продавач</b></p>',
+      facebookPage: 'https://www.facebook.com/shop',
+      phone: '078287278',
+      website: '',
+      email: '',
+      coverPicture: '../../Content/images/profilepic.jpg',
+      profilePicture: '//reklama5.mk/img/User/Profile/pic.jpg',
+      categories: [
+        { id: 1, parentId: null, title: 'Моторни Возила', rank: 1, hasChilds: false, level: 1 },
+        { id: 63, parentId: 60, title: 'Гуми', rank: 1, hasChilds: false, level: 4 },
+        { id: 63, parentId: 60, title: 'Гуми дупло', rank: 2, hasChilds: false, level: 4 },
+      ],
+      totalAds: 2,
+      values: [
+        {
+          adId: 101,
+          date: 'Вчера',
+          time: '09:18',
+          mainImage: '//reklama5.mk/photos/medium/101.jpg',
+          adTitle: 'Gumi 195/50/15',
+          price: '60 €',
+          isCompany: true,
+          city: 'Велес',
+          category: 'Гуми',
+        },
+        {
+          adId: 102,
+          date: '23 мај',
+          mainImage: 'https://evil.example/x.jpg',
+          adTitle: 'Gumi 205/55/16',
+          price: '3.000 МКД',
+          isCompany: false,
+          city: 'Велес',
+          category: 'Гуми',
+        },
+      ],
+    })
+    const profile = normalizeSellerProfile(raw)
+    expect(profile).not.toBeNull()
+    expect(profile?.name).toBe('Auto Shop')
+    expect(profile?.city).toBe('Велес')
+    expect(profile?.description).toBe('Профил на продавач')
+    expect(profile?.facebook).toBe('https://www.facebook.com/shop')
+    expect(profile?.logoUrl).toBe('https://reklama5.mk/img/User/Profile/pic.jpg')
+    expect(profile?.coverUrl).toBeNull()
+    expect(profile?.categories).toEqual([
+      { id: 1, title: 'Моторни Возила' },
+      { id: 63, title: 'Гуми' },
+    ])
+    expect(profile?.ads.map((ad) => ad.id)).toEqual([101, 102])
+    expect(profile?.totalAds).toBe(2)
+    expect(profile?.isPremium).toBe(true)
+    expect(profile?.isCompany).toBe(true)
+    expect(profile?.isVerified).toBe(false)
+
+    const merged = mergeSellerProfileIdentity(profile!, {
+      id: 890384,
+      name: 'Auto Shop',
+      city: 'Велес',
+      municipality: 'Велес',
+      address: 'ул. Тест 1',
+      description: null,
+      slogan: 'Слоган',
+      phone: '078287278',
+      email: 'shop@example.com',
+      website: 'https://shop.example/catalog',
+      facebook: null,
+      youtube: 'https://www.youtube.com/@shop',
+      instagram: 'https://www.instagram.com/shop',
+      tiktok: null,
+      isVerified: true,
+      isPremium: true,
+      isCompany: true,
+      logoUrl: null,
+      onViber: true,
+      onWhatsapp: true,
+      activeAdsCount: 2,
+      latestAds: [],
+    })
+    expect(merged.isVerified).toBe(true)
+    expect(merged.slogan).toBe('Слоган')
+    expect(merged.municipality).toBe('Велес')
+    expect(merged.website).toBe('https://shop.example/catalog')
+    expect(merged.facebook).toBe('https://www.facebook.com/shop')
+    expect(merged.youtube).toBe('https://www.youtube.com/@shop')
+    expect(merged.onViber).toBe(true)
+    expect(merged.onWhatsapp).toBe(true)
+
+    const empty = normalizeSellerProfile(
+      sellerProfileResponseSchema.parse({
+        status: true,
+        id: 787009,
+        name: 'Goran',
+        city: 'Кавадарци',
+        totalAds: 0,
+        values: [],
+      }),
+    )
+    expect(empty?.ads).toEqual([])
+    expect(empty?.isPremium).toBe(false)
   })
 })
 

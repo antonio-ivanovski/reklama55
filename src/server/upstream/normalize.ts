@@ -11,6 +11,9 @@ import type {
   CurrencyCode,
   Price,
   Seller,
+  SellerAdPreview,
+  SellerCategory,
+  SellerProfile,
 } from '#/lib/domain'
 import { parseNumericAmount } from '#/lib/money'
 import { splitSpecs, stripHtml, toPlainLine } from '#/lib/text'
@@ -20,6 +23,8 @@ import type {
   RawAdRow,
   RawCategoriesResponse,
   RawCitiesResponse,
+  RawSellerAdRow,
+  RawSellerProfileResponse,
   RawSellerRow,
 } from './raw'
 
@@ -357,27 +362,207 @@ export function buildCityDisplayMap(cities: City[]): Record<string, string> {
   return display
 }
 
+const SOCIAL_HOSTS = {
+  facebook: ['facebook.com', 'fb.com'],
+  youtube: ['youtube.com', 'youtu.be'],
+  instagram: ['instagram.com'],
+  tiktok: ['tiktok.com'],
+} as const
+
+type SocialNetwork = keyof typeof SOCIAL_HOSTS
+
+/**
+ * Accepts only https URLs on the expected social network host (or a schemeless
+ * profile URL for that network), upgrading http and protocol-relative forms.
+ */
+export function sanitizeSocialUrl(
+  raw: string | null | undefined,
+  network: SocialNetwork,
+): string | null {
+  let value = (raw ?? '').trim()
+  if (!value || /\s/.test(value)) return null
+  if (value.startsWith('//')) value = `https:${value}`
+  else if (
+    !/^https?:\/\//i.test(value) &&
+    /^(?:www\.)?(?:facebook\.com|fb\.com|youtube\.com|youtu\.be|instagram\.com|tiktok\.com)\//i.test(
+      value,
+    )
+  ) {
+    value = `https://${value}`
+  }
+  const url = sanitizeWebsiteUrl(value)
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    return isAllowedHost(parsed.hostname, SOCIAL_HOSTS[network]) ? url : null
+  } catch {
+    return null
+  }
+}
+
+function normalizeSellerImage(raw: string | null | undefined): string | null {
+  const value = (raw ?? '').trim()
+  if (!value || /profilepic\.jpg/i.test(value)) return null
+  let candidate = value
+  if (candidate.startsWith('~')) {
+    candidate = `https://reklama5.mk/${candidate.replace(/^~\/?/, '')}`
+  } else if (candidate.startsWith('../../')) {
+    candidate = `https://reklama5.mk/${candidate.replace(/^(?:\.\.\/)+/, '')}`
+  }
+  return sanitizeImageUrl(candidate)
+}
+
+function normalizeSellerDescription(
+  raw: string | null | undefined,
+  maxLength = 1500,
+): string | null {
+  const text = stripHtml(raw ?? '')
+  if (!text) return null
+  if (text.length <= maxLength) return text
+  return `${text.slice(0, maxLength).trimEnd()}…`
+}
+
+function sellerPriceCurrency(raw: string | null | undefined): string {
+  const value = (raw ?? '').toLowerCase()
+  if (value.includes('мкд') || value.includes('ден') || value.includes('mkd')) return 'MKD'
+  if (value.includes('€') || value.includes('eur') || value.includes('евро')) return 'EUR'
+  if (value.includes('$') || value.includes('usd')) return 'USD'
+  return 'UNKNOWN'
+}
+
+/** Normalizes one compact seller-ads row from `latestAds` or the profile endpoint. */
+export function normalizeSellerAdPreview(raw: RawSellerAdRow): SellerAdPreview | null {
+  if (raw.adId == null || !Number.isInteger(raw.adId) || raw.adId <= 0) return null
+  const imageUrl =
+    sanitizeImageUrl(raw.mainImage, 'medium') ?? sanitizeImageUrl(raw.images[0], 'medium')
+  return {
+    id: raw.adId,
+    title: toPlainLine(raw.adTitle) || '—',
+    price: parsePrice(raw.price, sellerPriceCurrency(raw.price)),
+    imageUrl,
+    cityName: toPlainLine(raw.city) || null,
+    categoryName: toPlainLine(raw.category) || null,
+    dateLabel: toPlainLine(raw.date) || null,
+    isCompany: raw.isCompany,
+  }
+}
+
+export function normalizeSellerAds(
+  rows: readonly RawSellerAdRow[],
+  limit: number | null = null,
+): SellerAdPreview[] {
+  const out: SellerAdPreview[] = []
+  const seen = new Set<number>()
+  for (const row of rows) {
+    const preview = normalizeSellerAdPreview(row)
+    if (!preview || seen.has(preview.id)) continue
+    seen.add(preview.id)
+    out.push(preview)
+    if (limit !== null && out.length >= limit) break
+  }
+  return out
+}
+
 export function normalizeSeller(raw: RawSellerRow | undefined): Seller | null {
   if (!raw) return null
   const name = toPlainLine(raw.userName)
   if (!name && raw.userId == null) return null
-  const website = sanitizeWebsiteUrl(raw.website)
-  const logoCandidate =
-    raw.userLogo && !/profilepic\.jpg/i.test(raw.userLogo)
-      ? raw.userLogo.replace(/^~/, 'https://reklama5.mk')
-      : null
+  const latestAds = normalizeSellerAds(raw.latestAds, 4)
+  const reportedCount =
+    raw.premiumAdsCount != null && raw.premiumAdsCount > 0 ? Math.trunc(raw.premiumAdsCount) : 0
   return {
     id: raw.userId,
     name: name || '—',
     city: raw.city ? toPlainLine(raw.city) : null,
     municipality: raw.opstina ? toPlainLine(raw.opstina) : null,
-    phone: raw.phone ? raw.phone.trim() : null,
-    email: raw.email ? raw.email.trim() : null,
-    website,
+    address: toPlainLine(raw.address) || null,
+    description: normalizeSellerDescription(raw.description),
+    slogan: toPlainLine(raw.slogan).slice(0, 200) || null,
+    phone: raw.phone ? raw.phone.trim() || null : null,
+    email: raw.email ? raw.email.trim() || null : null,
+    website: sanitizeWebsiteUrl(raw.website),
+    facebook: sanitizeSocialUrl(raw.facebook, 'facebook'),
+    youtube: sanitizeSocialUrl(raw.youtube, 'youtube'),
+    instagram: sanitizeSocialUrl(raw.instagram, 'instagram'),
+    tiktok: sanitizeSocialUrl(raw.tikTok, 'tiktok'),
     isVerified: raw.isVerified,
     isPremium: raw.isPremium,
     isCompany: raw.isCompany,
-    logoUrl: sanitizeImageUrl(logoCandidate, 'small'),
+    logoUrl: normalizeSellerImage(raw.userLogo),
+    onViber: raw.OnViber,
+    onWhatsapp: raw.OnWhatsup,
+    activeAdsCount: Math.max(reportedCount, latestAds.length),
+    latestAds,
+  }
+}
+
+function normalizeSellerCategories(rows: RawSellerProfileResponse['categories']): SellerCategory[] {
+  const out: SellerCategory[] = []
+  const seen = new Set<number>()
+  for (const row of rows) {
+    const title = toPlainLine(row.title)
+    if (row.id == null || row.id <= 0 || !title || seen.has(row.id)) continue
+    seen.add(row.id)
+    out.push({ id: row.id, title })
+  }
+  return out
+}
+
+export function normalizeSellerProfile(raw: RawSellerProfileResponse): SellerProfile | null {
+  if (raw.id == null || !Number.isInteger(raw.id) || raw.id <= 0) return null
+  const name = toPlainLine(raw.name)
+  const ads = normalizeSellerAds(raw.values)
+  const reportedTotal = raw.totalAds != null && raw.totalAds > 0 ? Math.trunc(raw.totalAds) : 0
+  return {
+    id: raw.id,
+    name: name || '—',
+    city: toPlainLine(raw.city) || null,
+    municipality: null,
+    address: toPlainLine(raw.address) || null,
+    description: normalizeSellerDescription(raw.description),
+    slogan: null,
+    phone: raw.phone ? raw.phone.trim() || null : null,
+    email: raw.email ? raw.email.trim() || null : null,
+    website: sanitizeWebsiteUrl(raw.website),
+    facebook: sanitizeSocialUrl(raw.facebookPage, 'facebook'),
+    youtube: null,
+    instagram: null,
+    tiktok: null,
+    logoUrl: normalizeSellerImage(raw.profilePicture),
+    coverUrl: normalizeSellerImage(raw.coverPicture),
+    isVerified: false,
+    isPremium: ads.length > 0,
+    isCompany: raw.values.some((row) => row.isCompany),
+    onViber: false,
+    onWhatsapp: false,
+    categories: normalizeSellerCategories(raw.categories),
+    totalAds: Math.max(reportedTotal, ads.length),
+    ads,
+  }
+}
+
+/** Merges richer identity badges/socials from one of the seller's ad details. */
+export function mergeSellerProfileIdentity(profile: SellerProfile, seller: Seller): SellerProfile {
+  return {
+    ...profile,
+    city: profile.city ?? seller.city,
+    municipality: seller.municipality ?? profile.municipality,
+    address: profile.address ?? seller.address,
+    description: profile.description ?? seller.description,
+    slogan: seller.slogan ?? profile.slogan,
+    phone: profile.phone ?? seller.phone,
+    email: profile.email ?? seller.email,
+    website: profile.website ?? seller.website,
+    facebook: profile.facebook ?? seller.facebook,
+    youtube: seller.youtube ?? profile.youtube,
+    instagram: seller.instagram ?? profile.instagram,
+    tiktok: seller.tiktok ?? profile.tiktok,
+    logoUrl: profile.logoUrl ?? seller.logoUrl,
+    isVerified: seller.isVerified || profile.isVerified,
+    isPremium: seller.isPremium || profile.isPremium,
+    isCompany: seller.isCompany || profile.isCompany,
+    onViber: seller.onViber || profile.onViber,
+    onWhatsapp: seller.onWhatsapp || profile.onWhatsapp,
   }
 }
 
@@ -408,6 +593,14 @@ export function normalizeAdDetail(raw: RawAdDetailRow, rawSeller?: RawSellerRow)
   const locationText = raw.fullCityText
     ? toPlainLine(raw.fullCityText).replace(/\s*>\s*/g, ' › ')
     : null
+  const normalizedSeller = normalizeSeller(rawSeller)
+  const seller =
+    normalizedSeller && raw.adId != null
+      ? {
+          ...normalizedSeller,
+          latestAds: normalizedSeller.latestAds.filter((ad) => ad.id !== raw.adId),
+        }
+      : normalizedSeller
   return {
     id: raw.adId,
     title: toPlainLine(raw.title) || '—',
@@ -436,7 +629,7 @@ export function normalizeAdDetail(raw: RawAdDetailRow, rawSeller?: RawSellerRow)
     longitude: raw.longitude,
     locationText,
     categoryText: raw.fullCategoryName ? toPlainLine(raw.fullCategoryName) : null,
-    seller: normalizeSeller(rawSeller),
+    seller,
     originalUrl: `https://reklama5.mk/AdDetails?ad=${raw.adId}`,
     videoUrl: sanitizeVideoUrl(raw.videoUrl),
     adType: raw.adType ? toPlainLine(raw.adType) : null,

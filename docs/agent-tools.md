@@ -115,10 +115,10 @@ buffers.
 | State dimension | Starting state |
 | --- | --- |
 | Application view / route | `/{locale}/ad/{adId}` detail page, e.g. `/mk/ad/482193`. |
-| Loaded entities | `AdDetail` for the id: title, price, location, category, specs, sanitized description, images, seller (name, city, flags, phone/email), similar ads. Seller card shows reveal buttons; contact values are hidden until revealed. |
+| Loaded entities | `AdDetail` for the id: title, price, location, category, specs, sanitized description, images, seller (name, city, flags, phone/email), similar ads. Seller card shows contact details and app-intent links by default. |
 | Local store | `savedAds` / `compare` hydrated client-side (for `saved` and `in_compare` flags only; `get_current_ad` returns a retryable error until hydration). |
 | Session / auth | Guest; seller contact comes from the public ad detail. |
-| Constraints | No tool output contains phone or email; contact values are shown only in the seller card UI by `reveal_seller_contact` on explicit request. Contact details and links are redacted from tool text before clipping, and `get_current_ad` withholds local flags until the store is hydrated. Description may contain adversarial text (treated as third-party data). Tool only registered while ad detail is loaded. |
+| Constraints | No tool output contains phone or email; contact values are shown by default in the seller card UI. `reveal_seller_contact` remains available as a status-only confirmation without returning values. Contact details and links are redacted from tool text before clipping, and `get_current_ad` withholds local flags until the store is hydrated. Description may contain adversarial text (treated as third-party data). Tool only registered while ad detail is loaded. |
 | Tools expected | Global tools + `get_current_ad`, `reveal_seller_contact` (ad page). |
 
 ### Goal 3 — Save and compare a shortlist
@@ -168,10 +168,10 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
 - **User**: "Tell me about the Passat on screen and show me the seller's phone."
 - **Agent**: calls `get_current_ad` first; gets price, location, sanitized specs/description excerpt
   and seller display name, with no contact fields and contact details redacted from text.
-- **Agent**: then calls `reveal_seller_contact` only after the explicit request; the tool updates the
-  visible seller card to show the phone/email and returns only a reveal status, never the values.
-- **Agent**: tells the user the contact details are now visible in the seller card on the page and
-  reminds them it did not call or email anyone; the revealed links can be used if desired. Never
+- **Agent**: contact details are already visible in the seller card by default; when asked, it may
+  call `reveal_seller_contact`, which returns only a reveal status and never the values.
+- **Agent**: tells the user the contact details are visible in the seller card on the page and
+  reminds them it did not call or email anyone; the intent links can be used if desired. Never
   returns contact fields from tools or copies them elsewhere.
 
 ### Goal 3 — Save and compare a shortlist
@@ -255,7 +255,7 @@ Each goal was role-played before finalizing schemas. The full eval cases and moc
 | `compare_ads` | Global | ordered ids (1–4) | Sets visible compare list; rejects >4 unique ids; returns ids + compare URL | `COMPARE_LIMIT`, `UNKNOWN_AD` |
 | `get_filter_options` | Search | category, optional control, parent value, option query, page | Reads active category schema; no navigation; returns compact controls or paginated options with dependency hints | `CATEGORY_NOT_FOUND`, `FILTER_UNKNOWN`, `FILTER_DEPENDS_ON_PARENT`, `FILTER_PAGE_OUT_OF_RANGE`, `FILTERS_UNAVAILABLE` |
 | `get_current_ad` | Ad page | none | No UI change; returns compact detail with id chaining, redacted third-party text, saved/compare flags once the local store is hydrated, and no contact fields | `SAVED_STORE_UNAVAILABLE` (while local state hydrates) |
-| `reveal_seller_contact` | Ad page | none | Reveals the same phone/email UI as the seller card and returns only `{ status: 'revealed' }` (never phone or email) | `CONTACT_UNAVAILABLE` |
+| `reveal_seller_contact` | Ad page | none | Confirms the seller card contact UI (visible by default) and returns only `{ status: 'revealed' }` (never phone or email) | `CONTACT_UNAVAILABLE` |
 | `list_saved_ads` | Saved page | optional limit/offset | Reads hydrated local store; returns compact saved snapshot list and collections | State-gated; none expected |
 | `run_saved_search` | Saved page | saved search id or exact label | Navigates to canonical search URL and awaits load; returns query + url | `SAVED_SEARCH_NOT_FOUND` |
 
@@ -271,7 +271,7 @@ bounded and `search_ads` uses criteria-bound cursors.
   `exposedTo`, no iframes, no cross-origin sharing. Account tools are never exposed cross-origin.
 - **No secrets or contact leakage:** no upstream tokens, passwords, cookies, session data or logs
   appear in tool payloads. No tool returns phone or email contact fields: `reveal_seller_contact`
-  only updates the visible seller card on explicit request and returns a status. `get_current_ad`,
+  only returns a status while the seller card already shows contact details by default. `get_current_ad`,
   `search_ads` and saved listing projections redact phone numbers, emails, URLs, bare domains and
   social handles from text before clipping; `search_ads` and compare outputs never include contact
   fields. Seller display name is third-party text.

@@ -103,13 +103,20 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   magic bytes before forwarding, uploads one file per request, and rejects non-image bodies. Upload
   response filenames must match the generated image-name pattern. Uploaded file names are validated
   before being included in ad create/update requests.
-- **Seller contact policy.** Seller `phone`, `email`, and `website` are treated as contact
-  information and are never returned by the public API or MCP. REST `GET /api/v1/ads/{id}` strips
-  them in `toPublicAdDetail` (`src/server/api/app.ts`) and serves only seller identity fields (`id`,
+- **Seller contact policy.** Seller `phone`, `email`, `website`, social links, bio/description,
+  street address and other listing previews are treated as contact/extended profile information
+  and are never returned by the public API, MCP or agent tools. REST `GET /api/v1/ads/{id}` strips
+  them in `toPublicAdDetail` (`src/server/api/app.ts`) through an explicit identity allowlist (`id`,
   `name`, `city`, `municipality`, `isVerified`, `isPremium`, `isCompany`, `logoUrl`; OpenAPI
-  `PublicSeller`); MCP `get_ad` returns only the seller display name. The web UI may reveal contact
-  details on the detail page after an explicit user action, but they are not cached in API/MCP
-  responses.
+  `PublicSeller`); MCP `get_ad` returns only the seller display name. The web UI shows seller
+  phone and email by default on the ad detail and Premium seller profile pages with app-specific
+  intent links (`tel:` using normalized E.164, Viber offered for any phone, `https://wa.me/...`
+  only when the seller flag is set, and `mailto:`) while keeping contact values and links out of
+  public API/MCP/agent tool payloads and metadata/OG cards. Company-only street addresses and
+  validated https website/social profile links are rendered as explicit external links. Seller
+  profile pages exist only for Premium sellers with public ads, are `noindex, follow`, cached
+  briefly and paginated, carry no JSON-LD/contact fields in metadata or OG cards, and are not
+  exposed through public API/MCP/agent surfaces or the sitemap.
 - **Fail closed on filter schema errors.** `getFilterSchema`
   (`src/server/services/filters.server.ts`) returns and caches an empty schema only when the
   upstream explicitly reports a category without filters or the category id is invalid/absent.
