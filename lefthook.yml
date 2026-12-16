@@ -1,0 +1,16 @@
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      glob: '*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,html,md,yml,yaml,webmanifest}'
+      run: sh -c 'if [ "$#" -eq 0 ]; then exit 0; fi; exec bunx oxfmt --check --no-error-on-unmatched-pattern "$@"' _ {staged_files}
+    - name: lint
+      glob: '*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'
+      run: sh -c 'if [ "$#" -eq 0 ]; then exit 0; fi; exec bunx oxlint --type-aware --type-check --no-error-on-unmatched-pattern "$@"' _ {staged_files}
+pre-push:
+  parallel: true
+  jobs:
+    - name: check
+      run: bun run check
+    - name: test
+      run: bun test

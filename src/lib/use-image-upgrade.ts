@@ -19,19 +19,21 @@ export function usePreloadedImage(
     let cancelled = false
     const image = new Image()
     image.decoding = 'async'
-    image.onload = () => {
+    const onLoad = () => {
       if (cancelled) return
       cache?.current?.add(src)
       setLoadedSrc(src)
     }
-    image.onerror = () => {
+    const onError = () => {
       if (!cancelled) setLoadedSrc((current) => (current === src ? null : current))
     }
+    image.addEventListener('load', onLoad)
+    image.addEventListener('error', onError)
     image.src = src
     return () => {
       cancelled = true
-      image.onload = null
-      image.onerror = null
+      image.removeEventListener('load', onLoad)
+      image.removeEventListener('error', onError)
     }
   }, [src, enabled, cache])
 

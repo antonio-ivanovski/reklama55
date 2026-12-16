@@ -21,7 +21,8 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "check": "bun run format:check && bun run lint && bun run typecheck",
-    "test": "bun test"
+    "test": "bun test",
+    "prepare": "lefthook install"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.203",
@@ -55,6 +56,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.1",
+    "lefthook": "^2.3.3",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "tsrs": "7.1.0-rc.5",

@@ -407,7 +407,7 @@ function groupCards(
     .map((key) => {
       const entry = cards.get(key)
       if (!entry) return null
-      const sortedEvents = [...entry.events].sort((left, right) => {
+      const sortedEvents = entry.events.toSorted((left, right) => {
         const difference = TYPE_PRIORITY[left.type] - TYPE_PRIORITY[right.type]
         if (difference !== 0) return difference
         return left.createdAt - right.createdAt

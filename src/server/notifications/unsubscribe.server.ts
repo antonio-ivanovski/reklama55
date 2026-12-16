@@ -452,21 +452,24 @@ async function readLimitedBody(request: Request, maxBytes: number): Promise<stri
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+  async function readNext(): Promise<boolean> {
+    const { done, value } = await reader.read()
+    if (done) return true
+    if (!value) return readNext()
+    total += value.byteLength
+    if (total > maxBytes) return false
+    chunks.push(value)
+    return readNext()
+  }
   try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (!value) continue
-      total += value.byteLength
-      if (total > maxBytes) {
-        try {
-          await reader.cancel()
-        } catch {
-          // Ignore cancellation failures while rejecting an oversized body.
-        }
-        return null
+    const complete = await readNext()
+    if (!complete) {
+      try {
+        await reader.cancel()
+      } catch {
+        // Ignore cancellation failures while rejecting an oversized body.
       }
-      chunks.push(value)
+      return null
     }
   } catch {
     return null

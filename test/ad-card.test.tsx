@@ -17,10 +17,22 @@ import type { AdImageSet, AdSummary } from '#/lib/domain'
 const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
 
 class MockImage {
-  onload: (() => void) | null = null
-  onerror: (() => void) | null = null
   decoding = 'auto'
   private currentSrc = ''
+  private listeners = new Map<string, Set<() => void>>()
+
+  addEventListener(type: string, listener: () => void) {
+    let handlers = this.listeners.get(type)
+    if (!handlers) {
+      handlers = new Set()
+      this.listeners.set(type, handlers)
+    }
+    handlers.add(listener)
+  }
+
+  removeEventListener(type: string, listener: () => void) {
+    this.listeners.get(type)?.delete(listener)
+  }
 
   get src(): string {
     return this.currentSrc
@@ -30,7 +42,7 @@ class MockImage {
     this.currentSrc = value
     if (value) {
       queueMicrotask(() => {
-        this.onload?.()
+        for (const listener of this.listeners.get('load') ?? []) listener()
       })
     }
   }

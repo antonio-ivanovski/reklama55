@@ -300,25 +300,29 @@ async function releaseDigestClaim(db: D1Database, key: string): Promise<void> {
 }
 
 async function markClaimedSent(db: D1Database, ids: string[]): Promise<void> {
-  for (const id of ids) {
-    await db
-      .prepare(
-        "UPDATE alert_events SET email_status = 'sent' WHERE id = ? AND email_status = 'sending'",
-      )
-      .bind(id)
-      .run()
-  }
+  await Promise.all(
+    ids.map((id) =>
+      db
+        .prepare(
+          "UPDATE alert_events SET email_status = 'sent' WHERE id = ? AND email_status = 'sending'",
+        )
+        .bind(id)
+        .run(),
+    ),
+  )
 }
 
 async function markClaimedFailed(db: D1Database, ids: string[]): Promise<void> {
-  for (const id of ids) {
-    await db
-      .prepare(
-        "UPDATE alert_events SET email_status = 'failed' WHERE id = ? AND email_status = 'sending'",
-      )
-      .bind(id)
-      .run()
-  }
+  await Promise.all(
+    ids.map((id) =>
+      db
+        .prepare(
+          "UPDATE alert_events SET email_status = 'failed' WHERE id = ? AND email_status = 'sending'",
+        )
+        .bind(id)
+        .run(),
+    ),
+  )
 }
 
 async function subscribeLinks(input: {

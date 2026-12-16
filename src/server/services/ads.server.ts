@@ -65,23 +65,22 @@ export async function getAdEnrichment(ids: number[]): Promise<Record<string, Row
   let cursor = 0
 
   async function worker(): Promise<void> {
-    while (cursor < unique.length) {
-      const id = unique[cursor]
-      cursor += 1
-      if (id === undefined) continue
-      try {
-        const detail = await getAdById(id)
-        if (detail) enrichments[String(id)] = toRowEnrichment(detail)
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            message: 'row enrichment failed',
-            adId: id,
-            error: error instanceof Error ? error.message : String(error),
-          }),
-        )
-      }
+    const id = unique[cursor]
+    cursor += 1
+    if (id === undefined) return
+    try {
+      const detail = await getAdById(id)
+      if (detail) enrichments[String(id)] = toRowEnrichment(detail)
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          message: 'row enrichment failed',
+          adId: id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      )
     }
+    return worker()
   }
 
   await Promise.all(
