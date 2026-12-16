@@ -26,6 +26,7 @@ export interface RateLimitResult {
  * `/robots.txt`, `/sitemap.xml`) stay open for crawlers and tooling.
  */
 export function getRateLimitBucket(pathname: string): RateLimitBucket | null {
+  if (pathname === '/api/notifications/unsubscribe') return 'account'
   if (pathname === '/mcp') return 'mcp'
   // Account BFF routes use their own auth limiter; never expose them as public API.
   if (pathname === '/api/v1/account' || pathname.startsWith('/api/v1/account/')) return null
