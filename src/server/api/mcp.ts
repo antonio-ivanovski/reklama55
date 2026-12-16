@@ -15,6 +15,7 @@ import {
   type RangeFilterControl,
   type SelectFilterControl,
 } from '#/lib/filters'
+import { orderCategoriesByPrior } from '#/lib/ordering'
 import {
   buildSearchQueryString,
   parseSearchUrl,
@@ -944,9 +945,7 @@ async function toolListCategories(args: Record<string, unknown>): Promise<ToolTe
   if (level !== null) {
     categories = categories.filter((category) => category.level === level)
   }
-  categories = [...categories].toSorted(
-    (a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'),
-  )
+  categories = orderCategoriesByPrior(categories, taxonomy.categories)
 
   const items: Array<Record<string, unknown>> = categories.map((category) => {
     const titleEn = categoryOptionLabel('en', category)

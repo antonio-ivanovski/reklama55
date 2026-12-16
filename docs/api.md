@@ -89,7 +89,10 @@ Returns service metadata, the endpoint directory, discovery paths, data source, 
 ### `GET /api/v1/taxonomy/categories`
 
 Optional filters: `level` (integer 1–4) and `parentId` (positive integer). Invalid values return
-400 (`INVALID_LEVEL`, `INVALID_PARENT`). Returns `{ "count": number, "categories": Category[] }`.
+400 (`INVALID_LEVEL`, `INVALID_PARENT`). Returns `{ "count": number, "categories": Category[] }` in the
+app's deterministic editorial prior order (curated main branches first, low-priority „other/parts“
+branches last; upstream `rank` is only a final tiebreak). Filter controls/options returned by
+`/api/v1/filters` follow the same editorial/semantic ordering.
 
 ```bash
 curl 'https://reklama55.antonioivanovski.workers.dev/api/v1/taxonomy/categories?level=1'

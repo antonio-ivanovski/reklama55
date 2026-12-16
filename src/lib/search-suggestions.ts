@@ -88,8 +88,8 @@ function citySuggestions(
 
 function brandSuggestions(query: string, foldedQuery: string, limit: number): SearchSuggestion[] {
   if (limit <= 0) return []
-  const scored: Array<{ seed: (typeof BRAND_HUBS)[number]; score: number }> = []
-  for (const seed of BRAND_HUBS) {
+  const scored: Array<{ seed: (typeof BRAND_HUBS)[number]; score: number; index: number }> = []
+  for (const [index, seed] of BRAND_HUBS.entries()) {
     const displayFolded = foldText(seed.displayName)
     const slugFolded = foldText(seed.slug.replaceAll('-', ' '))
     const aliases = seed.aliases.map((alias) => foldText(alias))
@@ -102,14 +102,13 @@ function brandSuggestions(query: string, foldedQuery: string, limit: number): Se
     else if (displayFolded.includes(foldedQuery) || slugFolded.startsWith(foldedQuery)) score = 1
     else if (aliases.some((alias) => alias.startsWith(foldedQuery))) score = 2
     else score = 3
-    scored.push({ seed, score })
+    scored.push({ seed, score, index })
   }
+  // Equal match scores keep the curated BRAND_HUBS relevance order.
   return scored
     .toSorted(
       (a, b) =>
-        a.score - b.score ||
-        a.seed.displayName.localeCompare(b.seed.displayName, 'en') ||
-        a.seed.slug.localeCompare(b.seed.slug, 'en'),
+        a.score - b.score || a.index - b.index || a.seed.slug.localeCompare(b.seed.slug, 'en'),
     )
     .slice(0, limit)
     .map(({ seed }) => ({

@@ -1,6 +1,7 @@
 import type { Locale } from './domain'
 import { formatNumber } from './format'
 import { parseNumericAmount } from './money'
+import { primaryFilterKeys, sortFilterControlEntries, sortFilterOptions } from './ordering'
 import {
   FILTER_KEY_PATTERN,
   FILTER_VALUE_PATTERN,
@@ -123,7 +124,10 @@ function extractRangeLabel(rawTitle: string): { label: string; unit?: string } {
   return { label: base }
 }
 
-function normalizeRawOptions(items: RawFilterItem[]): FilterOption[] {
+function normalizeRawOptions(
+  items: RawFilterItem[],
+  context: { categoryId: number; key: string; label: string },
+): FilterOption[] {
   const indexed = items.map((item, index) => ({ item, index }))
   indexed.sort((a, b) => {
     const rankA = a.item.rank ?? a.index
@@ -148,7 +152,7 @@ function normalizeRawOptions(items: RawFilterItem[]): FilterOption[] {
       ...(parentValue ? { parentValue } : {}),
     })
   }
-  return options
+  return sortFilterOptions(options, context)
 }
 
 function rangePresetsFrom(items: RawFilterItem[]): RangePreset[] {
@@ -240,7 +244,7 @@ export function normalizeFilterSchema(
     if (propertyId == null || propertyId <= 0) continue
     const label = cleanLabel(raw.title)
     if (!label) continue
-    const options = normalizeRawOptions(raw.items)
+    const options = normalizeRawOptions(raw.items, { categoryId, key: rawKey, label })
 
     if (options.length > 0) {
       const labelEn = lookupEnglishLabel(label)
@@ -292,22 +296,37 @@ export function normalizeFilterSchema(
     if (matches.length === 1 && matches[0]) control.dependsOn = matches[0].key
   }
 
-  // Primary group: first 5 standalone non-dependent controls plus all ranges;
-  // dependents follow their parent. Remaining controls collapse under "more".
+  const controlOrderKey = (control: FilterControl): string =>
+    control.kind === 'range' ? control.fromKey : control.key
+  const ordered = sortFilterControlEntries(categoryId, pending, (entry) =>
+    controlOrderKey(entry.control),
+  )
+  const curatedPrimary = primaryFilterKeys(categoryId)
   const groups = new Map<string, FilterGroup>()
   let standalonePrimaryCount = 0
-  for (const entry of pending) {
+
+  for (const entry of ordered) {
     const control = entry.control
     if (control.kind === 'unknown') {
       control.group = 'more'
       continue
     }
     if (control.kind === 'select' && control.dependsOn) {
-      const parentGroup = groups.get(control.dependsOn) ?? 'more'
+      const parentGroup =
+        groups.get(control.dependsOn) ??
+        (curatedPrimary?.has(control.dependsOn) ? 'primary' : 'more')
       control.group = parentGroup
       groups.set(control.key, parentGroup)
       continue
     }
+    if (curatedPrimary) {
+      const group: FilterGroup = curatedPrimary.has(controlOrderKey(control)) ? 'primary' : 'more'
+      control.group = group
+      groups.set(controlOrderKey(control), group)
+      continue
+    }
+    // Fallback for uncurated schemas: first 5 standalone non-dependent controls
+    // plus all ranges in the primary group; dependents follow their parent.
     const group: FilterGroup =
       control.kind === 'range' || standalonePrimaryCount < 5 ? 'primary' : 'more'
     control.group = group
@@ -319,7 +338,10 @@ export function normalizeFilterSchema(
 
   return {
     categoryId,
-    controls: pending.toSorted((a, b) => a.order - b.order).map((entry) => entry.control),
+    controls: ordered.map((entry, index) => {
+      entry.order = index
+      return entry.control
+    }),
   }
 }
 

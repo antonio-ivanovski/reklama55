@@ -76,6 +76,29 @@ function categoryLinkState(base: SearchUrlState, categoryId: number): SearchUrlS
   return next
 }
 
+/**
+ * Keeps the active/selected chip visible in a horizontal scroll-snap row
+ * (e.g. when editorial/popular ordering moves the selected option off-screen).
+ */
+function useScrollSelectedIntoView(
+  selectedKey: string | undefined,
+  selector = '[aria-current="true"], [data-selected="true"]',
+) {
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row || !selectedKey) return
+    const chip = row.querySelector<HTMLElement>(selector)
+    if (!chip) return
+    const rowRect = row.getBoundingClientRect()
+    const chipRect = chip.getBoundingClientRect()
+    if (chipRect.left >= rowRect.left && chipRect.right <= rowRect.right) return
+    const center = chipRect.left - rowRect.left + row.scrollLeft + chipRect.width / 2
+    row.scrollLeft = Math.max(0, center - row.clientWidth / 2)
+  }, [selectedKey, selector])
+  return rowRef
+}
+
 function allLabel(locale: Locale): string {
   return locale === 'mk' ? 'Сите' : 'All'
 }
@@ -206,10 +229,11 @@ interface HeroSectionProps {
 function BodyHero({ hero, locale, state, schema }: HeroSectionProps) {
   const titleId = `browse-hero-${hero.key}`
   const selected = extractFilters(state)[hero.key]
+  const rowRef = useScrollSelectedIntoView(selected)
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-1.5">
       <HeroLabelRow hero={hero} locale={locale} titleId={titleId} />
-      <div className={SCROLL_ROW_CLASS}>
+      <div ref={rowRef} className={SCROLL_ROW_CLASS}>
         <HeroAllChip
           hero={hero}
           locale={locale}
@@ -249,10 +273,11 @@ function BodyHero({ hero, locale, state, schema }: HeroSectionProps) {
 function ChipsHero({ hero, locale, state, schema }: HeroSectionProps) {
   const titleId = `browse-hero-${hero.key}`
   const selected = extractFilters(state)[hero.key]
+  const rowRef = useScrollSelectedIntoView(selected)
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-1.5">
       <HeroLabelRow hero={hero} locale={locale} titleId={titleId} />
-      <div className={SCROLL_ROW_CLASS}>
+      <div ref={rowRef} className={SCROLL_ROW_CLASS}>
         <HeroAllChip
           hero={hero}
           locale={locale}
@@ -284,10 +309,11 @@ function ChipsHero({ hero, locale, state, schema }: HeroSectionProps) {
 function FuelHero({ hero, locale, state, schema }: HeroSectionProps) {
   const titleId = `browse-hero-${hero.key}`
   const selected = extractFilters(state)[hero.key]
+  const rowRef = useScrollSelectedIntoView(selected)
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-1.5">
       <HeroLabelRow hero={hero} locale={locale} titleId={titleId} />
-      <div className={SCROLL_ROW_CLASS}>
+      <div ref={rowRef} className={SCROLL_ROW_CLASS}>
         <HeroAllChip
           hero={hero}
           locale={locale}
@@ -321,10 +347,11 @@ function FuelHero({ hero, locale, state, schema }: HeroSectionProps) {
 function SwatchHero({ hero, locale, state, schema }: HeroSectionProps) {
   const titleId = `browse-hero-${hero.key}`
   const selected = extractFilters(state)[hero.key]
+  const rowRef = useScrollSelectedIntoView(selected)
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-1.5">
       <HeroLabelRow hero={hero} locale={locale} titleId={titleId} />
-      <div className={SCROLL_ROW_CLASS}>
+      <div ref={rowRef} className={SCROLL_ROW_CLASS}>
         <HeroAllChip
           hero={hero}
           locale={locale}
@@ -544,6 +571,10 @@ export function BrowseRail({ locale, taxonomy, state, schema }: BrowseRailProps)
   const breadcrumb = categoryBreadcrumb(taxonomy.categories, state.cat ?? null)
   const active = breadcrumb[breadcrumb.length - 1] ?? null
   const heroes = active ? heroFiltersFor(active.id, schema) : []
+  const siblingRowRef = useScrollSelectedIntoView(
+    active?.parentId != null ? String(active.id) : undefined,
+    '[aria-current="page"]',
+  )
 
   let categoryRows: ReactNode = null
   if (!active) {
@@ -571,7 +602,7 @@ export function BrowseRail({ locale, taxonomy, state, schema }: BrowseRailProps)
           aria-label={locale === 'mk' ? 'Сродни категории' : 'Related categories'}
           className="min-w-0"
         >
-          <div className={SCROLL_ROW_CLASS}>
+          <div ref={siblingRowRef} className={SCROLL_ROW_CLASS}>
             <ParentTile locale={locale} state={state} parentId={parentId} parent={parent} />
             {siblings.map((category) => (
               <CategoryTile

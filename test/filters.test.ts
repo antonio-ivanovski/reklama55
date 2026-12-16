@@ -193,10 +193,11 @@ describe('normalizeFilterSchema', () => {
     const brand = findSelect(schema, 'f31')
     expect(brand.label).toBe('Марка')
     expect(brand.labelEn).toBe('Brand')
+    // Editorial popular tier for car brands orders Mercedes-Benz → BMW → Audi.
     expect(brand.options.map((option) => ({ value: option.value, label: option.label }))).toEqual([
+      { value: '86', label: 'Mercedes-Benz' },
       { value: '84', label: 'BMW' },
       { value: '85', label: 'Audi' },
-      { value: '86', label: 'Mercedes-Benz' },
     ])
     expect(brand.multiple).toBe(false)
     expect(brand.display).toBe('chips')
@@ -229,10 +230,12 @@ describe('normalizeFilterSchema', () => {
     expect(area.unit).toBe('m²')
     expect(area.presets.map((preset) => preset.value)).toEqual([50, 75, 100, 150, 200])
 
-    for (const key of ['f31', 'f32', 'f50', 'f51', 'f52', 'f53']) {
-      expect(findSelect(schema, key).group).toBe('primary')
+    expect(year.group).toBe('primary')
+    expect(mileage.group).toBe('primary')
+    expect(area.group).toBe('more')
+    for (const key of ['f50', 'f51', 'f52', 'f53', 'f54']) {
+      expect(findSelect(schema, key).group).toBe('more')
     }
-    expect(findSelect(schema, 'f54').group).toBe('more')
     expect(
       schema.controls.filter((entry) => entry.kind === 'select').every((entry) => !entry.multiple),
     ).toBe(true)

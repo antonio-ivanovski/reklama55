@@ -1,11 +1,10 @@
 import { getCuratedCategory, curatedCategoryTitle } from './catalog'
 import type { Category, City, Locale, Taxonomy } from './domain'
+import { categoryOrderPositions, orderTopLevelCategories, sortCategoryChildren } from './ordering'
 import { foldText, matchesFoldedQuery } from './search-text'
 
 export function topLevelCategories(taxonomy: Taxonomy): Category[] {
-  return taxonomy.categories
-    .filter((category) => category.parentId === null)
-    .toSorted((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'))
+  return orderTopLevelCategories(taxonomy.categories)
 }
 
 export function rootCities(taxonomy: Taxonomy): City[] {
@@ -37,8 +36,8 @@ export function buildCategoryChildrenMap(categories: Category[]): Map<number | n
     siblings.push(category)
     map.set(category.parentId, siblings)
   }
-  for (const siblings of map.values()) {
-    siblings.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'mk'))
+  for (const [parentId, siblings] of map) {
+    map.set(parentId, sortCategoryChildren(parentId, siblings))
   }
   childrenMapCache.set(categories, map)
   return map
@@ -97,8 +96,17 @@ const foldedEnAliases = new Map(
 
 function buildCategoryIndexUncached(categories: Category[], locale: Locale): CategoryIndexEntry[] {
   const byId = new Map(categories.map((category) => [category.id, category]))
+  const positions = categoryOrderPositions(categories)
+  const ordered = [...categories].toSorted((a, b) => {
+    const posA = positions.get(a.id)
+    const posB = positions.get(b.id)
+    if (posA !== undefined && posB !== undefined) return posA - posB
+    if (posA !== undefined) return -1
+    if (posB !== undefined) return 1
+    return a.rank - b.rank || a.title.localeCompare(b.title, 'mk') || a.id - b.id
+  })
   const index: CategoryIndexEntry[] = []
-  for (const category of categories) {
+  for (const category of ordered) {
     const path: Category[] = []
     let current: Category | undefined = category
     let guard = 0
@@ -126,9 +134,7 @@ function buildCategoryIndexUncached(categories: Category[], locale: Locale): Cat
       ),
     })
   }
-  return index.toSorted(
-    (a, b) => a.level - b.level || a.title.localeCompare(b.title, locale === 'mk' ? 'mk' : 'en'),
-  )
+  return index
 }
 
 const indexCache = new WeakMap<Category[], Map<Locale, CategoryIndexEntry[]>>()

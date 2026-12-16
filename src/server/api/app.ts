@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 
 import type { AdDetail, Seller } from '#/lib/domain'
 import { sanitizeFiltersWithSchema } from '#/lib/filters'
+import { orderCategoriesByPrior } from '#/lib/ordering'
 import {
   extractFilters,
   parseSearchUrl,
@@ -219,6 +220,7 @@ apiApp.get('/api/v1/taxonomy/categories', async (c) => {
     if (level !== null) categories = categories.filter((category) => category.level === level)
     if (parentId !== null)
       categories = categories.filter((category) => category.parentId === parentId)
+    categories = orderCategoriesByPrior(categories, taxonomy.categories)
 
     return c.json({ count: categories.length, categories }, 200, {
       'Cache-Control': 'public, max-age=3600',
