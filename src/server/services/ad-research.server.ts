@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { redactAgentContactDetails } from '#/lib/agent/chat'
+import { productReference } from '#/lib/agent/shopping'
 import { brandLogoSlug } from '#/lib/brand-logos'
 import { stripHtml } from '#/lib/text'
 import { readBoundedText } from '#/server/request-body.server'
@@ -22,7 +23,7 @@ const publicBrands =
 // Never use a free-form model-generated query, document text, photo or user note.
 // Prefer catalogue labels. Otherwise allow known product families and short
 // commercial part codes, not arbitrary names, long serials, plates or VINs.
-export function productQuery(
+export function productIdentity(
   family: string,
   brand: string,
   models: string[],
@@ -36,7 +37,7 @@ export function productQuery(
     .filter((name) => {
       if (
         !/^[\p{L}\d +.-]{1,42}$/u.test(name) ||
-        /\d{6}|^[a-z]{2}\s?\d{3,4}\s?[a-z]{1,2}$/i.test(name)
+        /\d{6}|(?:^|[ -])[a-z]{2}[ -]?\d{3,4}[ -]?[a-z]{1,2}(?:$|[ -])/i.test(name)
       )
         return false
       if (catalogueModels.includes(name)) return true
@@ -47,7 +48,14 @@ export function productQuery(
     })
     .slice(0, 3)
   if (!names.length && !catalogueBrand) return null
-  return `${brand} ${names.join(' vs ')} ${family} official model identification distinguishing features manufacturer specifications`
+  return `${brand} ${names.join(' vs ')} ${family}`
+}
+
+export function productQuery(...args: Parameters<typeof productIdentity>) {
+  const identity = productIdentity(...args)
+  return identity
+    ? `${identity} official model identification distinguishing features manufacturer specifications`
+    : null
 }
 
 export async function researchProduct(
@@ -56,6 +64,25 @@ export async function researchProduct(
   signal: AbortSignal,
   origin: string,
 ) {
+  const references = await lookupReferences(
+    query,
+    apiKey,
+    signal,
+    origin,
+    'identification',
+    () => true,
+  )
+  return references.map(({ url, excerpt }) => `${new URL(url).hostname}: ${excerpt}`).join('\n')
+}
+
+export async function lookupReferences(
+  query: string,
+  apiKey: string,
+  signal: AbortSignal,
+  origin: string,
+  purpose: 'identification' | 'shopping',
+  takeSearch: () => boolean,
+): Promise<z.infer<typeof productReference>[]> {
   try {
     const cache =
       typeof caches === 'undefined'
@@ -63,14 +90,23 @@ export async function researchProduct(
         : await caches.open('public-product-references').catch(() => undefined)
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(query))
     const key = new Request(
-      new URL(`/__product-reference/v1/${Array.from(new Uint8Array(digest)).join('-')}`, origin),
+      new URL(
+        `/__product-reference/v2/${purpose}/${Array.from(new Uint8Array(digest)).join('-')}`,
+        origin,
+      ),
     )
     const cached = await cache?.match(key).catch(() => undefined)
-    if (cached) return await cached.text()
+    if (cached)
+      return z
+        .array(productReference)
+        .max(4)
+        .parse(await cached.json())
     const search = async (type: 'lite' | 'auto') => {
+      if (signal.aborted || !takeSearch()) return []
       const response = await fetch('https://api.exa.ai/search', {
         method: 'POST',
-        redirect: 'error',
+        // Workers support manual redirects; reject every non-2xx below.
+        redirect: 'manual',
         signal: AbortSignal.any([signal, AbortSignal.timeout(2400)]),
         headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
         body: JSON.stringify({
@@ -78,32 +114,36 @@ export async function researchProduct(
           type,
           numResults: 4,
           objective:
-            'Prefer manufacturer manuals, official model pages and specialist reference guides. Exclude classifieds, forums and sellers. Identify distinguishing features only.',
+            purpose === 'shopping'
+              ? 'Prioritize manufacturer support, manuals and independent specialist buying guides for the exact model and generation. Exclude marketplaces, forums, sellers and prices.'
+              : 'Prefer manufacturer manuals, official model pages and specialist reference guides. Exclude classifieds, forums and sellers. Identify distinguishing features only.',
           contents: { highlights: { maxCharacters: 550 } },
         }),
       })
       if (!response.ok || !response.body) throw new Error('Search unavailable')
       const text = await readBoundedText(response, 96 * 1024)
-      if (!text) return ''
-      return sources
-        .parse(JSON.parse(text))
-        .results.flatMap((result) => {
-          const domain = new URL(result.url).hostname
-          const excerpt = redactAgentContactDetails(
-            stripHtml(result.highlights?.join(' ') ?? ''),
-          ).slice(0, 550)
-          return excerpt ? [`${domain}: ${excerpt}`] : []
-        })
-        .join('\n')
+      if (!text) return []
+      return sources.parse(JSON.parse(text)).results.flatMap((result) => {
+        const url = new URL(result.url)
+        url.hash = ''
+        if ([...url.searchParams.keys()].some((param) => !param.startsWith('utm_'))) return []
+        url.search = ''
+        const excerpt = redactAgentContactDetails(
+          stripHtml(result.highlights?.join(' ') ?? ''),
+        ).slice(0, 550)
+        const parsed = productReference.safeParse({ url: url.href, excerpt })
+        return parsed.success ? [parsed.data] : []
+      })
     }
     let result = await search('lite')
-    if (!result && query.includes(' vs ') && !signal.aborted) result = await search('auto')
-    if (result)
+    if (!result.length && (purpose === 'shopping' || query.includes(' vs ')) && !signal.aborted)
+      result = await search('auto')
+    if (result.length)
       await cache
-        ?.put(key, new Response(result, { headers: { 'Cache-Control': 'public, max-age=86400' } }))
+        ?.put(key, Response.json(result, { headers: { 'Cache-Control': 'public, max-age=86400' } }))
         .catch(() => {})
     return result
   } catch {
-    return ''
+    return []
   }
 }

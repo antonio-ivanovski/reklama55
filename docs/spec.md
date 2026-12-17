@@ -290,6 +290,12 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 
 ### AI assistant
 
+- In full and mini chat, `ask_question` guides broad purchases with up to three skippable
+  single- or multiple-choice questions and free-text replies. Specific searches proceed directly.
+  Optional `research_product` provides external sources for specifications and buying advice;
+  local listing tools supply available offers and prices. Questions, replies and references
+  persist in the same local conversation history.
+
 - Same-origin streaming endpoint `POST /api/agent/chat` (not part of the public API, OpenAPI, CORS or MCP) with `Cache-Control: no-store`, same-origin `Origin`/`Sec-Fetch-Site` checks, a byte-bounded 96 KB request reader, validated/replayed UI history (bounded to 30 messages / 20k text chars / 40k serialized payload, whole-turn trimming) and `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed).
 - Uses AI SDK 7 (`streamText`, bounded multi-step tool loop, UI message streams) with the OpenCode Go provider: model `deepseek-v4.1-flash`, low reasoning effort, stable per-conversation session id sent as `x-opencode-session`, own User-Agent, and server-only `OPENCODE_API_KEY` env secret. An `AGENT_ENABLED=false` kill switch disables chat. The shared runtime policy caps interactive chat at 8 steps, 12 server tool calls per run (parallel-safe request-local guard), 1,400 output tokens and 60s total with per-step/tool timeouts; the final step is forced text-only so complex lookups still end with a concise answer. Completion logs contain bounded usage and timing aggregates only.
 - Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; contact details in listing text are redacted from tool output and listing content is untrusted data. `search_ads` accepts bilingual category/city names or ids, resolves structured filter names/aliases with dependency validation, applies the shared cursor stream (eligible fixed prices only when a price constraint/sort is active) and returns criteria-bound `nextCursor` continuation. `get_price_context` and `get_similar_ads` are source-backed reads.

@@ -288,6 +288,8 @@ export function useAgentChat(props: AgentChatPageProps) {
     transport,
     sendAutomaticallyWhen: ({ messages: nextMessages }) => {
       if (suppressAutoSendRef.current) return false
+      // Questions end a turn. A choice or a typed reply starts the next one.
+      if (nextMessages.at(-1)?.parts.some((part) => part.type === 'tool-ask_question')) return false
       if (!lastAssistantMessageIsCompleteWithToolCalls({ messages: nextMessages })) return false
       if (autoContinuationCountRef.current >= AGENT_MAX_AUTO_CONTINUATIONS) {
         setChatError(autoContinuationLimitMessage(locale))

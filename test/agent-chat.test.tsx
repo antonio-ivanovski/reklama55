@@ -1017,6 +1017,45 @@ describe('AgentChatPage', () => {
     expect(mkAlert.textContent).toContain('Започни нов разговор')
   })
 
+  test('pauses for buyer choices and submits the selection as one new message', async () => {
+    await renderAgentChatPage()
+    const requests: string[] = []
+    globalThis.fetch = (async (_request: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(readRequestBody(init) ?? '')
+      if (requests.length > 1) return assistantTextResponse('Here are matching laptops.')
+      return sseResponse([
+        { type: 'start-step' },
+        {
+          type: 'tool-input-available',
+          toolCallId: 'ask',
+          toolName: 'ask_question',
+          input: {
+            question: 'What matters most?',
+            multiple: true,
+            options: ['Battery life', 'Light weight'],
+          },
+        },
+        { type: 'tool-output-available', toolCallId: 'ask', output: { status: 'awaiting_answer' } },
+        { type: 'finish-step' },
+        { type: 'finish', finishReason: 'tool-calls' },
+      ])
+    }) as typeof fetch
+    const input = screen.getByLabelText('Message to the assistant') as HTMLTextAreaElement
+    await waitFor(() => expect(input.hasAttribute('disabled')).toBe(false))
+    submitChatMessage(input, 'Help me choose a laptop')
+    const battery = await screen.findByRole('button', { name: 'Battery life' })
+    await waitFor(() => expect(battery.closest('fieldset')?.disabled).toBe(false))
+    fireEvent.click(battery)
+    fireEvent.click(screen.getByRole('button', { name: 'Light weight' }))
+    expect(requests).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByText('Here are matching laptops.')
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toContain('Battery life, Light weight')
+    expect(screen.queryByRole('button', { name: 'Battery life' })).toBeNull()
+    expect(screen.getByText('What matters most?')).toBeTruthy()
+  })
+
   test('caps consecutive automatic continuations and resets on a new user message', async () => {
     addSavedAd(makeTestAd(1))
     await flushLocalStoreWrites()

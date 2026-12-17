@@ -40,7 +40,12 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   `OPENCODE_API_KEY` and per-conversation `x-opencode-session` id. Tool steps are bounded (8
   steps with the final step forced text-only, 60 s total, per-step/tool timeouts, 1,400 output
   tokens), and server chat tools compact outputs to a 4,000-character budget with per-field
-  clamping and contact redaction. Server tools are read-only catalog lookups; client tools only
+  clamping and contact redaction. Interactive chat can pause for a buyer preference and use
+  optional server-only `EXA_API_KEY` for at most two external searches per request (including
+  fallback). Queries use fixed topics, validated product identifiers (catalog-matched makes
+  and models for cars) and optional model year, never chat text or raw listing data. Public
+  references are cached for 24 hours. Treat excerpts as untrusted; only validated HTTPS source
+  links are rendered, separately from model Markdown. Server tools are read-only; client tools only
   update local UI/search/saved/compare state, repeated per-turn client tool results are deduped in
   a 64-entry cache, and automatic client continuations stop after 6. No account, messaging,
   posting, payment or seller-contact tools exist. Page keyword context is stripped of control

@@ -1,6 +1,7 @@
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  hasToolCall,
   stepCountIs,
   streamText,
   toUIMessageStream,
@@ -35,6 +36,7 @@ import {
   guardAgentTools,
   planAgentRuntimeStep,
 } from './runtime.server'
+import { questionLimitReached } from './shopping.server'
 import { createAgentTools } from './tools.server'
 
 export { AGENT_MAX_TOOL_STEPS, AGENT_MODEL, AGENT_REASONING }
@@ -180,7 +182,17 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
   const { conversationId, locale, context, messages } = parsed.value
   const policy = getAgentRuntimePolicy('interactive')
   const toolCallGuard = createAgentToolCallGuard(policy.maxServerToolCalls)
-  const tools = guardAgentTools(createAgentTools(locale), toolCallGuard)
+  const key = env.EXA_API_KEY?.trim()
+  const tools = guardAgentTools(
+    createAgentTools(locale, {
+      shopping: key ? { apiKey: key, origin: new URL(request.url).origin } : undefined,
+    }),
+    toolCallGuard,
+  )
+  const limit = questionLimitReached(messages)
+  const activeTools = (Object.keys(tools) as (keyof typeof tools)[]).filter(
+    (name) => !(name === 'ask_question' && limit) && !(name === 'research_product' && !key),
+  )
   let modelMessages
   try {
     modelMessages = await convertToModelMessages(messages, {
@@ -204,7 +216,8 @@ export async function handleAgentChatRequest(request: Request, env: Env): Promis
       instructions: buildAgentSystemPrompt({ locale, context }),
       messages: modelMessages,
       tools,
-      stopWhen: stepCountIs(policy.maxSteps),
+      activeTools,
+      stopWhen: [stepCountIs(policy.maxSteps), hasToolCall('ask_question')],
       // Reserve the last step for a final text answer even if the model still
       // wants another tool call (for example after a complex filter lookup).
       prepareStep: ({ stepNumber }) =>

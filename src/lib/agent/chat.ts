@@ -388,6 +388,8 @@ export interface AgentCompareResult {
 }
 
 export const AGENT_SERVER_TOOL_NAMES = [
+  'ask_question',
+  'research_product',
   'search_ads',
   'get_ad',
   'get_filter_options',

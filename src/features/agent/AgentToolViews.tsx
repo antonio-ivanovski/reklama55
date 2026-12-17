@@ -15,6 +15,7 @@ import type {
   AgentSearchResult,
   AgentSimilarResult,
 } from '#/lib/agent/chat'
+import { researchResult } from '#/lib/agent/shopping'
 import type { DisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
 import { formatPrice } from '#/lib/format'
@@ -23,6 +24,8 @@ import { formatNumber } from '#/lib/format'
 import { AgentListingCard } from './AgentListingCard'
 
 export const AGENT_TOOL_LABELS: Record<string, { mk: string; en: string }> = {
+  ask_question: { mk: 'Подготвувам прашање', en: 'Preparing a question' },
+  research_product: { mk: 'Проверувам извори за моделот', en: 'Checking model references' },
   search_ads: { mk: 'Барам огласи', en: 'Searching listings' },
   get_ad: { mk: 'Читам оглас', en: 'Reading listing' },
   get_filter_options: { mk: 'Проверувам филтри', en: 'Checking filters' },
@@ -188,6 +191,28 @@ export function AgentToolResult({
   locale: Locale
   displayCurrency: DisplayCurrency
 }) {
+  if (toolName === 'research_product') {
+    const result = researchResult.safeParse(output)
+    if (!result.success || !result.data.sources.length) return null
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+        <span className="text-muted wrap-anywhere">
+          {locale === 'mk' ? 'Извори' : 'Sources'} · {result.data.product}
+        </span>
+        {[...new Set(result.data.sources.map((s) => s.url))].map((url, index) => (
+          <a
+            key={url}
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="border-line bg-surface text-cobalt hover:border-cobalt inline-flex min-h-8 max-w-full items-center rounded-lg border px-2 wrap-anywhere hover:underline"
+          >
+            {index + 1}. {new URL(url).hostname.replace(/^www\./, '')}
+          </a>
+        ))}
+      </div>
+    )
+  }
   if (toolName === 'search_ads' && isAgentSearchResult(output)) {
     return <SearchResultsView result={output} locale={locale} displayCurrency={displayCurrency} />
   }

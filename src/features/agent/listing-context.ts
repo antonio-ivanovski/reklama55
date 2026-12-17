@@ -3,7 +3,7 @@ import { Info, Search, Sparkles, type LucideIcon } from 'lucide-react'
 import type { Locale } from '#/lib/domain'
 import { classifyPriceFamily } from '#/lib/price-plausibility'
 
-export type AgentListingTopic = 'cars' | 'property' | 'electronics' | 'other'
+export type AgentListingTopic = 'cars' | 'property' | 'electronics' | 'phone' | 'laptop' | 'other'
 
 /** Minimal listing metadata used only by assistant UI, never sent to the model or URLs. */
 export interface AgentListingInfo {
@@ -50,6 +50,19 @@ const TOPIC_PROMPTS: Record<
     { mk: 'Што да проверам пред купување?', en: 'What should I check before buying?' },
     { mk: 'Кои се подобрите алтернативи?', en: 'What are the better alternatives?' },
   ],
+  phone: [
+    {
+      mk: 'До кога ќе добива безбедносни ажурирања?',
+      en: 'How long will it receive security updates?',
+    },
+    { mk: 'Што да проверам пред купување?', en: 'What should I check before buying?' },
+    { mk: 'Спореди го со понов модел.', en: 'Compare it with a newer model.' },
+  ],
+  laptop: [
+    { mk: 'Дали ми одговара овој лаптоп?', en: 'Would this laptop suit my needs?' },
+    { mk: 'Може ли да се надгради меморијата?', en: 'Can I upgrade the RAM?' },
+    { mk: 'Најди подобар лаптоп за оваа цена.', en: 'Find a better laptop for this price.' },
+  ],
   other: [
     { mk: 'Дали цената е реална?', en: 'Is the price fair?' },
     { mk: 'Што да проверам кај продавачот?', en: 'What should I check with the seller?' },
@@ -75,6 +88,13 @@ function classifyTopic(
     categoryNames,
   })
   if (family === 'real_estate') return 'property'
+  if (categoryIds.includes(582) || categoryNames.some((n) => /лаптоп|laptops?/i.test(n)))
+    return 'laptop'
+  if (
+    categoryNames.some((n) => /мобилни телефони|mobile phones?|smartphones?/i.test(n)) &&
+    !categoryNames.some((n) => /додатоци|опрема|accessories|parts/i.test(n))
+  )
+    return 'phone'
   if (family === 'electronics') return 'electronics'
   if (family === 'vehicles' || categoryIds.includes(CAR_CATEGORY_ID)) {
     const haystack = categoryNames.join(' ').toLocaleLowerCase('mk-MK')

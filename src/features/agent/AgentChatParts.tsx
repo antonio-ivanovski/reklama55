@@ -32,6 +32,7 @@ import {
   AgentToolStatus,
 } from './AgentToolViews'
 import { matchingListing, type AgentListingInfo } from './listing-context'
+import { ShoppingQuestion } from './ShoppingQuestion'
 import type { useAgentChat } from './use-agent-chat'
 
 export type AgentChatViewState = ReturnType<typeof useAgentChat>
@@ -405,6 +406,8 @@ function renderToolPart(
   locale: Locale,
   displayCurrency: DisplayCurrency,
   compact: boolean,
+  answer?: AgentChatViewState['submitText'],
+  disabled = false,
 ) {
   if (!isToolUIPart(part)) return null
   const toolName = getToolName(part)
@@ -420,6 +423,16 @@ function renderToolPart(
     )
   }
   if (state === 'output-available') {
+    if (toolName === 'ask_question')
+      return (
+        <ShoppingQuestion
+          key={key}
+          input={part.input}
+          locale={locale}
+          answer={answer}
+          disabled={disabled}
+        />
+      )
     const output = 'output' in part ? (part as { output?: unknown }).output : undefined
     const rendered = (
       <AgentToolResult
@@ -451,6 +464,8 @@ function renderMessage(
   locale: Locale,
   displayCurrency: DisplayCurrency,
   compact: boolean,
+  answer?: AgentChatViewState['submitText'],
+  disabled = false,
 ) {
   if (message.role === 'user') {
     const text = message.parts
@@ -486,7 +501,12 @@ function renderMessage(
     }
     if (isReasoningUIPart(part)) return []
     if (isToolUIPart(part)) {
-      const rendered = renderToolPart(part, key, locale, displayCurrency, compact)
+      if (
+        part.type === 'tool-ask_question' &&
+        message.parts.findIndex((p) => p.type === 'tool-ask_question') !== index
+      )
+        return []
+      const rendered = renderToolPart(part, key, locale, displayCurrency, compact, answer, disabled)
       return rendered ? [rendered] : []
     }
     return []
@@ -517,7 +537,8 @@ export function AgentTranscript({
     | 'handleConversationScroll'
     | 'showScrollButton'
     | 'scrollToBottom'
-  >
+  > &
+    Partial<Pick<AgentChatViewState, 'submitText' | 'ready'>>
   variant: 'full' | 'mini'
 }) {
   const mk = locale === 'mk'
@@ -550,7 +571,14 @@ export function AgentTranscript({
           )}
         >
           {chat.messages.map((message) =>
-            renderMessage(message, locale, chat.displayCurrency, compact),
+            renderMessage(
+              message,
+              locale,
+              chat.displayCurrency,
+              compact,
+              message === lastAssistant ? chat.submitText : undefined,
+              chat.busy || chat.ready === false,
+            ),
           )}
           {showBusyIndicator && (
             <output className="text-muted flex items-center gap-2.5 text-xs font-bold">

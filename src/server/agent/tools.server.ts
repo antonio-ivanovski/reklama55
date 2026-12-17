@@ -71,6 +71,8 @@ import {
 } from '#/server/services/search.server'
 import { getTaxonomy } from '#/server/services/taxonomy.server'
 
+import { shoppingTools, type ShoppingConfig } from './shopping.server'
+
 const MAX_FILTER_OPTIONS_PAGE_SIZE = 20
 const MAX_AGENT_CONTROLS = 24
 const MAX_AGENT_CATEGORIES = 30
@@ -448,6 +450,7 @@ function fitCityItems(all: AgentCitiesResult['items'], total: number): AgentCiti
 }
 
 export interface AgentToolDependencies {
+  shopping?: ShoppingConfig
   searchStream?: (input: SearchStreamInput) => Promise<SearchStreamServiceResult>
   getTaxonomy?: typeof getTaxonomy
   getFilterSchema?: typeof getFilterSchema
@@ -943,6 +946,7 @@ export function createAgentTools(locale: Locale, dependencies: AgentToolDependen
   })
 
   return {
+    ...shoppingTools(loadFilterSchema, dependencies.shopping),
     search_ads: searchAdsTool,
     get_ad: getAdTool,
     get_filter_options: getFilterOptionsTool,

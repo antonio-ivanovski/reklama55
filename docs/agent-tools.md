@@ -46,7 +46,7 @@ Scope notes:
   output-budget shrinking), and `total_count` remains the unverified upstream source total.
 - **In-app AI assistant vs WebMCP:** the chat assistant at `/{locale}/agent` uses its own AI SDK
   server tools (`search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`,
-  `get_price_context`, `get_similar_ads`) plus client actions (`apply_search`, `open_ad`,
+  `get_price_context`, `get_similar_ads`, `ask_question`, optional `research_product`) plus client actions (`apply_search`, `open_ad`,
   `toggle_saved_ad`, `compare_ads`). WebMCP remains the page-scoped tool surface for outside
   browser agents, with its playground at `/{locale}/agent/playground`. The deterministic
   smart-search parser was removed: `search_ads` takes keyword `query` and structured
@@ -55,6 +55,12 @@ Scope notes:
   byte body with whole-turn history trimming, server chat tool outputs to 4,000 characters, and
   automatic client continuations to 6 with per-turn client tool dedupe; details are under
   "Security and trust boundaries".
+- **Guided shopping (interactive chat only):** `ask_question` ends the current stream and waits
+  for a normal user reply, including skip, typed answers and multiple selections. At most three
+  consecutive guided turns; "Show results now" disables the question tool on the next request.
+  `research_product` checks public model facts and buying advice, with linked references.
+  Listings, availability and price context come from the local catalog tools. Neither interactive
+  tool is exposed to delegated runs, MCP or WebMCP.
 - **Similar listings:** `get_similar_ads` and MCP `similar_ads` use the ad page's automatic
   specification matching. Results can be empty when no close match is available. These are
   discovery results, not price estimates; use `get_price_context` for price comparisons.
