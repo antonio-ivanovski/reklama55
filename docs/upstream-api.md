@@ -155,7 +155,9 @@ These product behaviours are documented so contributors understand the UI and er
 - Forgot-password sends a newly generated password by email rather than a reset link. The UI
   explains this before the user continues.
 - Tiny or invalid image uploads are rejected by the service; the BFF accepts only JPEG, PNG or
-  WebP up to 6 MB with magic-byte checks, one image per request.
+  WebP up to 6 MB with magic-byte checks, one image per request. HEIC/HEIF support is local to
+  the posting UI: it converts to JPEG before this upload. No HEIC bytes or AI drafting requests
+  are forwarded to the Reklama5 image endpoint.
 - Listing pages include a prominent safety note and encourage verifying details with the seller.
   reklama55 does not process payments, hold listings, or guarantee third-party listing accuracy.
 

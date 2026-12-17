@@ -19,6 +19,15 @@ Brand marks under `public/logos/brands/*.svg` are derived from [Simple Icons](ht
 
 The brand names, logos, and icons are trademarks or registered trademarks of their respective owners. They are used here solely to identify the corresponding brand filter options in the listing taxonomy or, for the GitHub mark, to link to the project's source repository. Their inclusion does not imply any affiliation with, sponsorship by, or endorsement from the trademark owners.
 
+## HEIC decoding (libheif-js / libheif)
+
+HEIC/HEIF photos selected in the post-ad upload flow may be converted to JPEG in the browser by a lazily loaded, same-origin Web Worker that bundles [libheif-js](https://github.com/catdad-experiments/libheif-js), which packages [libheif](https://github.com/strukturag/libheif) compiled to WebAssembly.
+
+- Package: `libheif-js@1.23.7` (unmodified `libheif-wasm/libheif-bundle.mjs` build, loaded on demand only after a HEIC/HEIF file is chosen)
+- Source: <https://github.com/catdad-experiments/libheif-js> and <https://github.com/strukturag/libheif>
+- License: [GNU Lesser General Public License v3.0 (LGPL-3.0)](https://www.gnu.org/licenses/lgpl-3.0.html)
+- Use: decoding only; conversion, resizing, metadata stripping and JPEG encoding happen through the browser canvas API.
+
 ## Fonts
 
 The Unbounded and Onest variable fonts are self-hosted through the `@fontsource-variable/*` packages
