@@ -629,6 +629,8 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   draft autosave/restore/clear, preview + explicit publish confirmation, double-submit guard, edit
   prefill with locked title + delete; profile edit and password change. The photo-first composer
   converts HEIC/HEIF locally and offers optional structured AI drafting alongside manual entry.
+  Includes streamed progress, category-specific discovery, optional public product research,
+  one skippable clarification step and description-only additions.
   Both paths use the same validated form and buyer preview; publishing stays seller-controlled.
 - [x] **D6 Account QA:** session/sync/message/posting/profile flows and validation errors covered
   by unit/RTL tests and manual checks; mobile/desktop overflow checks; logs audited for no

@@ -618,22 +618,22 @@ describe('note persistence UI feedback', () => {
       )
       await waitFor(
         () => {
-          expect(screen.getByText('Draft not saved on this device. Try again.')).toBeTruthy()
+          expect(screen.getByText('Changes not saved. Try again.')).toBeTruthy()
         },
         { timeout: 2500 },
       )
-      expect(screen.queryByText('Draft saved on this device.')).toBeNull()
+      expect(screen.queryByText('Saved')).toBeNull()
       expect(getLocalSnapshot().drafts['post-ad:en']).toBeTruthy()
 
       storage.restore()
       await user.click(screen.getByRole('button', { name: 'Retry' }))
       await waitFor(
         () => {
-          expect(screen.getByText('Draft saved on this device.')).toBeTruthy()
+          expect(screen.getByText('Saved')).toBeTruthy()
         },
         { timeout: 2500 },
       )
-      expect(screen.queryByText('Draft not saved on this device. Try again.')).toBeNull()
+      expect(screen.queryByText('Changes not saved. Try again.')).toBeNull()
       await flushLocalStoreWrites()
       expect(window.localStorage.getItem(STORAGE_KEY)).toContain('post-ad:en')
     } finally {

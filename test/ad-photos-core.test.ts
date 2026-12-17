@@ -177,8 +177,8 @@ describe('ad photo detection and errors', () => {
       expect(en.length).toBeGreaterThan(15)
       expect(mk).not.toBe(en)
     }
-    expect(adPhotoErrorMessage('heic_decode_failed', 'en')).toContain('HEIC')
-    expect(adPhotoErrorMessage('unsupported_type', 'mk')).toContain('HEIC')
+    expect(adPhotoErrorMessage('heic_decode_failed', 'en')).not.toContain('HEIC')
+    expect(adPhotoErrorMessage('unsupported_type', 'mk')).not.toContain('HEIC')
   })
 
   test('sanitizes base names and fits dimensions within a side limit', () => {

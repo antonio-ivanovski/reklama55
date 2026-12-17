@@ -662,8 +662,8 @@ export function ProfilePanel({
               <p className="text-muted mt-3 flex items-start gap-2 text-xs leading-relaxed font-semibold">
                 <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                 {mk
-                  ? 'Reklama5 ги зачувува старите вредности кога опционално поле се испраќа празно, па празнењето на поле не ја брише содржината кај нив.'
-                  : 'Reklama5 keeps existing values when an optional field is sent empty, so clearing an optional field does not erase it there.'}
+                  ? 'Ако оставиш поле празно, претходната вредност ќе се задржи.'
+                  : 'Leave a field blank to keep its previous value.'}
               </p>
             </fieldset>
           </div>

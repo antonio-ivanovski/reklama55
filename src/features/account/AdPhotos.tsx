@@ -54,7 +54,6 @@ interface AdPhotosCopy {
   removeQueued: string
   retryUpload: string
   dismissError: string
-  noPhotos: string
   queueHeading: string
   queued: string
   preparing: string
@@ -72,7 +71,7 @@ function copyFor(locale: Locale): AdPhotosCopy {
     return {
       addPhotos: 'Додај слики',
       inProgress: (count) => `${count} во подготовка`,
-      hint: 'До 12 слики (JPG, PNG, WebP, HEIC, HEIF). HEIC/HEIF автоматски се претвораат во JPG, а големите слики се намалуваат под 6 MB. Секоја слика може да е најмногу 40 MB пред подготовка.',
+      hint: 'Додај до 12 фотографии.',
       dropHint: 'Префрли слики овде или избери датотеки',
       dropActive: 'Префрли за да ги додадеш',
       galleryLabel: 'Слики за огласот',
@@ -85,7 +84,6 @@ function copyFor(locale: Locale): AdPhotosCopy {
       removeQueued: 'Отстрани од редицата',
       retryUpload: 'Пробај повторно',
       dismissError: 'Отфрли',
-      noPhotos: 'Сè уште нема слики. Додај слики или префрли ги овде за огласот да се истакне.',
       queueHeading: 'Слики во подготовка',
       queued: 'Се чека…',
       preparing: 'Се подготвува…',
@@ -103,7 +101,7 @@ function copyFor(locale: Locale): AdPhotosCopy {
   return {
     addPhotos: 'Add photos',
     inProgress: (count) => `${count} in progress`,
-    hint: 'Up to 12 photos (JPG, PNG, WebP, HEIC, HEIF). HEIC/HEIF photos are converted to JPG automatically and large photos are compressed under 6 MB. Each photo can be up to 40 MB before preparation.',
+    hint: 'Add up to 12 photos.',
     dropHint: 'Drop photos here or choose files',
     dropActive: 'Drop to add photos',
     galleryLabel: 'Listing photos',
@@ -116,7 +114,6 @@ function copyFor(locale: Locale): AdPhotosCopy {
     removeQueued: 'Remove from queue',
     retryUpload: 'Try again',
     dismissError: 'Dismiss',
-    noPhotos: 'No photos yet. Add photos or drop them here to make your listing stand out.',
     queueHeading: 'Photos being prepared',
     queued: 'Queued…',
     preparing: 'Preparing…',
@@ -157,17 +154,6 @@ function uploadErrorMessage(error: UploadError, locale: Locale): string {
   return accountErrorMessage(error.code, locale)
 }
 
-function formatFileSize(bytes: number, locale: Locale): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) {
-    const kb = bytes / 1024
-    return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`
-  }
-  const mb = bytes / (1024 * 1024)
-  const formatted = locale === 'mk' ? mb.toFixed(1).replace('.', ',') : mb.toFixed(1)
-  return `${formatted} MB`
-}
-
 function isFileDrag(event: ReactDragEvent<HTMLDivElement>): boolean {
   const types = event.dataTransfer?.types
   if (!types) return false
@@ -190,7 +176,7 @@ export interface AdPhotosProps {
  * Post-ad photo gallery and upload queue. Prepares every photo into a
  * metadata-free JPEG (converting HEIC/HEIF and compressing under 6 MiB), uploads
  * it sequentially with per-item progress/retry, and hands a separate <= 512 KiB
- * metadata-free JPEG thumbnail to `onAdd` for AI drafting.
+ * metadata-free JPEG thumbnail to `onAdd` for AI-assisted creation.
  */
 export function AdPhotos({
   locale,
@@ -635,9 +621,6 @@ export function AdPhotos({
                       <p className="text-ink min-w-0 truncate text-xs font-extrabold">
                         {task.file.name || 'photo'}
                       </p>
-                      <span className="text-muted text-[11px] font-bold tabular-nums">
-                        {formatFileSize(task.file.size, locale)}
-                      </span>
                     </div>
                     {task.phase === 'error' ? (
                       <p role="alert" className="text-danger mt-0.5 text-xs leading-snug font-bold">
@@ -696,12 +679,6 @@ export function AdPhotos({
           </ul>
         </div>
       )}
-
-      {images.length === 0 && tasks.length === 0 ? (
-        <p className="border-ink/20 bg-canvas/50 text-muted rounded-2xl border border-dashed px-4 py-6 text-center text-sm font-semibold">
-          {copy.noPhotos}
-        </p>
-      ) : null}
 
       {images.length > 0 && (
         <>

@@ -747,8 +747,8 @@ export function AuthPanel({
             <ShieldCheck aria-hidden="true" className="text-success mt-0.5 size-4 shrink-0" />
             <span>
               {mk
-                ? 'Лозинката се испраќа еднаш до Reklama5 и не се чува овде. По најава, токенот од Reklama5 се чува шифриран во безбедна серверска сесија (HttpOnly cookie). Бришење сметка и плаќања се на официјалниот сајт.'
-                : 'Your password is sent once to Reklama5 and never stored here. After sign-in, the Reklama5 token stays encrypted in a secure server-side session (HttpOnly cookie). Use the official site for account deletion and payments.'}
+                ? 'За најава користи ја сметката на Reklama5. Лозинката не се зачувува овде.'
+                : 'Sign in with your Reklama5 account. Your password is never stored here.'}
             </span>
           </p>
           <a
@@ -784,7 +784,7 @@ export function AuthPanel({
           <div className="border-line mt-4 border-t pt-3">
             <p className="text-muted text-xs leading-relaxed font-semibold">
               {mk
-                ? 'Без сметка и понатаму можеш да пребаруваш, зачувуваш локално и споредуваш огласи.'
+                ? 'Без сметка и понатаму можеш да пребаруваш, зачувуваш огласи и споредуваш огласи.'
                 : 'Browsing, local saving and comparing still work without an account.'}
             </p>
             <Link

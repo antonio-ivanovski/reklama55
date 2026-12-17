@@ -1,4 +1,7 @@
-function hasInvalidOrOversizedDeclaredLength(request: Request, maxBytes: number): boolean {
+function hasInvalidOrOversizedDeclaredLength(
+  request: Request | Response,
+  maxBytes: number,
+): boolean {
   const declaredHeader = request.headers.get('content-length')
   if (declaredHeader === null) return false
   const declaredText = declaredHeader.trim()
@@ -7,7 +10,10 @@ function hasInvalidOrOversizedDeclaredLength(request: Request, maxBytes: number)
   return !Number.isSafeInteger(declared) || declared > maxBytes
 }
 
-async function readBoundedChunks(request: Request, maxBytes: number): Promise<Uint8Array[] | null> {
+async function readBoundedChunks(
+  request: Request | Response,
+  maxBytes: number,
+): Promise<Uint8Array[] | null> {
   if (hasInvalidOrOversizedDeclaredLength(request, maxBytes)) return null
   if (!request.body) return []
 
@@ -37,7 +43,10 @@ async function readBoundedChunks(request: Request, maxBytes: number): Promise<Ui
   }
 }
 
-export async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
+export async function readBoundedText(
+  request: Request | Response,
+  maxBytes: number,
+): Promise<string | null> {
   const chunks = await readBoundedChunks(request, maxBytes)
   if (chunks === null) return null
   const decoder = new TextDecoder('utf-8')

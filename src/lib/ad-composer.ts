@@ -9,6 +9,41 @@ import {
 } from './ad-form'
 import type { City, Locale } from './domain'
 
+/** Rebuild only an untouched suggestion and only when an identity field changes. */
+export function refreshVehicleTitle(
+  title: string,
+  schema: AdFormSchema,
+  before: Record<string, string>,
+  after: Record<string, string>,
+) {
+  const make = schema.controls.find((c) => c.key === 'f31')
+  const model = schema.controls.find((c) => c.key === 'f32')
+  const year = schema.controls.find((c) =>
+    /година на производство|^година$|^(production )?year$/i.test(c.label),
+  )
+  const engine = schema.controls.find((c) =>
+    /зафатнина|кубика|волумен на мотор|engine size|displacement|^мотор$|^engine$/i.test(c.label),
+  )
+  if (![make, model, year, engine].some((c) => c && before[c.key] !== after[c.key])) return title
+  function label(c: AdFormControl | undefined) {
+    if (!c || !after[c.key]) return ''
+    if (c.kind === 'number') return after[c.key] ?? ''
+    return (
+      adFormControlOptions(c, { properties: after }).find((o) => o.value === after[c.key])?.label ??
+      ''
+    )
+  }
+  const brand = label(make)
+  if (!brand) return title
+  const motor = label(engine)
+  const production = label(year)
+  const next =
+    [brand, label(model), /^\d{3,5}$/.test(motor) ? `${motor} cm³` : motor]
+      .filter(Boolean)
+      .join(' ') + (/^\d{4}$/.test(production) ? `, ${production}` : '')
+  return next.length <= AD_TITLE_MAX ? next : title
+}
+
 export interface AdComposerSuggestionInput {
   values: Partial<AdFormValues>
   photoFields: readonly string[]

@@ -383,6 +383,10 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   listing photo without local bytes is not sent. Suggested fields remain editable. Documented
   details in a photo can inform the draft, but apparent condition is not proof of service history,
   warranty, mileage or mechanical soundness. The seller reviews the listing before publishing.
+  Discovery identifies candidate products and narrows dependent models before category-specific
+  composition. Public references can help distinguish models but cannot establish an individual
+  item's configuration. Only meaningful ambiguities warrant a skippable clarification (two
+  questions at most). Temporary objects and photo commentary are excluded from ad copy.
   Official links remain for account deletion and premium/payment features. Tested with unit/RTL
   tests and manual API + browser checks; see `docs/security.md` and `docs/upstream-api.md`.
 - **Not run in CI:** WebMCP evaluation cases in `docs/webmcp/evals.json` require an external

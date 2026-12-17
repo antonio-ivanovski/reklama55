@@ -60,6 +60,9 @@ Use the ink lowercase lettering and cobalt numerals as a single wordmark, or pri
 - Start a listing with photos and a short note, not a required taxonomy decision. Manual entry
   and assisted drafting lead to the same category-specific editor. Label suggested values,
   distinguish photo evidence and surface unresolved required details without inventing defaults.
+  Use “Креирај со AI” and “Недовршен оглас”. Keep provider, file conversion and storage
+  mechanics out of the UI. Show actual progress, ask zero to two skippable identification or
+  inclusion questions in one step, and let sellers add details without rewriting their edits.
 - Show the actual buyer-facing presentation: cover image, currency sticker, location, specs and
   description. Keep a compact preview beside the desktop editor, then show the full listing on
   review. Publishing is a separate, explicit seller action, never an AI action.

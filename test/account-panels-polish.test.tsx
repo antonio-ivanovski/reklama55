@@ -437,10 +437,10 @@ describe('account dashboard polish', () => {
     const user = userEvent.setup()
     await renderWithRouter(<MyAdsPanel locale="mk" />)
 
-    expect(await screen.findByText('Зачуван нацрт')).toBeTruthy()
+    expect(await screen.findByText('Недовршен оглас')).toBeTruthy()
     expect(screen.getByText('Мој нацрт за BMW')).toBeTruthy()
     expect(screen.queryByText('BMW 320d')).toBeNull()
-    const resume = screen.getByRole('link', { name: 'Продолжи нацрт' })
+    const resume = screen.getByRole('link', { name: 'Продолжи со уредување' })
     expect(resume.getAttribute('href')).toBe('/mk/post')
     await user.click(resume)
     expect(await screen.findByText('post-page')).toBeTruthy()

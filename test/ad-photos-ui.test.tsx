@@ -250,9 +250,7 @@ describe('AdPhotos upload queue', () => {
     expect(screen.getByText('1 in progress')).toBeTruthy()
     pendingUpload.resolve(uploadFailure())
     const retryButton = await screen.findByRole('button', { name: 'Try again: photo.jpg' })
-    expect(
-      screen.getByText('The image could not be uploaded. Check type and size (up to 6 MB).'),
-    ).toBeTruthy()
+    expect(screen.getByText('Upload failed. Try a different photo.')).toBeTruthy()
     expect(onAdd).not.toHaveBeenCalled()
     expect(uploadedFiles).toHaveLength(1)
     await user.click(retryButton)
@@ -267,9 +265,7 @@ describe('AdPhotos upload queue', () => {
     render(<Harness locale="mk" />)
     const input = screen.getByLabelText<HTMLInputElement>('Додај слики')
     selectFiles(input, [new File(['gif'], 'anim.gif', { type: 'image/gif' })])
-    const errorText = await screen.findByText(
-      'Овој тип не е поддржан. Дозволени се JPG, PNG, WebP, HEIC и HEIF.',
-    )
+    const errorText = await screen.findByText('Избери друга фотографија.')
     expect(errorText).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Пробај повторно/ })).not.toBeTruthy()
     expect(screen.getByText('Не успеа')).toBeTruthy()

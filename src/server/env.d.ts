@@ -4,6 +4,7 @@ interface Env {
   ALERT_SITE_URL?: string
   /** OpenCode API key (secret); key covered by the Go subscription. */
   OPENCODE_API_KEY?: string
+  EXA_API_KEY?: string
   /** Optional kill switch for the chat endpoint ("false" or "0" disables it). */
   AGENT_ENABLED?: string
   /** Optional server-only opt-in ("true" or "1") for public MCP ask_reklama55 delegation; off by default. */

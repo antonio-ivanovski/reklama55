@@ -121,10 +121,10 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
             </span>
             <div className="min-w-0">
               <p className="text-cobalt text-[10.5px] font-extrabold tracking-[0.1em] uppercase">
-                {mk ? 'Зачуван нацрт' : 'Saved draft'}
+                {mk ? 'Недовршен оглас' : 'Unfinished ad'}
               </p>
               <p className="truncate text-sm font-extrabold tracking-[-0.01em]">
-                {draftTitle || (mk ? 'Нацрт без наслов' : 'Untitled draft')}
+                {draftTitle || (mk ? 'Оглас без наслов' : 'Untitled ad')}
               </p>
               <p className="text-muted text-[11px] font-semibold">
                 {mk ? 'Зачуван на уредов' : 'Saved on this device'}
@@ -140,7 +140,7 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
             className={cn(accountSecondaryButtonClass, 'h-10 px-4 text-xs')}
           >
             <FilePenLine aria-hidden="true" className="size-3.5" />
-            {mk ? 'Продолжи нацрт' : 'Resume draft'}
+            {mk ? 'Продолжи со уредување' : 'Continue editing'}
           </Link>
         </div>
       )}

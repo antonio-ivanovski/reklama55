@@ -1,9 +1,9 @@
-import { ImagePlus, Info, LoaderCircle, PenSquare, Sparkles, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ImagePlus, LoaderCircle, PenSquare, Sparkles, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
 import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { accountErrorCode } from '#/lib/account-client'
-import type { AdDraftSuggestion } from '#/lib/ad-drafting'
+import type { AdDraftSuggestion, AdProgress, AdDraftRequest } from '#/lib/ad-drafting'
 import type { AdFormImage } from '#/lib/ad-form'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
@@ -16,20 +16,18 @@ import {
   accountSecondaryButtonClass,
   accountTextareaClass,
 } from './AccountUi'
+import { AdClarification } from './AdClarification'
 
 const NOTE_MAX = 2000
 const MAX_PHOTOS = 3
 
 interface DraftStartCopy {
-  eyebrow: string
   heading: string
   intro: string
   noteLabel: string
   notePlaceholder: string
-  noteHint: string
   usePhotos: string
   photosHeading: string
-  photosHint: (selected: number, max: number) => string
   photosOff: string
   noSendablePhotos: string
   noPhotos: string
@@ -44,70 +42,56 @@ interface DraftStartCopy {
   cancel: string
   manual: string
   error: string
-  emptyHint: string
 }
 
 function copyFor(locale: Locale): DraftStartCopy {
   if (locale === 'en') {
     return {
-      eyebrow: 'AI draft',
-      heading: 'Describe your ad in your own words',
-      intro:
-        'Write what you are selling and pick photos — the assistant fills in the fields and you review everything before publishing.',
-      noteLabel: 'Note for the draft',
+      heading: 'Create an ad with AI',
+      intro: 'A few words are enough.',
+      noteLabel: 'What are you selling?',
       notePlaceholder:
         'E.g. Selling a 2018 Toyota Corolla, 120,000 km, petrol, great condition, Skopje…',
-      noteHint: 'Write naturally, like you would tell a friend. Up to 2,000 characters.',
       usePhotos: 'Use photos to autofill the ad',
-      photosHeading: 'Photos for drafting',
-      photosHint: (selected, max) => `Selected ${selected} of up to ${max} photos.`,
-      photosOff: 'Photos will not be sent.',
-      noSendablePhotos: 'No local photos to send. You can draft from your note alone.',
-      noPhotos: 'Add photos in the gallery above to include them in the draft.',
-      noLocalCopy: 'No local copy',
-      restoredMissing: 'Restored photos without a local copy cannot be sent.',
-      selectPhoto: 'Send photo',
-      maxPhotosHint: `You can send up to ${MAX_PHOTOS} photos. Uncheck one to choose another.`,
-      disclosure:
-        'Clicking “Draft ad” sends your note and selected photos to the AI provider OpenCode Go. Nothing is sent automatically.',
-      draftAction: 'Draft ad',
-      drafting: 'Drafting…',
-      sendingStatus: 'Sending your note and selected photos to OpenCode Go…',
+      photosHeading: 'Selected photos',
+      photosOff: 'Only your description will be used.',
+      noSendablePhotos: 'You can continue with your description alone.',
+      noPhotos: 'Add a photo or a short description.',
+      noLocalCopy: 'Not selected',
+      restoredMissing: 'Add earlier photos again to use them with AI.',
+      selectPhoto: 'Select photo',
+      maxPhotosHint: `You can select up to ${MAX_PHOTOS} photos. Uncheck one to choose another.`,
+      disclosure: 'You can review and change everything before publishing.',
+      draftAction: 'Create with AI',
+      drafting: 'Preparing your ad…',
+      sendingStatus: 'Checking the details…',
       cancel: 'Cancel',
       manual: 'Fill in manually',
-      error: 'We could not draft the ad. Try again or fill it in manually.',
-      emptyHint: 'Add a note or select a photo to start.',
+      error: 'We could not prepare your ad. Try again or fill it in manually.',
     }
   }
   return {
-    eyebrow: 'AI нацрт',
-    heading: 'Опиши го огласот со свои зборови',
-    intro:
-      'Напиши што продаваш и избери слики — асистентот ќе ги пополни полињата, а ти ќе провериш сè пред да објавиш.',
-    noteLabel: 'Опис за нацртот',
+    heading: 'Креирај оглас со AI',
+    intro: 'Опиши накратко, со свои зборови.',
+    noteLabel: 'Што продаваш?',
     notePlaceholder:
       'Пр. Продавам Toyota Corolla 2018, 120.000 км, бензин, одлична состојба, Скопје…',
-    noteHint: 'Пиши природно, како што би му објаснил на пријател. Најмногу 2000 знаци.',
-    usePhotos: 'користи ги фотографиите за автоматско пополнување на огласот',
-    photosHeading: 'Слики за пополнување',
-    photosHint: (selected, max) => `Избрани ${selected} од најмногу ${max} слики.`,
-    photosOff: 'Сликите нема да се испратат.',
-    noSendablePhotos:
-      'Нема локални слики за испраќање. Можеш да го направиш нацртот само од описот.',
-    noPhotos: 'Додај слики во галеријата погоре за да ги вклучиш во нацртот.',
-    noLocalCopy: 'Без локална копија',
-    restoredMissing: 'Вратените слики без локална копија не може да се испратат.',
-    selectPhoto: 'Испрати слика',
-    maxPhotosHint: `Можеш да испратиш најмногу ${MAX_PHOTOS} слики. Отштиклирај една за да избереш друга.`,
-    disclosure:
-      'Со кликнување на „Направи нацрт“ твојот опис и избраните слики се испраќаат до AI провајдерот OpenCode Go. Ништо не се испраќа автоматски.',
-    draftAction: 'Направи нацрт',
-    drafting: 'Се подготвува нацртот…',
-    sendingStatus: 'Се испраќаат описот и избраните слики до OpenCode Go…',
+    usePhotos: 'Користи ги фотографиите за автоматско пополнување на огласот',
+    photosHeading: 'Избрани фотографии',
+    photosOff: 'Ќе се користи само описот.',
+    noSendablePhotos: 'Можеш да продолжиш само со описот.',
+    noPhotos: 'Додај фотографија или напиши краток опис.',
+    noLocalCopy: 'Не е избрана',
+    restoredMissing: 'Додај ги повторно претходните фотографии за да ги користиш со AI.',
+    selectPhoto: 'Избери фотографија',
+    maxPhotosHint: `Можеш да избереш најмногу ${MAX_PHOTOS} слики. Отштиклирај една за да избереш друга.`,
+    disclosure: 'Пред објавување можеш да провериш и измениш сè.',
+    draftAction: 'Креирај со AI',
+    drafting: 'Го подготвуваме огласот…',
+    sendingStatus: 'Ги разгледуваме деталите…',
     cancel: 'Откажи',
     manual: 'Пополни рачно',
-    error: 'Не успеавме да го направиме нацртот. Пробај повторно или пополни рачно.',
-    emptyHint: 'Додај опис или избери слика за да започнеш.',
+    error: 'Не успеавме да го подготвиме огласот. Пробај повторно или пополни рачно.',
   }
 }
 
@@ -120,12 +104,7 @@ function isAbortError(error: unknown): boolean {
   )
 }
 
-export interface AdDraftRequestInput {
-  locale: Locale
-  note: string
-  photos: File[]
-  signal: AbortSignal
-}
+export type AdDraftRequestInput = AdDraftRequest
 
 export type AdDraftRequester = (input: AdDraftRequestInput) => Promise<AdDraftSuggestion>
 
@@ -175,6 +154,8 @@ export function AdDraftStart({
     () => new Set(availableNames.slice(0, MAX_PHOTOS)),
   )
   const [generating, setGenerating] = useState(false)
+  const [stage, setStage] = useState<AdProgress>('identify')
+  const [pending, setPending] = useState<AdDraftSuggestion | null>(null)
   const [error, setError] = useState('')
   const knownAvailableRef = useRef<Set<string>>(new Set(availableNames))
   const requestIdRef = useRef(0)
@@ -214,10 +195,8 @@ export function AdDraftStart({
     () => () => {
       requestIdRef.current += 1
       controllerRef.current?.abort()
-      if (generatingRef.current) {
-        generatingRef.current = false
-        onGeneratingChangeRef.current?.(false)
-      }
+      generatingRef.current = false
+      onGeneratingChangeRef.current?.(false)
     },
     [],
   )
@@ -248,7 +227,7 @@ export function AdDraftStart({
     : images.length === 0
       ? null
       : hasAvailablePhotos
-        ? copy.photosHint(visibleSelectedCount, MAX_PHOTOS)
+        ? null
         : copy.noSendablePhotos
 
   function togglePhoto(name: string) {
@@ -280,12 +259,13 @@ export function AdDraftStart({
     controllerRef.current?.abort()
     controllerRef.current = null
     updateGenerating(false)
+    setPending(null)
     setError('')
   }
 
-  async function handleDraft(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!canDraft) return
+  async function handleDraft(answers?: string) {
+    if (!canDraft || generatingRef.current) return
+    setStage('identify')
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
     controllerRef.current?.abort()
@@ -300,11 +280,18 @@ export function AdDraftStart({
         note: trimmedNote,
         photos: selectedFiles,
         signal: controller.signal,
+        answers,
+        onProgress: (next) => {
+          if (requestIdRef.current === requestId) setStage(next)
+        },
       })
     } catch (caught) {
       if (requestIdRef.current !== requestId || controller.signal.aborted) return
       controllerRef.current = null
-      updateGenerating(false)
+      if (pending) {
+        generatingRef.current = false
+        setGenerating(false)
+      } else updateGenerating(false)
       if (!isAbortError(caught)) {
         const code = accountErrorCode(caught)
         const mk = locale === 'mk'
@@ -326,9 +313,74 @@ export function AdDraftStart({
     }
     if (requestIdRef.current !== requestId || controller.signal.aborted) return
     controllerRef.current = null
+    if (!answers && suggestion.questions?.length) {
+      setPending(suggestion)
+      setGenerating(false)
+      generatingRef.current = false
+      return
+    }
     updateGenerating(false)
+    setPending(null)
     onDraft(suggestion)
   }
+
+  const mk = locale === 'mk'
+  const progress = generating && (
+    <output className="bg-skyblock/40 text-cobalt flex flex-col gap-1 rounded-xl px-4 py-3 text-sm font-bold">
+      {stage !== 'identify' && (
+        <span className="text-muted text-xs">
+          {mk ? 'Категоријата е избрана' : 'Category identified'}
+        </span>
+      )}
+      <span className="inline-flex items-center gap-2">
+        <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+        {stage === 'research'
+          ? mk
+            ? 'Го проверуваме моделот…'
+            : 'Checking the model…'
+          : stage === 'compose'
+            ? mk
+              ? 'Ги подготвуваме насловот и описот…'
+              : 'Writing the title and description…'
+            : copy.sendingStatus}
+      </span>
+    </output>
+  )
+  if (pending?.questions)
+    return (
+      <div className="space-y-3">
+        <AdClarification
+          locale={locale}
+          questions={pending.questions}
+          disabled={controlsLocked || actionsDisabled}
+          onContinue={(answers) => {
+            void handleDraft(answers)
+          }}
+          onSkip={() => {
+            setPending(null)
+            onGeneratingChangeRef.current?.(false)
+            onDraft(pending)
+          }}
+        />
+        {progress}
+        {error && <FormBanner tone="error">{error}</FormBanner>}
+        <button
+          type="button"
+          className={accountSecondaryButtonClass}
+          onClick={() => {
+            if (generating) {
+              handleCancel()
+              return
+            }
+            setPending(null)
+            onGeneratingChangeRef.current?.(false)
+            setError('')
+          }}
+        >
+          {generating ? copy.cancel : mk ? 'Назад' : 'Back'}
+        </button>
+      </div>
+    )
 
   return (
     <section
@@ -343,9 +395,6 @@ export function AdDraftStart({
           <Sparkles className="size-5" />
         </span>
         <div className="min-w-0">
-          <p className="text-cobalt text-[11px] font-extrabold tracking-[0.12em] uppercase">
-            {copy.eyebrow}
-          </p>
           <h2
             id="ad-draft-heading"
             className="font-display mt-1 text-lg font-extrabold tracking-[-0.02em] sm:text-xl"
@@ -361,14 +410,15 @@ export function AdDraftStart({
       <form
         noValidate
         onSubmit={(event) => {
-          void handleDraft(event)
+          event.preventDefault()
+          void handleDraft()
         }}
         className="mt-5 flex flex-col gap-4"
       >
         <FormField
           id="ad-draft-note"
           label={copy.noteLabel}
-          hint={`${visibleNote.length}/${NOTE_MAX} · ${copy.noteHint}`}
+          hint={`${visibleNote.length}/${NOTE_MAX}`}
         >
           <textarea
             id="ad-draft-note"
@@ -408,26 +458,24 @@ export function AdDraftStart({
             </span>
           </label>
 
-          <div className="mt-3.5 flex items-center justify-between gap-2">
-            <h3 className="text-ink text-xs font-extrabold tracking-[0.08em] uppercase">
-              {copy.photosHeading}
-            </h3>
-            <span
-              aria-live="polite"
-              className="border-line bg-surface text-muted rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums"
-            >
-              {visibleSelectedCount}/{MAX_PHOTOS}
-            </span>
-          </div>
+          {images.length > 0 && (
+            <div className="mt-3.5 flex items-center justify-between gap-2">
+              <h3 className="text-ink text-xs font-extrabold tracking-[0.08em] uppercase">
+                {copy.photosHeading}
+              </h3>
+              <span
+                aria-live="polite"
+                className="border-line bg-surface text-muted rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums"
+              >
+                {visibleSelectedCount}/{MAX_PHOTOS}
+              </span>
+            </div>
+          )}
           {photoStatus && (
             <p className="text-muted mt-1 text-xs leading-relaxed font-semibold">{photoStatus}</p>
           )}
 
-          {images.length === 0 ? (
-            <p className="border-ink/20 bg-surface/60 text-muted mt-3 rounded-xl border border-dashed px-3 py-4 text-center text-xs font-semibold">
-              {copy.noPhotos}
-            </p>
-          ) : (
+          {images.length > 0 && (
             <ul
               className={cn(
                 'm-0 mt-3 grid list-none grid-cols-3 gap-2 p-0',
@@ -495,22 +543,14 @@ export function AdDraftStart({
           )}
         </div>
 
-        <div className="border-cobalt/25 bg-skyblock/35 flex items-start gap-2.5 rounded-2xl border p-3.5">
-          <Info aria-hidden="true" className="text-cobalt mt-0.5 size-4 shrink-0" />
-          <p className="text-ink/80 text-xs leading-relaxed font-semibold">{copy.disclosure}</p>
-        </div>
+        <p className="text-muted text-xs font-semibold">{copy.disclosure}</p>
 
         {error && <FormBanner tone="error">{error}</FormBanner>}
 
-        {generating && (
-          <output className="text-cobalt m-0 inline-flex items-center gap-2 text-xs font-bold">
-            <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-            {copy.sendingStatus}
-          </output>
-        )}
+        {progress}
 
-        {!canDraft && !generating && !disabled && (
-          <p className="text-muted m-0 text-xs font-semibold">{copy.emptyHint}</p>
+        {!canDraft && !generating && !disabled && !actionsDisabled && !photoStatus && (
+          <p className="text-muted m-0 text-xs font-semibold">{copy.noPhotos}</p>
         )}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

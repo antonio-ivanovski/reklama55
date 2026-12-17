@@ -102,6 +102,37 @@ beforeEach(() => {
 })
 
 describe('AdDraftStart', () => {
+  test('shortlists only candidates, searches other models and asks at most once', async () => {
+    const user = userEvent.setup()
+    const results: AdDraftSuggestion[] = []
+    draftHandler = async () => ({
+      ...makeSuggestion(),
+      questions: [
+        {
+          kind: 'model',
+          brand: 'Suzuki',
+          choices: ['Vitara', 'S-Cross'],
+          models: ['Vitara', 'S-Cross', 'Jimny'],
+        },
+        { kind: 'included', choices: ['Гуми', 'Бандажи'] },
+      ],
+    })
+    render(<Harness initialNote="Продавам" onDraft={(result) => results.push(result)} />)
+    await user.click(screen.getByRole('button', { name: 'Креирај со AI' }))
+    expect(await screen.findByText('Кој модел на Suzuki е ова?')).toBeTruthy()
+    expect(screen.queryByText('Jimny')).toBeNull()
+    await user.type(screen.getByLabelText('Пребарај или внеси модел'), 'jim')
+    await user.click(screen.getByLabelText('Jimny'))
+    expect(screen.getByLabelText<HTMLInputElement>('Jimny').checked).toBe(true)
+    await user.click(screen.getByLabelText('Гуми'))
+    await user.click(screen.getByRole('button', { name: 'Продолжи' }))
+    await waitFor(() => expect(results).toHaveLength(1))
+    expect(JSON.parse(draftCalls[1]?.answers ?? '{}')).toEqual({
+      model: ['Suzuki', 'Jimny'],
+      included: ['Гуми'],
+    })
+    expect(draftCalls).toHaveLength(2)
+  })
   test('checks photos by default with the exact MK label and sends only on click', async () => {
     const user = userEvent.setup()
     const { images, thumbnails } = makeImageSet(4)
@@ -109,29 +140,29 @@ describe('AdDraftStart', () => {
     render(<Harness images={images} thumbnails={thumbnails} onDraft={(s) => drafted.push(s)} />)
 
     const usePhotos = screen.getByRole<HTMLInputElement>('checkbox', {
-      name: 'користи ги фотографиите за автоматско пополнување на огласот',
+      name: 'Користи ги фотографиите за автоматско пополнување на огласот',
     })
     expect(usePhotos.checked).toBe(true)
     expect(
-      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Испрати слика 1' }).checked,
+      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Избери фотографија 1' }).checked,
     ).toBe(true)
     expect(
-      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Испрати слика 2' }).checked,
+      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Избери фотографија 2' }).checked,
     ).toBe(true)
     expect(
-      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Испрати слика 3' }).checked,
+      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Избери фотографија 3' }).checked,
     ).toBe(true)
     expect(
-      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Испрати слика 4' }).disabled,
+      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Избери фотографија 4' }).disabled,
     ).toBe(true)
-    expect(screen.getByText(/OpenCode Go/).textContent).toContain('Ништо не се испраќа автоматски')
+    expect(screen.queryByText(/OpenCode Go|нацрт/i)).toBeNull()
     expect(draftCalls).toHaveLength(0)
 
-    const textarea = screen.getByLabelText<HTMLTextAreaElement>('Опис за нацртот')
+    const textarea = screen.getByLabelText<HTMLTextAreaElement>('Што продаваш?')
     await user.type(textarea, 'Продавам Toyota Corolla 2018, бензин, одлична состојба')
     expect(draftCalls).toHaveLength(0)
 
-    await user.click(screen.getByRole('button', { name: 'Направи нацрт' }))
+    await user.click(screen.getByRole('button', { name: 'Креирај со AI' }))
     await waitFor(() => expect(drafted).toHaveLength(1))
     expect(draftCalls).toHaveLength(1)
     expect(draftCalls[0]?.locale).toBe('mk')
@@ -160,17 +191,17 @@ describe('AdDraftStart', () => {
       />,
     )
 
-    expect(screen.getByText('Без локална копија')).toBeTruthy()
+    expect(screen.getByText('Не е избрана')).toBeTruthy()
     expect(
-      screen.getByText('Вратените слики без локална копија не може да се испратат.'),
+      screen.getByText('Додај ги повторно претходните фотографии за да ги користиш со AI.'),
     ).toBeTruthy()
-    expect(screen.getAllByRole('checkbox', { name: /Испрати слика/ })).toHaveLength(4)
+    expect(screen.getAllByRole('checkbox', { name: /Избери фотографија/ })).toHaveLength(4)
 
-    await user.click(screen.getByRole('checkbox', { name: 'Испрати слика 2' }))
-    const fourth = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Испрати слика 4' })
+    await user.click(screen.getByRole('checkbox', { name: 'Избери фотографија 2' }))
+    const fourth = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Избери фотографија 4' })
     expect(fourth.disabled).toBe(false)
     await user.click(fourth)
-    await user.click(screen.getByRole('button', { name: 'Направи нацрт' }))
+    await user.click(screen.getByRole('button', { name: 'Креирај со AI' }))
     await waitFor(() => expect(drafted).toHaveLength(1))
     expect(draftCalls[0]?.photos.map((file) => file.name)).toEqual([
       'photo-1.jpg',
@@ -181,14 +212,14 @@ describe('AdDraftStart', () => {
     draftCalls.length = 0
     await user.click(
       screen.getByRole('checkbox', {
-        name: 'користи ги фотографиите за автоматско пополнување на огласот',
+        name: 'Користи ги фотографиите за автоматско пополнување на огласот',
       }),
     )
     expect(
-      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Испрати слика 1' }).disabled,
+      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Избери фотографија 1' }).disabled,
     ).toBe(true)
-    expect(screen.getByText('Сликите нема да се испратат.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Направи нацрт' }))
+    expect(screen.getByText('Ќе се користи само описот.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Креирај со AI' }))
     await waitFor(() => expect(draftCalls).toHaveLength(1))
     expect(draftCalls[0]?.photos).toEqual([])
     expect(draftCalls[0]?.note).toBe('Само опис')
@@ -208,16 +239,10 @@ describe('AdDraftStart', () => {
       />,
     )
 
-    expect(
-      screen.getByText('Додај слики во галеријата погоре за да ги вклучиш во нацртот.'),
-    ).toBeTruthy()
-    expect(
-      screen.queryByText(
-        'Нема локални слики за испраќање. Можеш да го направиш нацртот само од описот.',
-      ),
-    ).toBeNull()
+    expect(screen.getByText('Додај фотографија или напиши краток опис.')).toBeTruthy()
+    expect(screen.queryByText('Можеш да продолжиш само со описот.')).toBeNull()
 
-    const textarea = screen.getByLabelText<HTMLTextAreaElement>('Опис за нацртот')
+    const textarea = screen.getByLabelText<HTMLTextAreaElement>('Што продаваш?')
     expect(textarea.maxLength).toBe(2000)
     fireEvent.change(textarea, { target: { value: 'а'.repeat(2050) } })
     expect(textarea.value).toHaveLength(2000)
@@ -245,9 +270,9 @@ describe('AdDraftStart', () => {
     draftHandler = async () => {
       throw new Error('provider failed')
     }
-    await user.click(screen.getByRole('button', { name: 'Направи нацрт' }))
+    await user.click(screen.getByRole('button', { name: 'Креирај со AI' }))
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('Не успеавме да го направиме нацртот')
+    expect(alert.textContent).toContain('Не успеавме да го подготвиме огласот')
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Пополни рачно' }).disabled).toBe(
       false,
     )
@@ -259,14 +284,14 @@ describe('AdDraftStart', () => {
       call += 1
       return call === 1 ? first.promise : second.promise
     }
-    await user.click(screen.getByRole('button', { name: 'Направи нацрт' }))
-    expect(screen.getByRole('status').textContent ?? '').toContain('OpenCode Go')
+    await user.click(screen.getByRole('button', { name: 'Креирај со AI' }))
+    expect(screen.getByRole('status').textContent ?? '').toContain('Ги разгледуваме деталите')
     const firstSignal = draftCalls.at(-1)?.signal
     await user.click(screen.getByRole('button', { name: 'Откажи' }))
     expect(firstSignal?.aborted).toBe(true)
     expect(screen.queryByRole('status')).toBeNull()
 
-    await user.click(screen.getByRole('button', { name: 'Направи нацрт' }))
+    await user.click(screen.getByRole('button', { name: 'Креирај со AI' }))
     expect(draftCalls).toHaveLength(3)
     const secondSignal = draftCalls.at(-1)?.signal
     expect(secondSignal?.aborted).toBe(false)
@@ -297,8 +322,8 @@ describe('AdDraftStart', () => {
         onManual={noop}
       />,
     )
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Опис за нацртот').disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Направи нацрт' }).disabled).toBe(
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Што продаваш?').disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Креирај со AI' }).disabled).toBe(
       true,
     )
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Пополни рачно' }).disabled).toBe(
@@ -306,7 +331,7 @@ describe('AdDraftStart', () => {
     )
     expect(
       screen.getByRole<HTMLInputElement>('checkbox', {
-        name: 'користи ги фотографиите за автоматско пополнување на огласот',
+        name: 'Користи ги фотографиите за автоматско пополнување на огласот',
       }).disabled,
     ).toBe(true)
   })

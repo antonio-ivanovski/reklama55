@@ -4,6 +4,7 @@ import {
   applyAdDraftSuggestion,
   listAdComposerIssues,
   normalizeComposerFieldKey,
+  refreshVehicleTitle,
 } from '#/lib/ad-composer'
 import {
   createEmptyAdFormValues,
@@ -52,6 +53,26 @@ const rawControls: RawAdFormControlInput[] = [
 ]
 
 const schema = normalizeAdFormSchema(24, rawControls)
+
+test('vehicle title tracks model, displacement and year without substituting power for capacity', () => {
+  const cars = normalizeAdFormSchema(24, [
+    ...rawControls,
+    { id: 4, controlID: 'f41', title: 'Година на производство', isNumber: true, rank: 4 },
+    { id: 5, controlID: 'f42', title: 'Работна зафатнина', isNumber: true, rank: 5 },
+  ])
+  const before = { f31: '100', f32: '101', f10016: '99' }
+  expect(
+    refreshVehicleTitle('VW Golf', cars, before, {
+      ...before,
+      f32: '102',
+      f41: '2018',
+      f42: '1968',
+    }),
+  ).toBe('VW Passat 1968 cm³, 2018')
+  expect(refreshVehicleTitle('VW Golf TDI', cars, before, { ...before, f10016: '110' })).toBe(
+    'VW Golf TDI',
+  )
+})
 
 const cities: City[] = [
   { id: 1, parentId: null, name: 'Скопје', latitude: 42, longitude: 21.43, hasChildren: true },

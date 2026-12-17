@@ -22,6 +22,7 @@ import { accountErrorCode, accountErrorFields } from '#/lib/account-client'
 import {
   applyAdDraftSuggestion,
   listAdComposerIssues,
+  refreshVehicleTitle,
   type AdComposerIssue,
 } from '#/lib/ad-composer'
 import type { AdDraftSuggestion } from '#/lib/ad-drafting'
@@ -63,6 +64,7 @@ import {
 } from './AccountUi'
 import { AdBuyerPreview } from './AdBuyerPreview'
 import { AdDraftStart } from './AdDraftStart'
+import { AdExtraDetails } from './AdExtraDetails'
 import { AdFormSelect } from './AdFormSelect'
 import { AdPhotos } from './AdPhotos'
 import {
@@ -179,12 +181,12 @@ function copyFor(locale: Locale): FieldCopy {
       confirmDelete: 'Delete this ad permanently?',
       yesDelete: 'Yes, delete',
       cancel: 'Cancel',
-      draftRestored: 'Draft restored from this device.',
-      clearDraft: 'Clear draft',
-      draftSaved: 'Draft saved on this device.',
-      draftSaving: 'Saving draft…',
-      draftNotSaved: 'Draft not saved on this device. Try again.',
-      draftIdle: 'Saving your draft locally while you type.',
+      draftRestored: 'Continue where you left off.',
+      clearDraft: 'Start over',
+      draftSaved: 'Saved',
+      draftSaving: 'Saving…',
+      draftNotSaved: 'Changes not saved. Try again.',
+      draftIdle: 'Changes save automatically.',
       reviewHeading: 'Check before publishing',
       reviewHint: 'This is exactly what will be sent to Reklama5 when you confirm.',
       signInHeading: 'Sign in to post an ad',
@@ -200,8 +202,7 @@ function copyFor(locale: Locale): FieldCopy {
       suggestionPhoto: 'AI suggestion · from photos',
       suggestionApplied:
         '{count} fields were filled from your note and photos. Review them and complete anything still missing.',
-      invalidSuggestion:
-        'The draft did not choose a valid category. Pick a category manually and continue.',
+      invalidSuggestion: 'Choose a category to continue.',
       missingHeading: 'Still needed',
       missingHint: 'Select a field to jump to it and fill it in.',
       schemaLoading: 'Loading the form for this category…',
@@ -219,7 +220,7 @@ function copyFor(locale: Locale): FieldCopy {
     editSubtitle: 'Ажурирај ги деталите и сликите, па зачувај ги промените.',
     basics: 'Основни податоци',
     details: 'Детали',
-    photos: 'Слики',
+    photos: 'Фотографии',
     preview: 'Преглед и објавување',
     title: 'Наслов',
     titleLocked: 'Reklama5 го задржува првичниот наслов по објавувањето.',
@@ -248,12 +249,12 @@ function copyFor(locale: Locale): FieldCopy {
     confirmDelete: 'Да се избрише огласот трајно?',
     yesDelete: 'Да, избриши',
     cancel: 'Откажи',
-    draftRestored: 'Нацртот е вратен од уредов.',
-    clearDraft: 'Исчисти нацрт',
-    draftSaved: 'Нацртот е зачуван локално.',
-    draftSaving: 'Се зачувува нацртот…',
-    draftNotSaved: 'Нацртот не е зачуван на уредов. Обиди се повторно.',
-    draftIdle: 'Нацртот се зачувува локално додека пишуваш.',
+    draftRestored: 'Продолжи каде што застана.',
+    clearDraft: 'Започни одново',
+    draftSaved: 'Зачувано',
+    draftSaving: 'Се зачувува…',
+    draftNotSaved: 'Промените не се зачувани. Обиди се повторно.',
+    draftIdle: 'Промените се зачувуваат автоматски.',
     reviewHeading: 'Провери пред објавување',
     reviewHint: 'Ова е точно она што ќе се испрати до Reklama5 кога ќе потврдиш.',
     signInHeading: 'Најави се за да објавиш оглас',
@@ -269,7 +270,7 @@ function copyFor(locale: Locale): FieldCopy {
     suggestionPhoto: 'AI предлог · од слики',
     suggestionApplied:
       '{count} полиња се пополнети од описот и сликите. Провери ги и дополни го она што недостасува.',
-    invalidSuggestion: 'Нацртот не избра валидна категорија. Избери категорија рачно и продолжи.',
+    invalidSuggestion: 'Избери категорија за да продолжиш.',
     missingHeading: 'Уште недостасува',
     missingHint: 'Избери поле за да прејдеш до него и да го пополниш.',
     schemaLoading: 'Се вчитува формата за категоријата…',
@@ -636,7 +637,7 @@ export function PostAdPage({
   if (!store.hydrated) {
     return (
       <div className="mx-auto w-full max-w-[1060px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-        <AccountSkeleton label={mk ? 'Се вчитува нацртот…' : 'Loading your draft…'} />
+        <AccountSkeleton label={mk ? 'Се вчитува огласот…' : 'Loading your ad…'} />
       </div>
     )
   }
@@ -981,7 +982,21 @@ function AdWizard({
       for (const other of schema?.controls ?? []) {
         if (other.dependsOn === control.key) delete nextProperties[other.key]
       }
-      return { ...previous, properties: nextProperties }
+      const next = { ...previous, properties: nextProperties }
+      if (
+        !isEdit &&
+        schema?.categoryId === 24 &&
+        suggestedFields.has('adTitle') &&
+        !manualFieldsRef.current.has('adTitle')
+      ) {
+        next.adTitle = refreshVehicleTitle(
+          previous.adTitle,
+          schema,
+          previous.properties,
+          nextProperties,
+        )
+      }
+      return next
     })
     setFieldErrors((previous) => {
       const next = { ...previous }
@@ -1429,10 +1444,6 @@ function AdWizard({
       <div ref={formTopRef} className="scroll-mt-24" />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
-          <p className="text-cobalt inline-flex items-center gap-1.5 text-xs font-extrabold tracking-[0.14em] uppercase">
-            <Sparkles aria-hidden="true" className="size-3.5" />
-            {isEdit ? copy.editTitle : copy.postTitle}
-          </p>
           <h1 className="font-display mt-2 text-[clamp(2rem,4.6vw,3.2rem)] leading-[1.05] font-extrabold tracking-[-0.045em]">
             {isEdit ? copy.editTitle : copy.postTitle}
           </h1>
@@ -1714,6 +1725,18 @@ function AdWizard({
                               className={accountTextareaClass}
                             />
                           </FormField>
+                          {categoryId && (
+                            <AdExtraDetails
+                              key={categoryId}
+                              locale={locale}
+                              categoryId={categoryId}
+                              description={values.adDescription}
+                              onChange={(adDescription) => {
+                                updateUserValues({ adDescription })
+                                clearFieldError('adDescription')
+                              }}
+                            />
+                          )}
                         </SuggestedWrap>
 
                         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px]">

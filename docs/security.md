@@ -186,10 +186,17 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
   The request cap is 1,600 KiB including framing, with a note of at most 2,000 characters and up
   to three metadata-free JPEGs of at most 512 KiB each. The client creates these copies locally;
   photo selection starts enabled but no model call happens until the seller requests a draft.
-  Explain the transfer to OpenCode Go before submission. Do not persist AI thumbnails, send
+  Identify the AI action and selected photos in plain language. Do not persist AI thumbnails, send
   account credentials to the model, log prompts or completions, or grant the model write tools.
   Treat photo text and model output as untrusted. Validate suggestions against the taxonomy and
   live form, and revalidate the seller's edited values independently on publish.
+  Optional server-only `EXA_API_KEY` enables public product reference lookup (Exa `/search`,
+  up to two bounded calls, 24-hour cache of public excerpts only). Construct searches from
+  validated brand and product identifiers, never raw notes, photos, private identifiers or
+  credentials. Treat search snippets as untrusted comparison material, not proof of ownership,
+  configuration, condition or included items. The private response may stream progress and the
+  final suggestion as NDJSON. Clarifications are limited to one round; adding a paragraph sends
+  just the new note and category, not the existing description.
 - **Local saved sync:** first sign-in links the device and merges guest favorites/saved searches
   with the account (canonical query dedupe); afterwards automatic background resync mirrors the
   account (active on authenticated page open, route changes, focus/visibility, reconnect and

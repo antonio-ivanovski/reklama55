@@ -326,8 +326,8 @@ export function accountErrorMessage(code: string, locale: Locale): string {
       return mk ? 'Пораката не може да се обработи.' : 'The message action failed.'
     case 'UPLOAD_FAILED':
       return mk
-        ? 'Сликата не може да се прикачи. Провери типот и големината (до 6 MB).'
-        : 'The image could not be uploaded. Check type and size (up to 6 MB).'
+        ? 'Сликата не може да се прикачи. Пробај со друга фотографија.'
+        : 'Upload failed. Try a different photo.'
     case 'PROFILE_UPDATE_FAILED':
       return mk ? 'Профилот не може да се зачува.' : 'The profile could not be saved.'
     case 'PASSWORD_CHANGE_FAILED':

@@ -386,6 +386,64 @@ describe('draft output sanitization', () => {
 })
 
 describe('generateAdDraft pipeline', () => {
+  test('narrows a photo-only Suzuki identification, skips cargo, and honors a confirmed model', async () => {
+    const calls: ModelCall[] = []
+    const carSchema = normalizeAdFormSchema(
+      24,
+      rawControls.map((c) => ({
+        ...c,
+        items: c.items?.map((item) => ({
+          ...item,
+          title:
+            item.title === 'Volkswagen'
+              ? 'Suzuki'
+              : item.title === 'Passat'
+                ? 'Vitara'
+                : item.title === 'Golf'
+                  ? 'S-Cross'
+                  : item.title,
+        })),
+      })),
+    )
+    const discovery = { categoryId: 24, brand: 'Suzuki', models: ['Vitara', 'S-Cross'] }
+    const details = {
+      adTitle: 'Продавам бел Suzuki',
+      adDescription: 'Suzuki прикажан на фотографијата има кровни носачи со товар.',
+      modelUncertain: true,
+      properties: [],
+    }
+    const options = {
+      locale: 'mk' as const,
+      note: 'Продавам',
+      photos: [{ bytes: jpegBytes() }],
+      apiKey: 'test-key',
+      generateText: createFakeGenerateText(
+        [{ output: discovery }, { output: details }, { output: discovery }, { output: details }],
+        calls,
+      ),
+      loadTaxonomy: async () => taxonomy,
+      loadForm: async () => carSchema,
+    }
+    const first = await generateAdDraft(options)
+    expect(first.values.adTitle).toBe('Suzuki')
+    expect(first.values.adDescription).toBe('Suzuki има кровни носачи.')
+    expect(first.questions).toEqual([
+      {
+        kind: 'model',
+        brand: 'Suzuki',
+        choices: ['Vitara', 'S-Cross'],
+        models: ['Vitara', 'S-Cross'],
+      },
+    ])
+    expect(JSON.stringify(calls[1]?.messages)).not.toContain('318=RL')
+    const second = await generateAdDraft({
+      ...options,
+      answers: JSON.stringify({ model: ['Suzuki', 'Vitara'] }),
+    })
+    expect(second.questions).toBeUndefined()
+    expect(second.values.properties).toEqual({ f31: '200', f32: '501' })
+    expect(second.values.adTitle).toBe('Suzuki Vitara')
+  })
   test('runs two tool-free multimodal Go calls and returns the validated draft', async () => {
     const calls: ModelCall[] = []
     const fake = createFakeGenerateText(

@@ -4,3 +4,5 @@ UPSTREAM_TRANSPORT=direct
 UPSTREAM_PROXY_TOKEN=replace-with-a-random-secret
 # OpenCode API key for the AI assistant (OpenCode Go subscription; secret).
 OPENCODE_API_KEY=replace-with-your-opencode-api-key
+# Optional public product reference search for ad creation
+EXA_API_KEY=

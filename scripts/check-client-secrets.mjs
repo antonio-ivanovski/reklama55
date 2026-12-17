@@ -18,6 +18,7 @@ export const SENSITIVE_PATTERNS = [
   { name: 'PROXY_TOKEN', pattern: /\bPROXY_TOKEN\b/i },
   { name: 'SESSION_ENCRYPTION_KEY', pattern: /\bSESSION_ENCRYPTION_KEY\b/i },
   { name: 'OPENCODE_API_KEY', pattern: /\bOPENCODE_API_KEY\b/i },
+  { name: 'Exa search', pattern: /\bEXA_API_KEY\b|api\.exa\.ai/i },
   { name: 'REKLAMA5_PROXY', pattern: /\bREKLAMA5_PROXY\b/i },
   { name: 'local-dev-proxy-token', pattern: /local-dev-proxy-token/i },
   { name: 'reklama5.mk/apiWeb', pattern: /reklama5\.mk(?:\\?\/)apiweb/i },

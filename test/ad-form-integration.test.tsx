@@ -75,7 +75,15 @@ function mockAccountFetch() {
       const method = init?.method ?? 'GET'
       calls.push({ url, method })
       if (url === '/api/v1/account/ads/draft' && method === 'POST') {
-        return jsonResponse(draftPayload)
+        if (init?.body instanceof FormData && init.body.has('append'))
+          return jsonResponse({
+            ...draftPayload,
+            values: { adDescription: 'Two keys are included.' },
+          })
+        return new Response(
+          `${JSON.stringify({ stage: 'identify' })}\n${JSON.stringify({ suggestion: draftPayload })}\n`,
+          { headers: { 'Content-Type': 'application/x-ndjson' } },
+        )
       }
       if (url === '/api/v1/account/ads/form?catId=24') {
         return jsonResponse({ schema: { categoryId: 24, controls: [] } })
@@ -133,7 +141,7 @@ describe('post ad start-to-review integration', () => {
     const user = userEvent.setup()
     await renderPostPage('en')
 
-    const note = await screen.findByLabelText('Note for the draft')
+    const note = await screen.findByLabelText('What are you selling?')
     const addPhotos = screen.getByRole('button', { name: 'Add photos' })
     const photosHeading = screen.getByRole('heading', { name: 'Photos' })
     expect(photosHeading.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4)
@@ -155,7 +163,7 @@ describe('post ad start-to-review integration', () => {
       { timeout: 2500 },
     )
 
-    await user.click(screen.getByRole('button', { name: 'Draft ad' }))
+    await user.click(screen.getByRole('button', { name: 'Create with AI' }))
     const titleInput = (await screen.findByLabelText(/^Title/)) as HTMLInputElement
     await waitFor(() => expect(titleInput.value).toBe('2018 Toyota Corolla'))
     expect(screen.getAllByText(/from photos/).length).toBeGreaterThan(0)
@@ -166,6 +174,15 @@ describe('post ad start-to-review integration', () => {
     await user.type(titleInput, '2018 Toyota Corolla manual')
     expect(titleInput.value).toBe('2018 Toyota Corolla manual')
     expect(document.activeElement).toBe(titleInput)
+
+    const description = screen.getByLabelText<HTMLTextAreaElement>(/^Description/)
+    await user.type(description, ' Original owner.')
+    const previous = description.value
+    await user.click(screen.getByRole('button', { name: /Add details/ }))
+    await user.type(screen.getByLabelText('What else should the buyer know?'), 'two keys')
+    await user.click(screen.getByRole('button', { name: 'Add to description with AI' }))
+    await waitFor(() => expect(description.value).toBe(`${previous}\n\nTwo keys are included.`))
+    expect(titleInput.value).toBe('2018 Toyota Corolla manual')
 
     const callsBeforeReview = calls.length
     await user.click(screen.getByRole('button', { name: 'Review' }))

@@ -853,14 +853,48 @@ accountApp.post(
       throw new AccountServiceError('VALIDATION_ERROR', 400, false)
     }
     const input = await parseAdDraftFormData(form)
-    const suggestion = await generateAdDraft({
-      locale: input.locale,
-      note: input.note,
-      photos: input.photos,
+    const options = {
+      ...input,
       apiKey,
+      exaKey: c.env.EXA_API_KEY?.trim(),
+      origin: new URL(c.req.url).origin,
       abortSignal: c.req.raw.signal,
       requestId,
-    })
+    }
+    if (c.req.header('accept') === 'application/x-ndjson') {
+      const cancel = new AbortController()
+      const encoder = new TextEncoder()
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const emit = (event: unknown) => {
+            if (!cancel.signal.aborted)
+              controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+          }
+          try {
+            const suggestion = await generateAdDraft({
+              ...options,
+              abortSignal: AbortSignal.any([options.abortSignal, cancel.signal]),
+              onProgress: (stage) => emit({ stage }),
+            })
+            emit({ suggestion })
+          } catch (error) {
+            emit({ error: error instanceof AccountServiceError ? error.code : 'AGENT_UNAVAILABLE' })
+          } finally {
+            if (!cancel.signal.aborted) controller.close()
+          }
+        },
+        cancel() {
+          cancel.abort()
+        },
+      })
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      })
+    }
+    const suggestion = await generateAdDraft(options)
     return jsonResponse(suggestion, 200)
   }),
 )

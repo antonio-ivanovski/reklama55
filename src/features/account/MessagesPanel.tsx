@@ -351,7 +351,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                           {draftText && (
                             <span className="text-cobalt mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold">
                               <Reply aria-hidden="true" className="size-3 shrink-0" />
-                              {mk ? 'Има нацрт одговор' : 'Reply draft saved'}
+                              {mk ? 'Незавршен одговор' : 'Unsent reply'}
                             </span>
                           )}
                         </span>

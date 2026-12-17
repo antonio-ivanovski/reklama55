@@ -39,33 +39,14 @@ export function adPhotoErrorMessage(code: AdPhotoErrorCode, locale: Locale): str
         ? 'Оваа датотека е празна. Избери друга слика.'
         : 'This file is empty. Choose another photo.'
     case 'input_too_large':
-      return mk
-        ? 'Сликата е преголема за подготовка (најмногу 40 MB). Намали ја или извези ја како JPG.'
-        : 'This photo is too large to prepare (max 40 MB). Resize it or export it as JPG.'
-    case 'unsupported_type':
-      return mk
-        ? 'Овој тип не е поддржан. Дозволени се JPG, PNG, WebP, HEIC и HEIF.'
-        : 'This file type is not supported. Use JPG, PNG, WebP, HEIC or HEIF.'
-    case 'decode_failed':
-      return mk
-        ? 'Сликата не може да се прочита. Пробај да ја извезеш како JPG.'
-        : 'The photo could not be read. Try exporting it as JPG.'
-    case 'heic_decode_failed':
-      return mk
-        ? 'HEIC сликата не може да се претвори во JPG. Пробај да ја извезеш како JPG од твојот уред.'
-        : 'The HEIC photo could not be converted to JPG. Try exporting it as JPG on your device.'
     case 'dimensions_too_large':
-      return mk
-        ? 'Сликата има премногу големи димензии (најмногу 50 MP). Намали ја и пробај повторно.'
-        : 'The photo dimensions are too large (max 50 MP). Resize it and try again.'
-    case 'encode_failed':
-      return mk
-        ? 'Сликата не може да се подготви. Пробај повторно.'
-        : 'The photo could not be prepared. Try again.'
     case 'output_too_large':
-      return mk
-        ? 'Сликата не може да се намали доволно за прикачување. Намали ја резолуцијата и пробај повторно.'
-        : 'The photo could not be compressed enough for upload. Lower its resolution and try again.'
+      return mk ? 'Избери помала фотографија.' : 'Choose a smaller photo.'
+    case 'unsupported_type':
+    case 'decode_failed':
+    case 'heic_decode_failed':
+      return mk ? 'Избери друга фотографија.' : 'Choose another photo.'
+    case 'encode_failed':
     default:
       return mk
         ? 'Сликата не може да се подготви. Пробај повторно.'

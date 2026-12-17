@@ -372,6 +372,33 @@ afterEach(() => {
 })
 
 describe('account ad draft route', () => {
+  test('streams actual stages before the validated ad without caching or publishing', async () => {
+    const env = makeEnv(createFakeD1())
+    const cookie = await seedCookie(env)
+    const { calls } = installFetchMock()
+    const { body, contentType } = multipartBody(draftParts())
+    const response = await appFetch(
+      '/api/v1/account/ads/draft',
+      {
+        method: 'POST',
+        headers: { ...mutationHeaders(cookie, contentType), Accept: 'application/x-ndjson' },
+        body,
+      },
+      env,
+    )
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(response.headers.get('Content-Type')).toContain('application/x-ndjson')
+    const events = (await response.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as unknown)
+    expect(events).toMatchObject([
+      { stage: 'identify' },
+      { stage: 'compose' },
+      { suggestion: { categoryId: 24 } },
+    ])
+    expect(calls.some((call) => call.url.includes('AddUpdateAd'))).toBe(false)
+  })
   test('authenticated same-origin multipart request returns a validated draft without publishing', async () => {
     const fake = createFakeD1()
     const env = makeEnv(fake)

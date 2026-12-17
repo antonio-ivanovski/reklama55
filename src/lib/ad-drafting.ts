@@ -10,10 +10,21 @@ export const AD_DRAFT_NOTE_MAX = 2000
 export const AD_DRAFT_PHOTO_MAX_BYTES = 512 * 1024
 export const AD_DRAFT_PHOTO_MIME = 'image/jpeg'
 
+const questionSchema = z.object({
+  kind: z.enum(['model', 'subject', 'included']),
+  brand: z.string().max(80).optional(),
+  choices: z.array(z.string().max(100)).max(6),
+  models: z.array(z.string().max(100)).max(1000).optional(),
+})
+export type AdQuestion = z.infer<typeof questionSchema>
+const progressSchema = z.enum(['identify', 'research', 'compose'])
+export type AdProgress = z.infer<typeof progressSchema>
+
 export interface AdDraftSuggestion {
   categoryId: number
   values: Partial<AdFormValues>
   photoFields: string[]
+  questions?: AdQuestion[]
 }
 
 export interface AdDraftRequest {
@@ -21,6 +32,9 @@ export interface AdDraftRequest {
   note: string
   photos: File[]
   signal: AbortSignal
+  onProgress?: (stage: AdProgress) => void
+  answers?: string
+  appendCategory?: number
 }
 
 const adDraftValuesSchema = z
@@ -48,7 +62,47 @@ export const adDraftSuggestionSchema = z.object({
   categoryId: z.number().int().positive(),
   values: adDraftValuesSchema,
   photoFields: z.array(z.string().max(40)).max(64),
+  questions: z.array(questionSchema).max(2).optional(),
 })
+
+async function readCreationStream(
+  body: ReadableStream<Uint8Array>,
+  notify?: AdDraftRequest['onProgress'],
+) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let pending = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      pending += decoder.decode(value, { stream: true })
+      if (pending.length > 256_000) break
+      const lines = pending.split('\n')
+      pending = lines.pop() ?? ''
+      for (const line of lines) {
+        const event = z
+          .object({
+            stage: progressSchema.optional(),
+            suggestion: adDraftSuggestionSchema.optional(),
+            error: z.string().optional(),
+          })
+          .parse(JSON.parse(line))
+        if (event.stage) notify?.(event.stage)
+        if (event.suggestion) return event.suggestion
+        if (event.error)
+          throw new AccountClientError(
+            event.error,
+            event.error === 'FORM_NOT_FOUND' ? 422 : 502,
+            event.error !== 'FORM_NOT_FOUND',
+          )
+      }
+    }
+    throw new AccountClientError('INVALID_RESPONSE', 502, true)
+  } finally {
+    reader.releaseLock()
+  }
+}
 
 /** Normalizes a draft note (NFC, LF newlines, stripped control chars, trimmed). */
 export function normalizeAdDraftNote(input: string): string {
@@ -186,6 +240,9 @@ export async function requestAdDraft({
   note,
   photos,
   signal,
+  onProgress,
+  answers,
+  appendCategory,
 }: AdDraftRequest): Promise<AdDraftSuggestion> {
   if (locale !== 'mk' && locale !== 'en') throw validationError()
   if (typeof note !== 'string') throw validationError()
@@ -220,6 +277,8 @@ export async function requestAdDraft({
   const form = new FormData()
   form.append('locale', locale)
   form.append('note', normalizedNote)
+  if (answers) form.append('answers', answers)
+  if (appendCategory) form.append('append', String(appendCategory))
   prepared.forEach((bytes, index) => {
     const filename = `photo-${index + 1}.jpg`
     const part =
@@ -234,7 +293,7 @@ export async function requestAdDraft({
     response = await fetch(AD_DRAFT_API_PATH, {
       method: 'POST',
       headers: {
-        Accept: 'application/json',
+        Accept: onProgress ? 'application/x-ndjson' : 'application/json',
         [ACCOUNT_CSRF_HEADER]: ACCOUNT_CSRF_VALUE,
       },
       body: form,
@@ -246,6 +305,13 @@ export async function requestAdDraft({
     throw new AccountClientError('NETWORK_ERROR', 0, true)
   }
 
+  if (
+    response.ok &&
+    response.body &&
+    response.headers.get('content-type')?.includes('application/x-ndjson')
+  ) {
+    return readCreationStream(response.body, onProgress)
+  }
   let payload: unknown = null
   try {
     payload = await response.json()
