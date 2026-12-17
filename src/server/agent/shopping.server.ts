@@ -1,7 +1,12 @@
-import { tool, type UIMessage } from 'ai'
+import { jsonSchema, tool, type UIMessage } from 'ai'
 import { z } from 'zod'
 
-import { shoppingQuestion } from '#/lib/agent/shopping'
+import {
+  asksToShowResultsNow,
+  normalizeAskQuestionInput,
+  shoppingQuestions,
+  type ShoppingQuestions,
+} from '#/lib/agent/shopping'
 import { brandLogoSlug, normalizeBrandName } from '#/lib/brand-logos'
 import { lookupReferences, productIdentity } from '#/server/services/ad-research.server'
 import type { getFilterSchema } from '#/server/services/filters.server'
@@ -60,21 +65,38 @@ async function identify(input: z.infer<typeof researchInput>, load: typeof getFi
   return productIdentity(family, make.label, [match.label], true, [match.label])
 }
 
+/**
+ * The model sees a plain object schema (no top-level union). Validation is
+ * tolerant of stringified `questions` arrays and the legacy single-question
+ * input, so stored threads still replay through `safeValidateUIMessages`.
+ */
+const askQuestionSchema = jsonSchema<ShoppingQuestions>(
+  () => z.toJSONSchema(shoppingQuestions, { target: 'draft-7' }),
+  {
+    validate: (value) => {
+      const parsed = shoppingQuestions.safeParse(normalizeAskQuestionInput(value))
+      return parsed.success
+        ? { success: true, value: parsed.data }
+        : { success: false, error: parsed.error }
+    },
+  },
+)
+
+/** Guided shopping asks at most one batched round plus one follow-up round. */
+export const SHOPPING_QUESTION_ROUNDS = 2
+
 export function questionLimitReached(messages: UIMessage[]) {
   const latest = messages.at(-1)
   if (
     latest?.role === 'user' &&
-    latest.parts.some(
-      (p) =>
-        p.type === 'text' && /^(show results now|прикажи резултати веднаш)$/i.test(p.text.trim()),
-    )
+    latest.parts.some((p) => p.type === 'text' && asksToShowResultsNow(p.text))
   )
     return true
   let count = 0
   for (const message of messages.toReversed()) {
     if (message.role !== 'assistant') continue
     if (!message.parts.some((p) => p.type === 'tool-ask_question')) break
-    if (++count === 3) return true
+    if (++count === SHOPPING_QUESTION_ROUNDS) return true
   }
   return false
 }
@@ -85,8 +107,8 @@ export function shoppingTools(load: typeof getFilterSchema, config?: ShoppingCon
   return {
     ask_question: tool({
       description:
-        'Pause for one buyer preference. Call alone. Give 2–6 short distinct choices, without Skip or Other. The buyer can always type instead.',
-      inputSchema: shoppingQuestion,
+        'Pause once to ask every material, unknown buyer preference together: 1–4 questions in one call, each with 2–6 short distinct choices, without Skip or Other. Call alone. The buyer answers all at once and can always type instead.',
+      inputSchema: askQuestionSchema,
       execute: () => ({ status: 'awaiting_answer' }),
     }),
     research_product: tool({

@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect, useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 
 import { cn } from '#/lib/cn'
@@ -153,31 +153,7 @@ export function AgentFullChatView({
         {isEmpty ? (
           <EmptyWorkspace locale={locale} chat={chat} listing={matchedListing} />
         ) : (
-          <>
-            <AgentTranscript locale={locale} chat={chat} variant="full" />
-            <div className="border-line bg-surface/95 shrink-0 border-t px-3 pt-3 pb-2.5 sm:px-6">
-              <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
-                {chat.chatError && <AgentChatErrorAlert message={chat.chatError} />}
-                {chat.context && (
-                  <div className="flex">
-                    <AgentContextChip
-                      locale={locale}
-                      context={chat.context}
-                      listing={matchedListing}
-                      onRemove={chat.removeContext}
-                    />
-                  </div>
-                )}
-                <AgentComposer
-                  locale={locale}
-                  variant="docked"
-                  chat={chat}
-                  context={chat.context}
-                />
-                <AgentComposerFooter locale={locale} />
-              </div>
-            </div>
-          </>
+          <FloatingComposerLayout locale={locale} chat={chat} listing={matchedListing} />
         )}
 
         {historyDrawerOpen && !isDesktop && (
@@ -188,6 +164,64 @@ export function AgentFullChatView({
             onNavigate={() => setHistoryDrawerOpen(false)}
           />
         )}
+      </div>
+    </div>
+  )
+}
+
+function FloatingComposerLayout({
+  locale,
+  chat,
+  listing,
+}: {
+  locale: Locale
+  chat: AgentChatViewState
+  listing: AgentListingInfo | null
+}) {
+  const columnRef = useRef<HTMLDivElement | null>(null)
+  const dockRef = useRef<HTMLDivElement | null>(null)
+  const { scrollRef, isFollowingLatest } = chat
+
+  useEffect(() => {
+    const column = columnRef.current
+    const dock = dockRef.current
+    if (!column || !dock) return
+    const update = () => {
+      column.style.setProperty('--agent-composer-h', `${dock.offsetHeight}px`)
+      // Keep the latest message visible when the composer grows, but only
+      // while the reader is following the latest message.
+      const scroller = scrollRef.current
+      if (scroller && isFollowingLatest()) scroller.scrollTop = scroller.scrollHeight
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(dock)
+    return () => observer.disconnect()
+  }, [scrollRef, isFollowingLatest])
+
+  return (
+    <div ref={columnRef} className="relative flex min-h-0 flex-1 flex-col">
+      <AgentTranscript locale={locale} chat={chat} variant="full" floatingComposer />
+      <div
+        ref={dockRef}
+        className="from-canvas via-canvas/90 pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t to-transparent px-3 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6"
+      >
+        <div className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-col gap-2">
+          {chat.chatError && <AgentChatErrorAlert message={chat.chatError} />}
+          {chat.context && (
+            <div className="flex">
+              <AgentContextChip
+                locale={locale}
+                context={chat.context}
+                listing={listing}
+                onRemove={chat.removeContext}
+                className="shadow-card"
+              />
+            </div>
+          )}
+          <AgentComposer locale={locale} variant="docked" chat={chat} context={chat.context} />
+        </div>
       </div>
     </div>
   )

@@ -290,8 +290,9 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 
 ### AI assistant
 
-- In full and mini chat, `ask_question` guides broad purchases with up to three skippable
-  single- or multiple-choice questions and free-text replies. Specific searches proceed directly.
+- In full and mini chat, `ask_question` guides broad purchases with one batched card of up to
+  four skippable single- or multiple-choice questions (stepper UI, one combined reply, at most one
+  follow-up round) and free-text replies. Specific searches proceed directly.
   Optional `research_product` provides external sources for specifications and buying advice;
   local listing tools supply available offers and prices. Questions, replies and references
   persist in the same local conversation history.
@@ -300,7 +301,9 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 - Uses AI SDK 7 (`streamText`, bounded multi-step tool loop, UI message streams) with the OpenCode Go provider: model `deepseek-v4.1-flash`, low reasoning effort, stable per-conversation session id sent as `x-opencode-session`, own User-Agent, and server-only `OPENCODE_API_KEY` env secret. An `AGENT_ENABLED=false` kill switch disables chat. The shared runtime policy caps interactive chat at 8 steps, 12 server tool calls per run (parallel-safe request-local guard), 1,400 output tokens and 60s total with per-step/tool timeouts; the final step is forced text-only so complex lookups still end with a concise answer. Completion logs contain bounded usage and timing aggregates only.
 - Server read tools: `search_ads`, `get_ad`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `get_similar_ads`. Client action tools: `apply_search`, `open_ad`, `toggle_saved_ad`, `compare_ads`. No account reads/writes, messaging, posting, payments or seller contact fields; contact details in listing text are redacted from tool output and listing content is untrusted data. `search_ads` accepts bilingual category/city names or ids, resolves structured filter names/aliases with dependency validation, applies the shared cursor stream (eligible fixed prices only when a price constraint/sort is active) and returns criteria-bound `nextCursor` continuation. `get_price_context` and `get_similar_ads` are source-backed reads.
 - Client actions are guest-safe: `toggle_saved_ad` saves locally only for explicit guests and otherwise returns a manual listing-page handoff without mutating account state; compare replacement is atomic. Multiple local conversations persist under `agent-chat:v2` with a bound per conversation and total, migration from the v1 single draft, safe switching that stops/waits for in-flight work and invalidates stale navigation/tool outputs.
-- Chat UI renders typed tool parts as listing cards, price-context cards and action notes, plus an accessible conversation list; streaming text is rendered with a safe Markdown subset (no raw HTML, allowlisted links), including compact paragraph-plus-list formatting, and keeps the thinking indicator visible until assistant content appears.
+- Chat UI renders search and similar-listing results as a compact expandable strip, price-context cards and action notes, plus an accessible conversation list; streaming text is rendered with a safe Markdown subset (no raw HTML, allowlisted links), including compact paragraph-plus-list formatting, and keeps the thinking indicator visible until assistant content appears. Answers weave listings in through `[[ad:ID]]` references resolved only against listings the conversation's tools returned (cards, pick cards with the assistant's reason, inline chips; unknown ids fall back to a `#ID` link).
+- The transcript follows streaming output only while the reader stays at the bottom; scrolling up stops auto-follow until they return to the bottom or use the jump button. The composer floats as a compact pill (1 row empty, up to 3 rows at rest, ~6 while focused); the accuracy note and WebMCP/MCP links show only on the empty full-chat screen.
+- On search pages, "Ask assistant" and the zero-result "Ask the assistant for alternatives" open the mini chat in place (`openAssistant`, link fallback to `/agent`), with search-aware suggestions and a prefilled, unsent prompt.
 
 ### Public MCP
 

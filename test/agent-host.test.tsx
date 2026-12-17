@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-router'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
+import { openAssistant } from '#/features/agent/agent-launcher'
 import { AgentHost } from '#/features/agent/AgentHost'
 import { validateAgentSearch } from '#/lib/agent/route-context'
 import {
@@ -140,6 +141,23 @@ describe('AgentHost integration', () => {
   afterEach(async () => {
     globalThis.fetch = originalFetch
     await flushLocalStoreWrites()
+  })
+
+  test('openAssistant opens the mini chat in place with a prefilled, unsent prompt', async () => {
+    let requests = 0
+    globalThis.fetch = (async (_request: RequestInfo | URL, _init?: RequestInit) => {
+      requests += 1
+      return sseResponse('unused')
+    }) as typeof fetch
+    await renderAgentHost()
+    let accepted = false
+    act(() => {
+      accepted = openAssistant({ prompt: 'Help me find alternatives' })
+    })
+    expect(accepted).toBe(true)
+    const input = await screen.findByLabelText<HTMLTextAreaElement>('Message to the assistant')
+    await waitFor(() => expect(input.value).toBe('Help me find alternatives'))
+    expect(requests).toBe(0)
   })
 
   test('keeps the mini draft and linked listing title across minimize, reopen and expand to full chat', async () => {

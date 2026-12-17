@@ -55,9 +55,19 @@ Scope notes:
   byte body with whole-turn history trimming, server chat tool outputs to 4,000 characters, and
   automatic client continuations to 6 with per-turn client tool dedupe; details are under
   "Security and trust boundaries".
-- **Guided shopping (interactive chat only):** `ask_question` ends the current stream and waits
-  for a normal user reply, including skip, typed answers and multiple selections. At most three
-  consecutive guided turns; "Show results now" disables the question tool on the next request.
+- **Guided shopping (interactive chat only):** one `ask_question` call batches 1–4 questions
+  (`{ questions: [...] }`; the legacy single-question input still validates for stored threads),
+  ends the current stream and waits for one user reply. The UI steps through the questions in a
+  single card and sends one combined message (`Question — answer` lines; skip, typed answers and
+  multiple selections allowed). At most two consecutive guided rounds; a "Show results now" last
+  line disables the question tool on the next request.
+- **Listing references in answers (interactive chat only):** the assistant writes `[[ad:ID]]`.
+  Only ids returned by `search_ads`, `get_ad` or `get_similar_ads` earlier in the conversation
+  render: a reference-only line becomes a listing card, a bullet with one reference becomes a pick
+  card carrying the assistant's reason, and an inline reference becomes a chip. Unknown ids fall
+  back to a plain `#ID` listing link and never show invented listing data. Raw search and
+  similar-listing results render as a compact, expandable strip. Delegated runs, MCP and WebMCP
+  keep plain ids.
   `research_product` checks public model facts and buying advice, with linked references.
   Listings, availability and price context come from the local catalog tools. Neither interactive
   tool is exposed to delegated runs, MCP or WebMCP.

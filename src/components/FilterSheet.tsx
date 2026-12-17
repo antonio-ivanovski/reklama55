@@ -1,5 +1,6 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- bottom sheet is a custom modal dialog with focus trap */
 import { SlidersHorizontal, X } from 'lucide-react'
+import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 
 import { FilterForm } from '#/components/FilterForm'
@@ -15,10 +16,27 @@ interface FilterSheetProps {
   taxonomy: Taxonomy
   state: SearchUrlState
   schema: FilterSchema
+  /** Focus the keyword field instead of the close button when the sheet opens. */
+  focusKeyword?: boolean
 }
 
-export function FilterSheet({ open, onClose, locale, taxonomy, state, schema }: FilterSheetProps) {
+export function FilterSheet({
+  open,
+  onClose,
+  locale,
+  taxonomy,
+  state,
+  schema,
+  focusKeyword = false,
+}: FilterSheetProps) {
   const containerRef = useModalBehavior(open, onClose)
+  // Runs after the modal's initial focus, so it wins over the close button.
+  useEffect(() => {
+    if (!open || !focusKeyword) return
+    const input = containerRef.current?.querySelector<HTMLInputElement>('#sheet-q')
+    input?.focus()
+    input?.scrollIntoView({ block: 'center' })
+  }, [containerRef, focusKeyword, open])
   if (!open) return null
 
   const title = locale === 'mk' ? 'Филтри' : 'Filters'

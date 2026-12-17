@@ -77,7 +77,7 @@ export const AGENT_RUNTIME_POLICIES: Readonly<Record<AgentRuntimeMode, AgentRunt
     reasoning: AGENT_REASONING,
     maxSteps: 1,
     maxServerToolCalls: 0,
-    maxOutputTokens: 4_096,
+    maxOutputTokens: 16_384,
     toolCallConcurrency: 1,
     maxRetries: 1,
     timeout: {

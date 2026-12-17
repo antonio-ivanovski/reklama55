@@ -1,4 +1,4 @@
-import { generateText, Output } from 'ai'
+import { generateText, NoOutputGeneratedError, Output } from 'ai'
 import { z } from 'zod'
 
 import {
@@ -542,12 +542,19 @@ export function buildAdDraftDetailsPrompt(options: {
   ].join('\n')
 }
 
-function logDraftError(requestId: string | undefined, message: string, error: unknown): void {
+function logDraftError(
+  requestId: string | undefined,
+  message: string,
+  error: unknown,
+  extra?: { finishReason?: string; attempt?: number },
+): void {
   console.error(
     JSON.stringify({
       message,
       ...(requestId ? { requestId } : {}),
       errorName: error instanceof Error ? error.name.slice(0, 60) : 'unknown',
+      ...(extra?.finishReason ? { finishReason: extra.finishReason.slice(0, 30) } : {}),
+      ...(extra?.attempt ? { attempt: extra.attempt } : {}),
     }),
   )
 }
@@ -573,28 +580,43 @@ async function runDraftModelCall<T>(options: {
       mediaType: AD_DRAFT_PHOTO_MIME,
     })),
   ]
+  // An empty completion (usually reasoning that used the whole output budget) leaves no
+  // output. Retry it once with reasoning off; other failures are not retried here.
   let output: unknown
-  try {
-    const result = await options.runGenerateText({
-      model: provider.go(options.policy.model),
-      instructions: options.instructions,
-      messages: [{ role: 'user', content }],
-      output: Output.json(),
-      reasoning: options.policy.reasoning,
-      providerOptions: { opencode: { sessionId: options.sessionId } },
-      maxOutputTokens: options.policy.maxOutputTokens,
-      maxRetries: options.policy.maxRetries,
-      abortSignal: options.abortSignal,
-      timeout: {
-        totalMs: options.policy.timeout.totalMs,
-        stepMs: options.policy.timeout.stepMs,
-      },
-    })
-    // The SDK output getter can throw on a filtered or truncated completion.
-    output = result.output
-  } catch (error) {
-    logDraftError(options.requestId, 'ad draft model error', error)
-    throw new AccountServiceError('AGENT_UNAVAILABLE', 502, true)
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    let finishReason: string | undefined
+    try {
+      const result = await options.runGenerateText({
+        model: provider.go(options.policy.model),
+        instructions: options.instructions,
+        messages: [{ role: 'user', content }],
+        output: Output.json(),
+        reasoning: attempt === 1 ? options.policy.reasoning : 'none',
+        providerOptions: { opencode: { sessionId: options.sessionId } },
+        maxOutputTokens: options.policy.maxOutputTokens,
+        maxRetries: options.policy.maxRetries,
+        abortSignal: options.abortSignal,
+        timeout: {
+          totalMs: options.policy.timeout.totalMs,
+          stepMs: options.policy.timeout.stepMs,
+        },
+      })
+      finishReason = result.finishReason
+      // The SDK output getter throws when the completion has no text.
+      output = result.output
+      break
+    } catch (error) {
+      const empty = NoOutputGeneratedError.isInstance(error)
+      logDraftError(
+        options.requestId,
+        empty ? 'ad draft empty model output' : 'ad draft model error',
+        error,
+        { finishReason, attempt },
+      )
+      if (!empty || attempt === 2 || options.abortSignal?.aborted) {
+        throw new AccountServiceError('AGENT_UNAVAILABLE', 502, true)
+      }
+    }
   }
   const parsed = options.schema.safeParse(output)
   if (!parsed.success) {

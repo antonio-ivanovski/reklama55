@@ -17,7 +17,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useId } from 'react'
+import { useEffect, useId, useMemo } from 'react'
 
 import type { AgentRequestContext } from '#/lib/agent/chat'
 import { cn } from '#/lib/cn'
@@ -31,7 +31,9 @@ import {
   AgentToolResult,
   AgentToolStatus,
 } from './AgentToolViews'
+import { resizeComposerTextarea } from './composer-size'
 import { matchingListing, type AgentListingInfo } from './listing-context'
+import { AgentListingRefsContext, buildAgentListingIndex } from './listing-refs'
 import { ShoppingQuestion } from './ShoppingQuestion'
 import type { useAgentChat } from './use-agent-chat'
 
@@ -258,26 +260,58 @@ export function AgentComposer({
 }) {
   const mk = locale === 'mk'
   const inputId = useId()
+  const hintId = useId()
   const hero = variant === 'hero'
-  const mini = variant === 'mini'
   const adPlaceholder = context?.adId !== undefined ? contextualPromptFor(locale, context) : ''
-  const placeholder =
-    adPlaceholder ||
-    (mk
-      ? 'Напиши што бараш… (Enter за испраќање, Shift+Enter за нов ред)'
-      : 'Describe what you need… (Enter to send, Shift+Enter for newline)')
+  const placeholder = adPlaceholder || (mk ? 'Напиши што бараш…' : 'Describe what you need…')
+
+  const actionButton = chat.busy ? (
+    <button
+      type="button"
+      onClick={() => {
+        void chat.stop()
+      }}
+      aria-label={mk ? 'Запри одговор' : 'Stop response'}
+      className={cn(
+        'border-ink bg-surface text-ink hover:bg-peachblock grid shrink-0 place-items-center rounded-full border-2 transition-colors',
+        hero ? 'size-11' : 'size-10',
+      )}
+    >
+      <CircleStop aria-hidden="true" className="size-4" />
+    </button>
+  ) : (
+    <button
+      type="submit"
+      disabled={!chat.ready || chat.input.trim().length === 0}
+      aria-label={mk ? 'Испрати порака' : 'Send message'}
+      className={cn(
+        'bg-cobalt text-surface hover:bg-cobalt-deep disabled:bg-ink/15 disabled:text-muted grid shrink-0 place-items-center rounded-full transition-colors disabled:cursor-not-allowed',
+        hero ? 'size-11' : 'size-10',
+      )}
+    >
+      <Send aria-hidden="true" className="size-4" />
+    </button>
+  )
+
   return (
     <form onSubmit={chat.handleFormSubmit} className="w-full">
       <label htmlFor={inputId} className="sr-only">
         {mk ? 'Порака до асистентот' : 'Message to the assistant'}
       </label>
+      <span id={hintId} className="sr-only">
+        {mk
+          ? 'Enter за испраќање, Shift+Enter за нов ред.'
+          : 'Enter to send, Shift+Enter for a new line.'}
+      </span>
       <div
         className={cn(
-          'bg-surface focus-within:border-cobalt focus-within:ring-cobalt/15 flex flex-col rounded-[22px] border-2 transition-[border-color,box-shadow] focus-within:ring-2',
+          'group/composer bg-surface focus-within:border-cobalt focus-within:ring-cobalt/15 border-2 transition-[border-color,box-shadow] focus-within:ring-2',
           hero
-            ? 'border-ink shadow-tag-sm focus-within:shadow-tag'
-            : 'border-ink/15 focus-within:border-cobalt',
-          mini ? 'p-1.5' : 'p-2',
+            ? 'border-ink shadow-tag-sm focus-within:shadow-tag flex flex-col rounded-[22px] p-2'
+            : cn(
+                'border-ink/15 flex items-end gap-1.5 rounded-[24px] py-1 pr-1 pl-2',
+                variant === 'docked' && 'shadow-lift',
+              ),
         )}
       >
         <textarea
@@ -285,67 +319,37 @@ export function AgentComposer({
           id={inputId}
           name="message"
           autoComplete="off"
+          aria-describedby={hintId}
           value={chat.input}
           onChange={(event) => chat.setInput(event.target.value)}
           onKeyDown={chat.handleComposerKeyDown}
+          onFocus={(event) => resizeComposerTextarea(event.currentTarget)}
           rows={1}
           maxLength={2000}
           disabled={!chat.hydrated}
           placeholder={placeholder}
           className={cn(
-            'text-ink placeholder:text-muted/75 w-full resize-none overflow-y-auto bg-transparent leading-relaxed focus-visible:outline-none disabled:opacity-60',
+            'text-ink placeholder:text-muted/75 w-full resize-none overflow-y-auto bg-transparent focus-visible:outline-none disabled:opacity-60',
             hero
-              ? 'max-h-36 min-h-14 px-3.5 py-3 text-base'
-              : 'max-h-36 min-h-10 px-2.5 py-2 text-sm',
-            mini && 'max-h-28 px-2',
+              ? 'max-h-36 min-h-14 px-3.5 py-3 text-base leading-relaxed'
+              : // Up to 3 rows at rest, ~6 while the composer has focus.
+                'group-focus-within/composer:max-h-36 max-h-[5.5rem] min-h-10 min-w-0 flex-1 px-2 py-2 text-[15px] leading-6',
           )}
         />
-        <div className="flex items-center justify-end gap-2 px-1 pb-0.5">
-          {chat.busy ? (
-            <button
-              type="button"
-              onClick={() => {
-                void chat.stop()
-              }}
-              aria-label={mk ? 'Запри одговор' : 'Stop response'}
-              className="border-ink bg-surface text-ink hover:bg-peachblock grid size-10 shrink-0 place-items-center rounded-full border-2 transition-colors"
-            >
-              <CircleStop aria-hidden="true" className="size-4" />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!chat.ready || chat.input.trim().length === 0}
-              aria-label={mk ? 'Испрати порака' : 'Send message'}
-              className={cn(
-                'bg-cobalt text-surface hover:bg-cobalt-deep disabled:bg-ink/15 disabled:text-muted grid shrink-0 place-items-center rounded-full transition-colors disabled:cursor-not-allowed',
-                hero ? 'size-11' : 'size-10',
-              )}
-            >
-              <Send aria-hidden="true" className="size-4" />
-            </button>
-          )}
-        </div>
+        {hero ? (
+          <div className="flex items-center justify-end gap-2 px-1 pb-0.5">{actionButton}</div>
+        ) : (
+          actionButton
+        )}
       </div>
     </form>
   )
 }
 
-export function AgentComposerFooter({
-  locale,
-  compact = false,
-}: {
-  locale: Locale
-  compact?: boolean
-}) {
+export function AgentComposerFooter({ locale }: { locale: Locale }) {
   const mk = locale === 'mk'
   return (
-    <div
-      className={cn(
-        'text-muted flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-semibold',
-        compact ? 'gap-y-0.5 text-[10px]' : 'text-[11px]',
-      )}
-    >
+    <div className="text-muted flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-semibold">
       <span className="min-w-0">
         {mk
           ? 'Асистентот може да греши — провери ги деталите пред контакт.'
@@ -526,6 +530,7 @@ export function AgentTranscript({
   locale,
   chat,
   variant,
+  floatingComposer = false,
 }: {
   locale: Locale
   chat: Pick<
@@ -538,11 +543,40 @@ export function AgentTranscript({
     | 'showScrollButton'
     | 'scrollToBottom'
   > &
-    Partial<Pick<AgentChatViewState, 'submitText' | 'ready'>>
+    Partial<Pick<AgentChatViewState, 'submitText' | 'ready' | 'releaseStickToBottom'>>
   variant: 'full' | 'mini'
+  /** Reserve room for a floating composer measured into `--agent-composer-h`. */
+  floatingComposer?: boolean
 }) {
   const mk = locale === 'mk'
   const compact = variant === 'mini'
+  const { messages, displayCurrency } = chat
+  const listingRefs = useMemo(
+    () => ({ index: buildAgentListingIndex(messages), locale, displayCurrency }),
+    [messages, locale, displayCurrency],
+  )
+  const { scrollRef, releaseStickToBottom } = chat
+
+  // Register scroll intent before the next streamed chunk can re-pin the view.
+  useEffect(() => {
+    const container = scrollRef.current
+    if (!container || !releaseStickToBottom) return
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY < 0) releaseStickToBottom()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'PageUp' || event.key === 'ArrowUp' || event.key === 'Home') {
+        releaseStickToBottom()
+      }
+    }
+    container.addEventListener('wheel', onWheel, { passive: true })
+    container.addEventListener('keydown', onKeyDown)
+    return () => {
+      container.removeEventListener('wheel', onWheel)
+      container.removeEventListener('keydown', onKeyDown)
+    }
+  }, [scrollRef, releaseStickToBottom])
+
   const lastAssistant = lastAssistantMessage(chat.messages)
   const showBusyIndicator = chat.busy && !assistantHasActiveToolStatus(lastAssistant)
   const hasVisibleContent = assistantHasVisibleContent(lastAssistant)
@@ -564,44 +598,51 @@ export function AgentTranscript({
         onScroll={chat.handleConversationScroll}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
-        <div
-          className={cn(
-            'mx-auto flex w-full flex-col',
-            compact ? 'gap-4 px-3 py-4' : 'max-w-3xl gap-6 px-4 py-6 sm:px-6 sm:py-8',
-          )}
-        >
-          {chat.messages.map((message) =>
-            renderMessage(
-              message,
-              locale,
-              chat.displayCurrency,
-              compact,
-              message === lastAssistant ? chat.submitText : undefined,
-              chat.busy || chat.ready === false,
-            ),
-          )}
-          {showBusyIndicator && (
-            <output className="text-muted flex items-center gap-2.5 text-xs font-bold">
-              <span className="border-ink bg-butter grid size-8 shrink-0 place-items-center rounded-xl border-2">
-                <Bot aria-hidden="true" className="size-4" />
-              </span>
-              <span className="callout inline-flex items-center gap-2">
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="text-cobalt size-4 animate-spin motion-reduce:animate-none"
-                />
-                {busyLabel}
-              </span>
-            </output>
-          )}
-        </div>
+        <AgentListingRefsContext.Provider value={listingRefs}>
+          <div
+            className={cn(
+              'mx-auto flex w-full flex-col',
+              compact ? 'gap-4 px-3 py-4' : 'max-w-3xl gap-6 px-4 pt-6 sm:px-6 sm:pt-8',
+              !compact && !floatingComposer && 'pb-6 sm:pb-8',
+              floatingComposer && 'pb-[calc(var(--agent-composer-h,7rem)+1rem)]',
+            )}
+          >
+            {chat.messages.map((message) =>
+              renderMessage(
+                message,
+                locale,
+                chat.displayCurrency,
+                compact,
+                message === lastAssistant ? chat.submitText : undefined,
+                chat.busy || chat.ready === false,
+              ),
+            )}
+            {showBusyIndicator && (
+              <output className="text-muted flex items-center gap-2.5 text-xs font-bold">
+                <span className="border-ink bg-butter grid size-8 shrink-0 place-items-center rounded-xl border-2">
+                  <Bot aria-hidden="true" className="size-4" />
+                </span>
+                <span className="callout inline-flex items-center gap-2">
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="text-cobalt size-4 animate-spin motion-reduce:animate-none"
+                  />
+                  {busyLabel}
+                </span>
+              </output>
+            )}
+          </div>
+        </AgentListingRefsContext.Provider>
       </div>
       {chat.showScrollButton && (
         <button
           type="button"
           onClick={chat.scrollToBottom}
           aria-label={mk ? 'Оди до најновото' : 'Scroll to latest'}
-          className="border-ink bg-surface text-ink hover:bg-butter shadow-tag-sm absolute bottom-4 left-1/2 z-10 grid size-11 -translate-x-1/2 place-items-center rounded-full border-2 transition-colors"
+          className={cn(
+            'border-ink bg-surface text-ink hover:bg-butter shadow-tag-sm absolute left-1/2 z-20 grid size-11 -translate-x-1/2 place-items-center rounded-full border-2 transition-colors',
+            floatingComposer ? 'bottom-[calc(var(--agent-composer-h,7rem)+0.5rem)]' : 'bottom-4',
+          )}
         >
           <ArrowDown aria-hidden="true" className="size-4" />
         </button>

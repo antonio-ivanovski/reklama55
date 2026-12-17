@@ -134,8 +134,6 @@ interface FieldCopy {
   suggestionPhoto: string
   suggestionApplied: string
   invalidSuggestion: string
-  missingHeading: string
-  missingHint: string
   schemaLoading: string
   reviewIntro: string
 }
@@ -203,8 +201,6 @@ function copyFor(locale: Locale): FieldCopy {
       suggestionApplied:
         '{count} fields were filled from your note and photos. Review them and complete anything still missing.',
       invalidSuggestion: 'Choose a category to continue.',
-      missingHeading: 'Still needed',
-      missingHint: 'Select a field to jump to it and fill it in.',
       schemaLoading: 'Loading the form for this category…',
       reviewIntro:
         'On confirm, the ad is sent to Reklama5 through your account. You can edit or delete it later from “My ads”.',
@@ -271,8 +267,6 @@ function copyFor(locale: Locale): FieldCopy {
     suggestionApplied:
       '{count} полиња се пополнети од описот и сликите. Провери ги и дополни го она што недостасува.',
     invalidSuggestion: 'Избери категорија за да продолжиш.',
-    missingHeading: 'Уште недостасува',
-    missingHint: 'Избери поле за да прејдеш до него и да го пополниш.',
     schemaLoading: 'Се вчитува формата за категоријата…',
     reviewIntro:
       'Со потврда, огласот се испраќа до Reklama5 преку твојата сметка. Може да го уредиш или избришеш подоцна од „Мои огласи“.',
@@ -401,53 +395,6 @@ function SuggestedWrap({
       )}
       {children}
     </div>
-  )
-}
-
-function MissingInfoPanel({
-  locale,
-  issues,
-  onFocus,
-}: {
-  locale: Locale
-  issues: readonly AdComposerIssue[]
-  onFocus: (fieldId: string) => void
-}) {
-  if (issues.length === 0) return null
-  const mk = locale === 'mk'
-  return (
-    <section
-      aria-labelledby="post-missing-heading"
-      className="border-ink/15 bg-butter/35 rounded-[22px] border p-3.5 sm:p-4"
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <h2
-          id="post-missing-heading"
-          className="font-display text-sm font-extrabold tracking-[-0.01em]"
-        >
-          {mk ? 'Уште недостасува' : 'Still needed'}{' '}
-          <span className="text-cobalt tabular-nums">{issues.length}</span>
-        </h2>
-        <p className="text-muted text-[11px] font-semibold">
-          {mk
-            ? 'Избери поле за да прејдеш до него и да го пополниш.'
-            : 'Select a field to jump to it and fill it in.'}
-        </p>
-      </div>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {issues.map((issue) => (
-          <button
-            key={issue.key}
-            type="button"
-            onClick={() => onFocus(issue.fieldId)}
-            className="border-ink/20 bg-surface text-ink hover:border-ink hover:bg-butter inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-offset-2"
-          >
-            {issue.label}
-            <ChevronRight aria-hidden="true" className="text-muted size-3 shrink-0" />
-          </button>
-        ))}
-      </div>
-    </section>
   )
 }
 
@@ -883,23 +830,6 @@ function AdWizard({
     setFieldErrors({})
     setFormError('')
   }, [categoryId, pendingSuggestion, schema, taxonomy.cities, values])
-
-  const liveValidationErrors = useMemo(() => {
-    if (step !== 'compose' || !schema) return {}
-    return validateAdForm(
-      values,
-      { ...schema, categoryId: categoryId ?? schema.categoryId },
-      taxonomy.cities.length > 0 ? taxonomy.cities : null,
-      locale,
-    )
-  }, [categoryId, locale, schema, step, taxonomy.cities, values])
-
-  const missingIssues = useMemo(() => {
-    if (step !== 'compose') return []
-    if (categoryId == null) return listAdComposerIssues({ categoryId: 'required' }, null, locale)
-    if (!schema) return []
-    return listAdComposerIssues(liveValidationErrors, schema, locale)
-  }, [categoryId, liveValidationErrors, locale, schema, step])
 
   function updateUserValues(patch: Partial<AdFormValues>, touchedKeys?: string[]) {
     const keys = touchedKeys ?? Object.keys(patch)
@@ -1538,12 +1468,6 @@ function AdWizard({
                 }}
                 className="flex flex-col gap-4"
               >
-                <MissingInfoPanel
-                  locale={locale}
-                  issues={missingIssues}
-                  onFocus={(fieldId) => focusField(fieldId)}
-                />
-
                 <SectionCard
                   id="post-category-heading"
                   step={1}

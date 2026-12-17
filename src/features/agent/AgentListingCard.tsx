@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, ImageOff, MapPin } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { CompareButton, SaveButton } from '#/components/AdActions'
 import type { AgentListing } from '#/lib/agent/chat'
@@ -36,10 +36,13 @@ export function AgentListingCard({
   item,
   locale,
   displayCurrency,
+  note,
 }: {
   item: AgentListing
   locale: Locale
   displayCurrency: DisplayCurrency
+  /** Assistant reasoning shown with the listing (rendered inline markdown). */
+  note?: ReactNode
 }) {
   const [imageFailed, setImageFailed] = useState(false)
   const summary = agentListingToSummary(item)
@@ -76,6 +79,9 @@ export function AgentListingCard({
             {priceText}
           </span>
         </div>
+        {note ? (
+          <div className="text-ink/85 text-[13px] leading-snug sm:text-sm">{note}</div>
+        ) : null}
         <div className="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
           {item.location && (
             <span className="inline-flex items-center gap-1">
@@ -111,5 +117,87 @@ export function AgentListingCard({
         </div>
       </div>
     </article>
+  )
+}
+
+/** Compact vertical tile for the horizontal search-results strip. */
+export function AgentListingTile({
+  item,
+  locale,
+  displayCurrency,
+}: {
+  item: AgentListing
+  locale: Locale
+  displayCurrency: DisplayCurrency
+}) {
+  const [imageFailed, setImageFailed] = useState(false)
+  const showImage = Boolean(item.imageUrl) && !imageFailed
+  return (
+    <Link
+      to="/$locale/ad/$adId"
+      params={{ locale, adId: String(item.id) }}
+      className="group border-ink/10 bg-surface hover:border-ink flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-xl border transition-colors sm:w-40"
+    >
+      <span className="bg-canvas relative grid aspect-[4/3] w-full place-items-center overflow-hidden">
+        {showImage && item.imageUrl ? (
+          <img
+            src={item.imageUrl}
+            alt=""
+            width={160}
+            height={120}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImageFailed(true)}
+            className="size-full object-cover"
+          />
+        ) : (
+          <ImageOff aria-hidden="true" className="text-muted size-5" />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5 p-2">
+        <span className="text-ink text-[13px] font-extrabold tabular-nums">
+          {formatPriceInCurrency(item.price, locale, displayCurrency)}
+        </span>
+        <span className="text-ink/85 group-hover:text-cobalt line-clamp-2 text-xs leading-snug font-bold">
+          {item.title}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+/** Inline listing mention inside assistant prose. */
+export function AgentListingChip({
+  item,
+  locale,
+  displayCurrency,
+}: {
+  item: AgentListing
+  locale: Locale
+  displayCurrency: DisplayCurrency
+}) {
+  return (
+    <Link
+      to="/$locale/ad/$adId"
+      params={{ locale, adId: String(item.id) }}
+      title={item.title}
+      className="border-ink/15 bg-surface hover:border-ink mx-0.5 inline-flex max-w-full items-center gap-1.5 rounded-full border py-0.5 pr-2 pl-0.5 align-middle text-[13px] leading-5 font-bold no-underline transition-colors"
+    >
+      {item.imageUrl ? (
+        <img
+          src={item.imageUrl}
+          alt=""
+          width={20}
+          height={20}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="size-5 shrink-0 rounded-full object-cover"
+        />
+      ) : null}
+      <span className="text-ink min-w-0 truncate sm:max-w-[16rem]">{item.title}</span>
+      <span className="text-muted shrink-0 tabular-nums">
+        {formatPriceInCurrency(item.price, locale, displayCurrency)}
+      </span>
+    </Link>
   )
 }

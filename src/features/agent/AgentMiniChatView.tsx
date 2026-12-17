@@ -8,7 +8,6 @@ import {
   AGENT_EXAMPLE_PROMPTS,
   AgentChatErrorAlert,
   AgentComposer,
-  AgentComposerFooter,
   AgentContextChip,
   AgentMissingThreadNotice,
   AgentTranscript,
@@ -17,6 +16,7 @@ import {
 } from './AgentChatParts'
 import {
   agentListingPrompts,
+  agentSearchPrompts,
   matchingListing,
   type AgentListingInfo,
   type AgentPromptSuggestion,
@@ -63,7 +63,10 @@ export function AgentMiniChatView({
   const adContext = chat.context?.adId !== undefined
   const matchedListing = matchingListing(listing, chat.context?.adId)
   const adPrompts = agentListingPrompts(locale, chat.context?.adId, matchedListing)
-  const suggestions = adPrompts ?? buildMiniSuggestions(locale, chat.context)
+  const suggestions =
+    adPrompts ??
+    agentSearchPrompts(locale, chat.context?.search) ??
+    buildMiniSuggestions(locale, chat.context)
 
   return (
     <div className="bg-surface text-ink flex h-full min-h-0 w-full flex-col overflow-hidden">
@@ -185,7 +188,7 @@ export function AgentMiniChatView({
         <AgentTranscript locale={locale} chat={chat} variant="mini" />
       )}
 
-      <div className="border-line bg-surface shrink-0 border-t p-2.5">
+      <div className="bg-surface shrink-0 px-2.5 pt-1.5 pb-2.5">
         <div className="flex flex-col gap-1.5">
           {chat.chatError && <AgentChatErrorAlert message={chat.chatError} compact />}
           {!isEmpty && chat.context && (
@@ -199,7 +202,6 @@ export function AgentMiniChatView({
             </div>
           )}
           <AgentComposer locale={locale} variant="mini" chat={chat} context={chat.context} />
-          <AgentComposerFooter locale={locale} compact />
         </div>
       </div>
     </div>

@@ -25,6 +25,7 @@ import {
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
+import { KEYWORD_FOCUS_HASH, requestKeywordFocus } from '#/lib/search-focus'
 
 type ShellRoute =
   | '/$locale'
@@ -165,6 +166,13 @@ export function SiteHeader({ locale }: { locale: Locale }) {
           <Link
             to="/$locale/search"
             params={{ locale }}
+            hash={KEYWORD_FOCUS_HASH}
+            onClick={(event) => {
+              // Already on search: the link would be a no-op, so open the keyword field in place.
+              if (pathname !== navHref(locale, '/$locale/search')) return
+              event.preventDefault()
+              requestKeywordFocus()
+            }}
             aria-label={t(locale, 'home.searchButton')}
             className="border-line bg-surface text-ink hover:border-ink grid size-10 place-items-center rounded-full border transition-colors lg:hidden"
           >

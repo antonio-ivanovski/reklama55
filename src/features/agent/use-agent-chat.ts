@@ -41,15 +41,23 @@ import { removeDraft, setDraft } from '#/lib/local-store'
 import { useLocalStore } from '#/lib/use-local-store'
 
 import { executeAgentChatAction, type AgentChatActionResult } from './chat-actions'
+import { resizeComposerTextarea } from './composer-size'
+import { scrollFollowDecision } from './scroll-follow'
 
 const NAVIGATION_DELAY_MS = 350
-const SCROLL_EDGE_THRESHOLD = 96
+
+/** Composer text queued by an in-page launcher; a new `id` applies it once. */
+export interface AgentPrefill {
+  id: number
+  text: string
+}
 
 export type AgentChatPageProps = {
   locale: Locale
   context?: AgentRequestContext
   threadId?: string
   mode?: 'full' | 'mini' | 'hidden'
+  prefill?: AgentPrefill
   onMinimize?: () => void
   onExpand?: (id: string | undefined, context: AgentRequestContext | undefined) => void
 }
@@ -243,6 +251,7 @@ export function useAgentChat(props: AgentChatPageProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const stickToBottomRef = useRef(true)
+  const lastScrollRef = useRef({ top: 0, height: 0 })
   const [showScrollButton, setShowScrollButton] = useState(false)
   const suppressAutoSendRef = useRef(false)
   const autoContinuationCountRef = useRef(0)
@@ -579,11 +588,7 @@ export function useAgentChat(props: AgentChatPageProps) {
   useEffect(() => {
     const container = scrollRef.current
     if (!container) return
-    const textarea = inputRef.current
-    if (textarea) {
-      textarea.style.height = 'auto'
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 144)}px`
-    }
+    resizeComposerTextarea(inputRef.current)
   }, [input, mode])
 
   useEffect(() => {
@@ -591,6 +596,7 @@ export function useAgentChat(props: AgentChatPageProps) {
     const container = scrollRef.current
     if (!container) return
     container.scrollTop = container.scrollHeight
+    lastScrollRef.current = { top: container.scrollTop, height: container.scrollHeight }
     setShowScrollButton(false)
   }, [messages, status, mode])
 
@@ -617,6 +623,18 @@ export function useAgentChat(props: AgentChatPageProps) {
     }
     syncPageContext(props.context)
   }, [mode, props.context, busy, syncPageContext])
+
+  // Applied after the page-context sync above so a launcher prompt wins over
+  // the context seed; it is only prefilled, never sent automatically.
+  const handledPrefillRef = useRef(0)
+  const prefill = props.prefill
+  useEffect(() => {
+    if (!prefill || !hydrated || mode === 'hidden') return
+    if (handledPrefillRef.current === prefill.id) return
+    handledPrefillRef.current = prefill.id
+    setInput(prefill.text.slice(0, 2000))
+    inputRef.current?.focus()
+  }, [prefill, hydrated, mode])
 
   useEffect(() => {
     if (!hydrated || !restoredRef.current) return
@@ -719,13 +737,32 @@ export function useAgentChat(props: AgentChatPageProps) {
     })
   }, [hydrated, mode, props.threadId, props.context, context, locale, syncPageContext])
 
+  const releaseStickToBottom = useCallback(() => {
+    if (!stickToBottomRef.current) return
+    stickToBottomRef.current = false
+    setShowScrollButton(true)
+  }, [])
+
+  const isFollowingLatest = useCallback(() => stickToBottomRef.current, [])
+
   function handleConversationScroll() {
     const container = scrollRef.current
     if (!container) return
-    const nearBottom =
-      container.scrollHeight - container.scrollTop - container.clientHeight < SCROLL_EDGE_THRESHOLD
-    stickToBottomRef.current = nearBottom
-    setShowScrollButton(!nearBottom)
+    const current = {
+      top: container.scrollTop,
+      height: container.scrollHeight,
+      client: container.clientHeight,
+    }
+    const decision = scrollFollowDecision(lastScrollRef.current, current)
+    lastScrollRef.current = { top: current.top, height: current.height }
+    if (decision === 'stick') {
+      stickToBottomRef.current = true
+      setShowScrollButton(false)
+    } else if (decision === 'release') {
+      releaseStickToBottom()
+    } else if (!stickToBottomRef.current) {
+      setShowScrollButton(true)
+    }
   }
 
   function scrollToBottom() {
@@ -734,6 +771,7 @@ export function useAgentChat(props: AgentChatPageProps) {
     const container = scrollRef.current
     if (!container) return
     container.scrollTop = container.scrollHeight
+    lastScrollRef.current = { top: container.scrollTop, height: container.scrollHeight }
   }
 
   function setPendingAction(action: PendingConversationAction | null) {
@@ -999,6 +1037,8 @@ export function useAgentChat(props: AgentChatPageProps) {
     scrollRef,
     inputRef,
     handleConversationScroll,
+    releaseStickToBottom,
+    isFollowingLatest,
     showScrollButton,
     scrollToBottom,
   }

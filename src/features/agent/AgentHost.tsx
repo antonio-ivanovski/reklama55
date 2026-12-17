@@ -10,6 +10,8 @@ import {
   useSyncExternalStore,
 } from 'react'
 
+import { isOpenAssistantEvent, OPEN_ASSISTANT_EVENT } from '#/features/agent/agent-launcher'
+import type { AgentPrefill } from '#/features/agent/use-agent-chat'
 import type { AgentRequestContext } from '#/lib/agent/chat'
 import {
   agentContextForBrowsing,
@@ -137,6 +139,22 @@ export function AgentHost({ locale }: { locale: Locale }) {
     setMiniOpen(true)
   }, [canShowMini])
 
+  const [prefill, setPrefill] = useState<AgentPrefill | undefined>(undefined)
+
+  useEffect(() => {
+    if (!canShowMini) return undefined
+    function handleOpenRequest(event: Event) {
+      if (!isOpenAssistantEvent(event)) return
+      event.preventDefault()
+      const prompt = event.detail.prompt?.trim()
+      if (prompt) setPrefill((current) => ({ id: (current?.id ?? 0) + 1, text: prompt }))
+      setHasOpened(true)
+      setMiniOpen(true)
+    }
+    window.addEventListener(OPEN_ASSISTANT_EVENT, handleOpenRequest)
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, handleOpenRequest)
+  }, [canShowMini])
+
   const panelRef = useModalBehavior(mobileModal, handleMinimize)
 
   // Desktop mini chat is non-modal: it keeps page scrolling and tab order,
@@ -252,6 +270,7 @@ export function AgentHost({ locale }: { locale: Locale }) {
               context={context}
               threadId={threadId}
               mode={mode}
+              prefill={mode === 'mini' ? prefill : undefined}
               onMinimize={handleMinimize}
               onExpand={handleExpand}
             />

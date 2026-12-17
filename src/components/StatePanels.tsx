@@ -10,6 +10,7 @@ import {
   Search,
   type LucideIcon,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 import type { Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
@@ -63,7 +64,16 @@ function recoveryChips(locale: Locale, state: SearchUrlState): RecoveryChip[] {
   return chips
 }
 
-export function SearchEmpty({ locale, state }: { locale: Locale; state?: SearchUrlState }) {
+export function SearchEmpty({
+  locale,
+  state,
+  assistantAction,
+}: {
+  locale: Locale
+  state?: SearchUrlState
+  /** Optional in-place assistant entry rendered next to the reset action. */
+  assistantAction?: ReactNode
+}) {
   const recovery = state ? recoveryChips(locale, state) : []
   return (
     <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
@@ -100,15 +110,18 @@ export function SearchEmpty({ locale, state }: { locale: Locale; state?: SearchU
           </div>
         </div>
       )}
-      <Link
-        to="/$locale/search"
-        params={{ locale }}
-        search={{}}
-        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
-      >
-        <RotateCcw aria-hidden="true" className="size-4" />
-        {t(locale, 'search.empty.action')}
-      </Link>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {assistantAction}
+        <Link
+          to="/$locale/search"
+          params={{ locale }}
+          search={{}}
+          className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
+        >
+          <RotateCcw aria-hidden="true" className="size-4" />
+          {t(locale, 'search.empty.action')}
+        </Link>
+      </div>
     </div>
   )
 }

@@ -214,3 +214,42 @@ export function agentListingPrompts(
     text: mk ? entry.mk : entry.en,
   }))
 }
+
+const SEARCH_PROMPTS: readonly ((q: string | undefined) => LocalizedPrompt)[] = [
+  (q) =>
+    q
+      ? { mk: `Што има во понуда за „${q}“?`, en: `What’s on offer for “${q}”?` }
+      : { mk: 'Што има во понуда тука?', en: 'What’s on offer here?' },
+  (q) =>
+    q
+      ? { mk: `Најди ја најдобрата вредност за „${q}“.`, en: `Find the best value for “${q}”.` }
+      : { mk: 'Најди ја најдобрата вредност.', en: 'Find the best value.' },
+  () => ({ mk: 'На што да внимавам при купување?', en: 'What should I check before buying?' }),
+  () => ({
+    mk: 'Помогни ми да го стеснам изборот според моите потреби.',
+    en: 'Help me narrow it down to my needs.',
+  }),
+]
+
+/**
+ * Search-page suggestions. Assistant context carries only keyword, category,
+ * city and price (not property filters or sort), so prompts speak about the
+ * search topic rather than the exact visible result set.
+ */
+export function agentSearchPrompts(
+  locale: Locale,
+  search: { q?: string } | undefined,
+): AgentPromptSuggestion[] | null {
+  if (!search) return null
+  const q = search.q?.trim().slice(0, 60) || undefined
+  const mk = locale === 'mk'
+  return SEARCH_PROMPTS.map((build, index) => {
+    const entry = build(q)
+    return {
+      id: `search-${index}`,
+      icon: PROMPT_ICONS[index % PROMPT_ICONS.length] ?? Sparkles,
+      tone: PROMPT_TONES[index % PROMPT_TONES.length] ?? 'bg-butter/70',
+      text: mk ? entry.mk : entry.en,
+    }
+  })
+}

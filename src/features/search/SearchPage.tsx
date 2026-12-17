@@ -22,6 +22,7 @@ import { FilterSheet } from '#/components/FilterSheet'
 import { ResultsToolbar } from '#/components/ResultsToolbar'
 import { SearchEmpty } from '#/components/StatePanels'
 import { SubjectVisual } from '#/components/SubjectVisual'
+import { openAssistant } from '#/features/agent/agent-launcher'
 import { SearchAgentTools } from '#/features/agent/SearchAgentTools'
 import { SavedSearchStrip } from '#/features/saved/SavedSearchStrip'
 import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
@@ -37,6 +38,7 @@ import type {
 import { describeActiveFilters, removeFilterFromState, type FilterSchema } from '#/lib/filters'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
+import { KEYWORD_FOCUS_EVENT, KEYWORD_FOCUS_HASH } from '#/lib/search-focus'
 import {
   activeFilterCount,
   buildSearchQueryString,
@@ -136,6 +138,26 @@ export function SearchPage({
   const navigate = useNavigate()
   const view: 'rows' | 'grid' = urlView === 'grid' ? 'grid' : 'rows'
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [sheetFocusKeyword, setSheetFocusKeyword] = useState(false)
+
+  // Header search shortcut: open the filter sheet on the keyword field, either from a
+  // `#keyword` landing or an in-page request when the header link would be a no-op.
+  useEffect(() => {
+    const openOnKeyword = () => {
+      setSheetFocusKeyword(true)
+      setSheetOpen(true)
+    }
+    if (window.location.hash === `#${KEYWORD_FOCUS_HASH}`) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search,
+      )
+      openOnKeyword()
+    }
+    window.addEventListener(KEYWORD_FOCUS_EVENT, openOnKeyword)
+    return () => window.removeEventListener(KEYWORD_FOCUS_EVENT, openOnKeyword)
+  }, [])
   const requestLoadMore = loadMore ?? defaultLoadMore
   const requestLoadHidden = loadHidden ?? defaultLoadHidden
   const criteriaKey = canonicalSearchCriteria(state)
@@ -410,6 +432,19 @@ export function SearchPage({
         ...(state.priceFrom ? { priceFrom: state.priceFrom } : {}),
         ...(state.priceTo ? { priceTo: state.priceTo } : {}),
       })}`}
+      onClick={(event) => {
+        // Keep new-tab/window clicks as normal link navigation.
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return
+        }
+        if (openAssistant()) event.preventDefault()
+      }}
       className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-bold transition-colors"
     >
       <Sparkles aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
@@ -497,7 +532,10 @@ export function SearchPage({
             type="button"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
-            onClick={() => setSheetOpen(true)}
+            onClick={() => {
+              setSheetFocusKeyword(false)
+              setSheetOpen(true)
+            }}
             className="bg-ink text-surface inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[13px] font-extrabold"
           >
             <SlidersHorizontal aria-hidden="true" className="size-4" />
@@ -549,7 +587,24 @@ export function SearchPage({
             />
 
             {!hasStreamContent ? (
-              <SearchEmpty locale={locale} state={linkState} />
+              <SearchEmpty
+                locale={locale}
+                state={linkState}
+                assistantAction={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openAssistant({ prompt: zeroResultPrompt(locale, state.q) })
+                    }}
+                    className="border-ink bg-butter text-ink hover:bg-butter/80 shadow-tag-sm inline-flex h-11 items-center gap-2 rounded-full border-2 px-5 text-sm font-extrabold transition-colors"
+                  >
+                    <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+                    {locale === 'mk'
+                      ? 'Побарај алтернативи со асистент'
+                      : 'Ask the assistant for alternatives'}
+                  </button>
+                }
+              />
             ) : (
               <div className="flex flex-col gap-8">
                 {sections.promoted.length > 0 && (
@@ -652,6 +707,7 @@ export function SearchPage({
 
         <FilterSheet
           open={sheetOpen}
+          focusKeyword={sheetFocusKeyword}
           onClose={() => setSheetOpen(false)}
           locale={locale}
           taxonomy={taxonomy}
@@ -669,4 +725,16 @@ export function SearchPage({
       </div>
     </RowEnrichmentProvider>
   )
+}
+
+function zeroResultPrompt(locale: Locale, q: string | undefined): string {
+  const query = q?.trim().slice(0, 80)
+  if (locale === 'mk') {
+    return query
+      ? `Нема резултати за „${query}“ со овие филтри. Помогни ми да најдам алтернативи.`
+      : 'Нема резултати со овие филтри. Помогни ми да најдам алтернативи.'
+  }
+  return query
+    ? `No results for “${query}” with these filters. Help me find alternatives.`
+    : 'No results with these filters. Help me find alternatives.'
 }

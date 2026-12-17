@@ -1,5 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
+import { NoOutputGeneratedError } from 'ai'
+
 import {
   AD_DRAFT_NOTE_MAX,
   isMetadataFreeJpeg,
@@ -544,7 +546,7 @@ describe('generateAdDraft pipeline', () => {
       expect(call.model).toMatchObject({ modelId: 'deepseek-v4.1-flash' })
       expect(call.reasoning).toBe('low')
       expect(call.maxRetries).toBe(1)
-      expect(call.maxOutputTokens).toBe(4096)
+      expect(call.maxOutputTokens).toBe(16_384)
       expect('tools' in call).toBe(false)
       expect(call.providerOptions).toEqual({ opencode: { sessionId: 'draft-session-1' } })
       expect(call.abortSignal).toBeInstanceOf(AbortSignal)
@@ -695,6 +697,37 @@ describe('generateAdDraft pipeline', () => {
     expect(logText).toContain('req-draft-3')
     expect(logText).not.toContain('secret personal note')
     expect(logText).not.toContain('provider secret note content')
+  })
+
+  test('retries an empty model completion once with reasoning off', async () => {
+    const errorSpy = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const calls: ModelCall[] = []
+      const fake = createFakeGenerateText(
+        [
+          {
+            finishReason: 'length',
+            get output(): never {
+              throw new NoOutputGeneratedError()
+            },
+          } as unknown as { output: unknown },
+          { output: { adDescription: 'Има и зимски гуми.' } },
+        ],
+        calls,
+      )
+      const result = await generateAdDraft({
+        locale: 'mk',
+        note: 'Има и зимски гуми',
+        photos: [],
+        apiKey: 'test-key',
+        appendCategory: 5,
+        generateText: fake,
+      })
+      expect(result.values.adDescription).toBe('Има и зимски гуми.')
+      expect(calls.map((call) => call.reasoning)).toEqual(['low', 'none'])
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 
   test('validates direct service input and missing API key', async () => {

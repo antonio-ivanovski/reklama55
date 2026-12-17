@@ -2,10 +2,12 @@ import {
   ArrowRight,
   BadgeEuro,
   Check,
+  ChevronDown,
   ChevronRight,
   LoaderCircle,
   TriangleAlert,
 } from 'lucide-react'
+import { useId, useState } from 'react'
 
 import type {
   AgentAdResult,
@@ -16,12 +18,13 @@ import type {
   AgentSimilarResult,
 } from '#/lib/agent/chat'
 import { researchResult } from '#/lib/agent/shopping'
+import { cn } from '#/lib/cn'
 import type { DisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
 import { formatPrice } from '#/lib/format'
 import { formatNumber } from '#/lib/format'
 
-import { AgentListingCard } from './AgentListingCard'
+import { AgentListingCard, AgentListingTile } from './AgentListingCard'
 
 export const AGENT_TOOL_LABELS: Record<string, { mk: string; en: string }> = {
   ask_question: { mk: 'Подготвувам прашање', en: 'Preparing a question' },
@@ -165,8 +168,33 @@ function SearchResultsView({
           )}
         </div>
       ) : (
-        <div className="grid gap-2.5">
-          {result.items.map((item) => (
+        <ListingStrip items={result.items} locale={locale} displayCurrency={displayCurrency} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Raw tool results stay compact: a horizontal strip of tiles, expandable to
+ * the full card list. The assistant's answer carries the highlighted picks.
+ */
+function ListingStrip({
+  items,
+  locale,
+  displayCurrency,
+}: {
+  items: AgentListing[]
+  locale: Locale
+  displayCurrency: DisplayCurrency
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const mk = locale === 'mk'
+  const listId = useId()
+  return (
+    <div className="space-y-2">
+      {expanded ? (
+        <div id={listId} className="grid gap-2.5">
+          {items.map((item) => (
             <AgentListingCard
               key={item.id}
               item={item}
@@ -175,6 +203,67 @@ function SearchResultsView({
             />
           ))}
         </div>
+      ) : (
+        <ul
+          id={listId}
+          aria-label={mk ? 'Пронајдени огласи' : 'Listings found'}
+          className="-mx-1 flex snap-x snap-mandatory [scrollbar-width:thin] gap-2 overflow-x-auto px-1 pb-1"
+        >
+          {items.map((item) => (
+            <li key={item.id} className="flex">
+              <AgentListingTile item={item} locale={locale} displayCurrency={displayCurrency} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={() => setExpanded((value) => !value)}
+        className="text-cobalt hover:text-cobalt-deep inline-flex min-h-8 items-center gap-1 text-xs font-extrabold underline-offset-2 hover:underline"
+      >
+        {expanded
+          ? mk
+            ? 'Прикажи компактно'
+            : 'Show compact'
+          : mk
+            ? `Прикажи ги сите ${items.length} како листа`
+            : `Show all ${items.length} as a list`}
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+            expanded && 'rotate-180',
+          )}
+        />
+      </button>
+    </div>
+  )
+}
+
+function ListingDescription({ text, locale }: { text: string; locale: Locale }) {
+  const [expanded, setExpanded] = useState(false)
+  const long = text.length > 280 || text.split('\n').length > 4
+  return (
+    <div className="bg-surface border-ink/10 rounded-2xl border p-3.5">
+      <p
+        className={cn(
+          'text-ink/80 text-sm leading-relaxed whitespace-pre-line',
+          long && !expanded && 'line-clamp-4',
+        )}
+      >
+        {text}
+      </p>
+      {long && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          className="text-cobalt hover:text-cobalt-deep mt-1 min-h-8 text-xs font-extrabold hover:underline"
+        >
+          {expanded ? (locale === 'mk' ? 'Помалку' : 'Less') : locale === 'mk' ? 'Повеќе' : 'More'}
+        </button>
       )}
     </div>
   )
@@ -220,11 +309,7 @@ export function AgentToolResult({
     return (
       <div className="space-y-2.5">
         <AgentListingCard item={output.ad} locale={locale} displayCurrency={displayCurrency} />
-        {output.description && (
-          <p className="text-ink/80 bg-surface border-ink/10 rounded-2xl border p-3.5 text-sm leading-relaxed whitespace-pre-line">
-            {output.description}
-          </p>
-        )}
+        {output.description && <ListingDescription text={output.description} locale={locale} />}
         {output.sellerName && (
           <p className="text-muted text-xs font-semibold">
             {locale === 'mk' ? `Продавач: ${output.sellerName}` : `Seller: ${output.sellerName}`}
@@ -235,18 +320,7 @@ export function AgentToolResult({
   }
   if (toolName === 'get_similar_ads' && isAgentSimilarResult(output)) {
     if (output.items.length === 0) return null
-    return (
-      <div className="grid gap-2.5">
-        {output.items.map((item) => (
-          <AgentListingCard
-            key={item.id}
-            item={item}
-            locale={locale}
-            displayCurrency={displayCurrency}
-          />
-        ))}
-      </div>
-    )
+    return <ListingStrip items={output.items} locale={locale} displayCurrency={displayCurrency} />
   }
   if (toolName === 'get_price_context' && isAgentPriceContextResult(output)) {
     const context = output.context

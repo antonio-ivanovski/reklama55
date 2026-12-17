@@ -9,7 +9,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { UIMessage } from 'ai'
 import { createRef, type ReactNode } from 'react'
 
@@ -187,7 +187,50 @@ describe('AgentTranscript', () => {
       <AgentToolResult toolName="get_ad" output={adResult} locale="en" displayCurrency="EUR" />,
     )
     const description = screen.getByText('Clean car.')
-    expect(description.className).toContain('bg-surface')
+    expect(description.parentElement?.className).toContain('bg-surface')
     expect(description.className).not.toContain('bg-canvas/50')
+  })
+
+  test('search results render as a compact strip that expands to a list', async () => {
+    await renderInRouter(
+      <AgentToolResult
+        toolName="search_ads"
+        output={{ items: [listing], total: 1, url: '/en/search?q=bmw' }}
+        locale="en"
+        displayCurrency="EUR"
+      />,
+    )
+    expect(screen.getByRole('list', { name: 'Listings found' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Open listing/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 1 as a list' }))
+    expect(screen.getByRole('link', { name: /Open listing/ })).toBeTruthy()
+  })
+
+  test('weaves known listing refs into the answer and never renders invented ones', async () => {
+    const messages: UIMessage[] = [
+      userMessage('Find an SUV'),
+      {
+        id: 'assistant-1',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-search_ads',
+            toolCallId: 'call-1',
+            state: 'output-available',
+            input: { query: 'bmw' },
+            output: { items: [listing], total: 1 },
+          },
+          {
+            type: 'text',
+            text: 'Best picks:\n- [[ad:42]] — Low price for the year.\n- [[ad:999]] — Not from tools.\n\nAlso see [[ad:42]] and [[ad:7',
+          },
+        ] as UIMessage['parts'],
+      },
+    ]
+    await renderTranscript(messages, false)
+    expect(screen.getByText('Low price for the year.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '#999' }).getAttribute('href')).toBe('/en/ad/999')
+    expect(screen.getByRole('link', { name: /BMW X6.*17/ })).toBeTruthy()
+    expect(document.body.textContent).not.toContain('[[ad:')
   })
 })
