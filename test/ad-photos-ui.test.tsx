@@ -1,10 +1,12 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 
 import { AdPhotoError } from '#/features/account/ad-photo-core'
+import * as photoProcess from '#/features/account/ad-photo-process'
+import { AdPhotos } from '#/features/account/AdPhotos'
 import type { AdFormImage } from '#/lib/ad-form'
 import type { Locale } from '#/lib/domain'
 
@@ -43,15 +45,6 @@ function defaultPrepare(file: File, options: PrepareOptions): Promise<FakePrepar
     convertedFromHeic: /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name),
   })
 }
-
-void mock.module('#/features/account/ad-photo-process', () => ({
-  prepareAdPhoto: (file: File, options?: PrepareOptions) => {
-    prepareCalls.push(file)
-    return prepareHandler(file, options ?? {})
-  },
-}))
-
-const { AdPhotos } = await import('#/features/account/AdPhotos')
 
 const originalFetch = globalThis.fetch
 let uploadResponses: Array<Response | Promise<Response>> = []
@@ -193,7 +186,14 @@ function Harness({
   )
 }
 
+let restorePrepare: () => void
+
 beforeEach(() => {
+  const prepare = spyOn(photoProcess, 'prepareAdPhoto').mockImplementation((file, options) => {
+    prepareCalls.push(file)
+    return prepareHandler(file, options ?? {})
+  })
+  restorePrepare = () => prepare.mockRestore()
   prepareCalls.length = 0
   prepareHandler = defaultPrepare
   uploadResponses = []
@@ -202,10 +202,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  globalThis.fetch = originalFetch
-})
-
-afterAll(() => {
+  restorePrepare()
   globalThis.fetch = originalFetch
 })
 
