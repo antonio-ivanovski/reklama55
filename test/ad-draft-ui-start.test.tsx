@@ -102,6 +102,32 @@ beforeEach(() => {
 })
 
 describe('AdDraftStart', () => {
+  test('a seller can correct a visual guess without sending photos again', async () => {
+    const user = userEvent.setup()
+    const results: AdDraftSuggestion[] = []
+    draftHandler = async () => ({
+      ...makeSuggestion(24, 'Suzuki'),
+      questions: [
+        {
+          kind: 'model',
+          brand: 'Suzuki',
+          choices: ['S-Cross'],
+          models: ['Vitara', 'S-Cross'],
+          carModelIds: ['1658', '11670'],
+        },
+      ],
+    })
+    render(<Harness initialNote="Продавам" onDraft={(result) => results.push(result)} />)
+    await user.click(screen.getByRole('button', { name: 'Креирај со AI' }))
+    await user.type(await screen.findByLabelText('Пребарај или внеси модел'), 'vit')
+    await user.click(screen.getByLabelText('Vitara'))
+    await user.click(screen.getByRole('button', { name: 'Продолжи' }))
+    expect(results[0]?.values).toMatchObject({
+      adTitle: 'Suzuki Vitara',
+      properties: { f32: '1658' },
+    })
+    expect(draftCalls).toHaveLength(1)
+  })
   test('shortlists only candidates, searches other models and asks at most once', async () => {
     const user = userEvent.setup()
     const results: AdDraftSuggestion[] = []

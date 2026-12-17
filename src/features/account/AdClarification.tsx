@@ -18,7 +18,7 @@ export function AdClarification({
 }: {
   locale: Locale
   questions: AdQuestion[]
-  onContinue: (answers: string) => void
+  onContinue: (answers: Record<string, string[]>) => void
   onSkip: () => void
   disabled: boolean
 }) {
@@ -127,7 +127,7 @@ export function AdClarification({
           type="button"
           className={accountPrimaryButtonClass}
           disabled={disabled || !Object.keys(result).length}
-          onClick={() => onContinue(JSON.stringify(result))}
+          onClick={() => onContinue(result)}
         >
           {mk ? 'Продолжи' : 'Continue'}
         </button>

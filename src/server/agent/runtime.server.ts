@@ -77,12 +77,13 @@ export const AGENT_RUNTIME_POLICIES: Readonly<Record<AgentRuntimeMode, AgentRunt
     reasoning: AGENT_REASONING,
     maxSteps: 1,
     maxServerToolCalls: 0,
-    maxOutputTokens: 2_400,
+    maxOutputTokens: 4_096,
     toolCallConcurrency: 1,
     maxRetries: 1,
     timeout: {
-      totalMs: 30_000,
-      stepMs: 30_000,
+      // One shared deadline covers discovery, product lookup and composition.
+      totalMs: 60_000,
+      stepMs: 45_000,
       firstChunkMs: 20_000,
       chunkMs: 15_000,
       toolMs: 1_000,

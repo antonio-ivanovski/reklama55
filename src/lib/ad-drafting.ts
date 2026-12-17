@@ -15,6 +15,7 @@ const questionSchema = z.object({
   brand: z.string().max(80).optional(),
   choices: z.array(z.string().max(100)).max(6),
   models: z.array(z.string().max(100)).max(1000).optional(),
+  carModelIds: z.array(z.string().max(12)).max(1000).optional(),
 })
 export type AdQuestion = z.infer<typeof questionSchema>
 const progressSchema = z.enum(['identify', 'research', 'compose'])

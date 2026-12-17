@@ -386,6 +386,58 @@ describe('draft output sanitization', () => {
 })
 
 describe('generateAdDraft pipeline', () => {
+  test('a visual guess alone cannot settle Vitara versus Grand Vitara', async () => {
+    const cars = normalizeAdFormSchema(
+      24,
+      rawControls.map((c) => ({
+        ...c,
+        items: c.items?.map((item) => ({
+          ...item,
+          title:
+            item.title === 'Volkswagen'
+              ? 'Suzuki'
+              : item.title === 'Passat'
+                ? 'Grand Vitara'
+                : item.title === 'Golf'
+                  ? 'Vitara'
+                  : item.title,
+        })),
+      })),
+    )
+    const options = {
+      locale: 'mk' as const,
+      note: 'Продавам',
+      photos: [{ bytes: jpegBytes() }],
+      apiKey: 'test-key',
+      loadTaxonomy: async () => taxonomy,
+      loadForm: async () => cars,
+    }
+    const run = (modelBadge: string | null) =>
+      generateAdDraft({
+        ...options,
+        generateText: createFakeGenerateText(
+          [
+            { output: { categoryId: 24, brand: 'Suzuki', models: ['Grand Vitara'], modelBadge } },
+            {
+              output: {
+                adTitle: 'Suzuki Grand Vitara',
+                adDescription: 'Се продава Suzuki Grand Vitara.',
+                properties: { f31: '200', f32: '501' },
+              },
+            },
+          ],
+          [],
+        ),
+      })
+    const uncertain = await run(null)
+    expect(uncertain.questions?.[0]?.choices).toEqual(['Grand Vitara', 'Vitara'])
+    expect(uncertain.values.properties?.f32).toBeUndefined()
+    expect(uncertain.values.adTitle).toBe('Suzuki')
+    expect(uncertain.values.adDescription).toBeUndefined()
+    const identified = await run('Grand Vitara')
+    expect(identified.questions).toBeUndefined()
+    expect(identified.values.properties?.f32).toBe('501')
+  })
   test('narrows a photo-only Suzuki identification, skips cargo, and honors a confirmed model', async () => {
     const calls: ModelCall[] = []
     const carSchema = normalizeAdFormSchema(
@@ -433,6 +485,7 @@ describe('generateAdDraft pipeline', () => {
         brand: 'Suzuki',
         choices: ['Vitara', 'S-Cross'],
         models: ['Vitara', 'S-Cross'],
+        carModelIds: ['501', '502'],
       },
     ])
     expect(JSON.stringify(calls[1]?.messages)).not.toContain('318=RL')
@@ -491,7 +544,7 @@ describe('generateAdDraft pipeline', () => {
       expect(call.model).toMatchObject({ modelId: 'deepseek-v4.1-flash' })
       expect(call.reasoning).toBe('low')
       expect(call.maxRetries).toBe(1)
-      expect(call.maxOutputTokens).toBe(2400)
+      expect(call.maxOutputTokens).toBe(4096)
       expect('tools' in call).toBe(false)
       expect(call.providerOptions).toEqual({ opencode: { sessionId: 'draft-session-1' } })
       expect(call.abortSignal).toBeInstanceOf(AbortSignal)

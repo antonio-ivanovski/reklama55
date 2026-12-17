@@ -354,7 +354,33 @@ export function AdDraftStart({
           questions={pending.questions}
           disabled={controlsLocked || actionsDisabled}
           onContinue={(answers) => {
-            void handleDraft(answers)
+            const question = pending.questions?.[0]
+            const model = answers.model?.[1]
+            if (
+              pending.categoryId === 24 &&
+              question?.kind === 'model' &&
+              question.brand &&
+              model &&
+              Object.keys(answers).length === 1
+            ) {
+              const index = question.models?.indexOf(model) ?? -1
+              const id = question.carModelIds?.[index]
+              if (id) {
+                setPending(null)
+                onGeneratingChangeRef.current?.(false)
+                onDraft({
+                  ...pending,
+                  questions: undefined,
+                  values: {
+                    ...pending.values,
+                    adTitle: `${question.brand} ${model}`,
+                    properties: { ...pending.values.properties, f32: id },
+                  },
+                })
+                return
+              }
+            }
+            void handleDraft(JSON.stringify(answers))
           }}
           onSkip={() => {
             setPending(null)
