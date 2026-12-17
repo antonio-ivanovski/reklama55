@@ -480,7 +480,7 @@ Per `docs/skills.md` and `build-webmcp-tools`; design tools before code.
 `SESSION_ENCRYPTION_KEY` or a domain-separated `UPSTREAM_PROXY_TOKEN` derivation, user id, expiry
 with sliding renewal plus a 30-day absolute cap from `created_at` and refreshed renewal cookie);
 `__Host-r5_session` Path=/ HttpOnly Secure SameSite=Lax cookie; same-origin + `x-r5-csrf: 1`
-mutation checks; `AUTH_RATE_LIMITER` scopes (`login`, `register`, `password`, `write`, fail-closed
+mutation checks; `AUTH_RATE_LIMITER` scopes (`login`, `register`, `password`, `upload`, `draft`, `write`, fail-closed
 on binding errors); streaming bounded bodies (JSON ≤32 KB, multipart upload requests ≤7 MB,
 magic-byte image checks ≤6 MB); password change deletes other sessions for the same user; generic
 errors; no tokens/passwords in logs or HTML; `Cache-Control: no-store`; upstream 401 clears the
@@ -627,7 +627,9 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   dependency, chips/combobox/number/city-municipality cascade), client-side + server validation,
   photo upload (JPEG/PNG/WebP ≤6 MB magic-byte checks), preview/reorder/main image/remove, local
   draft autosave/restore/clear, preview + explicit publish confirmation, double-submit guard, edit
-  prefill with locked title + delete; profile edit and password change.
+  prefill with locked title + delete; profile edit and password change. The photo-first composer
+  converts HEIC/HEIF locally and offers optional structured AI drafting alongside manual entry.
+  Both paths use the same validated form and buyer preview; publishing stays seller-controlled.
 - [x] **D6 Account QA:** session/sync/message/posting/profile flows and validation errors covered
   by unit/RTL tests and manual checks; mobile/desktop overflow checks; logs audited for no
   tokens/passwords; docs/security updated.

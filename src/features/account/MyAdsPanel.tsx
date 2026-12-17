@@ -19,7 +19,7 @@ import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import type { AccountAd } from '#/lib/account'
 import { accountErrorMessage } from '#/lib/account'
 import { accountErrorCode } from '#/lib/account-client'
-import { sanitizeAdFormDraft } from '#/lib/ad-form'
+import { sanitizeAdFormComposerDraft } from '#/lib/ad-form'
 import { cn } from '#/lib/cn'
 import type { Locale, Price } from '#/lib/domain'
 import { imageSetFromUrl } from '#/lib/images'
@@ -52,7 +52,7 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
   const deleteMutation = useDeleteAdMutation()
   const store = useLocalStore()
   const displayCurrency = useLocalDisplayCurrency()
-  const draft = sanitizeAdFormDraft(store.drafts[`post-ad:${locale}`])
+  const draft = sanitizeAdFormComposerDraft(store.drafts[`post-ad:${locale}`])
 
   const data = query.data
 
@@ -76,7 +76,7 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
   const stats = data?.stats
   const totalPages = data?.totalPages ?? 1
   const items = data?.items ?? []
-  const draftTitle = draft?.values.adTitle.trim() ?? ''
+  const draftTitle = draft?.values.adTitle.trim() || (draft?.note.trim().slice(0, 120) ?? '')
   const draftImages = draft?.images.length ?? 0
 
   return (

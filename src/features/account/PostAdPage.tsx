@@ -2,8 +2,8 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
+  Camera,
   Check,
-  ChevronLeft,
   ChevronRight,
   ImagePlus,
   Info,
@@ -12,25 +12,28 @@ import {
   PenSquare,
   Send,
   Sparkles,
-  Star,
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 
-import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { accountErrorMessage } from '#/lib/account'
 import { accountErrorCode, accountErrorFields } from '#/lib/account-client'
 import {
+  applyAdDraftSuggestion,
+  listAdComposerIssues,
+  type AdComposerIssue,
+} from '#/lib/ad-composer'
+import type { AdDraftSuggestion } from '#/lib/ad-drafting'
+import {
   AD_DESCRIPTION_MAX,
+  AD_DRAFT_NOTE_MAX,
   AD_IMAGE_NAME_PATTERN,
   AD_MAX_IMAGES,
   AD_TITLE_MAX,
-  adFormControlLabel,
   adFormControlOptions,
   createEmptyAdFormValues,
-  parseAdPriceInput,
-  sanitizeAdFormDraft,
+  sanitizeAdFormComposerDraft,
   validateAdForm,
   type AdFormControl,
   type AdFormCurrency,
@@ -46,8 +49,6 @@ import {
 } from '#/lib/categories'
 import { cn } from '#/lib/cn'
 import type { Locale, Taxonomy } from '#/lib/domain'
-import { formatNumber } from '#/lib/format'
-import { imageSetFromUrl } from '#/lib/images'
 import { removeDraft, setDraft, waitForLocalStorePersistence } from '#/lib/local-store'
 import { useLocalPersistenceStatus, useLocalStore } from '#/lib/use-local-store'
 
@@ -60,7 +61,10 @@ import {
   accountSecondaryButtonClass,
   accountTextareaClass,
 } from './AccountUi'
+import { AdBuyerPreview } from './AdBuyerPreview'
+import { AdDraftStart } from './AdDraftStart'
 import { AdFormSelect } from './AdFormSelect'
+import { AdPhotos } from './AdPhotos'
 import {
   useAdEditQuery,
   useAdFormQuery,
@@ -68,11 +72,7 @@ import {
   useDeleteAdMutation,
   useIsClient,
   useSaveAdMutation,
-  useUploadAdImageMutation,
 } from './use-account'
-
-const UPLOAD_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const MAX_UPLOAD_BYTES = 6 * 1024 * 1024
 
 interface FieldCopy {
   category: string
@@ -104,15 +104,6 @@ interface FieldCopy {
   chooseMunicipality: string
   chooseCategory: string
   choose: string
-  addPhotos: string
-  uploading: string
-  photoHint: string
-  mainPhoto: string
-  setMain: string
-  moveLeft: string
-  moveRight: string
-  removePhoto: string
-  noPhotos: string
   nextPreview: string
   backToEdit: string
   publish: string
@@ -126,6 +117,7 @@ interface FieldCopy {
   draftSaved: string
   draftSaving: string
   draftNotSaved: string
+  draftIdle: string
   reviewHeading: string
   reviewHint: string
   signInHeading: string
@@ -136,6 +128,14 @@ interface FieldCopy {
   formNotFound: string
   formNotFoundHint: string
   chooseSubcategory: string
+  suggestionAi: string
+  suggestionPhoto: string
+  suggestionApplied: string
+  invalidSuggestion: string
+  missingHeading: string
+  missingHint: string
+  schemaLoading: string
+  reviewIntro: string
 }
 
 function copyFor(locale: Locale): FieldCopy {
@@ -145,7 +145,7 @@ function copyFor(locale: Locale): FieldCopy {
       subcategory: 'Subcategory',
       postTitle: 'Post an ad',
       postSubtitle:
-        'Pick a category, fill in the details Reklama5 asks for, upload photos and review before publishing.',
+        'Start with photos and a short note, or fill in the category details yourself. Review before publishing.',
       editTitle: 'Edit ad',
       editSubtitle: 'Update details and photos, then save your changes.',
       basics: 'Basics',
@@ -169,17 +169,8 @@ function copyFor(locale: Locale): FieldCopy {
       municipality: 'Municipality',
       chooseCity: 'Choose a city',
       chooseMunicipality: 'Choose a municipality',
-      chooseCategory: 'Choose a category to start',
+      chooseCategory: 'Choose a category',
       choose: 'Choose',
-      addPhotos: 'Add photos',
-      uploading: 'Uploading…',
-      photoHint: 'Up to 12 photos, JPG/PNG/WebP, max 6 MB each. The main photo is shown first.',
-      mainPhoto: 'Main',
-      setMain: 'Set as main photo',
-      moveLeft: 'Move photo left',
-      moveRight: 'Move photo right',
-      removePhoto: 'Remove photo',
-      noPhotos: 'No photos yet. Add photos to make your listing stand out.',
       nextPreview: 'Review',
       backToEdit: 'Back to editing',
       publish: 'Publish ad',
@@ -193,6 +184,7 @@ function copyFor(locale: Locale): FieldCopy {
       draftSaved: 'Draft saved on this device.',
       draftSaving: 'Saving draft…',
       draftNotSaved: 'Draft not saved on this device. Try again.',
+      draftIdle: 'Saving your draft locally while you type.',
       reviewHeading: 'Check before publishing',
       reviewHint: 'This is exactly what will be sent to Reklama5 when you confirm.',
       signInHeading: 'Sign in to post an ad',
@@ -204,6 +196,17 @@ function copyFor(locale: Locale): FieldCopy {
       formNotFound: 'This category has no posting form.',
       formNotFoundHint: 'Choose a more specific subcategory below.',
       chooseSubcategory: 'Choose a subcategory',
+      suggestionAi: 'AI suggestion',
+      suggestionPhoto: 'AI suggestion · from photos',
+      suggestionApplied:
+        '{count} fields were filled from your note and photos. Review them and complete anything still missing.',
+      invalidSuggestion:
+        'The draft did not choose a valid category. Pick a category manually and continue.',
+      missingHeading: 'Still needed',
+      missingHint: 'Select a field to jump to it and fill it in.',
+      schemaLoading: 'Loading the form for this category…',
+      reviewIntro:
+        'On confirm, the ad is sent to Reklama5 through your account. You can edit or delete it later from “My ads”.',
     }
   }
   return {
@@ -211,7 +214,7 @@ function copyFor(locale: Locale): FieldCopy {
     subcategory: 'Подкатегорија',
     postTitle: 'Објави оглас',
     postSubtitle:
-      'Избери категорија, пополни ги деталите што ги бара Reklama5, прикачи слики и прегледај пред објавување.',
+      'Започни со слики и краток опис или пополни ги деталите сам. Провери пред објавување.',
     editTitle: 'Уреди оглас',
     editSubtitle: 'Ажурирај ги деталите и сликите, па зачувај ги промените.',
     basics: 'Основни податоци',
@@ -235,17 +238,8 @@ function copyFor(locale: Locale): FieldCopy {
     municipality: 'Општина',
     chooseCity: 'Избери град',
     chooseMunicipality: 'Избери општина',
-    chooseCategory: 'Избери категорија за почеток',
+    chooseCategory: 'Избери категорија',
     choose: 'Избери',
-    addPhotos: 'Додај слики',
-    uploading: 'Се прикачува…',
-    photoHint: 'До 12 слики, JPG/PNG/WebP, најмногу 6 MB секоја. Главната слика се прикажува прва.',
-    mainPhoto: 'Главна',
-    setMain: 'Постави како главна слика',
-    moveLeft: 'Премести слика лево',
-    moveRight: 'Премести слика десно',
-    removePhoto: 'Отстрани слика',
-    noPhotos: 'Сè уште нема слики. Додај слики за огласот да се истакне.',
     nextPreview: 'Преглед',
     backToEdit: 'Назад кон уредување',
     publish: 'Објави оглас',
@@ -259,6 +253,7 @@ function copyFor(locale: Locale): FieldCopy {
     draftSaved: 'Нацртот е зачуван локално.',
     draftSaving: 'Се зачувува нацртот…',
     draftNotSaved: 'Нацртот не е зачуван на уредов. Обиди се повторно.',
+    draftIdle: 'Нацртот се зачувува локално додека пишуваш.',
     reviewHeading: 'Провери пред објавување',
     reviewHint: 'Ова е точно она што ќе се испрати до Reklama5 кога ќе потврдиш.',
     signInHeading: 'Најави се за да објавиш оглас',
@@ -270,28 +265,28 @@ function copyFor(locale: Locale): FieldCopy {
     formNotFound: 'Оваа категорија нема форма за објавување.',
     formNotFoundHint: 'Избери поспецифична подкатегорија подолу.',
     chooseSubcategory: 'Избери подкатегорија',
+    suggestionAi: 'AI предлог',
+    suggestionPhoto: 'AI предлог · од слики',
+    suggestionApplied:
+      '{count} полиња се пополнети од описот и сликите. Провери ги и дополни го она што недостасува.',
+    invalidSuggestion: 'Нацртот не избра валидна категорија. Избери категорија рачно и продолжи.',
+    missingHeading: 'Уште недостасува',
+    missingHint: 'Избери поле за да прејдеш до него и да го пополниш.',
+    schemaLoading: 'Се вчитува формата за категоријата…',
+    reviewIntro:
+      'Со потврда, огласот се испраќа до Reklama5 преку твојата сметка. Може да го уредиш или избришеш подоцна од „Мои огласи“.',
   }
-}
-
-function formatAdPricePreview(values: AdFormValues, locale: Locale): string {
-  const amount = parseAdPriceInput(values.adPrice)
-  if (amount === null) return values.adPrice || '—'
-  const formatted = formatNumber(amount, locale)
-  if (values.adCurrency === 'MKD') return `${formatted} ${locale === 'mk' ? 'МКД' : 'MKD'}`
-  return `${formatted} €`
-}
-
-function propertyLabel(control: AdFormControl, value: string, locale: Locale): string {
-  return adFormControlLabel(control, value, locale) ?? value ?? '—'
 }
 
 function CheckboxPill({
   id,
+  name,
   checked,
   onChange,
   label,
 }: {
   id: string
+  name?: string
   checked: boolean
   onChange: (checked: boolean) => void
   label: string
@@ -308,6 +303,7 @@ function CheckboxPill({
     >
       <input
         id={id}
+        name={name}
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
@@ -324,35 +320,132 @@ function SectionCard({
   icon,
   title,
   subtitle,
+  className,
   children,
 }: {
   id: string
-  step: number
+  step?: number
   icon: React.ReactNode
   title: string
   subtitle?: string
+  className?: string
   children: React.ReactNode
 }) {
   return (
     <section
       aria-labelledby={id}
-      className="border-ink/10 bg-surface shadow-card rounded-[24px] border p-5 sm:p-6"
+      className={cn(
+        'border-ink/10 bg-surface shadow-card rounded-[24px] border p-4 sm:p-5',
+        className,
+      )}
     >
       <div className="flex items-start gap-3">
-        <span className="border-ink bg-canvas grid size-10 shrink-0 place-items-center rounded-xl border-2">
+        <span className="border-ink bg-canvas grid size-9 shrink-0 place-items-center rounded-xl border-2">
           {icon}
         </span>
         <div className="min-w-0">
-          <p className="text-cobalt text-[11px] font-extrabold tracking-[0.12em] uppercase">
-            {step.toString().padStart(2, '0')}
-          </p>
+          {step != null && (
+            <p className="text-cobalt text-[11px] font-extrabold tracking-[0.12em] uppercase">
+              {step.toString().padStart(2, '0')}
+            </p>
+          )}
           <h2 id={id} className="font-display text-lg font-extrabold tracking-[-0.02em] sm:text-xl">
             {title}
           </h2>
           {subtitle && <p className="text-muted mt-0.5 text-xs font-semibold">{subtitle}</p>}
         </div>
       </div>
-      <div className="mt-4">{children}</div>
+      <div className="mt-3.5">{children}</div>
+    </section>
+  )
+}
+
+function SuggestedWrap({
+  suggested,
+  photo,
+  locale,
+  className,
+  children,
+}: {
+  suggested: boolean
+  photo: boolean
+  locale: Locale
+  className?: string
+  children: React.ReactNode
+}) {
+  const highlighted = suggested || photo
+  return (
+    <div
+      className={cn(
+        'flex min-w-0 flex-col gap-1.5',
+        className,
+        highlighted && 'border-ink/15 bg-butter/20 rounded-2xl border p-2.5',
+      )}
+    >
+      {highlighted && (
+        <span className="border-ink/20 bg-butter text-ink inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
+          {photo ? (
+            <Camera aria-hidden="true" className="size-3 shrink-0" />
+          ) : (
+            <Sparkles aria-hidden="true" className="size-3 shrink-0" />
+          )}
+          {photo
+            ? locale === 'mk'
+              ? 'AI предлог · од слики'
+              : 'AI suggestion · from photos'
+            : locale === 'mk'
+              ? 'AI предлог'
+              : 'AI suggestion'}
+        </span>
+      )}
+      {children}
+    </div>
+  )
+}
+
+function MissingInfoPanel({
+  locale,
+  issues,
+  onFocus,
+}: {
+  locale: Locale
+  issues: readonly AdComposerIssue[]
+  onFocus: (fieldId: string) => void
+}) {
+  if (issues.length === 0) return null
+  const mk = locale === 'mk'
+  return (
+    <section
+      aria-labelledby="post-missing-heading"
+      className="border-ink/15 bg-butter/35 rounded-[22px] border p-3.5 sm:p-4"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <h2
+          id="post-missing-heading"
+          className="font-display text-sm font-extrabold tracking-[-0.01em]"
+        >
+          {mk ? 'Уште недостасува' : 'Still needed'}{' '}
+          <span className="text-cobalt tabular-nums">{issues.length}</span>
+        </h2>
+        <p className="text-muted text-[11px] font-semibold">
+          {mk
+            ? 'Избери поле за да прејдеш до него и да го пополниш.'
+            : 'Select a field to jump to it and fill it in.'}
+        </p>
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        {issues.map((issue) => (
+          <button
+            key={issue.key}
+            type="button"
+            onClick={() => onFocus(issue.fieldId)}
+            className="border-ink/20 bg-surface text-ink hover:border-ink hover:bg-butter inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-offset-2"
+          >
+            {issue.label}
+            <ChevronRight aria-hidden="true" className="text-muted size-3 shrink-0" />
+          </button>
+        ))}
+      </div>
     </section>
   )
 }
@@ -375,8 +468,43 @@ interface AdWizardInitial {
   images: AdFormImage[]
   headfile: string | null
   removedExisting: string[]
+  note: string
+  step: 'start' | 'compose'
   restoredDraft: boolean
   schemaFallback: AdFormSchema | null
+}
+
+function focusField(fieldId: string) {
+  if (typeof document === 'undefined') return
+  const element = document.getElementById(fieldId)
+  if (!element) return
+  element.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  if (element instanceof HTMLElement) element.focus({ preventScroll: true })
+}
+
+function hasComposerDraftContent(draft: {
+  categoryId: number | null
+  values: AdFormValues
+  images: AdFormImage[]
+  note: string
+}): boolean {
+  return (
+    draft.categoryId != null ||
+    draft.note.trim().length > 0 ||
+    draft.images.length > 0 ||
+    draft.values.adTitle.trim().length > 0 ||
+    draft.values.adDescription.trim().length > 0 ||
+    draft.values.adPrice.trim().length > 0 ||
+    draft.values.adYoutubeLink.trim().length > 0 ||
+    draft.values.adCity != null ||
+    draft.values.opstina != null ||
+    draft.values.isNew ||
+    draft.values.isTrade ||
+    draft.values.isSuggestPrice ||
+    draft.values.showDDV ||
+    draft.values.cargoReady ||
+    Object.keys(draft.values.properties).length > 0
+  )
 }
 
 export function PostAdPage({
@@ -496,6 +624,8 @@ export function PostAdPage({
           images: edit.images,
           headfile: edit.headfile,
           removedExisting: [],
+          note: '',
+          step: 'compose',
           restoredDraft: false,
           schemaFallback: schema,
         }}
@@ -512,33 +642,79 @@ export function PostAdPage({
   }
 
   const draftKey = `post-ad:${locale}`
-  const draft = sanitizeAdFormDraft(store.drafts[draftKey])
-  const validDraft =
-    draft && taxonomy.categories.some((category) => category.id === draft.categoryId) ? draft : null
+  const parsedDraft = sanitizeAdFormComposerDraft(store.drafts[draftKey])
   const initialCategory =
     initialCategoryId != null &&
     taxonomy.categories.some((category) => category.id === initialCategoryId)
       ? initialCategoryId
       : null
-  const initial: AdWizardInitial = validDraft
-    ? {
-        categoryId: validDraft.categoryId,
-        values: validDraft.values,
-        images: validDraft.images,
-        headfile: validDraft.headfile,
-        removedExisting: [],
-        restoredDraft: true,
-        schemaFallback: null,
-      }
-    : {
-        categoryId: initialCategory,
+
+  let restored: {
+    categoryId: number | null
+    values: AdFormValues
+    images: AdFormImage[]
+    headfile: string | null
+    note: string
+  } | null = null
+  if (parsedDraft) {
+    const categoryValid =
+      parsedDraft.categoryId != null &&
+      taxonomy.categories.some((category) => category.id === parsedDraft.categoryId)
+    if (categoryValid) {
+      restored = parsedDraft
+    } else if (parsedDraft.categoryId == null) {
+      restored = hasComposerDraftContent(parsedDraft) ? parsedDraft : null
+    } else if (parsedDraft.note.trim().length > 0 || parsedDraft.images.length > 0) {
+      restored = {
+        categoryId: null,
         values: createEmptyAdFormValues(0),
-        images: [],
-        headfile: null,
-        removedExisting: [],
-        restoredDraft: false,
-        schemaFallback: null,
+        images: parsedDraft.images,
+        headfile: parsedDraft.headfile,
+        note: parsedDraft.note,
       }
+    }
+  }
+
+  let initial: AdWizardInitial
+  if (restored) {
+    const categoryId = restored.categoryId ?? initialCategory
+    const categoryChanged = restored.categoryId == null && initialCategory != null
+    initial = {
+      categoryId,
+      values: categoryChanged ? createEmptyAdFormValues(categoryId ?? 0) : restored.values,
+      images: restored.images,
+      headfile: restored.headfile,
+      removedExisting: [],
+      note: restored.note,
+      step: categoryId != null ? 'compose' : 'start',
+      restoredDraft: true,
+      schemaFallback: null,
+    }
+  } else if (initialCategory != null) {
+    initial = {
+      categoryId: initialCategory,
+      values: createEmptyAdFormValues(initialCategory),
+      images: [],
+      headfile: null,
+      removedExisting: [],
+      note: '',
+      step: 'compose',
+      restoredDraft: false,
+      schemaFallback: null,
+    }
+  } else {
+    initial = {
+      categoryId: null,
+      values: createEmptyAdFormValues(0),
+      images: [],
+      headfile: null,
+      removedExisting: [],
+      note: '',
+      step: 'start',
+      restoredDraft: false,
+      schemaFallback: null,
+    }
+  }
 
   return <AdWizard key="create" locale={locale} taxonomy={taxonomy} initial={initial} />
 }
@@ -562,7 +738,6 @@ function AdWizard({
   const draftPersistence = useLocalPersistenceStatus()
   const deleteMutation = useDeleteAdMutation()
   const saveMutation = useSaveAdMutation()
-  const uploadMutation = useUploadAdImageMutation()
 
   const draftKey = `post-ad:${locale}`
 
@@ -570,21 +745,35 @@ function AdWizard({
   const [values, setValues] = useState<AdFormValues>(initial.values)
   const [images, setImages] = useState<AdFormImage[]>(initial.images)
   const [headfile, setHeadfile] = useState<string | null>(initial.headfile)
+  const [thumbnails, setThumbnails] = useState<Map<string, File>>(() => new Map())
   const [removedExisting, setRemovedExisting] = useState<string[]>(initial.removedExisting)
+  const [note, setNote] = useState(initial.note)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
-  const [imageError, setImageError] = useState('')
-  const [uploadingCount, setUploadingCount] = useState(0)
-  const [step, setStep] = useState<'edit' | 'preview'>('edit')
+  const [uploadsPending, setUploadsPending] = useState(false)
+  const [step, setStep] = useState<'start' | 'compose' | 'preview'>(initial.step)
   const [publishing, setPublishing] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState(initial.restoredDraft)
   const [draftStatus, setDraftStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [pendingSuggestion, setPendingSuggestion] = useState<AdDraftSuggestion | null>(null)
+  const [suggestedFields, setSuggestedFields] = useState<Set<string>>(() => new Set())
+  const [photoFields, setPhotoFields] = useState<Set<string>>(() => new Set())
+  const [suggestionApplied, setSuggestionApplied] = useState(false)
+  const [aiGenerating, setAiGenerating] = useState(false)
 
   const submittingRef = useRef(false)
-  const uploadingRef = useRef(false)
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const mountedRef = useRef(true)
   const formTopRef = useRef<HTMLDivElement | null>(null)
+  const manualFieldsRef = useRef<Set<string>>(new Set())
+  const manualPropertiesRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const formQuery = useAdFormQuery(categoryId ?? 0, categoryId != null)
   const schema: AdFormSchema | null =
@@ -598,23 +787,65 @@ function AdWizard({
   const breadcrumb = categoryBreadcrumb(categories, categoryId)
   const selectedCategory = categoryId != null ? (breadcrumb.at(-1) ?? null) : null
   const childCategories = categoryId != null ? categoryChildren(categories, categoryId) : []
-  const cities = rootCities(taxonomy)
+  const cities = useMemo(() => rootCities(taxonomy), [taxonomy])
   const municipalities =
     values.adCity != null
       ? taxonomy.cities.filter((city) => city.parentId === values.adCity && city.id > 0)
       : []
   const selectedCity = cities.find((city) => city.id === values.adCity) ?? null
 
-  // Autosave the create-mode draft locally (debounced); report saved only
-  // after the queued persistence write succeeds.
+  function persistDraftNow() {
+    if (isEdit) return
+    setDraftStatus('saving')
+    setDraft(draftKey, {
+      categoryId: categoryId ?? null,
+      values,
+      images,
+      headfile,
+      note,
+    })
+    void waitForLocalStorePersistence().then((snapshot) => {
+      if (mountedRef.current) {
+        setDraftStatus(snapshot.status === 'error' ? 'error' : 'saved')
+      }
+      return undefined
+    })
+  }
+
+  function clearDraftIfEmpty(next: {
+    categoryId: number | null
+    values: AdFormValues
+    images: AdFormImage[]
+    note: string
+  }) {
+    if (isEdit || hasComposerDraftContent(next)) return
+    removeDraft(draftKey)
+    setDraftStatus((previous) => (previous === 'idle' ? previous : 'idle'))
+    setRestoredDraft((previous) => (previous ? false : previous))
+  }
+
+  // Autosave the create-mode draft locally (debounced), including the
+  // pre-category note and photo metadata. Raw File objects stay in memory.
+  // Erasing the last note/photo clears the stale stored draft immediately.
   useEffect(() => {
-    if (isEdit || step !== 'edit' || categoryId == null) return undefined
+    if (isEdit || step === 'preview') return undefined
+    const hasContent = hasComposerDraftContent({ categoryId, values, images, note })
+    if (!hasContent) {
+      removeDraft(draftKey)
+      return undefined
+    }
     let cancelled = false
     const timer = setTimeout(() => {
       setDraftStatus('saving')
-      setDraft(draftKey, { categoryId, values, images, headfile })
+      setDraft(draftKey, {
+        categoryId: categoryId ?? null,
+        values,
+        images,
+        headfile,
+        note,
+      })
       void waitForLocalStorePersistence().then((snapshot) => {
-        if (!cancelled) {
+        if (!cancelled && mountedRef.current) {
           setDraftStatus(snapshot.status === 'error' ? 'error' : 'saved')
         }
         return undefined
@@ -624,15 +855,69 @@ function AdWizard({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [categoryId, draftKey, headfile, images, isEdit, step, values])
+  }, [categoryId, draftKey, headfile, images, isEdit, note, step, values])
 
   const effectiveDraftStatus =
     draftStatus === 'error' && draftPersistence.status === 'saved' && !draftPersistence.pending
       ? 'saved'
       : draftStatus
 
-  function updateValues(patch: Partial<AdFormValues>) {
+  // Apply an AI suggestion once the category schema has loaded.
+  useEffect(() => {
+    if (!pendingSuggestion || categoryId == null) return
+    if (!schema || schema.categoryId !== categoryId) return
+    const result = applyAdDraftSuggestion({
+      suggestion: pendingSuggestion,
+      schema,
+      current: values,
+      cities: taxonomy.cities.length > 0 ? taxonomy.cities : null,
+      lockedFields: manualFieldsRef.current,
+      lockedProperties: manualPropertiesRef.current,
+    })
+    setValues(result.values)
+    setSuggestedFields(new Set(result.appliedKeys))
+    setPhotoFields(new Set(result.photoKeys))
+    setPendingSuggestion(null)
+    setSuggestionApplied(result.appliedKeys.length > 0)
+    setFieldErrors({})
+    setFormError('')
+  }, [categoryId, pendingSuggestion, schema, taxonomy.cities, values])
+
+  const liveValidationErrors = useMemo(() => {
+    if (step !== 'compose' || !schema) return {}
+    return validateAdForm(
+      values,
+      { ...schema, categoryId: categoryId ?? schema.categoryId },
+      taxonomy.cities.length > 0 ? taxonomy.cities : null,
+      locale,
+    )
+  }, [categoryId, locale, schema, step, taxonomy.cities, values])
+
+  const missingIssues = useMemo(() => {
+    if (step !== 'compose') return []
+    if (categoryId == null) return listAdComposerIssues({ categoryId: 'required' }, null, locale)
+    if (!schema) return []
+    return listAdComposerIssues(liveValidationErrors, schema, locale)
+  }, [categoryId, liveValidationErrors, locale, schema, step])
+
+  function updateUserValues(patch: Partial<AdFormValues>, touchedKeys?: string[]) {
+    const keys = touchedKeys ?? Object.keys(patch)
+    for (const key of keys) manualFieldsRef.current.add(key)
+    setSuggestedFields((previous) => {
+      if (!keys.some((key) => previous.has(key))) return previous
+      const next = new Set(previous)
+      for (const key of keys) next.delete(key)
+      return next
+    })
+    setPhotoFields((previous) => {
+      if (!keys.some((key) => previous.has(key))) return previous
+      const next = new Set(previous)
+      for (const key of keys) next.delete(key)
+      return next
+    })
+    const nextValues = { ...values, ...patch }
     setValues((previous) => ({ ...previous, ...patch }))
+    clearDraftIfEmpty({ categoryId, values: nextValues, images, note })
   }
 
   function clearFieldError(key: string) {
@@ -644,16 +929,51 @@ function AdWizard({
     })
   }
 
+  function clearSuggestionKeys(keys: string[]) {
+    setSuggestedFields((previous) => {
+      if (!keys.some((key) => previous.has(key))) return previous
+      const next = new Set(previous)
+      for (const key of keys) next.delete(key)
+      return next
+    })
+    setPhotoFields((previous) => {
+      if (!keys.some((key) => previous.has(key))) return previous
+      const next = new Set(previous)
+      for (const key of keys) next.delete(key)
+      return next
+    })
+  }
+
   function selectCategory(nextId: number | null) {
     if (nextId === categoryId) return
+    setPendingSuggestion(null)
     setCategoryId(nextId)
     setValues((previous) => ({ ...previous, properties: {} }))
     setFieldErrors({})
     setFormError('')
-    setStep('edit')
+    manualPropertiesRef.current.clear()
+    setSuggestedFields((previous) => {
+      const next = new Set([...previous].filter((key) => !/^f\d{1,6}$/.test(key)))
+      return next.size === previous.size ? previous : next
+    })
+    setPhotoFields((previous) => {
+      const next = new Set([...previous].filter((key) => !/^f\d{1,6}$/.test(key)))
+      return next.size === previous.size ? previous : next
+    })
+    setSuggestionApplied(false)
+    setStep('compose')
   }
 
   function handlePropertyChange(control: AdFormControl, nextValue: string) {
+    const dependentKeys = (schema?.controls ?? [])
+      .filter((other) => other.dependsOn === control.key)
+      .map((other) => other.key)
+    manualPropertiesRef.current.add(control.key)
+    for (const key of dependentKeys) {
+      manualPropertiesRef.current.delete(key)
+      clearFieldError(key)
+    }
+    clearSuggestionKeys([control.key, ...dependentKeys])
     setValues((previous) => {
       const nextProperties = { ...previous.properties }
       if (nextValue) nextProperties[control.key] = nextValue
@@ -666,9 +986,6 @@ function AdWizard({
     setFieldErrors((previous) => {
       const next = { ...previous }
       delete next[control.key]
-      for (const other of schema?.controls ?? []) {
-        if (other.dependsOn === control.key) delete next[other.key]
-      }
       return next
     })
   }
@@ -690,12 +1007,15 @@ function AdWizard({
       nextOpstina != null
         ? (cityMunicipalities.find((item) => item.id === nextOpstina) ?? null)
         : null
-    updateValues({
-      adCity: nextCity,
-      opstina: nextOpstina,
-      lat: nextMuni?.latitude ?? city?.latitude ?? values.lat,
-      lng: nextMuni?.longitude ?? city?.longitude ?? values.lng,
-    })
+    updateUserValues(
+      {
+        adCity: nextCity,
+        opstina: nextOpstina,
+        lat: nextMuni?.latitude ?? city?.latitude ?? values.lat,
+        lng: nextMuni?.longitude ?? city?.longitude ?? values.lng,
+      },
+      ['adCity', 'opstina'],
+    )
     clearFieldError('adCity')
     clearFieldError('opstina')
   }
@@ -704,117 +1024,39 @@ function AdWizard({
     const nextId = raw ? Number(raw) : null
     const municipality = municipalities.find((item) => item.id === nextId) ?? null
     const city = cities.find((item) => item.id === values.adCity) ?? null
-    updateValues({
-      opstina: nextId,
-      lat: municipality?.latitude ?? city?.latitude ?? values.lat,
-      lng: municipality?.longitude ?? city?.longitude ?? values.lng,
-    })
+    updateUserValues(
+      {
+        opstina: nextId,
+        lat: municipality?.latitude ?? city?.latitude ?? values.lat,
+        lng: municipality?.longitude ?? city?.longitude ?? values.lng,
+      },
+      ['opstina'],
+    )
     clearFieldError('opstina')
   }
 
   function clearDraftAndForm() {
+    if (aiGenerating) return
     removeDraft(draftKey)
     setRestoredDraft(false)
     setDraftStatus('idle')
     setCategoryId(null)
     setValues(createEmptyAdFormValues(0))
     setImages([])
+    setThumbnails(new Map())
     setHeadfile(null)
     setRemovedExisting([])
+    setNote('')
     setFieldErrors({})
     setFormError('')
-    setImageError('')
-    setStep('edit')
-  }
-
-  async function handleFiles(event: ChangeEvent<HTMLInputElement>) {
-    const fileList = event.target.files
-    const selected = fileList ? Array.from(fileList) : []
-    event.target.value = ''
-    if (selected.length === 0 || uploadingRef.current) return
-    setImageError('')
-    const remaining = AD_MAX_IMAGES - images.length
-    if (remaining <= 0) {
-      setImageError(
-        mk
-          ? `Можеш да прикачиш најмногу ${AD_MAX_IMAGES} слики.`
-          : `You can upload up to ${AD_MAX_IMAGES} photos.`,
-      )
-      return
-    }
-    if (selected.length > remaining) {
-      setImageError(
-        mk
-          ? `Можеш да додадеш уште ${remaining} ${remaining === 1 ? 'слика' : 'слики'}.`
-          : `You can add ${remaining} more ${remaining === 1 ? 'photo' : 'photos'}.`,
-      )
-    }
-    uploadingRef.current = true
-    try {
-      for (const file of selected.slice(0, remaining)) {
-        if (!UPLOAD_TYPES.has(file.type)) {
-          setImageError(
-            mk
-              ? 'Дозволени се само JPG, PNG или WebP слики.'
-              : 'Only JPG, PNG or WebP images are allowed.',
-          )
-          continue
-        }
-        if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
-          setImageError(
-            mk ? 'Секоја слика може да е најмногу 6 MB.' : 'Each photo must be at most 6 MB.',
-          )
-          continue
-        }
-        setUploadingCount((count) => count + 1)
-        try {
-          const uploaded = await uploadMutation.mutateAsync(file)
-          if (!AD_IMAGE_NAME_PATTERN.test(uploaded.name)) {
-            throw new Error('invalid image name')
-          }
-          setImages((previous) => {
-            if (previous.length >= AD_MAX_IMAGES) return previous
-            return [
-              ...previous,
-              { name: uploaded.name, previewUrl: uploaded.previewUrl, existing: false },
-            ]
-          })
-          setHeadfile((previous) => previous ?? uploaded.name)
-        } catch (error) {
-          setImageError(accountErrorMessage(accountErrorCode(error), locale))
-        } finally {
-          setUploadingCount((count) => Math.max(0, count - 1))
-        }
-      }
-    } finally {
-      uploadingRef.current = false
-    }
-  }
-
-  function removeImage(index: number) {
-    const image = images[index]
-    if (!image) return
-    const remaining = images.filter((_, itemIndex) => itemIndex !== index)
-    setImages(remaining)
-    if (image.existing) {
-      setRemovedExisting((previous) =>
-        previous.includes(image.name) ? previous : [...previous, image.name],
-      )
-    }
-    if (headfile === image.name) setHeadfile(remaining[0]?.name ?? null)
-    setImageError('')
-  }
-
-  function moveImage(index: number, direction: -1 | 1) {
-    const target = index + direction
-    if (target < 0 || target >= images.length) return
-    setImages((previous) => {
-      const next = [...previous]
-      const [item] = next.splice(index, 1)
-      if (!item) return previous
-      next.splice(target, 0, item)
-      return next
-    })
+    setStep('start')
+    setConfirmDelete(false)
+    setPendingSuggestion(null)
+    setSuggestedFields(new Set())
+    setPhotoFields(new Set())
+    setSuggestionApplied(false)
+    manualFieldsRef.current.clear()
+    manualPropertiesRef.current.clear()
   }
 
   function focusFormTop() {
@@ -824,15 +1066,136 @@ function AdWizard({
     })
   }
 
+  function focusFirstIssue(issues: readonly AdComposerIssue[]) {
+    const first = issues[0]
+    if (!first) {
+      focusFormTop()
+      return
+    }
+    if (typeof window === 'undefined') return
+    window.requestAnimationFrame(() => focusField(first.fieldId))
+  }
+
+  function handleManualStart() {
+    setFormError('')
+    setFieldErrors({})
+    setPendingSuggestion(null)
+    if (note.trim() && !manualFieldsRef.current.has('adDescription')) {
+      setValues((previous) =>
+        previous.adDescription.trim().length > 0
+          ? previous
+          : { ...previous, adDescription: note.trim().slice(0, AD_DESCRIPTION_MAX) },
+      )
+    }
+    setStep('compose')
+    focusFormTop()
+  }
+
+  function handleDraftSuggestion(suggestion: AdDraftSuggestion) {
+    const categoryValid =
+      typeof suggestion.categoryId === 'number' &&
+      suggestion.categoryId > 0 &&
+      taxonomy.categories.some((category) => category.id === suggestion.categoryId)
+    if (!categoryValid) {
+      setFormError(copy.invalidSuggestion)
+      return
+    }
+    setFormError('')
+    setFieldErrors({})
+    setPendingSuggestion(suggestion)
+    if (suggestion.categoryId !== categoryId) {
+      setValues((previous) => ({ ...previous, properties: {} }))
+      manualPropertiesRef.current.clear()
+    }
+    setCategoryId(suggestion.categoryId)
+    setStep('compose')
+    focusFormTop()
+  }
+
+  function handlePhotoNoteChange(nextNote: string) {
+    const trimmedNote = nextNote.slice(0, AD_DRAFT_NOTE_MAX)
+    setNote(trimmedNote)
+    clearDraftIfEmpty({ categoryId, values, images, note: trimmedNote })
+    if (formError) setFormError('')
+  }
+
+  function handleAddImage(image: AdFormImage, thumbnail: File | null) {
+    if (!AD_IMAGE_NAME_PATTERN.test(image.name)) return
+    if (images.length >= AD_MAX_IMAGES || images.some((item) => item.name === image.name)) return
+    if (thumbnail) {
+      setThumbnails((previous) => {
+        if (previous.has(image.name)) return previous
+        const next = new Map(previous)
+        next.set(image.name, thumbnail)
+        return next
+      })
+    }
+    setImages((previous) => {
+      if (previous.length >= AD_MAX_IMAGES || previous.some((item) => item.name === image.name)) {
+        return previous
+      }
+      return [...previous, image]
+    })
+    setHeadfile((previous) => previous ?? image.name)
+  }
+
+  function removeImage(index: number) {
+    const image = images[index]
+    if (!image) return
+    const remaining = images.filter((_, itemIndex) => itemIndex !== index)
+    setImages(remaining)
+    clearDraftIfEmpty({ categoryId, values, images: remaining, note })
+    setThumbnails((previous) => {
+      if (!previous.has(image.name)) return previous
+      const next = new Map(previous)
+      next.delete(image.name)
+      return next
+    })
+    if (image.existing) {
+      setRemovedExisting((previous) =>
+        previous.includes(image.name) ? previous : [...previous, image.name],
+      )
+    }
+    if (headfile === image.name) setHeadfile(remaining[0]?.name ?? null)
+  }
+
+  function moveImage(from: number, to: number) {
+    if (
+      !Number.isInteger(from) ||
+      !Number.isInteger(to) ||
+      from === to ||
+      from < 0 ||
+      to < 0 ||
+      from >= images.length ||
+      to >= images.length
+    ) {
+      return
+    }
+    setImages((previous) => {
+      if (from >= previous.length || to >= previous.length) return previous
+      const next = [...previous]
+      const [item] = next.splice(from, 1)
+      if (!item) return previous
+      next.splice(to, 0, item)
+      return next
+    })
+  }
+
+  function handleMainImage(name: string) {
+    if (!images.some((image) => image.name === name)) return
+    setHeadfile(name)
+  }
+
   function handlePreview() {
-    if (step === 'preview') return
+    if (step === 'preview' || publishing) return
+    if (uploadsPending || images.length > AD_MAX_IMAGES) return
     if (categoryId == null || !schema) {
       setFormError(
         mk
           ? 'Избери категорија и почекај да се вчита формата.'
           : 'Choose a category and wait for the form to load.',
       )
-      setStep('edit')
+      setStep('compose')
       focusFormTop()
       return
     }
@@ -849,11 +1212,12 @@ function AdWizard({
           ? 'Пополни ги означените полиња пред да продолжиш.'
           : 'Fill in the highlighted fields before continuing.',
       )
-      setStep('edit')
-      focusFormTop()
+      setStep('compose')
+      focusFirstIssue(listAdComposerIssues(errors, schema, locale))
       return
     }
     setFormError('')
+    persistDraftNow()
     setStep('preview')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -896,8 +1260,8 @@ function AdWizard({
       const fields = accountErrorFields(error)
       if (Object.keys(fields).length > 0) setFieldErrors(fields)
       setFormError(accountErrorMessage(code, locale))
-      setStep('edit')
-      focusFormTop()
+      setStep('compose')
+      focusFirstIssue(listAdComposerIssues(fields, schema, locale))
     } finally {
       submittingRef.current = false
       setPublishing(false)
@@ -921,29 +1285,9 @@ function AdWizard({
   // ---------------------------------------------------------------------
 
   if (step === 'preview' && categoryId != null && schema) {
-    const categoryNames = breadcrumb.map((category) => categoryOptionLabel(locale, category))
-    const city = taxonomy.cities.find((item) => item.id === values.adCity) ?? null
-    const municipality = taxonomy.cities.find((item) => item.id === values.opstina) ?? null
-    const activeFlags = [
-      values.isNew ? copy.isNew : null,
-      values.isTrade ? copy.isTrade : null,
-      values.isSuggestPrice ? copy.isSuggestPrice : null,
-      values.showDDV ? copy.showDDV : null,
-      values.cargoReady ? copy.cargoReady : null,
-    ].filter(Boolean)
-    const shownMain = headfile ?? images[0]?.name ?? null
     return (
-      <div className="mx-auto w-full max-w-[1060px] px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
-        <header className="flex flex-col gap-3">
-          <button
-            type="button"
-            onClick={() => setStep('edit')}
-            disabled={publishing}
-            className="text-cobalt hover:text-cobalt-deep inline-flex items-center gap-1.5 self-start text-sm font-extrabold disabled:opacity-50"
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {copy.backToEdit}
-          </button>
+      <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 pb-36 sm:px-6 sm:pt-9 lg:px-8 lg:pb-9">
+        <header className="flex flex-col gap-2">
           <p className="text-cobalt text-xs font-extrabold tracking-[0.14em] uppercase">
             {isEdit ? copy.editTitle : copy.postTitle} · {copy.preview}
           </p>
@@ -959,153 +1303,57 @@ function AdWizard({
           </FormBanner>
         )}
 
-        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-          <article className="border-ink bg-surface shadow-card rounded-[24px] border-2 p-5 sm:p-7">
-            <p className="text-cobalt text-xs font-extrabold tracking-[0.08em] uppercase">
-              {categoryNames.join(' › ') || copy.category}
-            </p>
-            <h2 className="font-display mt-2 text-2xl leading-snug font-extrabold tracking-[-0.03em] break-words">
-              {values.adTitle.trim()}
+        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px] lg:items-start">
+          <div className="min-w-0">
+            <AdBuyerPreview
+              locale={locale}
+              taxonomy={taxonomy}
+              categoryId={categoryId}
+              values={values}
+              images={images}
+              headfile={headfile}
+              schema={schema}
+            />
+          </div>
+
+          <aside className="border-ink/10 bg-surface/95 lg:border-ink lg:bg-butter/70 fixed inset-x-0 bottom-0 z-30 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(16,20,23,0.08)] backdrop-blur sm:px-6 lg:sticky lg:inset-x-auto lg:top-20 lg:bottom-auto lg:rounded-[24px] lg:border-2 lg:p-5 lg:shadow-none lg:backdrop-blur-none">
+            <h2 className="font-display hidden text-base font-extrabold tracking-[-0.02em] lg:block">
+              {isEdit ? copy.editTitle : copy.postTitle}
             </h2>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="border-ink bg-butter rounded-full border-2 px-3.5 py-1 text-sm font-extrabold tabular-nums">
-                {formatAdPricePreview(values, locale)}
-              </span>
-              <span className="border-line bg-canvas text-ink rounded-full border px-3 py-1 text-xs font-bold">
-                {values.adType === 'buy' ? copy.typeBuy : copy.typeSell}
-              </span>
-              {activeFlags.map((flag) => (
-                <span
-                  key={flag}
-                  className="border-line bg-surface text-ink inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold"
-                >
-                  <Check aria-hidden="true" className="text-success size-3.5" />
-                  {flag}
-                </span>
-              ))}
-            </div>
-
-            <p className="text-muted mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
-              {(city || municipality) && (
-                <span className="inline-flex items-center gap-1">
-                  {[city?.name, municipality?.name].filter(Boolean).join(' · ')}
-                </span>
-              )}
-              <span>{values.adCurrency}</span>
+            <p className="text-ink/75 mt-1.5 hidden text-xs leading-relaxed font-semibold lg:block">
+              {copy.reviewIntro}
             </p>
-
-            <div className="border-line mt-5 border-t pt-5">
-              <h3 className="text-xs font-extrabold tracking-[0.1em] uppercase">
-                {copy.description}
-              </h3>
-              <p className="text-ink/85 mt-2 text-sm leading-relaxed break-words whitespace-pre-line">
-                {values.adDescription.trim()}
-              </p>
+            <div className="mt-0 flex flex-col gap-2 lg:mt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  void handlePublish()
+                }}
+                disabled={publishing || saveMutation.isPending}
+                className={cn(accountPrimaryButtonClass, 'w-full')}
+              >
+                {publishing || saveMutation.isPending ? (
+                  <>
+                    <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                    {copy.publishing}
+                  </>
+                ) : (
+                  <>
+                    <Send aria-hidden="true" className="size-4" />
+                    {copy.publish}
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep('compose')}
+                disabled={publishing}
+                className={cn(accountSecondaryButtonClass, 'w-full')}
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                {copy.backToEdit}
+              </button>
             </div>
-
-            {values.adYoutubeLink.trim() && (
-              <p className="text-muted mt-4 text-xs font-semibold break-all">
-                {copy.youtube}: {values.adYoutubeLink.trim()}
-              </p>
-            )}
-
-            {schema.controls.length > 0 && (
-              <div className="border-line mt-5 border-t pt-5">
-                <h3 className="text-xs font-extrabold tracking-[0.1em] uppercase">
-                  {copy.details}
-                </h3>
-                <dl className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {schema.controls.map((control) => {
-                    const raw = values.properties[control.key] ?? ''
-                    return (
-                      <div
-                        key={control.key}
-                        className="border-line bg-canvas/50 flex flex-col gap-0.5 rounded-xl border px-3 py-2"
-                      >
-                        <dt className="text-muted text-[11px] font-bold">{control.label}</dt>
-                        <dd className="text-ink text-sm font-extrabold break-words">
-                          {raw ? propertyLabel(control, raw, locale) : '—'}
-                        </dd>
-                      </div>
-                    )
-                  })}
-                </dl>
-              </div>
-            )}
-          </article>
-
-          <aside className="flex flex-col gap-4">
-            {images.length > 0 && (
-              <section className="border-ink/10 bg-surface shadow-card rounded-[24px] border p-4">
-                <h3 className="text-xs font-extrabold tracking-[0.1em] uppercase">{copy.photos}</h3>
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  {images.map((image) => {
-                    const isMain = image.name === shownMain
-                    return (
-                      <div
-                        key={image.name}
-                        className={cn(
-                          'relative aspect-[4/3] overflow-hidden rounded-xl border-2 bg-canvas',
-                          isMain ? 'border-ink' : 'border-line',
-                        )}
-                      >
-                        <AdThumbnail
-                          image={imageSetFromUrl(image.previewUrl)}
-                          className="size-full"
-                        />
-                        {isMain && (
-                          <span className="border-ink bg-butter text-ink absolute top-1.5 left-1.5 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
-                            {copy.mainPhoto}
-                          </span>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </section>
-            )}
-
-            <section className="border-ink bg-butter/70 rounded-[24px] border-2 p-5">
-              <h3 className="text-base font-extrabold tracking-[-0.02em]">
-                {isEdit ? copy.editTitle : copy.postTitle}
-              </h3>
-              <p className="text-ink/75 mt-1.5 text-xs leading-relaxed font-semibold">
-                {mk
-                  ? 'Со потврда, огласот се испраќа до Reklama5 преку твојата сметка. Може да го уредиш или избришеш подоцна од „Мои огласи“.'
-                  : 'On confirm, the ad is sent to Reklama5 through your account. You can edit or delete it later from “My ads”.'}
-              </p>
-              <div className="mt-4 flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handlePublish()
-                  }}
-                  disabled={publishing || saveMutation.isPending}
-                  className={cn(accountPrimaryButtonClass, 'w-full')}
-                >
-                  {publishing || saveMutation.isPending ? (
-                    <>
-                      <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-                      {copy.publishing}
-                    </>
-                  ) : (
-                    <>
-                      <Send aria-hidden="true" className="size-4" />
-                      {copy.publish}
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStep('edit')}
-                  disabled={publishing}
-                  className={cn(accountSecondaryButtonClass, 'w-full')}
-                >
-                  <ArrowLeft aria-hidden="true" className="size-4" />
-                  {copy.backToEdit}
-                </button>
-              </div>
-            </section>
           </aside>
         </div>
       </div>
@@ -1113,7 +1361,7 @@ function AdWizard({
   }
 
   // ---------------------------------------------------------------------
-  // Edit/create step
+  // Start / compose step
   // ---------------------------------------------------------------------
 
   const cascade: Array<{ level: number; parentId: number | null; options: typeof categories }> = []
@@ -1129,18 +1377,55 @@ function AdWizard({
     }
   }
 
-  const displayedImages = images
-  const activeMain = headfile ?? displayedImages[0]?.name ?? null
-  const uploadsPending = uploadingCount > 0
+  const uploadsBlocking = uploadsPending
   const parentLabelFor = (control: AdFormControl): string => {
     if (!control.dependsOn) return ''
     return (
       schema?.controls.find((item) => item.key === control.dependsOn)?.label ?? control.dependsOn
     )
   }
+  const isSuggested = (key: string) => suggestedFields.has(key)
+  const isPhotoField = (key: string) => photoFields.has(key)
+  const draftStatusError = !isEdit && effectiveDraftStatus === 'error'
+  const draftStatusText = !isEdit
+    ? effectiveDraftStatus === 'saving'
+      ? copy.draftSaving
+      : effectiveDraftStatus === 'saved'
+        ? copy.draftSaved
+        : effectiveDraftStatus === 'error'
+          ? copy.draftNotSaved
+          : copy.draftIdle
+    : copy.editSubtitle
+
+  const photosCard = (
+    <SectionCard
+      key="post-photos"
+      id="post-photos-heading"
+      {...(step === 'compose' ? { step: schema && schema.controls.length > 0 ? 4 : 3 } : {})}
+      icon={<ImagePlus aria-hidden="true" className="size-4.5" />}
+      title={copy.photos}
+    >
+      <AdPhotos
+        locale={locale}
+        images={images}
+        headfile={headfile}
+        onAdd={handleAddImage}
+        onRemove={removeImage}
+        onMove={moveImage}
+        onMain={handleMainImage}
+        onBusy={setUploadsPending}
+        disabled={publishing || aiGenerating}
+      />
+    </SectionCard>
+  )
 
   return (
-    <div className="mx-auto w-full max-w-[1060px] px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+    <div
+      className={cn(
+        'mx-auto w-full max-w-[1120px] px-4 pt-6 sm:px-6 sm:pt-9 lg:px-8',
+        step === 'compose' ? 'pb-36 lg:pb-9' : 'pb-9',
+      )}
+    >
       <div ref={formTopRef} className="scroll-mt-24" />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
@@ -1205,7 +1490,8 @@ function AdWizard({
             <button
               type="button"
               onClick={clearDraftAndForm}
-              className="text-cobalt inline-flex items-center gap-1 text-xs font-extrabold underline underline-offset-2"
+              disabled={aiGenerating}
+              className="text-cobalt inline-flex items-center gap-1 text-xs font-extrabold underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <X aria-hidden="true" className="size-3.5" />
               {copy.clearDraft}
@@ -1214,610 +1500,704 @@ function AdWizard({
         </FormBanner>
       )}
 
-      <div className="mt-6 flex flex-col gap-5">
-        <SectionCard
-          id="post-category-heading"
-          step={1}
-          icon={<PenSquare aria-hidden="true" className="size-5" />}
-          title={copy.category}
-          subtitle={copy.chooseCategory}
-        >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {cascade.map((column) => {
-              const currentValue =
-                column.level < breadcrumb.length ? String(breadcrumb[column.level]!.id) : ''
-              return (
-                <label key={column.level} className="flex min-w-0 flex-col gap-1.5">
-                  <span className="text-ink text-xs font-bold tracking-[0.04em] uppercase">
-                    {column.level === 0 ? copy.category : copy.subcategory}
-                  </span>
-                  <select
-                    value={currentValue}
-                    onChange={(event) => {
-                      const raw = event.target.value
-                      if (!raw) {
-                        if (column.level === 0) selectCategory(null)
-                        else selectCategory(column.parentId)
-                        return
-                      }
-                      selectCategory(Number(raw))
-                    }}
-                    className={accountInputClass}
-                  >
-                    <option value="">
-                      {column.level === 0 ? copy.chooseCategory : copy.choose}
-                    </option>
-                    {column.options.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {categoryOptionLabel(locale, category)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )
-            })}
-          </div>
+      {!isEdit && suggestionApplied && suggestedFields.size > 0 && (
+        <FormBanner tone="info" className="mt-5">
+          {copy.suggestionApplied.replace('{count}', String(suggestedFields.size))}
+        </FormBanner>
+      )}
 
-          {selectedCategory && childCategories.length > 0 && (
-            <div className="mt-4">
-              <p className="text-muted text-xs font-bold">{copy.chooseSubcategory}</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {childCategories.slice(0, 24).map((category) => (
-                  <button
-                    key={category.id}
-                    type="button"
-                    onClick={() => selectCategory(category.id)}
-                    className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-offset-2"
-                  >
-                    {categoryOptionLabel(locale, category)}
-                    <ChevronRight aria-hidden="true" className="text-muted size-3.5" />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {categoryId != null && schemaLoading && (
-            <output
-              aria-live="polite"
-              className="text-muted mt-4 flex items-center gap-2 text-xs font-semibold"
-            >
-              <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-              {mk ? 'Се вчитува формата за категоријата…' : 'Loading the form for this category…'}
-            </output>
-          )}
-
-          {categoryId != null && formQuery.isError && (
-            <div className="border-cobalt/25 bg-skyblock/35 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-3.5">
-              <p className="text-xs leading-relaxed font-semibold">
-                {accountErrorCode(formQuery.error) === 'FORM_NOT_FOUND' ? (
-                  <>
-                    <strong>{copy.formNotFound}</strong> {copy.formNotFoundHint}
-                  </>
-                ) : (
-                  accountErrorMessage(accountErrorCode(formQuery.error), locale)
-                )}
-              </p>
-              {accountErrorCode(formQuery.error) !== 'FORM_NOT_FOUND' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void formQuery.refetch()
-                  }}
-                  className="border-line bg-surface text-ink inline-flex h-9 items-center rounded-full border px-3.5 text-xs font-extrabold"
-                >
-                  {mk ? 'Пробај повторно' : 'Try again'}
-                </button>
-              )}
-            </div>
-          )}
-        </SectionCard>
-
-        {categoryId != null && schema && (
-          <form
-            noValidate
-            onSubmit={(event: FormEvent<HTMLFormElement>) => {
-              event.preventDefault()
-              handlePreview()
-            }}
-            className="flex flex-col gap-5"
-          >
-            <SectionCard
-              id="post-basics-heading"
-              step={2}
-              icon={<PenSquare aria-hidden="true" className="size-5" />}
-              title={copy.basics}
-              subtitle={copy.formSubtitle}
-            >
-              <div className="flex flex-col gap-4">
-                <FormField
-                  id="ad-title"
-                  label={copy.title}
-                  error={fieldErrors.adTitle}
-                  hint={isEdit ? copy.titleLocked : undefined}
-                  required
-                >
-                  <input
-                    id="ad-title"
-                    type="text"
-                    value={values.adTitle}
-                    onChange={(event) => {
-                      if (isEdit) return
-                      updateValues({ adTitle: event.target.value })
-                      clearFieldError('adTitle')
-                    }}
-                    disabled={isEdit}
-                    maxLength={AD_TITLE_MAX}
-                    aria-invalid={Boolean(fieldErrors.adTitle) || undefined}
-                    aria-describedby={
-                      fieldErrors.adTitle ? 'ad-title-error' : isEdit ? 'ad-title-hint' : undefined
-                    }
-                    className={cn(accountInputClass, isEdit && 'bg-canvas/60 cursor-not-allowed')}
-                  />
-                </FormField>
-                <FormField
-                  id="ad-description"
-                  label={copy.description}
-                  error={fieldErrors.adDescription}
-                  hint={`${values.adDescription.length}/${AD_DESCRIPTION_MAX}`}
-                  required
-                >
-                  <textarea
-                    id="ad-description"
-                    value={values.adDescription}
-                    onChange={(event) => {
-                      updateValues({ adDescription: event.target.value })
-                      clearFieldError('adDescription')
-                    }}
-                    rows={6}
-                    maxLength={AD_DESCRIPTION_MAX}
-                    aria-invalid={Boolean(fieldErrors.adDescription) || undefined}
-                    aria-describedby={
-                      fieldErrors.adDescription ? 'ad-description-error' : undefined
-                    }
-                    className={accountTextareaClass}
-                  />
-                </FormField>
-
-                <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
-                  <FormField id="ad-price" label={copy.price} error={fieldErrors.adPrice} required>
-                    <input
-                      id="ad-price"
-                      type="text"
-                      inputMode="decimal"
-                      value={values.adPrice}
-                      onChange={(event) => {
-                        updateValues({ adPrice: event.target.value })
-                        clearFieldError('adPrice')
-                      }}
-                      placeholder="0"
-                      maxLength={24}
-                      aria-invalid={Boolean(fieldErrors.adPrice) || undefined}
-                      aria-describedby={fieldErrors.adPrice ? 'ad-price-error' : undefined}
-                      className={cn(accountInputClass, 'tabular-nums')}
-                    />
-                  </FormField>
-                  <FormField id="ad-currency" label={copy.currency} required>
-                    <fieldset className="border-line bg-canvas/60 m-0 grid grid-cols-2 gap-1 rounded-xl border p-1">
-                      <legend className="sr-only">{copy.currency}</legend>
-                      {(
-                        [
-                          { code: 'EUR' as AdFormCurrency, label: '€ EUR' },
-                          { code: 'MKD' as AdFormCurrency, label: 'МКД' },
-                        ] as const
-                      ).map((item) => (
-                        <button
-                          key={item.code}
-                          type="button"
-                          aria-pressed={values.adCurrency === item.code}
-                          onClick={() => updateValues({ adCurrency: item.code })}
-                          className={cn(
-                            'h-9 rounded-lg text-xs font-extrabold transition-colors focus-visible:outline-offset-2',
-                            values.adCurrency === item.code
-                              ? 'bg-ink text-surface'
-                              : 'text-muted hover:text-ink',
-                          )}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </fieldset>
-                  </FormField>
-                </div>
-
-                <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
-                  <legend className="sr-only">{mk ? 'Тип на оглас' : 'Listing type'}</legend>
-                  {(
-                    [
-                      { value: 'sell' as const, label: copy.typeSell },
-                      { value: 'buy' as const, label: copy.typeBuy },
-                    ] as const
-                  ).map((item) => (
-                    <label
-                      key={item.value}
-                      className={cn(
-                        'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-bold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
-                        values.adType === item.value
-                          ? 'border-ink bg-ink text-surface shadow-tag'
-                          : 'border-line bg-surface text-ink hover:border-ink',
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="ad-type"
-                        value={item.value}
-                        checked={values.adType === item.value}
-                        onChange={() => updateValues({ adType: item.value })}
-                        className="sr-only"
-                      />
-                      {item.label}
-                    </label>
-                  ))}
-                </fieldset>
-
-                <div className="flex flex-wrap gap-2">
-                  <CheckboxPill
-                    id="ad-is-new"
-                    checked={values.isNew}
-                    onChange={(checked) => updateValues({ isNew: checked })}
-                    label={copy.isNew}
-                  />
-                  <CheckboxPill
-                    id="ad-is-trade"
-                    checked={values.isTrade}
-                    onChange={(checked) => updateValues({ isTrade: checked })}
-                    label={copy.isTrade}
-                  />
-                  <CheckboxPill
-                    id="ad-is-suggest"
-                    checked={values.isSuggestPrice}
-                    onChange={(checked) => updateValues({ isSuggestPrice: checked })}
-                    label={copy.isSuggestPrice}
-                  />
-                  <CheckboxPill
-                    id="ad-show-ddv"
-                    checked={values.showDDV}
-                    onChange={(checked) => updateValues({ showDDV: checked })}
-                    label={copy.showDDV}
-                  />
-                  <CheckboxPill
-                    id="ad-cargo-ready"
-                    checked={values.cargoReady}
-                    onChange={(checked) => updateValues({ cargoReady: checked })}
-                    label={copy.cargoReady}
-                  />
-                </div>
-
-                <FormField id="ad-youtube" label={copy.youtube} error={fieldErrors.adYoutubeLink}>
-                  <input
-                    id="ad-youtube"
-                    type="url"
-                    inputMode="url"
-                    value={values.adYoutubeLink}
-                    onChange={(event) => {
-                      updateValues({ adYoutubeLink: event.target.value })
-                      clearFieldError('adYoutubeLink')
-                    }}
-                    placeholder="https://"
-                    maxLength={500}
-                    className={accountInputClass}
-                  />
-                </FormField>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField id="ad-city" label={copy.city} error={fieldErrors.adCity} required>
-                    <select
-                      id="ad-city"
-                      value={values.adCity != null ? String(values.adCity) : ''}
-                      onChange={(event) => handleCityChange(event.target.value)}
-                      aria-invalid={Boolean(fieldErrors.adCity) || undefined}
-                      className={accountInputClass}
-                    >
-                      <option value="">{copy.chooseCity}</option>
-                      {cities.map((city) => (
-                        <option key={city.id} value={city.id}>
-                          {city.name}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                  <FormField
-                    id="ad-opstina"
-                    label={copy.municipality}
-                    error={fieldErrors.opstina}
-                    required
-                  >
-                    <select
-                      id="ad-opstina"
-                      value={values.opstina != null ? String(values.opstina) : ''}
-                      onChange={(event) => handleMunicipalityChange(event.target.value)}
-                      disabled={values.adCity == null || municipalities.length === 0}
-                      aria-invalid={Boolean(fieldErrors.opstina) || undefined}
-                      className={accountInputClass}
-                    >
-                      {municipalities.length > 0 ? (
-                        <>
-                          <option value="">{copy.chooseMunicipality}</option>
-                          {municipalities.map((municipality) => (
-                            <option key={municipality.id} value={municipality.id}>
-                              {municipality.name}
-                            </option>
-                          ))}
-                        </>
-                      ) : selectedCity ? (
-                        <option value={selectedCity.id}>{selectedCity.name}</option>
-                      ) : (
-                        <option value="">{copy.chooseMunicipality}</option>
-                      )}
-                    </select>
-                  </FormField>
-                </div>
-              </div>
-            </SectionCard>
-
-            {schema.controls.length > 0 && (
-              <SectionCard
-                id="post-details-heading"
-                step={3}
-                icon={<Sparkles aria-hidden="true" className="size-5" />}
-                title={copy.details}
-                subtitle={copy.formSubtitle}
+      <div
+        className={cn(
+          'mt-6 grid gap-5',
+          step === 'start'
+            ? 'mx-auto max-w-[860px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_330px] lg:items-start',
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-4">
+          {step === 'start' ? (
+            photosCard
+          ) : (
+            <div key="post-editor" className="min-w-0">
+              <form
+                noValidate
+                onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                  event.preventDefault()
+                  handlePreview()
+                }}
+                className="flex flex-col gap-4"
               >
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {schema.controls.map((control) => {
-                    const rawValue = values.properties[control.key] ?? ''
-                    const options = adFormControlOptions(control, values)
-                    const parentValue = control.dependsOn
-                      ? (values.properties[control.dependsOn] ?? '')
-                      : ''
-                    const disabled = Boolean(control.dependsOn && !parentValue)
-                    const error = fieldErrors[control.key]
-                    const inputId = `ad-prop-${control.key}`
-                    return (
-                      <FormField
-                        key={control.key}
-                        id={inputId}
-                        label={control.label}
-                        error={error}
-                        required
-                        hint={
-                          disabled && control.dependsOn
-                            ? mk
-                              ? `Прво избери ${parentLabelFor(control)}.`
-                              : `Choose ${parentLabelFor(control)} first.`
-                            : undefined
-                        }
-                        className={control.display === 'combobox' ? 'sm:col-span-2' : undefined}
-                      >
-                        {control.kind === 'number' ? (
-                          <input
-                            id={inputId}
-                            type="text"
-                            inputMode="decimal"
-                            value={rawValue}
-                            onChange={(event) =>
-                              handlePropertyChange(control, event.target.value.trim())
-                            }
-                            aria-invalid={Boolean(error) || undefined}
-                            aria-describedby={error ? `${inputId}-error` : undefined}
-                            className={accountInputClass}
-                          />
-                        ) : disabled ? (
-                          <select
-                            id={inputId}
-                            disabled
-                            className={cn(accountInputClass, 'bg-canvas/60')}
-                          >
-                            <option value="">{copy.choose}</option>
-                          </select>
-                        ) : control.display === 'chips' && options.length <= 8 ? (
-                          <div
-                            role="radiogroup"
-                            aria-label={control.label}
-                            aria-invalid={Boolean(error) || undefined}
-                            className="flex flex-wrap gap-1.5"
-                          >
-                            {options.map((option) => {
-                              const selected = rawValue === option.value
-                              return (
-                                <label
-                                  key={option.value}
-                                  className={cn(
-                                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
-                                    selected
-                                      ? 'border-ink bg-ink text-surface shadow-tag'
-                                      : 'border-line bg-surface text-ink hover:border-ink',
-                                  )}
-                                >
-                                  <input
-                                    type="radio"
-                                    name={inputId}
-                                    value={option.value}
-                                    checked={selected}
-                                    onChange={() => handlePropertyChange(control, option.value)}
-                                    className="sr-only"
-                                  />
-                                  {selected && <Check aria-hidden="true" className="size-3.5" />}
-                                  {option.label}
-                                </label>
-                              )
-                            })}
-                          </div>
-                        ) : (
-                          <AdFormSelect
-                            id={inputId}
-                            locale={locale}
-                            options={options}
-                            value={rawValue}
-                            onChange={(next) => handlePropertyChange(control, next)}
-                            placeholder={`${copy.choose} ${control.label}`}
-                            error={error}
-                          />
-                        )}
-                      </FormField>
-                    )
-                  })}
-                </div>
-              </SectionCard>
-            )}
+                <MissingInfoPanel
+                  locale={locale}
+                  issues={missingIssues}
+                  onFocus={(fieldId) => focusField(fieldId)}
+                />
 
-            <SectionCard
-              id="post-photos-heading"
-              step={schema.controls.length > 0 ? 4 : 3}
-              icon={<ImagePlus aria-hidden="true" className="size-5" />}
-              title={copy.photos}
-              subtitle={copy.photoHint}
-            >
-              <div className="flex flex-col gap-3">
-                {imageError && <FormBanner tone="error">{imageError}</FormBanner>}
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    ref={fileInputRef}
-                    id="ad-photos-input"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    onChange={(event) => {
-                      void handleFiles(event)
-                    }}
-                    disabled={uploadsPending || images.length >= AD_MAX_IMAGES}
-                    className="sr-only"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadsPending || images.length >= AD_MAX_IMAGES}
-                    className={cn(accountSecondaryButtonClass, 'h-10 px-4 text-xs')}
-                  >
-                    {uploadsPending ? (
-                      <>
-                        <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-                        {copy.uploading}
-                      </>
-                    ) : (
-                      <>
-                        <ImagePlus aria-hidden="true" className="size-4" />
-                        {copy.addPhotos}
-                      </>
-                    )}
-                  </button>
-                  <span className="text-muted text-xs font-bold tabular-nums">
-                    {images.length}/{AD_MAX_IMAGES}
-                  </span>
-                </div>
-
-                {displayedImages.length === 0 ? (
-                  <p className="border-ink/20 bg-canvas/50 text-muted rounded-2xl border border-dashed px-4 py-6 text-center text-sm font-semibold">
-                    {copy.noPhotos}
-                  </p>
-                ) : (
-                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                    {displayedImages.map((image, index) => {
-                      const isMain = image.name === activeMain
+                <SectionCard
+                  id="post-category-heading"
+                  step={1}
+                  icon={<PenSquare aria-hidden="true" className="size-4.5" />}
+                  title={copy.category}
+                  subtitle={copy.chooseCategory}
+                >
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {cascade.map((column) => {
+                      const currentValue =
+                        column.level < breadcrumb.length ? String(breadcrumb[column.level]!.id) : ''
                       return (
-                        <li
-                          key={image.name}
-                          className={cn(
-                            'bg-canvas relative overflow-hidden rounded-2xl border-2',
-                            isMain ? 'border-ink shadow-tag' : 'border-line',
-                          )}
-                        >
-                          <div className="relative aspect-[4/3]">
-                            <AdThumbnail
-                              image={imageSetFromUrl(image.previewUrl)}
-                              className="size-full"
-                            />
-                            {isMain && (
-                              <span className="border-ink bg-butter text-ink absolute top-2 left-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
-                                <Star aria-hidden="true" className="size-3 fill-current" />
-                                {copy.mainPhoto}
-                              </span>
-                            )}
-                          </div>
-                          <div className="border-line bg-surface/95 flex items-center justify-between gap-1 border-t p-1.5">
-                            <div className="flex items-center gap-0.5">
-                              <button
-                                type="button"
-                                onClick={() => moveImage(index, -1)}
-                                disabled={index === 0}
-                                aria-label={copy.moveLeft}
-                                title={copy.moveLeft}
-                                className="text-muted hover:text-ink hover:bg-canvas grid size-7 place-items-center rounded-full transition-colors disabled:opacity-30"
-                              >
-                                <ChevronLeft aria-hidden="true" className="size-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => moveImage(index, 1)}
-                                disabled={index === displayedImages.length - 1}
-                                aria-label={copy.moveRight}
-                                title={copy.moveRight}
-                                className="text-muted hover:text-ink hover:bg-canvas grid size-7 place-items-center rounded-full transition-colors disabled:opacity-30"
-                              >
-                                <ChevronRight aria-hidden="true" className="size-4" />
-                              </button>
-                            </div>
-                            <div className="flex items-center gap-0.5">
-                              {!isMain && (
-                                <button
-                                  type="button"
-                                  onClick={() => setHeadfile(image.name)}
-                                  aria-label={copy.setMain}
-                                  title={copy.setMain}
-                                  className="text-muted hover:text-ink hover:bg-butter/60 grid size-7 place-items-center rounded-full transition-colors"
-                                >
-                                  <Star aria-hidden="true" className="size-3.5" />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => removeImage(index)}
-                                aria-label={copy.removePhoto}
-                                title={copy.removePhoto}
-                                className="text-danger hover:bg-peachblock/60 grid size-7 place-items-center rounded-full transition-colors"
-                              >
-                                <Trash2 aria-hidden="true" className="size-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        </li>
+                        <label key={column.level} className="flex min-w-0 flex-col gap-1.5">
+                          <span className="text-ink text-xs font-bold tracking-[0.04em] uppercase">
+                            {column.level === 0 ? copy.category : copy.subcategory}
+                          </span>
+                          <select
+                            id={column.level === 0 ? 'post-category-select' : undefined}
+                            name={column.level === 0 ? 'categoryId' : undefined}
+                            value={currentValue}
+                            onChange={(event) => {
+                              const raw = event.target.value
+                              if (!raw) {
+                                if (column.level === 0) selectCategory(null)
+                                else selectCategory(column.parentId)
+                                return
+                              }
+                              selectCategory(Number(raw))
+                            }}
+                            className={accountInputClass}
+                          >
+                            <option value="">
+                              {column.level === 0 ? copy.chooseCategory : copy.choose}
+                            </option>
+                            {column.options.map((category) => (
+                              <option key={category.id} value={category.id}>
+                                {categoryOptionLabel(locale, category)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       )
                     })}
-                  </ul>
-                )}
-              </div>
-            </SectionCard>
+                  </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p
-                className={cn(
-                  'inline-flex items-center gap-1.5 text-xs font-semibold',
-                  !isEdit && effectiveDraftStatus === 'error' ? 'text-danger' : 'text-muted',
+                  {selectedCategory && childCategories.length > 0 && (
+                    <div className="mt-3.5">
+                      <p className="text-muted text-xs font-bold">{copy.chooseSubcategory}</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {childCategories.slice(0, 24).map((category) => (
+                          <button
+                            key={category.id}
+                            type="button"
+                            onClick={() => selectCategory(category.id)}
+                            className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-offset-2"
+                          >
+                            {categoryOptionLabel(locale, category)}
+                            <ChevronRight aria-hidden="true" className="text-muted size-3.5" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {categoryId != null && schemaLoading && (
+                    <output
+                      aria-live="polite"
+                      className="text-muted mt-3.5 flex items-center gap-2 text-xs font-semibold"
+                    >
+                      <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+                      {copy.schemaLoading}
+                    </output>
+                  )}
+
+                  {categoryId != null && formQuery.isError && (
+                    <div className="border-cobalt/25 bg-skyblock/35 mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-3.5">
+                      <p className="text-xs leading-relaxed font-semibold">
+                        {accountErrorCode(formQuery.error) === 'FORM_NOT_FOUND' ? (
+                          <>
+                            <strong>{copy.formNotFound}</strong> {copy.formNotFoundHint}
+                          </>
+                        ) : (
+                          accountErrorMessage(accountErrorCode(formQuery.error), locale)
+                        )}
+                      </p>
+                      {accountErrorCode(formQuery.error) !== 'FORM_NOT_FOUND' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void formQuery.refetch()
+                          }}
+                          className="border-line bg-surface text-ink inline-flex h-9 items-center rounded-full border px-3.5 text-xs font-extrabold"
+                        >
+                          {mk ? 'Пробај повторно' : 'Try again'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </SectionCard>
+
+                {categoryId != null && schema && (
+                  <>
+                    <SectionCard
+                      id="post-basics-heading"
+                      step={2}
+                      icon={<PenSquare aria-hidden="true" className="size-4.5" />}
+                      title={copy.basics}
+                      subtitle={copy.formSubtitle}
+                    >
+                      <div className="flex flex-col gap-3">
+                        <SuggestedWrap
+                          suggested={isSuggested('adTitle')}
+                          photo={isPhotoField('adTitle')}
+                          locale={locale}
+                        >
+                          <FormField
+                            id="ad-title"
+                            label={copy.title}
+                            error={fieldErrors.adTitle}
+                            hint={isEdit ? copy.titleLocked : undefined}
+                            required
+                          >
+                            <input
+                              id="ad-title"
+                              name="adTitle"
+                              type="text"
+                              value={values.adTitle}
+                              onChange={(event) => {
+                                if (isEdit) return
+                                updateUserValues({ adTitle: event.target.value })
+                                clearFieldError('adTitle')
+                              }}
+                              disabled={isEdit}
+                              autoComplete="off"
+                              maxLength={AD_TITLE_MAX}
+                              aria-invalid={Boolean(fieldErrors.adTitle) || undefined}
+                              aria-describedby={
+                                fieldErrors.adTitle
+                                  ? 'ad-title-error'
+                                  : isEdit
+                                    ? 'ad-title-hint'
+                                    : undefined
+                              }
+                              className={cn(
+                                accountInputClass,
+                                isEdit && 'bg-canvas/60 cursor-not-allowed',
+                              )}
+                            />
+                          </FormField>
+                        </SuggestedWrap>
+
+                        <SuggestedWrap
+                          suggested={isSuggested('adDescription')}
+                          photo={isPhotoField('adDescription')}
+                          locale={locale}
+                        >
+                          <FormField
+                            id="ad-description"
+                            label={copy.description}
+                            error={fieldErrors.adDescription}
+                            hint={`${values.adDescription.length}/${AD_DESCRIPTION_MAX}`}
+                            required
+                          >
+                            <textarea
+                              id="ad-description"
+                              name="adDescription"
+                              value={values.adDescription}
+                              onChange={(event) => {
+                                updateUserValues({ adDescription: event.target.value })
+                                clearFieldError('adDescription')
+                              }}
+                              rows={5}
+                              autoComplete="off"
+                              maxLength={AD_DESCRIPTION_MAX}
+                              aria-invalid={Boolean(fieldErrors.adDescription) || undefined}
+                              aria-describedby={
+                                fieldErrors.adDescription ? 'ad-description-error' : undefined
+                              }
+                              className={accountTextareaClass}
+                            />
+                          </FormField>
+                        </SuggestedWrap>
+
+                        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px]">
+                          <SuggestedWrap
+                            suggested={isSuggested('adPrice')}
+                            photo={isPhotoField('adPrice')}
+                            locale={locale}
+                          >
+                            <FormField
+                              id="ad-price"
+                              label={copy.price}
+                              error={fieldErrors.adPrice}
+                              required
+                            >
+                              <input
+                                id="ad-price"
+                                name="adPrice"
+                                type="text"
+                                inputMode="decimal"
+                                autoComplete="off"
+                                value={values.adPrice}
+                                onChange={(event) => {
+                                  updateUserValues({ adPrice: event.target.value })
+                                  clearFieldError('adPrice')
+                                }}
+                                placeholder="0"
+                                maxLength={24}
+                                aria-invalid={Boolean(fieldErrors.adPrice) || undefined}
+                                aria-describedby={
+                                  fieldErrors.adPrice ? 'ad-price-error' : undefined
+                                }
+                                className={cn(accountInputClass, 'tabular-nums')}
+                              />
+                            </FormField>
+                          </SuggestedWrap>
+                          <SuggestedWrap
+                            suggested={isSuggested('adCurrency')}
+                            photo={isPhotoField('adCurrency')}
+                            locale={locale}
+                          >
+                            <FormField id="ad-currency" label={copy.currency} required>
+                              <fieldset className="border-line bg-canvas/60 m-0 grid grid-cols-2 gap-1 rounded-xl border p-1">
+                                <legend className="sr-only">{copy.currency}</legend>
+                                {(
+                                  [
+                                    { code: 'EUR' as AdFormCurrency, label: '€ EUR' },
+                                    { code: 'MKD' as AdFormCurrency, label: 'МКД' },
+                                  ] as const
+                                ).map((item) => (
+                                  <button
+                                    key={item.code}
+                                    type="button"
+                                    aria-pressed={values.adCurrency === item.code}
+                                    onClick={() => {
+                                      updateUserValues({ adCurrency: item.code })
+                                    }}
+                                    className={cn(
+                                      'h-9 rounded-lg text-xs font-extrabold transition-colors focus-visible:outline-offset-2',
+                                      values.adCurrency === item.code
+                                        ? 'bg-ink text-surface'
+                                        : 'text-muted hover:text-ink',
+                                    )}
+                                  >
+                                    {item.label}
+                                  </button>
+                                ))}
+                              </fieldset>
+                            </FormField>
+                          </SuggestedWrap>
+                        </div>
+
+                        <SuggestedWrap
+                          suggested={isSuggested('adType')}
+                          photo={isPhotoField('adType')}
+                          locale={locale}
+                          className="w-fit"
+                        >
+                          <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
+                            <legend className="sr-only">
+                              {mk ? 'Тип на оглас' : 'Listing type'}
+                            </legend>
+                            {(
+                              [
+                                { value: 'sell' as const, label: copy.typeSell },
+                                { value: 'buy' as const, label: copy.typeBuy },
+                              ] as const
+                            ).map((item) => (
+                              <label
+                                key={item.value}
+                                className={cn(
+                                  'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-bold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
+                                  values.adType === item.value
+                                    ? 'border-ink bg-ink text-surface shadow-tag'
+                                    : 'border-line bg-surface text-ink hover:border-ink',
+                                )}
+                              >
+                                <input
+                                  type="radio"
+                                  name="ad-type"
+                                  value={item.value}
+                                  checked={values.adType === item.value}
+                                  onChange={() => {
+                                    updateUserValues({ adType: item.value })
+                                  }}
+                                  className="sr-only"
+                                />
+                                {item.label}
+                              </label>
+                            ))}
+                          </fieldset>
+                        </SuggestedWrap>
+
+                        <div className="flex flex-wrap items-start gap-2">
+                          {(
+                            [
+                              {
+                                key: 'isNew' as const,
+                                id: 'ad-is-new',
+                                label: copy.isNew,
+                                checked: values.isNew,
+                              },
+                              {
+                                key: 'isTrade' as const,
+                                id: 'ad-is-trade',
+                                label: copy.isTrade,
+                                checked: values.isTrade,
+                              },
+                              {
+                                key: 'isSuggestPrice' as const,
+                                id: 'ad-is-suggest',
+                                label: copy.isSuggestPrice,
+                                checked: values.isSuggestPrice,
+                              },
+                              {
+                                key: 'showDDV' as const,
+                                id: 'ad-show-ddv',
+                                label: copy.showDDV,
+                                checked: values.showDDV,
+                              },
+                              {
+                                key: 'cargoReady' as const,
+                                id: 'ad-cargo-ready',
+                                label: copy.cargoReady,
+                                checked: values.cargoReady,
+                              },
+                            ] as const
+                          ).map((item) => {
+                            const pill = (
+                              <CheckboxPill
+                                id={item.id}
+                                name={item.key}
+                                checked={item.checked}
+                                onChange={(checked) => {
+                                  updateUserValues({ [item.key]: checked })
+                                }}
+                                label={item.label}
+                              />
+                            )
+                            return (
+                              <SuggestedWrap
+                                key={item.key}
+                                suggested={isSuggested(item.key)}
+                                photo={isPhotoField(item.key)}
+                                locale={locale}
+                              >
+                                {pill}
+                              </SuggestedWrap>
+                            )
+                          })}
+                        </div>
+
+                        <SuggestedWrap
+                          suggested={isSuggested('adYoutubeLink')}
+                          photo={isPhotoField('adYoutubeLink')}
+                          locale={locale}
+                        >
+                          <FormField
+                            id="ad-youtube"
+                            label={copy.youtube}
+                            error={fieldErrors.adYoutubeLink}
+                          >
+                            <input
+                              id="ad-youtube"
+                              name="adYoutubeLink"
+                              type="url"
+                              inputMode="url"
+                              autoComplete="off"
+                              value={values.adYoutubeLink}
+                              onChange={(event) => {
+                                updateUserValues({ adYoutubeLink: event.target.value })
+                                clearFieldError('adYoutubeLink')
+                              }}
+                              placeholder="https://"
+                              maxLength={500}
+                              aria-invalid={Boolean(fieldErrors.adYoutubeLink) || undefined}
+                              aria-describedby={
+                                fieldErrors.adYoutubeLink ? 'ad-youtube-error' : undefined
+                              }
+                              className={accountInputClass}
+                            />
+                          </FormField>
+                        </SuggestedWrap>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <SuggestedWrap
+                            suggested={isSuggested('adCity')}
+                            photo={isPhotoField('adCity')}
+                            locale={locale}
+                          >
+                            <FormField
+                              id="ad-city"
+                              label={copy.city}
+                              error={fieldErrors.adCity}
+                              required
+                            >
+                              <select
+                                id="ad-city"
+                                name="adCity"
+                                value={values.adCity != null ? String(values.adCity) : ''}
+                                onChange={(event) => handleCityChange(event.target.value)}
+                                aria-invalid={Boolean(fieldErrors.adCity) || undefined}
+                                className={accountInputClass}
+                              >
+                                <option value="">{copy.chooseCity}</option>
+                                {cities.map((city) => (
+                                  <option key={city.id} value={city.id}>
+                                    {city.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </FormField>
+                          </SuggestedWrap>
+                          <SuggestedWrap
+                            suggested={isSuggested('opstina')}
+                            photo={isPhotoField('opstina')}
+                            locale={locale}
+                          >
+                            <FormField
+                              id="ad-opstina"
+                              label={copy.municipality}
+                              error={fieldErrors.opstina}
+                              required
+                            >
+                              <select
+                                id="ad-opstina"
+                                name="opstina"
+                                value={values.opstina != null ? String(values.opstina) : ''}
+                                onChange={(event) => handleMunicipalityChange(event.target.value)}
+                                disabled={values.adCity == null || municipalities.length === 0}
+                                aria-invalid={Boolean(fieldErrors.opstina) || undefined}
+                                className={accountInputClass}
+                              >
+                                {municipalities.length > 0 ? (
+                                  <>
+                                    <option value="">{copy.chooseMunicipality}</option>
+                                    {municipalities.map((municipality) => (
+                                      <option key={municipality.id} value={municipality.id}>
+                                        {municipality.name}
+                                      </option>
+                                    ))}
+                                  </>
+                                ) : selectedCity ? (
+                                  <option value={selectedCity.id}>{selectedCity.name}</option>
+                                ) : (
+                                  <option value="">{copy.chooseMunicipality}</option>
+                                )}
+                              </select>
+                            </FormField>
+                          </SuggestedWrap>
+                        </div>
+                      </div>
+                    </SectionCard>
+
+                    {schema.controls.length > 0 && (
+                      <SectionCard
+                        id="post-details-heading"
+                        step={3}
+                        icon={<Sparkles aria-hidden="true" className="size-4.5" />}
+                        title={copy.details}
+                        subtitle={copy.formSubtitle}
+                      >
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {schema.controls.map((control) => {
+                            const rawValue = values.properties[control.key] ?? ''
+                            const options = adFormControlOptions(control, values)
+                            const parentValue = control.dependsOn
+                              ? (values.properties[control.dependsOn] ?? '')
+                              : ''
+                            const disabled = Boolean(control.dependsOn && !parentValue)
+                            const error = fieldErrors[control.key]
+                            const inputId = `ad-prop-${control.key}`
+                            const field = (
+                              <FormField
+                                key={control.key}
+                                id={inputId}
+                                label={control.label}
+                                error={error}
+                                required
+                                hint={
+                                  disabled && control.dependsOn
+                                    ? mk
+                                      ? `Прво избери ${parentLabelFor(control)}.`
+                                      : `Choose ${parentLabelFor(control)} first.`
+                                    : undefined
+                                }
+                              >
+                                {control.kind === 'number' ? (
+                                  <input
+                                    id={inputId}
+                                    name={control.key}
+                                    type="text"
+                                    inputMode="decimal"
+                                    autoComplete="off"
+                                    value={rawValue}
+                                    onChange={(event) =>
+                                      handlePropertyChange(control, event.target.value.trim())
+                                    }
+                                    aria-invalid={Boolean(error) || undefined}
+                                    aria-describedby={error ? `${inputId}-error` : undefined}
+                                    className={accountInputClass}
+                                  />
+                                ) : disabled ? (
+                                  <select
+                                    id={inputId}
+                                    disabled
+                                    className={cn(accountInputClass, 'bg-canvas/60')}
+                                  >
+                                    <option value="">{copy.choose}</option>
+                                  </select>
+                                ) : control.display === 'chips' &&
+                                  options.length > 0 &&
+                                  options.length <= 8 ? (
+                                  <div
+                                    id={inputId}
+                                    tabIndex={-1}
+                                    role="radiogroup"
+                                    aria-label={control.label}
+                                    aria-invalid={Boolean(error) || undefined}
+                                    className="flex flex-wrap gap-1.5"
+                                  >
+                                    {options.map((option) => {
+                                      const selected = rawValue === option.value
+                                      return (
+                                        <label
+                                          key={option.value}
+                                          className={cn(
+                                            'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
+                                            selected
+                                              ? 'border-ink bg-ink text-surface shadow-tag'
+                                              : 'border-line bg-surface text-ink hover:border-ink',
+                                          )}
+                                        >
+                                          <input
+                                            type="radio"
+                                            name={inputId}
+                                            value={option.value}
+                                            checked={selected}
+                                            onChange={() =>
+                                              handlePropertyChange(control, option.value)
+                                            }
+                                            className="sr-only"
+                                          />
+                                          {selected && (
+                                            <Check aria-hidden="true" className="size-3.5" />
+                                          )}
+                                          {option.label}
+                                        </label>
+                                      )
+                                    })}
+                                  </div>
+                                ) : (
+                                  <AdFormSelect
+                                    id={inputId}
+                                    locale={locale}
+                                    options={options}
+                                    value={rawValue}
+                                    onChange={(next) => handlePropertyChange(control, next)}
+                                    placeholder={`${copy.choose} ${control.label}`}
+                                    disabled={disabled}
+                                    disabledHint={
+                                      disabled && control.dependsOn
+                                        ? mk
+                                          ? `Прво избери ${parentLabelFor(control)}.`
+                                          : `Choose ${parentLabelFor(control)} first.`
+                                        : undefined
+                                    }
+                                    error={error}
+                                  />
+                                )}
+                              </FormField>
+                            )
+                            return (
+                              <SuggestedWrap
+                                key={control.key}
+                                suggested={isSuggested(control.key)}
+                                photo={isPhotoField(control.key)}
+                                locale={locale}
+                                className={
+                                  control.display === 'combobox' ? 'sm:col-span-2' : undefined
+                                }
+                              >
+                                {field}
+                              </SuggestedWrap>
+                            )
+                          })}
+                        </div>
+                      </SectionCard>
+                    )}
+                  </>
                 )}
-              >
-                <Info aria-hidden="true" className="size-3.5" />
-                {!isEdit && effectiveDraftStatus === 'saving'
-                  ? copy.draftSaving
-                  : !isEdit && effectiveDraftStatus === 'saved'
-                    ? copy.draftSaved
-                    : !isEdit && effectiveDraftStatus === 'error'
-                      ? copy.draftNotSaved
-                      : isEdit
-                        ? copy.editSubtitle
-                        : mk
-                          ? 'Нацртот се зачувува локално додека пишуваш.'
-                          : 'Saving your draft locally while you type.'}
-              </p>
+              </form>
+            </div>
+          )}
+
+          {step === 'start' ? (
+            <div key="post-editor" className="min-w-0">
+              <AdDraftStart
+                locale={locale}
+                note={note}
+                onNote={handlePhotoNoteChange}
+                images={images}
+                thumbnails={thumbnails}
+                disabled={publishing}
+                actionsDisabled={uploadsPending}
+                onGeneratingChange={setAiGenerating}
+                onManual={handleManualStart}
+                onDraft={handleDraftSuggestion}
+              />
+            </div>
+          ) : (
+            photosCard
+          )}
+
+          <div
+            key="post-footer"
+            className={cn(
+              'flex items-center justify-between gap-3',
+              step === 'compose'
+                ? 'border-ink/10 bg-surface/95 fixed inset-x-0 bottom-0 z-30 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(16,20,23,0.08)] backdrop-blur sm:px-6 lg:static lg:mx-0 lg:rounded-[22px] lg:border lg:border-ink/10 lg:bg-surface lg:p-3.5 lg:shadow-card lg:backdrop-blur-none'
+                : 'px-1',
+            )}
+          >
+            <p
+              className={cn(
+                'inline-flex min-w-0 items-center gap-1.5 text-xs leading-snug font-semibold',
+                draftStatusError ? 'text-danger' : 'text-muted',
+              )}
+            >
+              <Info aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="min-w-0">{draftStatusText}</span>
+            </p>
+            {step === 'compose' && (
               <button
-                type="submit"
-                disabled={uploadsPending || images.length > AD_MAX_IMAGES}
-                className={cn(accountPrimaryButtonClass, 'min-w-40')}
+                type="button"
+                onClick={handlePreview}
+                disabled={
+                  uploadsBlocking ||
+                  images.length > AD_MAX_IMAGES ||
+                  categoryId == null ||
+                  !schema ||
+                  publishing
+                }
+                className={cn(accountPrimaryButtonClass, 'min-w-32 shrink-0 sm:min-w-40')}
               >
                 {copy.nextPreview}
                 <ArrowRight aria-hidden="true" className="size-4" />
               </button>
-            </div>
-          </form>
+            )}
+          </div>
+        </div>
+
+        {step === 'compose' && (
+          <aside className="hidden lg:sticky lg:top-20 lg:block">
+            <AdBuyerPreview
+              locale={locale}
+              taxonomy={taxonomy}
+              categoryId={categoryId}
+              values={values}
+              images={images}
+              headfile={headfile}
+              schema={schema}
+              compact
+            />
+          </aside>
         )}
       </div>
     </div>

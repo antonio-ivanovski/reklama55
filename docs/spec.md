@@ -265,7 +265,7 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   32 KB and multipart upload requests at most 7 MB through streaming byte-bounded readers (413 on
   invalid/oversized `Content-Length` or over-budget streams before parsing or upstream calls).
   Mutations require same-origin `Origin` and `x-r5-csrf: 1`; `AUTH_RATE_LIMITER` scopes (`login`,
-  `register`, `password`, `write`) fail closed on limiter errors; public GET limiter uses the
+  `register`, `password`, `upload`, `draft`, `write`) fail closed on limiter errors; public GET limiter uses the
   `account` bucket. Passwords are forwarded once and never stored, logged or included in HTML.
 - Write tiers: W1 identity (login/register/forgot-password generated-password email/
   resend-verification/logout/me); W2 favorites + saved searches with first-link local merge,
@@ -374,9 +374,15 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
 - **Accounts and writes:** same-origin account BFF on D1 sessions with AES-GCM token encryption,
   `__Host-r5_session` cookie, CSRF origin/header checks and `AUTH_RATE_LIMITER`; real
   `/{locale}/account` auth panel + dashboard tabs (My ads, Saved link, Messages with unread badge,
-  Profile/password) and `/{locale}/post` / `/{locale}/post/$adId` posting wizard (category cascade,
+  Profile/password) and `/{locale}/post` / `/{locale}/post/$adId` posting composer (category cascade,
   live dynamic schema with brand → model dependency, validation, image upload/preview/reorder/main
   photo, draft autosave, preview/publish confirmation, edit locked-title limitation, delete).
+  New ads start with photos and a short note. Sellers can fill in the form manually or request
+  a draft in the current language. Photo assistance starts checked; only the explicit draft
+  action shares the note and up to three selected local thumbnails with OpenCode Go. A restored
+  listing photo without local bytes is not sent. Suggested fields remain editable. Documented
+  details in a photo can inform the draft, but apparent condition is not proof of service history,
+  warranty, mileage or mechanical soundness. The seller reviews the listing before publishing.
   Official links remain for account deletion and premium/payment features. Tested with unit/RTL
   tests and manual API + browser checks; see `docs/security.md` and `docs/upstream-api.md`.
 - **Not run in CI:** WebMCP evaluation cases in `docs/webmcp/evals.json` require an external

@@ -75,9 +75,7 @@ async function decodeHeicPhoto(file: Blob): Promise<DecodedPhoto> {
   if (typeof createImageBitmap !== 'function') {
     throw new AdPhotoError('heic_decode_failed')
   }
-  const pixels = new Uint8ClampedArray(decoded.data.length)
-  pixels.set(decoded.data)
-  const imageData = new ImageData(pixels, decoded.width, decoded.height)
+  const imageData = new ImageData(decoded.data, decoded.width, decoded.height)
   return wrapBitmap(await createImageBitmap(imageData))
 }
 

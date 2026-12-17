@@ -85,6 +85,15 @@ export interface AdFormDraft {
   headfile: string | null
 }
 
+export interface AdFormComposerDraft {
+  categoryId: number | null
+  values: AdFormValues
+  images: AdFormImage[]
+  headfile: string | null
+  note: string
+}
+
+export const AD_DRAFT_NOTE_MAX = 2000
 export const AD_TITLE_MIN = 3
 export const AD_TITLE_MAX = 120
 export const AD_DESCRIPTION_MIN = 10
@@ -99,6 +108,14 @@ const PLACEHOLDER_TITLE = /^(?:о|o)дберете|^изберете/i
 
 function clampText(value: unknown, maxLength: number): string {
   return typeof value === 'string' ? value.slice(0, maxLength) : ''
+}
+
+function asNumberOrNull(input: unknown): number | null {
+  return typeof input === 'number' && Number.isFinite(input) && input > 0 ? Math.trunc(input) : null
+}
+
+function asCoordinate(input: unknown): number | null {
+  return typeof input === 'number' && Number.isFinite(input) ? input : null
 }
 
 export function createEmptyAdFormValues(_categoryId: number): AdFormValues {
@@ -426,21 +443,33 @@ export function adFormToUpstreamFields(
   return fields
 }
 
-/** Validates untrusted local draft data before restoring the wizard. */
-export function sanitizeAdFormDraft(value: unknown): AdFormDraft | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const record = value as Record<string, unknown>
-  const rawValues = record.values
+function sanitizeDraftImages(rawImages: unknown): AdFormImage[] {
+  const images: AdFormImage[] = []
+  if (!Array.isArray(rawImages)) return images
+  for (const rawImage of rawImages) {
+    if (images.length >= AD_MAX_IMAGES) break
+    if (typeof rawImage !== 'object' || rawImage === null) continue
+    const image = rawImage as Record<string, unknown>
+    if (
+      typeof image.name !== 'string' ||
+      !AD_IMAGE_NAME_PATTERN.test(image.name) ||
+      typeof image.previewUrl !== 'string' ||
+      !image.previewUrl.startsWith('https://')
+    ) {
+      continue
+    }
+    images.push({
+      name: image.name,
+      previewUrl: image.previewUrl,
+      existing: image.existing === true,
+    })
+  }
+  return images
+}
+
+function sanitizeDraftValues(rawValues: unknown, categoryId: number): AdFormValues | null {
   if (typeof rawValues !== 'object' || rawValues === null || Array.isArray(rawValues)) return null
   const v = rawValues as Record<string, unknown>
-  if (typeof v.adTitle !== 'string' || typeof v.adPrice !== 'string') return null
-  if (
-    typeof record.categoryId !== 'number' ||
-    !Number.isInteger(record.categoryId) ||
-    record.categoryId <= 0
-  ) {
-    return null
-  }
   const rawProperties =
     typeof v.properties === 'object' && v.properties !== null && !Array.isArray(v.properties)
       ? (v.properties as Record<string, unknown>)
@@ -451,11 +480,9 @@ export function sanitizeAdFormDraft(value: unknown): AdFormDraft | null {
     if (typeof item === 'string') properties[key] = item.slice(0, 80)
     else if (typeof item === 'number') properties[key] = String(item)
   }
-  const asNumberOrNull = (input: unknown): number | null =>
-    typeof input === 'number' && Number.isFinite(input) && input > 0 ? Math.trunc(input) : null
-  const asCoordinate = (input: unknown): number | null =>
-    typeof input === 'number' && Number.isFinite(input) ? input : null
-  const values: AdFormValues = {
+  const base = createEmptyAdFormValues(categoryId)
+  return {
+    ...base,
     adType: v.adType === 'buy' ? 'buy' : 'sell',
     isNew: v.isNew === true,
     isTrade: v.isTrade === true,
@@ -473,30 +500,74 @@ export function sanitizeAdFormDraft(value: unknown): AdFormDraft | null {
     lng: asCoordinate(v.lng),
     properties,
   }
-  const images: AdFormImage[] = []
-  if (Array.isArray(record.images)) {
-    for (const rawImage of record.images) {
-      if (images.length >= AD_MAX_IMAGES) break
-      if (typeof rawImage !== 'object' || rawImage === null) continue
-      const image = rawImage as Record<string, unknown>
-      if (
-        typeof image.name !== 'string' ||
-        !AD_IMAGE_NAME_PATTERN.test(image.name) ||
-        typeof image.previewUrl !== 'string' ||
-        !image.previewUrl.startsWith('https://')
-      ) {
-        continue
-      }
-      images.push({
-        name: image.name,
-        previewUrl: image.previewUrl,
-        existing: image.existing === true,
-      })
-    }
+}
+
+function hasAdFormDraftContent(values: AdFormValues, note: string, images: AdFormImage[]) {
+  return (
+    note.trim().length > 0 ||
+    images.length > 0 ||
+    values.adTitle.trim().length > 0 ||
+    values.adDescription.trim().length > 0 ||
+    values.adPrice.trim().length > 0 ||
+    values.adYoutubeLink.trim().length > 0 ||
+    values.adCity != null ||
+    values.opstina != null ||
+    values.isNew ||
+    values.isTrade ||
+    values.isSuggestPrice ||
+    values.showDDV ||
+    values.cargoReady ||
+    Object.keys(values.properties).length > 0
+  )
+}
+
+/** Validates untrusted local draft data before restoring the wizard. */
+export function sanitizeAdFormDraft(value: unknown): AdFormDraft | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  const rawValues = record.values
+  if (typeof rawValues !== 'object' || rawValues === null || Array.isArray(rawValues)) return null
+  const v = rawValues as Record<string, unknown>
+  if (typeof v.adTitle !== 'string' || typeof v.adPrice !== 'string') return null
+  if (
+    typeof record.categoryId !== 'number' ||
+    !Number.isInteger(record.categoryId) ||
+    record.categoryId <= 0
+  ) {
+    return null
   }
+  const values = sanitizeDraftValues(rawValues, record.categoryId)
+  if (!values) return null
+  const images = sanitizeDraftImages(record.images)
   const headfile =
     typeof record.headfile === 'string' && images.some((image) => image.name === record.headfile)
       ? record.headfile
       : null
   return { categoryId: record.categoryId, values, images, headfile }
+}
+
+/**
+ * Validates the composer draft, including pre-category photo/note drafts.
+ * An uncategorized draft is accepted only when it has meaningful content.
+ */
+export function sanitizeAdFormComposerDraft(value: unknown): AdFormComposerDraft | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  const categoryId =
+    typeof record.categoryId === 'number' &&
+    Number.isInteger(record.categoryId) &&
+    record.categoryId > 0
+      ? record.categoryId
+      : null
+  const parsedValues = sanitizeDraftValues(record.values, categoryId ?? 0)
+  if (record.values !== undefined && record.values !== null && !parsedValues) return null
+  const values = parsedValues ?? createEmptyAdFormValues(categoryId ?? 0)
+  const images = sanitizeDraftImages(record.images)
+  const headfile =
+    typeof record.headfile === 'string' && images.some((image) => image.name === record.headfile)
+      ? record.headfile
+      : null
+  const note = typeof record.note === 'string' ? record.note.slice(0, AD_DRAFT_NOTE_MAX) : ''
+  if (categoryId == null && !hasAdFormDraftContent(values, note, images)) return null
+  return { categoryId, values, images, headfile, note }
 }

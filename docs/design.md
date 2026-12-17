@@ -53,6 +53,17 @@ Use the ink lowercase lettering and cobalt numerals as a single wordmark, or pri
 - Ad cards split the frame: right-side allowlisted listing photo with cover crop, left paper panel with category label, sanitized title clamped to three lines, rotated butter price sticker using the listing price (fixed, negotiable or on request), up to two truthful spec pills, location/date/#id and only truthful status badges. Missing or failed photos use a category-tone poster with the custom 55 sticker and „Нема слика“/“No photo”; never a broken image, raw HTML or seller contact details.
 - Routes: `/og/{locale}/{kind}.png` (including dynamic home/search/compare base cards), `/og/{locale}/search.png?{normalized state}` (`q`, `cat`, `city`, `priceFrom`, `priceTo`, `sort`, validated `f*` filters; presentation-only `view` excluded), `/og/{locale}/compare.png?ids=1,2,3,4`, `/og/{locale}/c/{slug}.png`, `/og/{locale}/b/{slug}.png`, `/og/{locale}/ad/{id}.png`, `/og/{locale}/seller/{id}.png`. Generated cards are edge-cached (dynamic summary cards shorter than static pages, ads 30 min/1 h); render failures serve a prebuilt locale fallback PNG. Cards are public read-only image responses (CORP cross-origin), never API/JSON surfaces or service-worker precache entries. Metadata descriptions/titles/alt text are built from the same live summary as the card; missing/404 metadata falls back safely.
 
+## Selling and account
+
+- Give the seller one primary posting action. Keep account summaries compact so listings and
+  recent activity are visible first. Keep reply and notification errors next to the action.
+- Start a listing with photos and a short note, not a required taxonomy decision. Manual entry
+  and assisted drafting lead to the same category-specific editor. Label suggested values,
+  distinguish photo evidence and surface unresolved required details without inventing defaults.
+- Show the actual buyer-facing presentation: cover image, currency sticker, location, specs and
+  description. Keep a compact preview beside the desktop editor, then show the full listing on
+  review. Publishing is a separate, explicit seller action, never an AI action.
+
 ## Listing details
 
 - The header holds the posting date, location and available map link. The gallery owns the photo count.
