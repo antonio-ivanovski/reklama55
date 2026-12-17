@@ -296,46 +296,86 @@ function schemaCurrency(currency: CurrencyCode): string | null {
   return null
 }
 
-export function adJsonLd(locale: Locale, ad: AdDetail): JsonLdNode {
+// Upstream taxonomy roots for goods. Unknown branches, jobs (no structured
+// employer data), travel and events fall back to a plain listing page.
+const PRODUCT_ROOTS = new Set([
+  1, 189, 396, 558, 580, 637, 753, 776, 856, 919, 959, 987, 1019, 1032, 1063, 1193, 1207, 1235,
+])
+
+function listingType(ad: AdDetail, rootId: number | undefined) {
+  if (
+    rootId === undefined ||
+    /^(?:1|buy|wanted|купувам|купува|барам)$/iu.test(ad.adType?.trim() ?? '')
+  )
+    return 'WebPage'
+  if (rootId === 157) return 'RealEstateListing'
+  if (rootId === 1255) return 'Service'
+  // Instrument rental, kindergartens, business contacts and vehicle buyout.
+  if ([758, 865, 1233, 10150].includes(ad.categoryId ?? 0)) return 'WebPage'
+  return PRODUCT_ROOTS.has(rootId) ? 'Product' : 'WebPage'
+}
+
+function listingBrand(ad: AdDetail): string | undefined {
+  for (const spec of ad.specs) {
+    if (!/^(?:марка|бренд|brand|make)\s*:?$/iu.test(spec.label.trim())) continue
+    const value = spec.value.trim()
+    if (
+      /\p{L}/u.test(value) &&
+      !/^(?:other|unknown|unbranded|n\/a|друго|други|останато|останати|непознато|без бренд)$/iu.test(
+        value,
+      )
+    )
+      return value
+  }
+  return undefined
+}
+
+export function adJsonLd(locale: Locale, ad: AdDetail, rootId: number | undefined): JsonLdNode {
   const url = absoluteUrl(`/${locale}/ad/${ad.id}`)
   const description = toExcerpt(stripHtml(ad.description), 300) ?? ad.title
   const images = ad.images
     .map((image) => image.big)
     .filter((image) => /^https?:\/\//i.test(image))
     .slice(0, 6)
-  const category = (ad.categoryName ?? ad.categoryText ?? '').trim()
-  const node: JsonLdNode = {
+  const type = listingType(ad, rootId)
+  const common = {
     '@context': 'https://schema.org',
-    '@type': 'Product',
-    '@id': `${url}#product`,
     name: ad.title,
     description,
-    sku: String(ad.id),
     url,
+    ...(images.length ? { image: images } : {}),
   }
-  if (images.length > 0) node.image = images
-  if (category) node.category = category
   const currency = schemaCurrency(ad.price.currency)
-  if (ad.price.kind === 'fixed' && ad.price.amount !== null && currency) {
-    const offer: JsonLdNode = {
+  const { amount, kind } = ad.price
+  if (
+    type !== 'Product' ||
+    kind !== 'fixed' ||
+    amount === null ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !currency
+  ) {
+    return { ...common, '@type': type === 'Product' ? 'WebPage' : type, '@id': `${url}#listing` }
+  }
+  const brand = listingBrand(ad)
+  const seller = ad.seller
+  const sellerName = seller?.name.trim()
+  return {
+    ...common,
+    '@type': ad.categoryId === 24 ? ['Product', 'Car'] : 'Product',
+    '@id': `${url}#product`,
+    ...(brand ? { brand: { '@type': 'Brand', name: brand } } : {}),
+    offers: {
       '@type': 'Offer',
       '@id': `${url}#offer`,
-      price: ad.price.amount,
+      price: amount,
       priceCurrency: currency,
-      availability: 'https://schema.org/InStock',
       url,
-    }
-    const seller = ad.seller
-    const sellerName = seller?.name.trim()
-    if (seller && sellerName) {
-      offer.seller = {
-        '@type': seller.isCompany ? 'Organization' : 'Person',
-        name: sellerName,
-      }
-    }
-    node.offers = offer
+      ...(seller && sellerName
+        ? { seller: { '@type': seller.isCompany ? 'Organization' : 'Person', name: sellerName } }
+        : {}),
+    },
   }
-  return node
 }
 
 export function adBreadcrumbJsonLd(locale: Locale, ad: AdDetail): JsonLdNode {

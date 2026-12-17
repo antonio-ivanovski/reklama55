@@ -372,34 +372,61 @@ describe('structured data builders', () => {
   })
 
   test('adJsonLd emits fixed-price Offer with seller and excerpts description', () => {
-    const longAd = makeAd({ description: `<p>${'Long text '.repeat(60)}</p>` })
-    const ld = adJsonLd('mk', longAd)
+    const longAd = makeAd({
+      description: `<p>${'Long text '.repeat(60)}</p>`,
+      specs: [{ propertyId: 31, label: 'Марка:', value: ' BMW ' }],
+    })
+    const ld = adJsonLd('mk', longAd, 1)
     expect(ld).toMatchObject({
       '@context': 'https://schema.org',
-      '@type': 'Product',
+      '@type': ['Product', 'Car'],
       '@id': `${SITE_URL}/mk/ad/42#product`,
       name: 'BMW 320d',
-      sku: '42',
+      brand: { '@type': 'Brand', name: 'BMW' },
       url: `${SITE_URL}/mk/ad/42`,
-      category: 'Cars',
       image: ['https://cdn.example/1.jpg'],
       offers: {
         '@type': 'Offer',
         '@id': `${SITE_URL}/mk/ad/42#offer`,
         price: 4500,
         priceCurrency: 'EUR',
-        availability: 'https://schema.org/InStock',
         url: `${SITE_URL}/mk/ad/42`,
         seller: { '@type': 'Organization', name: 'Auto Dealer' },
       },
     })
+    expect(ld).not.toHaveProperty('category')
+    expect(ld).not.toHaveProperty('sku')
+    expect(ld.offers).not.toHaveProperty('shippingDetails')
+    expect(ld.offers).not.toHaveProperty('hasMerchantReturnPolicy')
     const description = String(ld.description)
     expect(description).not.toContain('<')
     expect(description.length).toBeLessThanOrEqual(301)
     expect(description.endsWith('…')).toBe(true)
     expect(
-      adJsonLd('mk', makeAd({ seller: { ...seller, isCompany: false, name: 'Ana' } })),
+      adJsonLd('mk', makeAd({ seller: { ...seller, isCompany: false, name: 'Ana' } }), 1),
     ).toMatchObject({ offers: { seller: { '@type': 'Person', name: 'Ana' } } })
+  })
+
+  test('adJsonLd uses the taxonomy root and never infers brands from titles or placeholders', () => {
+    const phone = makeAd({
+      categoryId: 559,
+      title: 'Apple iPhone',
+      specs: [{ propertyId: null, label: 'Brand', value: 'Other' }],
+    })
+    const product = adJsonLd('en', phone, 558)
+    expect(product['@type']).toBe('Product')
+    expect(product.brand).toBeUndefined()
+    expect(adJsonLd('en', { ...phone, adType: 'buy' }, 558)['@type']).toBe('WebPage')
+    for (const [root, leaf, type] of [
+      [157, 159, 'RealEstateListing'],
+      [1255, 1303, 'Service'],
+      [1256, 1301, 'WebPage'],
+      [undefined, null, 'WebPage'],
+    ] as const) {
+      const listing = adJsonLd('mk', makeAd({ categoryId: leaf }), root)
+      expect(listing['@type']).toBe(type)
+      expect(listing.offers).toBeUndefined()
+    }
   })
 
   test('adJsonLd omits offers for negotiable or unknown-currency prices and caps images', () => {
@@ -410,7 +437,9 @@ describe('structured data builders', () => {
         images: [],
         imageUrl: null,
       }),
+      1,
     )
+    expect(negotiable['@type']).toBe('WebPage')
     expect(negotiable.offers).toBeUndefined()
     expect(negotiable.image).toBeUndefined()
 
@@ -423,7 +452,9 @@ describe('structured data builders', () => {
           big: `https://cdn.example/${index}.jpg`,
         })),
       }),
+      1,
     )
+    expect(unknownCurrency['@type']).toBe('WebPage')
     expect(unknownCurrency.offers).toBeUndefined()
     expect(unknownCurrency.image).toEqual(
       Array.from({ length: 6 }, (_, index) => `https://cdn.example/${index}.jpg`),

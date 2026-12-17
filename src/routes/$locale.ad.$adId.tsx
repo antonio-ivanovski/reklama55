@@ -63,7 +63,9 @@ function AdRoute() {
   if (!ad) return null
   return (
     <>
-      <JsonLd data={[adJsonLd(locale, ad), adBreadcrumbJsonLd(locale, ad)]} />
+      <JsonLd
+        data={[adJsonLd(locale, ad, data.categoryPath[0]?.id), adBreadcrumbJsonLd(locale, ad)]}
+      />
       <AdPage locale={locale} ad={ad} categoryPath={data.categoryPath} />
     </>
   )
