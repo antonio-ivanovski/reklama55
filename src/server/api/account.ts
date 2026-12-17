@@ -17,6 +17,7 @@ import {
   ACCOUNT_PASSWORD_MIN,
   isValidAccountEmail,
 } from '#/lib/account'
+import { AD_DRAFT_PHOTOS_MAX, AD_DRAFT_PHOTO_MAX_BYTES } from '#/lib/ad-drafting'
 import { AD_IMAGE_NAME_PATTERN, type AdEditRecord, type AdFormSchema } from '#/lib/ad-form'
 import { ALERT_LABEL_MAX } from '#/lib/notifications'
 import {
@@ -27,6 +28,7 @@ import {
 } from '#/server/account-crypto.server'
 import { readBoundedBytes, readBoundedText } from '#/server/request-body.server'
 import {
+  checkAgentRateLimit,
   checkAuthRateLimit,
   checkRateLimit,
   getClientIp,
@@ -70,6 +72,7 @@ import {
   updateUserProfile,
   uploadAdImage,
 } from '#/server/services/account.server'
+import { generateAdDraft, parseAdDraftFormData } from '#/server/services/ad-drafting.server'
 import {
   getAlertState,
   markAlertsRead,
@@ -86,6 +89,7 @@ export type AccountAppEnv = {
 
 const MAX_JSON_BODY_BYTES = 32 * 1024
 const MAX_UPLOAD_REQUEST_BYTES = 7 * 1024 * 1024
+const MAX_DRAFT_REQUEST_BYTES = AD_DRAFT_PHOTOS_MAX * AD_DRAFT_PHOTO_MAX_BYTES + 64 * 1024
 
 const positiveInt = z.number().int().positive()
 
@@ -283,6 +287,10 @@ const ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
   ALERT_LIMIT_REACHED: 'You have reached the alert limit for this type.',
   ALERT_NOT_FOUND: 'The alert was not found.',
   UPLOAD_FAILED: 'The image could not be uploaded.',
+  REQUEST_TOO_LARGE: 'The request is too large.',
+  AGENT_DISABLED: 'The assistant is disabled right now.',
+  AGENT_NOT_CONFIGURED: 'The assistant is not configured.',
+  AGENT_UNAVAILABLE: 'The assistant is temporarily unavailable. Try again.',
 }
 
 async function parseJsonBody<T>(c: Context<AccountAppEnv>, schema: z.ZodType<T>): Promise<T> {
@@ -432,6 +440,8 @@ async function requireAccountSession(c: Context<AccountAppEnv>): Promise<Account
 }
 
 function rateLimitBucketForMutation(path: string): AuthRateLimitScope {
+  if (path === '/uploads') return 'upload'
+  if (path === '/ads/draft') return 'draft'
   if (path === '/login') return 'login'
   if (path === '/register') return 'register'
   if (path === '/forgot-password' || path === '/resend-verification' || path === '/password') {
@@ -799,6 +809,59 @@ accountApp.delete(
     if (adId == null) throw new AccountServiceError('VALIDATION_ERROR', 400, false)
     await deleteAd(session.token, adId)
     return jsonResponse({ ok: true, adId }, 200)
+  }),
+)
+
+accountApp.post(
+  '/ads/draft',
+  accountHandler(async (c) => {
+    await requireAccountSession(c)
+    const requestId = getRequestId(c.req.raw)
+    const rate = await checkAgentRateLimit(c.env, getClientIp(c.req.raw), 'draft', requestId)
+    if (!rate.allowed) {
+      if (rate.unavailable) {
+        throw new AccountServiceError('AGENT_UNAVAILABLE', 503, true)
+      }
+      return rateLimitExceededResponse(rate.retryAfterSeconds ?? RATE_LIMIT_WINDOW_SECONDS)
+    }
+    if (c.env.AGENT_ENABLED === 'false' || c.env.AGENT_ENABLED === '0') {
+      throw new AccountServiceError('AGENT_DISABLED', 503, true)
+    }
+    const apiKey = c.env.OPENCODE_API_KEY?.trim()
+    if (!apiKey) {
+      throw new AccountServiceError('AGENT_NOT_CONFIGURED', 503, true)
+    }
+    const contentType = c.req.header('content-type') ?? ''
+    if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
+      throw new AccountServiceError('VALIDATION_ERROR', 400, false)
+    }
+    let bodyBytes: Uint8Array | null
+    try {
+      bodyBytes = await readBoundedBytes(c.req.raw, MAX_DRAFT_REQUEST_BYTES)
+    } catch {
+      throw new AccountServiceError('VALIDATION_ERROR', 400, false)
+    }
+    if (bodyBytes === null) {
+      throw new AccountServiceError('REQUEST_TOO_LARGE', 413, false)
+    }
+    let form: FormData
+    try {
+      form = await new Response(bodyBytes as unknown as BodyInit, {
+        headers: { 'content-type': contentType },
+      }).formData()
+    } catch {
+      throw new AccountServiceError('VALIDATION_ERROR', 400, false)
+    }
+    const input = await parseAdDraftFormData(form)
+    const suggestion = await generateAdDraft({
+      locale: input.locale,
+      note: input.note,
+      photos: input.photos,
+      apiKey,
+      abortSignal: c.req.raw.signal,
+      requestId,
+    })
+    return jsonResponse(suggestion, 200)
   }),
 )
 

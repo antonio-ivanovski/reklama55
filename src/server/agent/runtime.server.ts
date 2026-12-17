@@ -10,7 +10,7 @@ export const AGENT_REASONING = 'low' as const
 export const AGENT_MAX_TOOL_STEPS = 8
 const AGENT_USER_AGENT = 'reklama55-agent/1.0'
 
-export type AgentRuntimeMode = 'interactive' | 'delegated'
+export type AgentRuntimeMode = 'interactive' | 'delegated' | 'draft'
 
 export interface AgentRuntimeTimeout {
   totalMs: number
@@ -68,6 +68,24 @@ export const AGENT_RUNTIME_POLICIES: Readonly<Record<AgentRuntimeMode, AgentRunt
       firstChunkMs: 15_000,
       chunkMs: 10_000,
       toolMs: 15_000,
+    },
+  },
+  draft: {
+    mode: 'draft',
+    readOnly: true,
+    model: AGENT_MODEL,
+    reasoning: AGENT_REASONING,
+    maxSteps: 1,
+    maxServerToolCalls: 0,
+    maxOutputTokens: 2_400,
+    toolCallConcurrency: 1,
+    maxRetries: 1,
+    timeout: {
+      totalMs: 30_000,
+      stepMs: 30_000,
+      firstChunkMs: 20_000,
+      chunkMs: 15_000,
+      toolMs: 1_000,
     },
   },
 }

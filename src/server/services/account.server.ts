@@ -74,6 +74,10 @@ export type AccountServiceErrorCode =
   | 'ALERT_LIMIT_REACHED'
   | 'ALERT_NOT_FOUND'
   | 'UPLOAD_FAILED'
+  | 'REQUEST_TOO_LARGE'
+  | 'AGENT_DISABLED'
+  | 'AGENT_NOT_CONFIGURED'
+  | 'AGENT_UNAVAILABLE'
 
 export class AccountServiceError extends Error {
   readonly code: AccountServiceErrorCode

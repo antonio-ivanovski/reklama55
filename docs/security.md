@@ -163,7 +163,7 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
   `X-Content-Type-Options: nosniff`.
 - **Rate limiting:** authenticated/write routes use the dedicated `AUTH_RATE_LIMITER` binding
   (12 requests / 60 s per IP per scope key): scopes `login`, `register`, `password`
-  (forgot/resend/change), and `write` (everything else). Account `GET` routes use the public
+  (forgot/resend/change), `upload`, `draft`, and `write` (other mutations). Account `GET` routes use the public
   `RATE_LIMITER` binding under the `account` bucket (120/60 s). `AUTH_RATE_LIMITER` binding errors
   fail closed (503 `ACCOUNTS_UNAVAILABLE`) rather than allowing unlimited sign-in attempts; a
   missing binding in local dev/tests allows requests. Logout is exempt from the auth limiter so
@@ -178,9 +178,18 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
   saved searches (`/favorites`, `/favorites/:adId`, `/saved-searches`, `/saved-searches/:id`),
   messages (`/messages`, `/messages/reply`, `/messages/:conversationId/read`, DELETE
   `/messages/:conversationId`), my ads and posting (`/ads`, `/ads/form?catId=`, `/ads/:id/edit`,
-  POST `/ads`, PUT `/ads/:id`, DELETE `/ads/:id`, POST `/uploads`). The client uses `/post` and
+  POST `/ads`, PUT `/ads/:id`, DELETE `/ads/:id`, POST `/uploads`, POST `/ads/draft`). The client uses `/post` and
   `/post/$adId` for the posting wizard; edit mode locks the title because Reklama5 keeps the
   original title after posting.
+- **Assisted drafting** is a private, authenticated multipart request, not a chat, MCP or WebMCP
+  tool. The same-origin and CSRF guards apply; `AGENT_RATE_LIMITER` has a separate `draft` scope.
+  The request cap is 1,600 KiB including framing, with a note of at most 2,000 characters and up
+  to three metadata-free JPEGs of at most 512 KiB each. The client creates these copies locally;
+  photo selection starts enabled but no model call happens until the seller requests a draft.
+  Explain the transfer to OpenCode Go before submission. Do not persist AI thumbnails, send
+  account credentials to the model, log prompts or completions, or grant the model write tools.
+  Treat photo text and model output as untrusted. Validate suggestions against the taxonomy and
+  live form, and revalidate the seller's edited values independently on publish.
 - **Local saved sync:** first sign-in links the device and merges guest favorites/saved searches
   with the account (canonical query dedupe); afterwards automatic background resync mirrors the
   account (active on authenticated page open, route changes, focus/visibility, reconnect and
@@ -262,7 +271,7 @@ Public API surfaces and account routes use Cloudflare Workers Rate Limiting conf
   buckets use separate keys, so each IP gets independent limits.
 - **Account GET routes:** bucket `account`, 120 requests / 60 s per IP.
 - **Auth/write routes:** dedicated `AUTH_RATE_LIMITER`, 12 requests / 60 s per IP per scope key
-  (`login`, `register`, `password`, `write`), with fail-closed binding errors on auth/write
+  (`login`, `register`, `password`, `upload`, `draft`, `write`), with fail-closed binding errors on auth/write
   mutations. Logout is exempt but CSRF-checked.
 - **AI assistant chat:** dedicated `AGENT_RATE_LIMITER`, 20 requests / 60 s per IP, fail-closed on
   binding errors so a limiter outage cannot become uncapped model spending. Public `/og/*` PNG

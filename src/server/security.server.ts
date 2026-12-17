@@ -51,8 +51,8 @@ export function getRequestId(request?: Request): string {
 }
 
 export type RateLimitBucket = 'api' | 'mcp' | 'account' | 'og'
-export type AuthRateLimitScope = 'login' | 'register' | 'password' | 'write'
-export type AgentRateLimitScope = 'chat' | 'delegation'
+export type AuthRateLimitScope = 'login' | 'register' | 'password' | 'upload' | 'draft' | 'write'
+export type AgentRateLimitScope = 'chat' | 'delegation' | 'draft'
 
 export interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>

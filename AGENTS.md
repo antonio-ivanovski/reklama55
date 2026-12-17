@@ -110,7 +110,7 @@ crawl the catalog, poll private accounts, or build a price history.
   limiting uses `RATE_LIMITER` (120/60s per IP, buckets `api`/`mcp`/`account`, plus `og` for
   cache-miss data-backed OG cards; fail-open without binding); auth/write mutations use
   `AUTH_RATE_LIMITER` (12/60s per IP per scope
-  `login`/`register`/`password`/`write`, fail-closed on binding errors; logout exempt from limiter
+  `login`/`register`/`password`/`upload`/`draft`/`write`, fail-closed on binding errors; logout exempt from limiter
   but CSRF-checked). The AI chat endpoint uses `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed on
   binding errors) and `OPENCODE_API_KEY` (server-only env secret; OpenCode Go provider with session
   routing). Rerun `bun run cf-typegen` after `wrangler.jsonc` binding changes; apply D1
