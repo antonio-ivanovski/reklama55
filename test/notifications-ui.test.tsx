@@ -851,16 +851,16 @@ describe('AccountNotificationsPanel', () => {
     await screen.findByRole('heading', { name: 'Известувања' })
     const emailSwitch = screen.getByRole('switch', { name: 'Известувања по е-пошта' })
     const inAppSwitch = screen.getByRole('switch', { name: 'Во апликацијата' })
-    const immediateSwitch = screen.getByRole('switch', { name: 'Веднаш известување' })
+    expect(screen.getByText(/Од 09:00 до 22:00 по скопско време/)).toBeTruthy()
     expect(emailSwitch.getAttribute('aria-checked')).toBe('true')
     expect(inAppSwitch.getAttribute('aria-checked')).toBe('true')
-    expect(immediateSwitch.getAttribute('aria-checked')).toBe('false')
+    expect(screen.queryByRole('switch', { name: 'Веднаш известување' })).toBeNull()
 
-    await user.click(immediateSwitch)
-    await waitFor(() => expect(immediateSwitch.getAttribute('aria-checked')).toBe('true'))
+    await user.click(emailSwitch)
+    await waitFor(() => expect(emailSwitch.getAttribute('aria-checked')).toBe('false'))
     expect(JSON.parse(backend.postCalls()[0]?.body ?? '{}')).toEqual({
       action: 'preferences',
-      preferences: { emailEnabled: true, inAppEnabled: true, immediate: true },
+      preferences: { emailEnabled: false, inAppEnabled: true, immediate: false },
       locale: 'mk',
     })
 

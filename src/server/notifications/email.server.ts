@@ -28,10 +28,6 @@ const DELIVERY_LEASE_MS = 10 * 60 * 1000
 const RETRY_BASE_MS = 5 * 60 * 1000
 const RETRY_MAX_MS = 6 * 60 * 60 * 1000
 const STATE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
-const DIGEST_HOUR_LOCAL = 9
-
-const PRICE_ALERT_TYPES = new Set<string>(['drop', 'rise', 'target', 'budget', 'added'])
-const IMMEDIATE_PRICE_TYPES = "('drop', 'rise', 'target', 'budget', 'added')"
 
 const PERMANENT_SUPPRESSION_CODES = new Set<string>(['E_RECIPIENT_SUPPRESSED'])
 
@@ -106,7 +102,6 @@ interface DueEventRow {
   user_locale: string | null
   user_email_enabled: number | null
   user_in_app_enabled: number | null
-  user_immediate: number | null
   sub_id: string | null
   sub_kind: string | null
   sub_target: string | null
@@ -117,81 +112,18 @@ interface DueEventRow {
 interface UserGroup {
   userId: number
   encryptedEmail: string
-  immediate: boolean
   rows: DueEventRow[]
 }
 
-interface LocalParts {
-  dateKey: string
-  hour: number
-  minute: number
-  second: number
-  year: number
-  month: number
-  day: number
-}
-
-interface SkopjeClock extends LocalParts {
-  morningAt: number
-  digestOpen: boolean
-}
-
-const skopjePartsFormatter = new Intl.DateTimeFormat('en-GB', {
+const skopjeHour = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Skopje',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
   hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
   hourCycle: 'h23',
 })
 
-function skopjeLocalParts(now: number): LocalParts {
-  const parts = skopjePartsFormatter.formatToParts(new Date(now))
-  const read = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? ''
-  let hour = Number(read('hour'))
-  if (hour === 24) hour = 0
-  const year = Number(read('year')) || 1970
-  const month = Number(read('month')) || 1
-  const day = Number(read('day')) || 1
-  return {
-    dateKey: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-    hour: Number.isFinite(hour) ? hour : 0,
-    minute: Number(read('minute')) || 0,
-    second: Number(read('second')) || 0,
-    year,
-    month,
-    day,
-  }
-}
-
-function timeZoneOffsetMs(instant: number): number {
-  const parts = skopjeLocalParts(instant)
-  const asUtc = Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    parts.second,
-  )
-  return asUtc - Math.floor(instant / 1000) * 1000
-}
-
-/** Returns local date info plus today's 09:00 Europe/Skopje cutoff in epoch ms. */
-function skopjeClock(now: number): SkopjeClock {
-  const parts = skopjeLocalParts(now)
-  const wall = Date.UTC(parts.year, parts.month - 1, parts.day, DIGEST_HOUR_LOCAL, 0, 0)
-  let morningAt = wall - timeZoneOffsetMs(wall)
-  // Refine once for DST transition days.
-  morningAt = wall - timeZoneOffsetMs(morningAt)
-  return {
-    ...parts,
-    morningAt,
-    digestOpen: now >= morningAt,
-  }
+function deliveryOpen(now: number): boolean {
+  const hour = Number(skopjeHour.format(now))
+  return hour >= 9 && hour < 22
 }
 
 function hasUnsafeEmailChar(value: string): boolean {
@@ -295,10 +227,6 @@ async function failEventRow(db: D1Database, id: string, now: number): Promise<vo
     .run()
 }
 
-async function releaseDigestClaim(db: D1Database, key: string): Promise<void> {
-  await db.prepare('DELETE FROM alert_email_state WHERE key = ?').bind(key).run()
-}
-
 async function markClaimedSent(db: D1Database, ids: string[]): Promise<void> {
   await Promise.all(
     ids.map((id) =>
@@ -364,27 +292,13 @@ async function deliverUserRows(input: {
   email: string
   encryptedEmail: string
   addressHash: string
-  rows: DueEventRow[]
-  kind: 'digest' | 'immediate'
+  clock: () => number
 }): Promise<void> {
-  const { env, db, config, now, group, email, encryptedEmail, addressHash, rows, kind } = input
-  if (rows.length === 0) return
-
-  let digestKey: string | null = null
-  if (kind === 'digest') {
-    const clock = skopjeClock(now)
-    if (!clock.digestOpen) return
-    digestKey = `digest:${group.userId}:${clock.dateKey}`
-    const claim = await db
-      .prepare('INSERT OR IGNORE INTO alert_email_state (key, value, updated_at) VALUES (?, ?, ?)')
-      .bind(digestKey, clock.dateKey, now)
-      .run()
-    if (asChanges(claim) < 1) return
-  }
+  const { env, db, config, now, group, email, encryptedEmail, addressHash, clock } = input
 
   const claimed: Array<{ row: DueEventRow; attempts: number }> = []
   const leaseUntil = now + DELIVERY_LEASE_MS
-  for (const row of rows) {
+  for (const row of group.rows) {
     if (claimed.length >= MAX_EVENTS_PER_EMAIL) break
     const update = await db
       .prepare(
@@ -418,11 +332,9 @@ async function deliverUserRows(input: {
     }
   }
 
-  if (claimed.length === 0) {
-    if (digestKey) await releaseDigestClaim(db, digestKey)
-    return
-  }
+  if (claimed.length === 0) return
 
+  const kind = claimed.some(({ row }) => !deliveryOpen(row.created_at)) ? 'digest' : 'immediate'
   const claimedIds = claimed.map((item) => item.row.id)
   const locale = resolveLocale(claimed[0]?.row.user_locale)
   const subscriptions: Record<string, AlertTemplateSubscription> = {}
@@ -467,6 +379,18 @@ async function deliverUserRows(input: {
     'Content-Language': locale === 'mk' ? 'mk' : 'en',
     'List-Unsubscribe': `<${links.all}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  }
+
+  // A slow run can cross 22:00 after claiming. Restore the unused attempt.
+  if (!deliveryOpen(clock())) {
+    await db
+      .prepare(
+        `UPDATE alert_events SET email_status = 'pending', attempts = attempts - 1, retry_at = ?
+       WHERE email_status = 'sending' AND retry_at = ? AND id IN (${claimedIds.map(() => '?').join(',')})`,
+      )
+      .bind(now, leaseUntil, ...claimedIds)
+      .run()
+    return
   }
 
   let sendError: unknown = null
@@ -568,12 +492,13 @@ async function deliverUserRows(input: {
         .run()
     }
   }
-  if (digestKey) await releaseDigestClaim(db, digestKey)
   console.error(JSON.stringify(logBase))
 }
 
-export async function deliverAlerts(env: Env, now: number): Promise<void> {
+export async function deliverAlerts(env: Env, clock: () => number = Date.now): Promise<void> {
   try {
+    const now = clock()
+    if (!deliveryOpen(now)) return
     const db = env.DB
     if (!db) return
     const config = parseEmailConfig(env)
@@ -588,7 +513,6 @@ export async function deliverAlerts(env: Env, now: number): Promise<void> {
       // Opportunistic state cleanup must never block delivery.
     }
 
-    const clock = skopjeClock(now)
     try {
       await db
         .prepare(
@@ -622,7 +546,6 @@ export async function deliverAlerts(env: Env, now: number): Promise<void> {
                 u.email AS user_email, u.locale AS user_locale,
                 u.email_enabled AS user_email_enabled,
                 u.in_app_enabled AS user_in_app_enabled,
-                u.immediate AS user_immediate,
                 s.id AS sub_id, s.kind AS sub_kind, s.target AS sub_target,
                 s.label AS sub_label, s.email_enabled AS sub_email_enabled
          FROM alert_events e
@@ -631,29 +554,10 @@ export async function deliverAlerts(env: Env, now: number): Promise<void> {
          WHERE (e.email_status = 'pending' OR e.email_status = 'sending')
            AND e.retry_at <= ?
            AND e.attempts < ?
-           AND (
-             (u.immediate = 1 AND e.type IN ${IMMEDIATE_PRICE_TYPES})
-             OR (
-               ? = 1
-               AND e.created_at <= ?
-               AND NOT EXISTS (
-                 SELECT 1 FROM alert_email_state st
-                 WHERE st.key = ? || e.user_id || ?
-               )
-             )
-           )
          ORDER BY e.created_at ASC, e.id ASC
          LIMIT ?`,
       )
-      .bind(
-        now,
-        MAX_DELIVERY_ATTEMPTS,
-        clock.digestOpen ? 1 : 0,
-        clock.morningAt,
-        'digest:',
-        `:${clock.dateKey}`,
-        MAX_EVENTS_PER_RUN,
-      )
+      .bind(now, MAX_DELIVERY_ATTEMPTS, MAX_EVENTS_PER_RUN)
       .all<DueEventRow>()
 
     const rows = due.results ?? []
@@ -675,7 +579,6 @@ export async function deliverAlerts(env: Env, now: number): Promise<void> {
         group = {
           userId: row.user_id,
           encryptedEmail: row.user_email,
-          immediate: Number(row.user_immediate) === 1,
           rows: [],
         }
         groups.set(row.user_id, group)
@@ -684,6 +587,7 @@ export async function deliverAlerts(env: Env, now: number): Promise<void> {
     }
 
     for (const group of groups.values()) {
+      if (!deliveryOpen(clock())) break
       try {
         const email = await decryptRecipient(env, group.encryptedEmail)
         if (!email || !isValidEmail(email)) {
@@ -718,41 +622,17 @@ export async function deliverAlerts(env: Env, now: number): Promise<void> {
           continue
         }
 
-        const immediateRows: DueEventRow[] = []
-        const dailyRows: DueEventRow[] = []
-        for (const row of group.rows) {
-          if (group.immediate && PRICE_ALERT_TYPES.has(row.type)) immediateRows.push(row)
-          else dailyRows.push(row)
-        }
-
-        if (immediateRows.length > 0) {
-          await deliverUserRows({
-            env,
-            db,
-            config,
-            now,
-            group,
-            email,
-            encryptedEmail: group.encryptedEmail,
-            addressHash,
-            rows: immediateRows,
-            kind: 'immediate',
-          })
-        }
-        if (dailyRows.length > 0) {
-          await deliverUserRows({
-            env,
-            db,
-            config,
-            now,
-            group,
-            email,
-            encryptedEmail: group.encryptedEmail,
-            addressHash,
-            rows: dailyRows,
-            kind: 'digest',
-          })
-        }
+        await deliverUserRows({
+          env,
+          db,
+          config,
+          now,
+          group,
+          email,
+          encryptedEmail: group.encryptedEmail,
+          addressHash,
+          clock,
+        })
       } catch (error) {
         console.error(
           JSON.stringify({

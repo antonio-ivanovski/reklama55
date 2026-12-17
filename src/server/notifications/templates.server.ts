@@ -144,18 +144,16 @@ interface TemplateCopy {
 
 const COPY: Record<Locale, TemplateCopy> = {
   mk: {
-    brandEyebrowDigest: 'Дневен преглед',
-    brandEyebrowImmediate: 'Известување за цена',
+    brandEyebrowDigest: 'Преглед на известувања',
+    brandEyebrowImmediate: 'Известување',
     digestSubject: (count) =>
       count === 1 ? '1 ново известување · reklama55' : `${count} нови известувања · reklama55`,
     digestHeading: (count) =>
       count === 1 ? 'Имате 1 ново известување' : `Имате ${count} нови известувања`,
     digestIntro: 'Од огласите што ги следите и вашите зачувани пребарувања.',
     immediateMultiSubject: (count) =>
-      count === 1
-        ? '1 известување за цена · reklama55'
-        : `${count} известувања за цена · reklama55`,
-    immediateIntro: 'Забележана е промена на цена за оглас што го следите.',
+      count === 1 ? '1 известување · reklama55' : `${count} известувања · reklama55`,
+    immediateIntro: 'Новости од огласите што ги следите и вашите зачувани пребарувања.',
     typeLabels: {
       drop: 'Пад на цена',
       rise: 'Раст на цена',
@@ -186,22 +184,20 @@ const COPY: Record<Locale, TemplateCopy> = {
         preview ? `: ${preview}` : ''
       }`,
     preheaderImmediate: (count, preview) =>
-      `${count === 1 ? 'Известување за цена' : `${count} известувања за цена`}${
-        preview ? `: ${preview}` : ''
-      }`,
+      `${count === 1 ? 'Известување' : `${count} известувања`}${preview ? `: ${preview}` : ''}`,
     textFooterReason: 'Ова известување го добивате затоа што се пријавивте за известувања.',
   },
   en: {
-    brandEyebrowDigest: 'Daily digest',
-    brandEyebrowImmediate: 'Price alert',
+    brandEyebrowDigest: 'Alert summary',
+    brandEyebrowImmediate: 'Listing alert',
     digestSubject: (count) =>
       count === 1 ? '1 new alert · reklama55' : `${count} new alerts · reklama55`,
     digestHeading: (count) =>
       count === 1 ? 'You have 1 new alert' : `You have ${count} new alerts`,
     digestIntro: 'From the listings you watch and your saved searches.',
     immediateMultiSubject: (count) =>
-      count === 1 ? '1 price alert · reklama55' : `${count} price alerts · reklama55`,
-    immediateIntro: 'A price changed on a listing you are watching.',
+      count === 1 ? '1 alert · reklama55' : `${count} alerts · reklama55`,
+    immediateIntro: 'Updates from your watched listings and saved searches.',
     typeLabels: {
       drop: 'Price drop',
       rise: 'Price rise',
@@ -230,7 +226,7 @@ const COPY: Record<Locale, TemplateCopy> = {
     preheaderDigest: (count, preview) =>
       `${count === 1 ? '1 new alert' : `${count} new alerts`}${preview ? `: ${preview}` : ''}`,
     preheaderImmediate: (count, preview) =>
-      `${count === 1 ? 'Price alert' : `${count} price alerts`}${preview ? `: ${preview}` : ''}`,
+      `${count === 1 ? 'Listing alert' : `${count} alerts`}${preview ? `: ${preview}` : ''}`,
     textFooterReason: "You're receiving this because you opted into alerts.",
   },
 }

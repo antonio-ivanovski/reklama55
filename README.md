@@ -198,15 +198,16 @@ busy searches can miss listings. A deleted saved search and its alert are indepe
 remove the alert in Notifications to stop monitoring.
 
 1. Apply the D1 migrations (`bun run db:migrate:local` for development). The Worker runs every
-   five minutes, checking due searches about every 15 minutes and watched ads every 30 minutes,
-   subject to request budgets and backoff. In-app delivery works without a sending domain.
+   five minutes, checking due saved searches and watched ads on each run, subject to request
+   budgets and backoff. In-app alerts are available around the clock without a sending domain.
 2. For live email, onboard a domain in [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/get-started/send-emails/).
    Set Worker secrets `ALERT_FROM` (sender on that domain) and `ALERT_SITE_URL` (the public HTTPS
    origin of the app, which can be a `workers.dev` URL). Leave both unset to disable sending.
    Workers Paid is required for recipients outside your Cloudflare verified destinations.
-3. Only a verified account address is eligible. The daily digest uses a 09:00 Europe/Skopje
-   cutoff; immediate price emails are optional. Each digest includes up to 20 events; overflow
-   waits for the next digest. Email opt-outs do not change in-app preferences.
+3. Only a verified account address is eligible. Email alerts and retries run from 09:00 until
+   22:00 (Europe/Skopje). Overnight alerts are grouped starting at 09:00. Each recipient gets
+   up to 20 events per email; overflow waits for the next eligible run. Email opt-outs do not
+   change in-app preferences.
 
 Run `bun test/alert-email-preview.ts` and open `test/alert-email-previews/index.html` for offline
 Macedonian and English examples. The fixtures use synthetic listings and never send mail.

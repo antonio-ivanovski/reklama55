@@ -17,6 +17,7 @@ export type AlertType = 'drop' | 'rise' | 'target' | 'added' | 'new' | 'budget'
 export interface AlertPreferences {
   emailEnabled: boolean
   inAppEnabled: boolean
+  /** Legacy account field; delivery now follows the same hours for all alerts. */
   immediate: boolean
 }
 

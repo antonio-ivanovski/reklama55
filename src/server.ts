@@ -47,7 +47,7 @@ export default {
     } catch (error) {
       console.error(formatMonitorFailureLog(now, error))
     }
-    await deliverAlerts(env, now)
+    await deliverAlerts(env)
   },
   async fetch(request, env, ctx) {
     const startedAt = performance.now()

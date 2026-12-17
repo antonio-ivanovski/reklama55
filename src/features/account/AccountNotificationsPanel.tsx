@@ -606,8 +606,8 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
         </h3>
         <p className="text-muted mt-1 max-w-[65ch] text-xs leading-relaxed font-semibold">
           {mk
-            ? 'Стандардно добиваш еден дневен преглед во 09:00 по скопско време (Europe/Skopje). Веднаш известување е опционално за промени на цена.'
-            : 'By default you get one daily digest at 09:00 Skopje time (Europe/Skopje). Immediate alerts are optional for price changes.'}
+            ? 'Од 09:00 до 22:00 по скопско време испраќаме е-пошта штом забележиме промена. Ноќните известувања ги испраќаме заедно од 09:00.'
+            : 'From 09:00 to 22:00 Skopje time, we email you as soon as we detect a change. We group overnight alerts and send them starting at 09:00.'}
         </p>
         {preferenceError && (
           <FormBanner tone="error" className="mt-3">
@@ -619,14 +619,14 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
             {preferenceNotice}
           </FormBanner>
         )}
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <PreferenceRow
             label={mk ? 'Известувања по е-пошта' : 'Email alerts'}
             description={
               state.emailAvailable
                 ? mk
-                  ? 'Дневниот преглед или веднаш известување на е-поштата на сметката.'
-                  : 'Digest or immediate alerts to the email on your account.'
+                  ? 'Добивај известувања на е-поштата на сметката.'
+                  : 'Send alerts to the email address on your account.'
                 : mk
                   ? 'Е-поштата не е достапна за оваа сметка. Известувањата остануваат во апликацијата.'
                   : 'Email is not available for this account. Alerts stay in the app.'
@@ -648,8 +648,8 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
             label={mk ? 'Во апликацијата' : 'In-app alerts'}
             description={
               mk
-                ? 'Прикажи ги известувањата во центарот за известувања во сметката.'
-                : 'Show alerts in the account notification center.'
+                ? 'Прикажи ги известувањата во сметката и дење и ноќе.'
+                : 'Show alerts in your account at any time, including overnight.'
             }
             checked={state.preferences.inAppEnabled}
             disabled={updatePreferences.isPending && pendingPreference !== 'inAppEnabled'}
@@ -658,23 +658,6 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
               void savePreferences('inAppEnabled', {
                 ...state.preferences,
                 inAppEnabled: !state.preferences.inAppEnabled,
-              })
-            }}
-          />
-          <PreferenceRow
-            label={mk ? 'Веднаш известување' : 'Immediate alerts'}
-            description={
-              mk
-                ? 'Испрати промена на цена веднаш штом ќе се случи, наместо во дневниот преглед.'
-                : 'Send price changes as soon as they happen instead of waiting for the daily digest.'
-            }
-            checked={state.preferences.immediate}
-            disabled={updatePreferences.isPending && pendingPreference !== 'immediate'}
-            pending={pendingPreference === 'immediate'}
-            onChange={() => {
-              void savePreferences('immediate', {
-                ...state.preferences,
-                immediate: !state.preferences.immediate,
               })
             }}
           />

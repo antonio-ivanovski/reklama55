@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { apiApp } from '#/server/api/app'
 import {
-  deliverAlerts,
+  deliverAlerts as runDelivery,
   hashRecipientAddress,
   MAX_DELIVERY_ATTEMPTS,
 } from '#/server/notifications/email.server'
@@ -37,6 +37,10 @@ const BEFORE_DIGEST = Date.UTC(2026, 11, 16, 7, 55, 0)
 const NEXT_DAY_DIGEST = Date.UTC(2026, 11, 17, 8, 0, 0)
 const FIVE_MINUTES = 5 * 60 * 1000
 
+function deliverAlerts(env: Env, now: number) {
+  return runDelivery(env, () => now)
+}
+
 function extractUnsubscribeTokens(text: string): string[] {
   const matches = text.match(
     /https:\/\/reklama55\.test\/api\/notifications\/unsubscribe\?token=([A-Za-z0-9._~-]+)/g,
@@ -49,7 +53,7 @@ function extractUnsubscribeTokens(text: string): string[] {
   return [...tokens]
 }
 
-describe('deliverAlerts configuration and daily digest', () => {
+describe('deliverAlerts configuration and quiet hours', () => {
   test('is a no-op dry run when sender, site URL or email binding is absent', async () => {
     const { db } = freshDb()
     const { env: seedEnv } = createAlertEnv(db)
@@ -75,7 +79,7 @@ describe('deliverAlerts configuration and daily digest', () => {
     expect(event?.attempts).toBe(0)
   })
 
-  test('waits for 09:00 Skopje, sends once per user per day and includes unsubscribe links', async () => {
+  test('waits for 09:00 Skopje, includes unsubscribe links and sends later updates the same day', async () => {
     const { db } = freshDb()
     const { env, sent } = createAlertEnv(db)
     await seedAlertUser(env, { userId: 1, locale: 'mk' })
@@ -145,18 +149,17 @@ describe('deliverAlerts configuration and daily digest', () => {
       read_at: null,
     })
 
-    // A later alert on the same day stays pending for the next daily digest.
     await seedAlertEvent(env, {
       id: 'event-2',
       userId: 1,
       subscriptionId: subId,
       adId: 1002,
       type: 'target',
-      createdAt: 2000,
+      createdAt: DIGEST_TIME + FIVE_MINUTES,
     })
     await deliverAlerts(env, Date.UTC(2026, 11, 16, 12, 0, 0))
-    expect(sent.length).toBe(1)
-    expect((await readAlertEvent(env, 'event-2'))?.email_status).toBe('pending')
+    expect(sent.length).toBe(2)
+    expect((await readAlertEvent(env, 'event-2'))?.email_status).toBe('sent')
 
     await deliverAlerts(env, NEXT_DAY_DIGEST)
     expect(sent.length).toBe(2)
@@ -186,34 +189,30 @@ describe('deliverAlerts configuration and daily digest', () => {
     expect(extractUnsubscribeTokens(enMessage?.text ?? '').length).toBe(2)
   })
 
-  test('events created after 09:00 Skopje wait for the next day digest', async () => {
+  test('summer: stops at 22:00 and resumes at 09:00 local even for legacy immediate users', async () => {
     const { db } = freshDb()
     const { env, sent } = createAlertEnv(db)
-    await seedAlertUser(env, { locale: 'en' })
+    await seedAlertUser(env, { locale: 'en', immediate: 1 })
     const subId = await seedAlertSubscription(env)
-    const afterCutoff = DIGEST_TIME + FIVE_MINUTES
+    const afterCutoff = Date.UTC(2026, 6, 1, 20)
     await seedAlertEvent(env, {
       id: 'event-late',
       subscriptionId: subId,
       createdAt: afterCutoff,
     })
 
-    await deliverAlerts(env, afterCutoff + FIVE_MINUTES)
+    await deliverAlerts(env, afterCutoff)
+    await deliverAlerts(env, Date.UTC(2026, 6, 2, 6, 59))
     expect(sent.length).toBe(0)
     const pendingEvent = await readAlertEvent(env, 'event-late')
     expect(pendingEvent?.email_status).toBe('pending')
     expect(pendingEvent?.attempts).toBe(0)
-    const states = await env.DB.prepare('SELECT COUNT(*) AS count FROM alert_email_state').first<{
-      count: number
-    }>()
-    expect(Number(states?.count)).toBe(0)
-
-    await deliverAlerts(env, NEXT_DAY_DIGEST)
+    await deliverAlerts(env, Date.UTC(2026, 6, 2, 7))
     expect(sent.length).toBe(1)
     expect((await readAlertEvent(env, 'event-late'))?.email_status).toBe('sent')
   })
 
-  test('filters already-claimed digest users before LIMIT so other users are not starved', async () => {
+  test('drains overnight overflow in bounded batches despite old daily claims', async () => {
     const { db } = freshDb()
     const { env, sent } = createAlertEnv(db)
     await seedAlertUser(env, { userId: 1, email: 'backlog@example.test', locale: 'en' })
@@ -245,16 +244,37 @@ describe('deliverAlerts configuration and daily digest', () => {
 
     await deliverAlerts(env, DIGEST_TIME)
     expect(sent.length).toBe(1)
-    expect(sent[0]?.to).toBe('fresh@example.test')
-    expect(sent[0]?.html).toContain('Fresh eligible listing')
-    const backlogEvent = await readAlertEvent(env, 'event-backlog-0')
-    expect(backlogEvent?.email_status).toBe('pending')
-    expect(backlogEvent?.attempts).toBe(0)
+    expect((await readAlertEvent(env, 'event-backlog-19'))?.email_status).toBe('sent')
+    expect((await readAlertEvent(env, 'event-backlog-20'))?.email_status).toBe('pending')
+    await deliverAlerts(env, DIGEST_TIME + FIVE_MINUTES)
+    expect(sent.find((message) => message.to === 'fresh@example.test')?.html).toContain(
+      'Fresh eligible listing',
+    )
+    await deliverAlerts(env, DIGEST_TIME + 2 * FIVE_MINUTES)
+    expect((await readAlertEvent(env, 'event-backlog-54'))?.email_status).toBe('sent')
+  })
+
+  test('releases claims without spending an attempt if processing crosses 22:00', async () => {
+    const { env, sent } = createAlertEnv(freshDb().db)
+    await seedAlertUser(env)
+    const subscriptionId = await seedAlertSubscription(env)
+    await seedAlertEvent(env, { id: 'late', subscriptionId })
+    const close = Date.UTC(2026, 11, 16, 21)
+    let reads = 0
+    await runDelivery(env, () => (++reads < 3 ? close - 1 : close))
+    expect(sent).toHaveLength(0)
+    expect(await readAlertEvent(env, 'late')).toMatchObject({
+      email_status: 'pending',
+      attempts: 0,
+      retry_at: close - 1,
+    })
+    await deliverAlerts(env, NEXT_DAY_DIGEST)
+    expect(sent).toHaveLength(1)
   })
 })
 
 describe('deliverAlerts immediate prices and grouping', () => {
-  test('sends immediate price alerts for opted-in users and digests other events at 09:00', async () => {
+  test('groups overnight price and search events per recipient regardless of legacy preference', async () => {
     const { db } = freshDb()
     const { env, sent } = createAlertEnv(db)
     await seedAlertUser(env, { userId: 1, immediate: 1 })
@@ -289,17 +309,13 @@ describe('deliverAlerts immediate prices and grouping', () => {
 
     const early = Date.UTC(2026, 11, 16, 6, 0, 0)
     await deliverAlerts(env, early)
-    expect(sent.length).toBe(1)
-    expect(sent[0]?.to).toBe(TEST_EMAIL)
-    expect(sent[0]?.html).toContain('Immediate price drop')
-    expect(sent[0]?.html).not.toContain('Digest-only result')
-    expect(sent[0]?.headers?.['Content-Language']).toBe('mk')
-    expect((await readAlertEvent(env, 'price-1'))?.email_status).toBe('sent')
+    expect(sent.length).toBe(0)
+    expect((await readAlertEvent(env, 'price-1'))?.email_status).toBe('pending')
     expect((await readAlertEvent(env, 'nonprice-1'))?.email_status).toBe('pending')
     expect((await readAlertEvent(env, 'price-2'))?.email_status).toBe('pending')
 
     await deliverAlerts(env, DIGEST_TIME)
-    expect(sent.length).toBe(3)
+    expect(sent.length).toBe(2)
     const user1Digest = sent.find(
       (message) => message.to === TEST_EMAIL && message.html?.includes('Digest-only result'),
     )
@@ -307,7 +323,7 @@ describe('deliverAlerts immediate prices and grouping', () => {
       (message) => message.to === 'digest@example.test' && message.html?.includes('Not immediate'),
     )
     expect(user1Digest).toBeDefined()
-    expect(user1Digest?.html).not.toContain('Immediate price drop')
+    expect(user1Digest?.html).toContain('Immediate price drop')
     expect(user2Digest).toBeDefined()
     expect((await readAlertEvent(env, 'nonprice-1'))?.email_status).toBe('sent')
     expect((await readAlertEvent(env, 'price-2'))?.email_status).toBe('sent')
@@ -390,7 +406,7 @@ describe('deliverAlerts immediate prices and grouping', () => {
 })
 
 describe('deliverAlerts retries, suppression and opt-outs', () => {
-  test('backs off transient failures and retries the daily digest same day', async () => {
+  test('backs off transient failures and retries the same day', async () => {
     const { db } = freshDb()
     let failureCode: string | null = 'E_RATE_LIMIT_EXCEEDED'
     const { env, sent } = createAlertEnv(db, {

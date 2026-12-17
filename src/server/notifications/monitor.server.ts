@@ -24,8 +24,8 @@ import {
 } from './detect.server'
 import { decideAlertChannels } from './email.server'
 
-export const AD_POLL_INTERVAL_MS = 30 * 60 * 1000
-export const SEARCH_POLL_INTERVAL_MS = 15 * 60 * 1000
+export const AD_POLL_INTERVAL_MS = 5 * 60 * 1000
+export const SEARCH_POLL_INTERVAL_MS = 5 * 60 * 1000
 /** Hard cap on all service requests (ad lookups, searches and companion searches) per run. */
 export const MAX_REQUESTS_PER_RUN = 20
 /** Hard cap on D1 statement executions per run, including lease, cleanup and release. */
@@ -73,7 +73,6 @@ interface DueSubscriptionRow {
   user_email: string | null
   user_email_enabled: number | null
   user_in_app_enabled: number | null
-  user_immediate: number | null
 }
 
 interface DueGroup {
@@ -321,7 +320,7 @@ async function loadDueSubscriptions(
        s.id, s.user_id, s.kind, s.target, s.label, s.mode, s.threshold, s.currency,
        s.email_enabled, s.created_at, s.next_check, s.initialized, s.misses,
        u.email AS user_email, u.email_enabled AS user_email_enabled,
-       u.in_app_enabled AS user_in_app_enabled, u.immediate AS user_immediate
+       u.in_app_enabled AS user_in_app_enabled
      FROM alert_subscriptions s
      LEFT JOIN alert_users u ON u.user_id = s.user_id
      WHERE s.next_check <= ?1
