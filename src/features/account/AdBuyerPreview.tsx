@@ -191,7 +191,7 @@ export function AdBuyerPreview({
   const flagChips = [
     values.isNew ? copy.isNew : null,
     values.isTrade ? copy.isTrade : null,
-    values.isSuggestPrice ? copy.isSuggestPrice : null,
+    values.isSuggestPrice && price?.kind !== 'negotiable' ? copy.isSuggestPrice : null,
     values.showDDV ? copy.showDDV : null,
     values.cargoReady ? copy.cargoReady : null,
   ].filter((flag): flag is string => Boolean(flag))
@@ -373,70 +373,61 @@ export function AdBuyerPreview({
           ) : (
             <span>{copy.locationEmpty}</span>
           )}
-          <span>{values.adCurrency}</span>
+          <div className="ms-auto" aria-label={copy.priceLabel}>
+            {priceSticker}
+          </div>
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-5">
-          <div className="overflow-hidden rounded-[24px]">
-            <AdGallery
-              images={galleryImages}
-              title={title}
-              locale={locale}
-              categoryId={categoryId}
-              categoryName={categoryTitle}
-            />
-          </div>
-
-          <section className="border-ink/10 bg-surface shadow-card rounded-[24px] border p-5 sm:p-7">
-            {hasSchemaControls && (
-              <div>
-                <h3 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
-                  <ListChecks aria-hidden="true" className="text-cobalt size-5 shrink-0" />
-                  {t(locale, 'ad.specs')}
-                </h3>
-                {specs.length > 0 ? (
-                  <SpecGrid
-                    specs={specs}
-                    locale={locale}
-                    categoryId={categoryId}
-                    categoryName={categoryTitle}
-                  />
-                ) : (
-                  <p className="text-muted mt-2 text-sm font-semibold">{copy.detailsEmpty}</p>
-                )}
-              </div>
-            )}
-            <div className={cn(hasSchemaControls && 'border-ink/10 mt-5 border-t pt-5')}>
-              <h3 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
-                <FileText aria-hidden="true" className="text-cobalt size-5 shrink-0" />
-                {t(locale, 'ad.description')}
-              </h3>
-              {description ? (
-                <p className="text-ink/85 mt-3 text-sm leading-relaxed break-words whitespace-pre-line sm:text-[15px] sm:leading-[1.75]">
-                  {description}
-                </p>
-              ) : (
-                <p className="text-muted mt-2 text-sm font-semibold">{copy.descriptionEmpty}</p>
-              )}
-            </div>
-            {youtube && (
-              <p className="text-muted border-ink/10 mt-4 border-t pt-4 text-xs font-semibold break-all">
-                {copy.youtube}: {youtube}
-              </p>
-            )}
-          </section>
+      <div className="flex min-w-0 flex-col gap-5">
+        <div className="overflow-hidden rounded-[24px]">
+          <AdGallery
+            images={galleryImages}
+            title={title}
+            locale={locale}
+            categoryId={categoryId}
+            categoryName={categoryTitle}
+          />
         </div>
 
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
-          <section className="border-ink/10 bg-surface shadow-card rounded-[24px] border p-4">
-            <h3 className="text-muted text-[11px] font-extrabold tracking-[0.1em] uppercase">
-              {copy.priceLabel}
+        <section className="border-ink/10 bg-surface shadow-card rounded-[24px] border p-5 sm:p-7">
+          {hasSchemaControls && (
+            <div>
+              <h3 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+                <ListChecks aria-hidden="true" className="text-cobalt size-5 shrink-0" />
+                {t(locale, 'ad.specs')}
+              </h3>
+              {specs.length > 0 ? (
+                <SpecGrid
+                  specs={specs}
+                  locale={locale}
+                  categoryId={categoryId}
+                  categoryName={categoryTitle}
+                />
+              ) : (
+                <p className="text-muted mt-2 text-sm font-semibold">{copy.detailsEmpty}</p>
+              )}
+            </div>
+          )}
+          <div className={cn(hasSchemaControls && 'border-ink/10 mt-5 border-t pt-5')}>
+            <h3 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+              <FileText aria-hidden="true" className="text-cobalt size-5 shrink-0" />
+              {t(locale, 'ad.description')}
             </h3>
-            <div className="mt-2">{priceSticker}</div>
-          </section>
-        </aside>
+            {description ? (
+              <p className="text-ink/85 mt-3 text-sm leading-relaxed break-words whitespace-pre-line sm:text-[15px] sm:leading-[1.75]">
+                {description}
+              </p>
+            ) : (
+              <p className="text-muted mt-2 text-sm font-semibold">{copy.descriptionEmpty}</p>
+            )}
+          </div>
+          {youtube && (
+            <p className="text-muted border-ink/10 mt-4 border-t pt-4 text-xs font-semibold break-all">
+              {copy.youtube}: {youtube}
+            </p>
+          )}
+        </section>
       </div>
     </article>
   )

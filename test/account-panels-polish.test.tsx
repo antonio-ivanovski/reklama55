@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  Link,
   Outlet,
   RouterProvider,
   createMemoryHistory,
@@ -14,7 +15,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 
 import { AccountNotificationsPanel } from '#/features/account/AccountNotificationsPanel'
-import { AccountPage } from '#/features/account/AccountPage'
+import { AccountPage, type AccountTab } from '#/features/account/AccountPage'
 import { confirmDiscardProfileChanges } from '#/features/account/dashboard-guards'
 import { MessagesPanel } from '#/features/account/MessagesPanel'
 import { MyAdsPanel } from '#/features/account/MyAdsPanel'
@@ -287,6 +288,97 @@ async function renderWithRouter(
   return { ...view, queryClient }
 }
 
+async function renderLiveAccountRouter(
+  options: { user?: AccountUser; initialTab?: AccountTab } = {},
+) {
+  const locale: Locale = 'mk'
+  const initialTab = options.initialTab ?? 'profile'
+  const rootRoute = createRootRoute({
+    component: () => (
+      <>
+        <nav aria-label="Глобална навигација">
+          <Link to="/$locale/search" params={{ locale }}>
+            Глобални огласи
+          </Link>
+        </nav>
+        <Outlet />
+      </>
+    ),
+  })
+  const localeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/$locale',
+    component: () => <Outlet />,
+  })
+  const placeholder = (path: string, label: string) =>
+    createRoute({
+      getParentRoute: () => localeRoute,
+      path,
+      component: () => <p>{label}</p>,
+    })
+  const accountRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/account',
+    validateSearch: (search: Record<string, unknown>) => ({
+      tab: typeof search.tab === 'string' ? search.tab : initialTab,
+    }),
+    component: AccountRouteView,
+  })
+  function AccountRouteView() {
+    const search = accountRoute.useSearch()
+    const navigate = accountRoute.useNavigate()
+    const rawTab = search.tab
+    const tab: AccountTab =
+      rawTab === 'ads' ||
+      rawTab === 'messages' ||
+      rawTab === 'notifications' ||
+      rawTab === 'profile'
+        ? rawTab
+        : 'profile'
+    return (
+      <AccountPage
+        locale={locale}
+        taxonomy={taxonomy}
+        tab={tab}
+        onTabChange={(next) => {
+          void navigate({
+            search: (previous) => ({ ...previous, tab: next }),
+            replace: true,
+            resetScroll: false,
+          })
+        }}
+      />
+    )
+  }
+  const root = rootRoute.addChildren([
+    localeRoute.addChildren([
+      accountRoute,
+      placeholder('/saved', 'saved-page'),
+      placeholder('/search', 'search-page'),
+      placeholder('/compare', 'compare-page'),
+      placeholder('/agent', 'agent-page'),
+      placeholder('/post', 'post-page'),
+      placeholder('/ad/$adId', 'ad-page'),
+      placeholder('/post/$adId', 'post-edit-page'),
+    ]),
+  ])
+  const router = createRouter({
+    routeTree: root,
+    history: createMemoryHistory({ initialEntries: [`/${locale}/account?tab=${initialTab}`] }),
+  })
+  await router.load()
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  queryClient.setQueryData(['account', 'session'], sessionFor(options.user))
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { ...view, queryClient, router }
+}
+
 beforeEach(async () => {
   await resetLocalStoreForTests()
   window.localStorage.clear()
@@ -354,7 +446,7 @@ describe('account dashboard polish', () => {
     expect(await screen.findByText('post-page')).toBeTruthy()
   })
 
-  test('AccountPage confirms before leaving a dirty profile tab', async () => {
+  test('blocks dirty profile SPA navigation once and allows it after confirmation', async () => {
     const user = userEvent.setup()
     mockFetch((call) => {
       if (call.url === '/api/v1/account/messages') return jsonResponse(messagesData)
@@ -362,7 +454,6 @@ describe('account dashboard polish', () => {
       if (call.url === '/api/v1/account/ads?page=1') return jsonResponse(adsData)
       return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404)
     })
-    const tabs: string[] = []
     const originalConfirm = window.confirm
     let allowLeave = false
     const confirmMessages: string[] = []
@@ -371,21 +462,15 @@ describe('account dashboard polish', () => {
       return allowLeave
     }
     try {
-      await renderWithRouter(
-        <AccountPage
-          locale="mk"
-          taxonomy={taxonomy}
-          tab="profile"
-          onTabChange={(next) => tabs.push(next)}
-        />,
-      )
+      await renderLiveAccountRouter({ user: makeUser() })
       const nameInput = await screen.findByLabelText(/Име и презиме/)
       await user.type(nameInput, ' Нова')
       await screen.findByText('Незачувани промени')
 
       await user.click(screen.getByRole('button', { name: 'Пораки' }))
-      expect(tabs).toEqual([])
       expect(confirmMessages).toHaveLength(1)
+      expect(screen.queryByRole('tab', { name: /За мои огласи/ })).toBeNull()
+      expect(screen.getByLabelText(/Име и презиме/)).toBeTruthy()
 
       await user.click(screen.getByRole('link', { name: /Зачувани/ }))
       expect(confirmMessages).toHaveLength(2)
@@ -395,13 +480,27 @@ describe('account dashboard polish', () => {
       expect(confirmMessages).toHaveLength(3)
       expect(screen.queryByText('post-page')).toBeNull()
 
-      await user.click(screen.getByRole('button', { name: /Одјави се/ }))
+      await user.click(screen.getByRole('link', { name: 'Глобални огласи' }))
       expect(confirmMessages).toHaveLength(4)
+      expect(screen.queryByText('search-page')).toBeNull()
+
+      await user.click(screen.getByRole('button', { name: /Одјави се/ }))
+      expect(confirmMessages).toHaveLength(5)
       expect(screen.getByRole('button', { name: /Одјави се/ })).toBeTruthy()
 
       allowLeave = true
       await user.click(screen.getByRole('button', { name: 'Пораки' }))
-      expect(tabs).toEqual(['messages'])
+      expect(confirmMessages).toHaveLength(6)
+      expect(await screen.findByRole('tab', { name: /За мои огласи/ })).toBeTruthy()
+      expect(screen.queryByLabelText(/Име и презиме/)).toBeNull()
+
+      await user.click(screen.getByRole('button', { name: 'Профил' }))
+      const secondNameInput = await screen.findByLabelText(/Име и презиме/)
+      await user.type(secondNameInput, ' Втора')
+      await screen.findByText('Незачувани промени')
+      await user.click(screen.getByRole('link', { name: 'Глобални огласи' }))
+      expect(confirmMessages).toHaveLength(7)
+      expect(await screen.findByText('search-page')).toBeTruthy()
     } finally {
       window.confirm = originalConfirm
     }

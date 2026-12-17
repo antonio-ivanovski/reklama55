@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useBlocker } from '@tanstack/react-router'
 import {
   BadgeCheck,
   Bell,
@@ -57,11 +57,22 @@ export function AccountPage({
   const session = useAccountSession()
   const mk = locale === 'mk'
   const [profileDirty, setProfileDirty] = useState(false)
+  const isProfileDirty = tab === 'profile' && profileDirty
 
   const canLeaveProfile = useCallback(() => {
-    if (tab !== 'profile' || !profileDirty) return true
+    if (!isProfileDirty) return true
     return confirmDiscardProfileChanges(locale)
-  }, [locale, profileDirty, tab])
+  }, [isProfileDirty, locale])
+
+  const shouldBlockProfileLeave = useCallback(() => {
+    if (!isProfileDirty) return false
+    return !confirmDiscardProfileChanges(locale)
+  }, [isProfileDirty, locale])
+
+  useBlocker({
+    shouldBlockFn: shouldBlockProfileLeave,
+    enableBeforeUnload: false,
+  })
 
   if (!isClient || session.isPending) {
     return (
@@ -104,12 +115,7 @@ export function AccountPage({
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <DashboardHeader locale={locale} user={user} canLeaveProfile={canLeaveProfile} />
-      <DashboardTabs
-        locale={locale}
-        tab={tab}
-        onTabChange={onTabChange}
-        canLeaveProfile={canLeaveProfile}
-      />
+      <DashboardTabs locale={locale} tab={tab} onTabChange={onTabChange} />
       <section key={user.id ?? user.email} className="mt-6" aria-live="polite">
         {tab === 'ads' && <MyAdsPanel locale={locale} />}
         {tab === 'messages' && <MessagesPanel locale={locale} />}
@@ -177,9 +183,6 @@ export function DashboardHeader({
           <Link
             to="/$locale/post"
             params={{ locale }}
-            onClick={(event) => {
-              if (canLeaveProfile && !canLeaveProfile()) event.preventDefault()
-            }}
             className="border-ink bg-butter text-ink shadow-tag hover:bg-butter/85 inline-flex h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2"
           >
             <Plus aria-hidden="true" className="size-4" />
