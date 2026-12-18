@@ -82,7 +82,8 @@ paths:
           description: Set to 1 for ascending price.
           schema:
             type: integer
-            enum: [1, name: filters]
+            enum: [1]
+        - name: filters
           in: query
           required: false
           description: "Send each controlID as a separate query key, e.g. f42_from=2018&f42_to=2022. No filters prefix."
@@ -1482,7 +1483,7 @@ components:
           type: string
         catId:
           type: string
-          example: "0"
+          examples: ["0"]
         phone:
           type: string
         email:
@@ -1562,7 +1563,7 @@ components:
         queryString:
           type: string
           description: Query string without the leading question mark.
-          example: cat=0&q=bike
+          examples: ["cat=0&q=bike"]
 
     RemoveFromSavedSearchesForm:
       type: object

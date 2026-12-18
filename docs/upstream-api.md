@@ -9,10 +9,21 @@ Reklama5 name and trademarks belong to Reklama5 and their respective owners. Use
 [Reklama5 site](https://reklama5.mk) for authoritative listings, account management, posting,
 payments and paid services.
 
-**[Raw Reklama5 OpenAPI 3.1 reference](./reklama5.openapi.yaml)** — import this standalone YAML
-file into an OpenAPI viewer for the upstream paths, parameters, forms and response fields known
-to this integration. It includes account operations and the separate image upload host. For
-reklama55’s normalized, read-only API, see [the public API reference](./api.md).
+## Raw Reklama5 API (OpenAPI 3.1)
+
+**[Open in Swagger Editor](https://editor.swagger.io/?url=https%3A%2F%2Fraw.githubusercontent.com%2Fantonio-ivanovski%2Freklama55%2Fmain%2Fdocs%2Freklama5.openapi.yaml)** ·
+[View the YAML](./reklama5.openapi.yaml)
+
+Swagger Editor loads the specification from `main`. To preview local changes, import the YAML
+file from your checkout. The reference covers upstream requests and responses, including account
+operations and the separate image upload host.
+
+To try a public read, expand `GET /GetTotalAdCount`, select **Try it out**, then **Execute**.
+Reklama5 currently omits the CORS header that would let Swagger Editor read this response.
+Copy the generated curl command into a terminal or import the YAML into Postman Desktop
+to run requests locally. Use a local client for credentials and account operations.
+
+For reklama55’s normalized, read-only API, see [the public API reference](./api.md).
 
 ## Integration principles
 

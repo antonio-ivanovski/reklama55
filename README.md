@@ -185,7 +185,8 @@ controls.
 - `docs/security.md` — threat model, headers, rate limits, logging, caching boundaries and disclosure.
 - `docs/design.md` — design direction, tokens, iconography and visual assets.
 - `docs/skills.md` — tooling skills and engineering guidelines.
-- `docs/upstream-api.md` — Reklama5 API integration notes.
+- [Reklama5 API integration notes](docs/upstream-api.md) — [raw OpenAPI YAML](docs/reklama5.openapi.yaml)
+  · [Open in Swagger Editor](https://editor.swagger.io/?url=https%3A%2F%2Fraw.githubusercontent.com%2Fantonio-ivanovski%2Freklama55%2Fmain%2Fdocs%2Freklama5.openapi.yaml).
 - `AGENTS.md` — contributor and coding-agent guide.
 
 ## Listing alerts
