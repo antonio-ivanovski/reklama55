@@ -1,0 +1,14 @@
+{
+  "name": "reklama55-launch",
+  "private": true,
+  "scripts": {
+    "render": "remotion render launch.jsx Launch out/reklama55.mp4 --crf=16 --audio-bitrate=256k --concurrency=5 --jpeg-quality=97",
+    "still": "remotion still launch.jsx Launch"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "remotion": "4.0.550"
+  }
+}
