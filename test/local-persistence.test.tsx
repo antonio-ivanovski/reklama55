@@ -598,11 +598,18 @@ describe('note persistence UI feedback', () => {
 
   test('draft notice only reports saved after persistence succeeds and recovers on retry', async () => {
     globalThis.fetch = Object.assign(
-      async () =>
-        new Response(JSON.stringify({ schema: { categoryId: 1, controls: [] } }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+      async (input: RequestInfo | URL) =>
+        new Response(
+          JSON.stringify(
+            input === '/api/v1/account/me'
+              ? AUTH_SESSION
+              : { schema: { categoryId: 1, controls: [] } },
+          ),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
       { preconnect: () => undefined },
     ) as unknown as typeof fetch
     const storage = installControllableStorage()

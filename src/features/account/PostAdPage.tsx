@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   ChevronRight,
+  ExternalLink,
   ImagePlus,
   Info,
   LoaderCircle,
@@ -455,6 +456,8 @@ function hasComposerDraftContent(draft: {
   )
 }
 
+const verificationUrl = 'https://m.reklama5.mk/Profile/Verifikacija'
+
 export function PostAdPage({
   locale,
   taxonomy,
@@ -470,13 +473,17 @@ export function PostAdPage({
   const mk = locale === 'mk'
   const isEdit = adId != null
   const isClient = useIsClient()
-  const session = useAccountSession()
+  const session = useAccountSession(!isEdit)
   const authenticated = Boolean(session.data?.authenticated)
   const store = useLocalStore()
 
   const editQuery = useAdEditQuery(adId ?? 0, isClient && authenticated && isEdit)
 
-  if (!isClient || session.isPending) {
+  if (
+    !isClient ||
+    session.isPending ||
+    (!isEdit && session.isFetching && !session.isFetchedAfterMount)
+  ) {
     return (
       <div className="mx-auto w-full max-w-[1060px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
         <AccountSkeleton label={mk ? 'Се вчитува…' : 'Loading…'} />
@@ -664,7 +671,15 @@ export function PostAdPage({
     }
   }
 
-  return <AdWizard key="create" locale={locale} taxonomy={taxonomy} initial={initial} />
+  return (
+    <AdWizard
+      key="create"
+      locale={locale}
+      taxonomy={taxonomy}
+      initial={initial}
+      session={session}
+    />
+  )
 }
 
 function AdWizard({
@@ -672,11 +687,13 @@ function AdWizard({
   taxonomy,
   adId,
   initial,
+  session,
 }: {
   locale: Locale
   taxonomy: Taxonomy
   adId?: number
   initial: AdWizardInitial
+  session?: ReturnType<typeof useAccountSession>
 }) {
   const copy = copyFor(locale)
   const mk = locale === 'mk'
@@ -698,6 +715,9 @@ function AdWizard({
   const [note, setNote] = useState(initial.note)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
+  const [postingError, setPostingError] = useState<
+    'AD_VERIFICATION_REQUIRED' | 'AD_REJECTED' | 'AD_UNCONFIRMED' | null
+  >(null)
   const [uploadsPending, setUploadsPending] = useState(false)
   const [step, setStep] = useState<'start' | 'compose' | 'preview'>(initial.step)
   const [publishing, setPublishing] = useState(false)
@@ -1168,11 +1188,12 @@ function AdWizard({
   }
 
   async function handlePublish() {
-    if (submittingRef.current || saveMutation.isPending) return
+    if (submittingRef.current || saveMutation.isPending || postingError === 'AD_UNCONFIRMED') return
     if (categoryId == null || !schema) return
     submittingRef.current = true
     setPublishing(true)
     setFormError('')
+    setPostingError(null)
     try {
       const newImages = images.filter((image) => !image.existing).map((image) => image.name)
       const payload = {
@@ -1186,9 +1207,9 @@ function AdWizard({
         ...(isEdit && adId != null ? { adId } : {}),
         payload,
       })
-      if (!isEdit) removeDraft(draftKey)
       const targetId = result.adId ?? (isEdit ? adId : null)
       if (targetId != null) {
+        if (!isEdit) removeDraft(draftKey)
         await navigate({
           to: '/$locale/ad/$adId',
           params: { locale, adId: String(targetId) },
@@ -1202,6 +1223,15 @@ function AdWizard({
       }
     } catch (error) {
       const code = accountErrorCode(error)
+      if (
+        !isEdit &&
+        (code === 'AD_VERIFICATION_REQUIRED' || code === 'AD_REJECTED' || code === 'AD_UNCONFIRMED')
+      ) {
+        setPostingError(code)
+        if (code === 'AD_REJECTED') void session?.refetch()
+        window.scrollTo({ top: 0 })
+        return
+      }
       const fields = accountErrorFields(error)
       if (Object.keys(fields).length > 0) setFieldErrors(fields)
       setFormError(accountErrorMessage(code, locale))
@@ -1225,6 +1255,79 @@ function AdWizard({
     }
   }
 
+  const user = session?.data?.user
+  const needsVerification =
+    postingError === 'AD_VERIFICATION_REQUIRED' ||
+    (user?.canAddItem !== true && user?.isVerified === false)
+  if (
+    session &&
+    postingError !== 'AD_UNCONFIRMED' &&
+    (needsVerification || user?.canAddItem === false)
+  ) {
+    return (
+      <div className="mx-auto w-full max-w-[760px] px-4 py-10 sm:px-6 lg:px-8">
+        <section className="border-ink bg-surface shadow-card rounded-[28px] border-2 p-6 sm:p-9">
+          <p className="text-cobalt text-xs font-extrabold tracking-[0.14em] uppercase">
+            {copy.postTitle}
+          </p>
+          <h1 className="font-display mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            {needsVerification
+              ? mk
+                ? 'Верифицирај го профилот на Reklama5'
+                : 'Verify your profile on Reklama5'
+              : mk
+                ? 'Објавувањето е ограничено'
+                : 'Posting is restricted'}
+          </h1>
+          <p className="text-muted mt-3 max-w-[62ch] text-sm leading-relaxed sm:text-base">
+            {needsVerification
+              ? mk
+                ? 'За да објавиш оглас, плати за верификација на профилот на Reklama5. Ако веќе плати, почекај да се активира верификацијата, па врати се тука и провери повторно.'
+                : 'Complete the profile verification payment on Reklama5 to post an ad. If you’ve already paid, wait for activation, then come back here and check again.'
+              : mk
+                ? 'Reklama5 во моментов не дозволува нови огласи од овој профил. Провери ги статусот на профилот и лимитот за огласи, па врати се тука.'
+                : 'Reklama5 isn’t accepting new ads from this profile. Check your profile status and posting limit on Reklama5, then return here.'}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a
+              href={needsVerification ? verificationUrl : 'https://reklama5.mk/'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={accountPrimaryButtonClass}
+            >
+              {mk ? 'Отвори Reklama5' : 'Open Reklama5'}
+              <ExternalLink aria-hidden="true" className="size-4" />
+            </a>
+            <button
+              type="button"
+              className={accountSecondaryButtonClass}
+              disabled={session.isFetching}
+              onClick={async () => {
+                const result = await session.refetch()
+                if (result.isSuccess) setPostingError(null)
+              }}
+            >
+              {session.isFetching
+                ? mk
+                  ? 'Проверувам…'
+                  : 'Checking…'
+                : mk
+                  ? 'Провери повторно'
+                  : 'Check again'}
+            </button>
+          </div>
+          {session.isError && (
+            <FormBanner tone="error" className="mt-4">
+              {mk
+                ? 'Не успеавме да го провериме профилот. Пробај повторно.'
+                : 'Couldn’t check your profile. Try again.'}
+            </FormBanner>
+          )}
+        </section>
+      </div>
+    )
+  }
+
   // ---------------------------------------------------------------------
   // Preview step
   // ---------------------------------------------------------------------
@@ -1242,6 +1345,32 @@ function AdWizard({
           <p className="text-muted max-w-[62ch] text-sm leading-relaxed">{copy.reviewHint}</p>
         </header>
 
+        {postingError && (
+          <FormBanner tone="error" className="mt-5">
+            {accountErrorMessage(postingError, locale)}{' '}
+            {postingError === 'AD_UNCONFIRMED' ? (
+              <Link
+                to="/$locale/account"
+                params={{ locale }}
+                search={{ tab: 'ads' }}
+                className="underline underline-offset-2"
+              >
+                {mk ? 'Мои огласи' : 'My ads'}
+              </Link>
+            ) : (
+              <a
+                href={verificationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2"
+              >
+                {mk
+                  ? 'Провери ја верификацијата на профилот на Reklama5.'
+                  : 'Check profile verification on Reklama5.'}
+              </a>
+            )}
+          </FormBanner>
+        )}
         {formError && (
           <FormBanner tone="error" className="mt-5">
             {formError}
@@ -1274,7 +1403,7 @@ function AdWizard({
                 onClick={() => {
                   void handlePublish()
                 }}
-                disabled={publishing || saveMutation.isPending}
+                disabled={publishing || saveMutation.isPending || postingError === 'AD_UNCONFIRMED'}
                 className={cn(accountPrimaryButtonClass, 'w-full')}
               >
                 {publishing || saveMutation.isPending ? (
@@ -1291,7 +1420,10 @@ function AdWizard({
               </button>
               <button
                 type="button"
-                onClick={() => setStep('compose')}
+                onClick={() => {
+                  setPostingError(null)
+                  setStep('compose')
+                }}
                 disabled={publishing}
                 className={cn(accountSecondaryButtonClass, 'w-full')}
               >

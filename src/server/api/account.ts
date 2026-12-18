@@ -276,6 +276,8 @@ const ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
   VALIDATION_ERROR: 'Check the highlighted fields.',
   AD_NOT_FOUND: 'The listing was not found or was deleted.',
   AD_REJECTED: 'The listing could not be saved.',
+  AD_VERIFICATION_REQUIRED: 'Check profile verification on Reklama5 before posting.',
+  AD_UNCONFIRMED: 'Publication was not confirmed. Check My ads before retrying.',
   FORM_NOT_FOUND: 'This category does not support the posting form.',
   MY_ADS_FAILED: 'Your listings could not be loaded.',
   FAVORITE_FAILED: 'Saved listings could not be synced.',

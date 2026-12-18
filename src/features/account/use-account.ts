@@ -56,13 +56,14 @@ export function useIsClient(): boolean {
   return useSyncExternalStore(subscribeHydration, getClientHydration, getServerHydration)
 }
 
-export function useAccountSession() {
+export function useAccountSession(refreshForPosting = false) {
   const isClient = useIsClient()
   return useQuery({
     queryKey: accountKeys.session,
     queryFn: fetchAccountSession,
     enabled: isClient,
-    staleTime: 30_000,
+    staleTime: refreshForPosting ? 0 : 30_000,
+    ...(refreshForPosting ? { refetchOnWindowFocus: true } : {}),
     retry: false,
   })
 }

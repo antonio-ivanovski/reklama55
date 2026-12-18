@@ -59,6 +59,7 @@ interface CapturedCall {
 
 let originalFetch: typeof fetch
 let calls: CapturedCall[] = []
+let currentSession: AccountSessionState
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -88,7 +89,10 @@ function mockAccountFetch() {
       if (url === '/api/v1/account/ads/form?catId=24') {
         return jsonResponse({ schema: { categoryId: 24, controls: [] } })
       }
-      if (url === '/api/v1/account/me') return jsonResponse(session)
+      if (url === '/api/v1/account/me') return jsonResponse(currentSession)
+      if (url === '/api/v1/account/ads' && method === 'POST') {
+        return jsonResponse({ error: { code: 'AD_VERIFICATION_REQUIRED' } }, 422)
+      }
       return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404)
     },
     { preconnect: () => undefined },
@@ -99,7 +103,7 @@ async function renderPostPage(locale: Locale = 'en') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   })
-  queryClient.setQueryData(accountKeys.session, session)
+  queryClient.setQueryData(accountKeys.session, currentSession)
   const rootRoute = createRootRoute({ component: () => <Outlet /> })
   const localeRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -125,6 +129,7 @@ async function renderPostPage(locale: Locale = 'en') {
 
 beforeEach(async () => {
   originalFetch = globalThis.fetch
+  currentSession = session
   mockAccountFetch()
   await resetLocalStoreForTests()
   window.localStorage.clear()
@@ -137,6 +142,26 @@ afterEach(async () => {
 })
 
 describe('post ad start-to-review integration', () => {
+  test('checks verification before composing and resumes without publishing after activation', async () => {
+    const user = userEvent.setup()
+    if (!session.user) throw new Error('Expected signed-in fixture')
+    currentSession = {
+      authenticated: true,
+      user: { ...session.user, canAddItem: false, isVerified: false },
+    }
+    await renderPostPage()
+    const link = await screen.findByRole('link', { name: 'Open Reklama5' })
+    expect(link.getAttribute('href')).toBe('https://m.reklama5.mk/Profile/Verifikacija')
+    expect(screen.queryByLabelText('What are you selling?')).toBeNull()
+    currentSession = {
+      authenticated: true,
+      user: { ...session.user, canAddItem: true, isVerified: true },
+    }
+    await user.click(await screen.findByRole('button', { name: 'Check again' }))
+    await screen.findByLabelText('What are you selling?')
+    expect(calls.some((call) => call.method === 'POST')).toBe(false)
+  })
+
   test('starts photo-first without a category, applies the real draft response, keeps focus while editing and flushes the draft for review', async () => {
     const user = userEvent.setup()
     await renderPostPage('en')
@@ -199,5 +224,12 @@ describe('post ad start-to-review integration', () => {
       false,
     )
     expect(calls.slice(callsBeforeReview).some((call) => call.method === 'POST')).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Publish ad' }))
+    await screen.findByRole('heading', { name: 'Verify your profile on Reklama5' })
+    expect(getLocalSnapshot().drafts['post-ad:en']).toEqual(stored)
+    await user.click(screen.getByRole('button', { name: 'Check again' }))
+    await screen.findByRole('heading', { name: 'Check before publishing' })
+    expect(calls.filter((call) => call.url === '/api/v1/account/ads')).toHaveLength(1)
   })
 })

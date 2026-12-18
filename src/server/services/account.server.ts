@@ -63,6 +63,8 @@ export type AccountServiceErrorCode =
   | 'VALIDATION_ERROR'
   | 'AD_NOT_FOUND'
   | 'AD_REJECTED'
+  | 'AD_VERIFICATION_REQUIRED'
+  | 'AD_UNCONFIRMED'
   | 'FORM_NOT_FOUND'
   | 'MY_ADS_FAILED'
   | 'FAVORITE_FAILED'
@@ -681,7 +683,19 @@ function sanitizeImageNames(names: readonly string[]): string[] {
   return out
 }
 
-export async function saveAd(token: string, input: SaveAdInput): Promise<{ adId: number | null }> {
+// No documented business code distinguishes profile verification from other rejections.
+function requiresProfileVerification(message: string | null | undefined): boolean {
+  const text = message?.slice(0, 1000).toLowerCase() ?? ''
+  if (/e-?mail|е-?пошта|телефон|phone/u.test(text)) return false
+  return (
+    (/верифиц|верификац|verif/u.test(text) && /профил|profil|account/u.test(text)) ||
+    /потребна е уплата|payment required|потребен е активен пакет|верификацијата е задолжителна/u.test(
+      text,
+    )
+  )
+}
+
+export async function saveAd(token: string, input: SaveAdInput): Promise<{ adId: number }> {
   const schema = await fetchPlaceAdForm(input.categoryId)
   const taxonomy = await getTaxonomy()
   const errors = validateAdForm(input.values, schema, taxonomy.cities, 'en')
@@ -707,12 +721,22 @@ export async function saveAd(token: string, input: SaveAdInput): Promise<{ adId:
     schema: addUpdateAdResponseSchema,
   })
   assertAuthorized(status, data, path)
+  const createdId = data.values[0]?.adId
+  const missingId = createdId == null || createdId <= 0
+  if (
+    input.adId == null &&
+    (data.status === false || status >= 400 || missingId) &&
+    (status === 402 || requiresProfileVerification(data.message))
+  ) {
+    throw new AccountServiceError('AD_VERIFICATION_REQUIRED', 422, false)
+  }
   if (data.status === false || status >= 400) {
     logEnvelopeFailure(path, status, data)
     throw new AccountServiceError('AD_REJECTED', 422, false)
   }
-  const createdId = data.values[0]?.adId ?? null
-  return { adId: createdId ?? input.adId ?? null }
+  if (!missingId) return { adId: createdId }
+  if (input.adId != null) return { adId: input.adId }
+  throw new AccountServiceError('AD_UNCONFIRMED', 422, false)
 }
 
 export async function deleteAd(token: string, adId: number): Promise<void> {

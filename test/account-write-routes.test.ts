@@ -354,6 +354,7 @@ describe('account BFF write route guards', () => {
     const fake = createFakeD1()
     const env = makeEnv(fake)
     const sessionToken = 'upstream-ads-secret-token'
+    let rejection: Record<string, unknown> | undefined
     const cookie = await seedCookie(env, sessionToken)
     const calls = installUpstream((url, init) => {
       if (url.includes('/apiWeb/GetCategories')) {
@@ -412,6 +413,7 @@ describe('account BFF write route guards', () => {
         })
       }
       if (url.includes('/apiWeb/AddUpdateAd')) {
+        if (rejection) return jsonResponse(rejection)
         const form = new URLSearchParams(typeof init?.body === 'string' ? init.body : '')
         return jsonResponse({
           status: true,
@@ -532,6 +534,27 @@ describe('account BFF write route guards', () => {
     const editForm = new URLSearchParams(editCalls[1]?.body ?? '')
     expect(editForm.get('adId')).toBe('555')
     expect(editForm.get('token')).toBe(sessionToken)
+
+    const submit = () =>
+      appRequest(
+        '/api/v1/account/ads',
+        {
+          method: 'POST',
+          headers: mutationHeaders(cookie),
+          body: JSON.stringify(validAdBody),
+        },
+        env,
+      )
+    rejection = { status: false, message: 'Ве молиме верифицирајте го вашиот профил. private-text' }
+    const blocked = await submit()
+    expect(blocked.status).toBe(422)
+    const blockedBody = await blocked.json()
+    expect(blockedBody).toMatchObject({ error: { code: 'AD_VERIFICATION_REQUIRED' } })
+    expect(JSON.stringify(blockedBody)).not.toContain('private-text')
+    rejection = { status: false, message: 'Verify the email address on your profile' }
+    expect(await (await submit()).json()).toMatchObject({ error: { code: 'AD_REJECTED' } })
+    rejection = { status: true, values: [] }
+    expect(await (await submit()).json()).toMatchObject({ error: { code: 'AD_UNCONFIRMED' } })
   })
 
   test('message routes validate conversation ids and scope writes to the session token', async () => {

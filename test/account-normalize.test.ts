@@ -58,6 +58,8 @@ describe('account normalizers', () => {
     expect(user?.onViber).toBe(true)
     expect(user?.onWhatsapp).toBe(false)
     expect(user?.isEmailVerified).toBe(true)
+    expect(user?.isVerified).toBeNull()
+    expect(user?.canAddItem).toBeNull()
     expect(user?.isCompany).toBe(false)
     expect(normalizeAccountUser(undefined)).toBeNull()
   })

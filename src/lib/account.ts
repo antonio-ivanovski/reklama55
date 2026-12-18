@@ -13,7 +13,7 @@ export interface AccountUser {
   email: string
   phone: string
   isCompany: boolean
-  isVerified: boolean
+  isVerified: boolean | null
   isPremium: boolean
   isEmailVerified: boolean
   verifiedMessage: string
@@ -34,7 +34,7 @@ export interface AccountUser {
   longitude: number | null
   onViber: boolean
   onWhatsapp: boolean
-  canAddItem: boolean
+  canAddItem: boolean | null
   createdAt: string | null
   lastLoginDate: string | null
   premiumUntil: string | null
@@ -301,8 +301,15 @@ export function accountErrorMessage(code: string, locale: Locale): string {
     case 'UNAUTHENTICATED':
       return mk ? 'Сесијата истече. Најави се повторно.' : 'Your session expired. Sign in again.'
     case 'VALIDATION_ERROR':
-    case 'AD_REJECTED':
       return mk ? 'Провери ги означените полиња.' : 'Check the highlighted fields.'
+    case 'AD_REJECTED':
+      return mk
+        ? 'Reklama5 не го прифати барањето за огласот.'
+        : 'Reklama5 declined the listing request.'
+    case 'AD_UNCONFIRMED':
+      return mk
+        ? 'Reklama5 не го потврди објавувањето. Провери во „Мои огласи“ пред да пробаш повторно за да не го објавиш огласот двапати.'
+        : 'Reklama5 didn’t confirm publication. Check My ads before trying again to avoid posting twice.'
     case 'AD_NOT_FOUND':
       return mk ? 'Огласот не постои или е избришан.' : 'The listing was not found or was deleted.'
     case 'FORM_NOT_FOUND':

@@ -23,10 +23,17 @@ const nullableStringLike = z
   .nullish()
   .transform((value) => (value == null ? null : String(value)))
 
-const boolLike = z
+// Missing or unfamiliar eligibility flags are not an explicit denial.
+const eligibilityFlag = z
   .union([z.boolean(), z.number(), z.string()])
   .nullish()
-  .transform((value) => value === true || value === 1 || value === '1' || value === 'true')
+  .transform((value) => {
+    if (value === true || value === 1 || value === '1' || value === 'true') return true
+    if (value === false || value === 0 || value === '0' || value === 'false') return false
+    return null
+  })
+
+const boolLike = eligibilityFlag.transform((value) => value === true)
 
 const stringList = z
   .array(z.string())
@@ -66,7 +73,7 @@ export const accountUserSchema = z.object({
   longitude: numberLike,
   isPremium: boolLike,
   premiumUntil: stringLike,
-  isVerified: boolLike,
+  isVerified: eligibilityFlag,
   certificate: stringLike,
   verifiedMessage: stringLike,
   isEmailVerified: boolLike,
@@ -75,7 +82,7 @@ export const accountUserSchema = z.object({
   updatedDate: stringLike,
   lastLoginDate: stringLike,
   isRenew: boolLike,
-  canAddItem: boolLike,
+  canAddItem: eligibilityFlag,
   OnViber: boolLike,
   OnWhatsup: boolLike,
 })

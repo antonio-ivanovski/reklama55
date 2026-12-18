@@ -156,6 +156,14 @@ Optional account and posting features in the experiment use a same-origin server
   searches, messages, my ads, posting/editing and image uploads are available in the app UI.
   Account deletion, premium subscriptions/payments and social OAuth remain on the official
   Reklama5 site.
+- New ads use `GetUserInfo` on entry and return. An explicit `canAddItem: true` takes
+  precedence; otherwise `isVerified: false` prompts for [profile verification](https://m.reklama5.mk/Profile/Verifikacija).
+  A posting denial alone does not prove a payment is due. Missing flags remain unknown.
+  [Reklama5 explains paid verification](https://m.reklama5.mk/Help/HelpUserVerifier) separately
+  from Premium and email verification. No specific rejection code is documented: the BFF
+  recognizes HTTP 402 and profile verification/payment wording on unsuccessful creates;
+  other rejections offer a verification link without asserting a fee. A create without a
+  positive ad ID is unconfirmed; retain the draft and check My ads before retrying.
 - Account and write operations are intentionally not exposed through WebMCP, `/api/v1` or `/mcp`.
 
 See `docs/security.md` for session storage, CSRF, rate limits and logging controls.
