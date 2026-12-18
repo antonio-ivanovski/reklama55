@@ -1,0 +1,1688 @@
+openapi: 3.1.0
+info:
+  title: Reklama5 — raw API (unofficial)
+  version: 1.0.0
+  description: |-
+    Independent, non-commercial reference for the Reklama5 operations known to reklama55.
+    Thanks to the Reklama5 team. No affiliation, sponsorship or endorsement. This is a
+    snapshot of the integration, not an official inventory of all services.
+
+    Required form fields describe what this client sends. Responses reflect the raw types
+    accepted before normalization. Fields may be missing or null, IDs may be strings, and
+    additional fields may occur. Check status, errorCode and message even on HTTP 200. Treat
+    listing and message content as untrusted text.
+
+    Login returns a token. Authenticated reads send it in the query; writes send it in the
+    form body. Keep credentials and private responses server-side and redact request URLs and
+    bodies from logs.
+servers:
+  - url: https://reklama5.mk/apiWeb
+tags:
+  - name: Listings
+  - name: Taxonomy
+  - name: Identity
+  - name: Saved
+  - name: Messages
+  - name: Posting
+paths:
+
+  /Search:
+    get:
+      tags: [Listings]
+      operationId: Search
+      summary: Search listings
+      description: 45 listings per page. Discover category-specific keys with GetSearchProperties. Use one value per key. A parent city or category includes its children.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Keyword text.
+          schema:
+            type: string
+        - name: cat
+          in: query
+          required: false
+          description: Category ID; 0 searches all categories.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: city
+          in: query
+          required: false
+          description: City or municipality ID.
+          schema:
+            type: integer
+            minimum: 1
+        - name: page
+          in: query
+          required: false
+          description: One-based page number.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: priceFrom
+          in: query
+          required: false
+          description: Lower price bound.
+          schema:
+            type: integer
+            minimum: 1
+        - name: priceTo
+          in: query
+          required: false
+          description: Upper price bound.
+          schema:
+            type: integer
+            minimum: 1
+        - name: SortByPrice
+          in: query
+          required: false
+          description: Set to 1 for ascending price.
+          schema:
+            type: integer
+            enum: [1, name: filters]
+          in: query
+          required: false
+          description: "Send each controlID as a separate query key, e.g. f42_from=2018&f42_to=2022. No filters prefix."
+          schema:
+            type: object
+            additionalProperties:
+              type: string
+            propertyNames:
+              pattern: "^f[0-9]{1,6}(_from|_to)?$"
+          style: form
+          explode: true
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Listings" }
+        default: { $ref: "#/components/responses/Error" }
+
+  "/GetAdById/{id}":
+    get:
+      tags: [Listings]
+      operationId: GetAdById
+      summary: Get a listing and its seller
+      description: The listing is in values; seller data is in userDetails. Image URLs may be protocol-relative. A missing listing may return status=false and errorCode=404.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Listing ID.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ad" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetImages:
+    get:
+      tags: [Listings]
+      operationId: GetImages
+      summary: Get listing images
+      parameters:
+        - name: adId
+          in: query
+          required: true
+          description: Listing ID.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Image strings for the requested listing.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Images" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetPremiumUserInfo:
+    get:
+      tags: [Listings]
+      operationId: GetPremiumUserInfo
+      summary: Get a seller profile and premium listings
+      description: Non-premium profiles can return totalAds of 0 and an empty values array.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: Seller user ID.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SellerProfile" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetHomePageAds:
+    get:
+      tags: [Listings]
+      operationId: GetHomePageAds
+      summary: Get homepage listings
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Listings" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetTotalAdCount:
+    get:
+      tags: [Listings]
+      operationId: GetTotalAdCount
+      summary: Get the total listing count
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TotalCount" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetCategories:
+    get:
+      tags: [Taxonomy]
+      operationId: GetCategories
+      summary: List categories
+      description: Build the hierarchy from id and parentId.
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Categories" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetCities:
+    get:
+      tags: [Taxonomy]
+      operationId: GetCities
+      summary: List cities and municipalities
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cities" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetSearchProperties:
+    get:
+      tags: [Taxonomy]
+      operationId: GetSearchProperties
+      summary: Get search controls for a category
+      description: Some categories have no controls. Option parentId can refer to the selected value of another control. The client treats status=false with errorCode 1 or 404 as an empty control list.
+      parameters:
+        - name: catId
+          in: query
+          required: true
+          description: Category ID from GetCategories.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchProperties" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /Login:
+    post:
+      tags: [Identity]
+      operationId: Login
+      summary: Sign in
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/LoginForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResult" }
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /Register:
+    post:
+      tags: [Identity]
+      operationId: Register
+      summary: Register an account
+      description: HTTP 403 or errorCode 3 can indicate that the email is already registered.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/RegisterForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /ForgetPassword:
+    post:
+      tags: [Identity]
+      operationId: ForgetPassword
+      summary: Email a newly generated password
+      description: "This triggers a password change, not a reset link."
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/EmailForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /ReSendEmailVerification:
+    post:
+      tags: [Identity]
+      operationId: ReSendEmailVerification
+      summary: Resend the verification email
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/EmailForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetUserInfo:
+    get:
+      tags: [Identity]
+      operationId: GetUserInfo
+      summary: Get the current account
+      security:
+        - QueryToken:
+            []
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserInfo" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /UpdateUserInfo:
+    post:
+      tags: [Identity]
+      operationId: UpdateUserInfo
+      summary: Update the current profile
+      description: "Empty optional fields may leave existing values in place. The longitude key here is lon, not lng."
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/UpdateUserInfoForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserInfo" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /ChangePassword:
+    post:
+      tags: [Identity]
+      operationId: ChangePassword
+      summary: Change the account password
+      description: HTTP 403 or errorCode 3 can indicate an incorrect current password.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/ChangePasswordForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetSavedAds:
+    get:
+      tags: [Saved]
+      operationId: GetSavedAds
+      summary: List favorite listings
+      security:
+        - QueryToken:
+            []
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedAds" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /AddToFavorite:
+    post:
+      tags: [Saved]
+      operationId: AddToFavorite
+      summary: Save a listing
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/ListingIdForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /RemoveFromFavorite:
+    post:
+      tags: [Saved]
+      operationId: RemoveFromFavorite
+      summary: Remove a favorite listing
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/ListingIdForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetSavedSearches:
+    get:
+      tags: [Saved]
+      operationId: GetSavedSearches
+      summary: List saved searches
+      security:
+        - QueryToken:
+            []
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedSearches" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /AddToSaveSearch:
+    post:
+      tags: [Saved]
+      operationId: AddToSaveSearch
+      summary: Save a search
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/AddToSaveSearchForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /RemoveFromSavedSearches:
+    post:
+      tags: [Saved]
+      operationId: RemoveFromSavedSearches
+      summary: Delete a saved search
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/RemoveFromSavedSearchesForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetMessagesForUser:
+    get:
+      tags: [Messages]
+      operationId: GetMessagesForUser
+      summary: List received conversations
+      security:
+        - QueryToken:
+            []
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Messages" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetPostedMessagesForUser:
+    get:
+      tags: [Messages]
+      operationId: GetPostedMessagesForUser
+      summary: List sent conversations
+      security:
+        - QueryToken:
+            []
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Messages" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetMessageCount:
+    get:
+      tags: [Messages]
+      operationId: GetMessageCount
+      summary: Get unread counts
+      security:
+        - QueryToken:
+            []
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageCount" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /ReplyToMessage:
+    post:
+      tags: [Messages]
+      operationId: ReplyToMessage
+      summary: Reply to a conversation
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/ReplyToMessageForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /MarkAsRead:
+    post:
+      tags: [Messages]
+      operationId: MarkAsRead
+      summary: Mark a conversation as read
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/ConversationForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageCount" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /DeleteConversation:
+    post:
+      tags: [Messages]
+      operationId: DeleteConversation
+      summary: Delete a conversation
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/ConversationForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /MyAdsList:
+    get:
+      tags: [Posting]
+      operationId: MyAdsList
+      summary: List my listings
+      security:
+        - QueryToken:
+            []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: One-based page number.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyAds" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /StatisticWidget:
+    get:
+      tags: [Posting]
+      operationId: StatisticWidget
+      summary: Get account statistics
+      security:
+        - QueryToken:
+            []
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Statistics" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetPlaceAdForm:
+    get:
+      tags: [Posting]
+      operationId: GetPlaceAdForm
+      summary: Get category-specific posting controls
+      parameters:
+        - name: catId
+          in: query
+          required: true
+          description: Category ID from GetCategories.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaceAdForm" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /GetAdForEdit:
+    get:
+      tags: [Posting]
+      operationId: GetAdForEdit
+      summary: Get an owned listing for editing
+      security:
+        - QueryToken:
+            []
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: Listing ID.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdForEdit" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /AddUpdateAd:
+    post:
+      tags: [Posting]
+      operationId: AddUpdateAd
+      summary: Create or update a listing
+      description: Include category-specific f<number> fields from GetPlaceAdForm as individual form entries. Edits retain the original title.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/AddUpdateAdForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdResult" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /DeleteAd:
+    post:
+      tags: [Posting]
+      operationId: DeleteAd
+      summary: Delete an owned listing
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/ListingIdForm" }
+      responses:
+        "200":
+          description: Raw response. Check status for business errors.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401":
+          description: Invalid session or listing not found. Check the response message.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "403":
+          $ref: "#/components/responses/Error"
+        default: { $ref: "#/components/responses/Error" }
+
+  /PlaceAd/apiUploadFiles:
+    post:
+      tags: [Posting]
+      operationId: apiUploadFiles
+      summary: Upload one listing image
+      servers:
+        - url: https://m.reklama5.mk
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - token
+                - type
+                - file
+              properties:
+                token: { $ref: "#/components/schemas/FormToken" }
+                type:
+                  type: string
+                  enum: ["0"]
+                file:
+                  type: string
+                  format: binary
+            encoding:
+              file:
+                contentType: "image/jpeg, image/png, image/webp"
+      responses:
+        "200":
+          description: Uploaded filename for AddUpdateAd.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "401":
+          description: Invalid session token.
+        default:
+          description: Upload failed.
+components:
+  securitySchemes:
+
+    QueryToken:
+      type: apiKey
+      in: query
+      name: token
+      description: Session token from Login.
+  responses:
+
+    Error:
+      description: Upstream failure. A JSON business error may include errorCode and message. Transport errors may have no JSON body.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Envelope" }
+
+    Unauthorized:
+      description: Missing or invalid session token.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Envelope" }
+  schemas:
+
+    Scalar:
+      type: [string, number, "null"]
+      description: Text field that can also arrive as a number.
+
+    Numeric:
+      type: [number, string, "null"]
+      description: Number or numeric text; empty strings may indicate a missing value.
+
+    Flag:
+      type: [boolean, number, string, "null"]
+      description: "The client recognizes true, 1, \"1\" and \"true\" as true."
+
+    StringList:
+      type: [array, "null"]
+      items:
+        type: string
+
+    Listing:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Numeric" }
+        title: { $ref: "#/components/schemas/Scalar" }
+        price: { $ref: "#/components/schemas/Scalar" }
+        currency: { $ref: "#/components/schemas/Scalar" }
+        mainImage: { $ref: "#/components/schemas/Scalar" }
+        images: { $ref: "#/components/schemas/StringList" }
+        multipleImages: { $ref: "#/components/schemas/Flag" }
+        date: { $ref: "#/components/schemas/Scalar" }
+        time: { $ref: "#/components/schemas/Scalar" }
+        createdDate: { $ref: "#/components/schemas/Scalar" }
+        categoryId: { $ref: "#/components/schemas/Numeric" }
+        cityId: { $ref: "#/components/schemas/Numeric" }
+        priceWithoutDiscount: { $ref: "#/components/schemas/Scalar" }
+        isCompany: { $ref: "#/components/schemas/Flag" }
+        isTopAd: { $ref: "#/components/schemas/Flag" }
+        isHighLight: { $ref: "#/components/schemas/Flag" }
+        isNew: { $ref: "#/components/schemas/Flag" }
+        isUrgent: { $ref: "#/components/schemas/Flag" }
+        isSuggestPrice: { $ref: "#/components/schemas/Flag" }
+        showAsTopAd: { $ref: "#/components/schemas/Flag" }
+        showAsPremiumAd: { $ref: "#/components/schemas/Flag" }
+        showPremiumAdStar: { $ref: "#/components/schemas/Flag" }
+        topAdDate: { $ref: "#/components/schemas/Scalar" }
+        hightlightDate: { $ref: "#/components/schemas/Scalar" }
+        discountDate: { $ref: "#/components/schemas/Scalar" }
+        subTitle: { $ref: "#/components/schemas/Scalar" }
+        brand: { $ref: "#/components/schemas/Scalar" }
+        model: { $ref: "#/components/schemas/Scalar" }
+        youtubeUrl: { $ref: "#/components/schemas/Scalar" }
+        videoId: { $ref: "#/components/schemas/Scalar" }
+        videoUrl: { $ref: "#/components/schemas/Scalar" }
+        approved: { $ref: "#/components/schemas/Flag" }
+        isNewAd: { $ref: "#/components/schemas/Flag" }
+
+    SellerListing:
+      type: object
+      properties:
+        adId: { $ref: "#/components/schemas/Numeric" }
+        date: { $ref: "#/components/schemas/Scalar" }
+        time: { $ref: "#/components/schemas/Scalar" }
+        mainImage: { $ref: "#/components/schemas/Scalar" }
+        images: { $ref: "#/components/schemas/StringList" }
+        multipleImages: { $ref: "#/components/schemas/Flag" }
+        adTitle: { $ref: "#/components/schemas/Scalar" }
+        price: { $ref: "#/components/schemas/Scalar" }
+        isCompany: { $ref: "#/components/schemas/Flag" }
+        city: { $ref: "#/components/schemas/Scalar" }
+        category: { $ref: "#/components/schemas/Scalar" }
+
+    Seller:
+      type: object
+      properties:
+        userId: { $ref: "#/components/schemas/Numeric" }
+        userName: { $ref: "#/components/schemas/Scalar" }
+        city: { $ref: "#/components/schemas/Scalar" }
+        opstina: { $ref: "#/components/schemas/Scalar" }
+        address: { $ref: "#/components/schemas/Scalar" }
+        phone: { $ref: "#/components/schemas/Scalar" }
+        email: { $ref: "#/components/schemas/Scalar" }
+        website: { $ref: "#/components/schemas/Scalar" }
+        facebook: { $ref: "#/components/schemas/Scalar" }
+        youtube: { $ref: "#/components/schemas/Scalar" }
+        instagram: { $ref: "#/components/schemas/Scalar" }
+        tikTok: { $ref: "#/components/schemas/Scalar" }
+        slogan: { $ref: "#/components/schemas/Scalar" }
+        description: { $ref: "#/components/schemas/Scalar" }
+        isVerified: { $ref: "#/components/schemas/Flag" }
+        isPremium: { $ref: "#/components/schemas/Flag" }
+        userLogo: { $ref: "#/components/schemas/Scalar" }
+        isCompany: { $ref: "#/components/schemas/Flag" }
+        OnViber: { $ref: "#/components/schemas/Flag" }
+        OnWhatsup: { $ref: "#/components/schemas/Flag" }
+        premiumAdsCount: { $ref: "#/components/schemas/Numeric" }
+        latestAds:
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/SellerListing" }
+        premiumSuggestedAdsId:
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/Numeric" }
+
+    Category:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Numeric" }
+        parentId: { $ref: "#/components/schemas/Numeric" }
+        title: { $ref: "#/components/schemas/Scalar" }
+        rank: { $ref: "#/components/schemas/Numeric" }
+        hasChilds: { $ref: "#/components/schemas/Flag" }
+        level: { $ref: "#/components/schemas/Numeric" }
+
+    Property:
+      type: object
+      properties:
+        propertyId: { $ref: "#/components/schemas/Numeric" }
+        title: { $ref: "#/components/schemas/Scalar" }
+        value: { $ref: "#/components/schemas/Scalar" }
+        valueDesc: { $ref: "#/components/schemas/Scalar" }
+
+    AdDetail:
+      type: object
+      properties:
+        adId: { $ref: "#/components/schemas/Numeric" }
+        createdDate: { $ref: "#/components/schemas/Scalar" }
+        title: { $ref: "#/components/schemas/Scalar" }
+        latitude: { $ref: "#/components/schemas/Numeric" }
+        longitude: { $ref: "#/components/schemas/Numeric" }
+        price: { $ref: "#/components/schemas/Scalar" }
+        cityId: { $ref: "#/components/schemas/Numeric" }
+        fullCityText: { $ref: "#/components/schemas/Scalar" }
+        priceWithoutDiscount: { $ref: "#/components/schemas/Scalar" }
+        fullCategoryName: { $ref: "#/components/schemas/Scalar" }
+        description: { $ref: "#/components/schemas/Scalar" }
+        mainImage: { $ref: "#/components/schemas/Scalar" }
+        adType: { $ref: "#/components/schemas/Scalar" }
+        largeImageList: { $ref: "#/components/schemas/StringList" }
+        smallImageList: { $ref: "#/components/schemas/StringList" }
+        currencyType: { $ref: "#/components/schemas/Scalar" }
+        discountDate: { $ref: "#/components/schemas/Scalar" }
+        youtubeUrl: { $ref: "#/components/schemas/Scalar" }
+        adProperties:
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/Property" }
+        suggestPrice: { $ref: "#/components/schemas/Flag" }
+        isFixedPrice: { $ref: "#/components/schemas/Flag" }
+        isNewAd: { $ref: "#/components/schemas/Flag" }
+        isNewProduct: { $ref: "#/components/schemas/Flag" }
+        isTradable: { $ref: "#/components/schemas/Flag" }
+        cargoReady: { $ref: "#/components/schemas/Flag" }
+        showDDV: { $ref: "#/components/schemas/Flag" }
+        videoId: { $ref: "#/components/schemas/Scalar" }
+        videoUrl: { $ref: "#/components/schemas/Scalar" }
+
+    SearchControl:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Numeric" }
+        controlID: { $ref: "#/components/schemas/Scalar" }
+        categoryId: { $ref: "#/components/schemas/Numeric" }
+        title: { $ref: "#/components/schemas/Scalar" }
+        searchControlType: { $ref: "#/components/schemas/Numeric" }
+        multiple: { $ref: "#/components/schemas/Flag" }
+        rank: { $ref: "#/components/schemas/Numeric" }
+        items:
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/SearchOption" }
+        url_id: { $ref: "#/components/schemas/Scalar" }
+        parentId: { $ref: "#/components/schemas/Numeric" }
+        isNumber: { $ref: "#/components/schemas/Flag" }
+
+    User:
+      type: object
+      properties:
+        userID: { $ref: "#/components/schemas/Numeric" }
+        id: { $ref: "#/components/schemas/Numeric" }
+        isCompany: { $ref: "#/components/schemas/Flag" }
+        name: { $ref: "#/components/schemas/Scalar" }
+        displayName: { $ref: "#/components/schemas/Scalar" }
+        description: { $ref: "#/components/schemas/Scalar" }
+        categoryId: { $ref: "#/components/schemas/Numeric" }
+        phone: { $ref: "#/components/schemas/Scalar" }
+        email: { $ref: "#/components/schemas/Scalar" }
+        address: { $ref: "#/components/schemas/Scalar" }
+        zipCode: { $ref: "#/components/schemas/Scalar" }
+        website: { $ref: "#/components/schemas/Scalar" }
+        facebook: { $ref: "#/components/schemas/Scalar" }
+        instagram: { $ref: "#/components/schemas/Scalar" }
+        tikTok: { $ref: "#/components/schemas/Scalar" }
+        youtube: { $ref: "#/components/schemas/Scalar" }
+        slogan: { $ref: "#/components/schemas/Scalar" }
+        profilePicture: { $ref: "#/components/schemas/Scalar" }
+        coverPicture: { $ref: "#/components/schemas/Scalar" }
+        images: { $ref: "#/components/schemas/StringList" }
+        city: { $ref: "#/components/schemas/Numeric" }
+        opstina: { $ref: "#/components/schemas/Numeric" }
+        latitude: { $ref: "#/components/schemas/Numeric" }
+        longitude: { $ref: "#/components/schemas/Numeric" }
+        isPremium: { $ref: "#/components/schemas/Flag" }
+        premiumUntil: { $ref: "#/components/schemas/Scalar" }
+        isVerified: { $ref: "#/components/schemas/Flag" }
+        certificate: { $ref: "#/components/schemas/Scalar" }
+        verifiedMessage: { $ref: "#/components/schemas/Scalar" }
+        isEmailVerified: { $ref: "#/components/schemas/Flag" }
+        isEnabled: { $ref: "#/components/schemas/Flag" }
+        createdDate: { $ref: "#/components/schemas/Scalar" }
+        updatedDate: { $ref: "#/components/schemas/Scalar" }
+        lastLoginDate: { $ref: "#/components/schemas/Scalar" }
+        isRenew: { $ref: "#/components/schemas/Flag" }
+        canAddItem: { $ref: "#/components/schemas/Flag" }
+        OnViber: { $ref: "#/components/schemas/Flag" }
+        OnWhatsup: { $ref: "#/components/schemas/Flag" }
+
+    Message:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Numeric" }
+        contactName: { $ref: "#/components/schemas/Scalar" }
+        contactPhone: { $ref: "#/components/schemas/Scalar" }
+        msgDateTime: { $ref: "#/components/schemas/Scalar" }
+        suggestPriceText: { $ref: "#/components/schemas/Scalar" }
+        msgText: { $ref: "#/components/schemas/Scalar" }
+        isSuggestPriceMsg: { $ref: "#/components/schemas/Flag" }
+        msgOwner: { $ref: "#/components/schemas/Flag" }
+        containsAttachments: { $ref: "#/components/schemas/Flag" }
+        attachmentsLinks: { $ref: "#/components/schemas/StringList" }
+        conversationId: { $ref: "#/components/schemas/Scalar" }
+        isUnread: { $ref: "#/components/schemas/Flag" }
+
+    Conversation:
+      type: object
+      properties:
+        adTitle: { $ref: "#/components/schemas/Scalar" }
+        adUserName: { $ref: "#/components/schemas/Scalar" }
+        adPrice: { $ref: "#/components/schemas/Scalar" }
+        dateTime: { $ref: "#/components/schemas/Scalar" }
+        msgText: { $ref: "#/components/schemas/Scalar" }
+        haveUnread: { $ref: "#/components/schemas/Flag" }
+        messages:
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/Message" }
+        adInfo:
+          type: [object, "null"]
+          properties:
+            adImage: { $ref: "#/components/schemas/Scalar" }
+            adId: { $ref: "#/components/schemas/Numeric" }
+            adTitle: { $ref: "#/components/schemas/Scalar" }
+            adPrice: { $ref: "#/components/schemas/Scalar" }
+            adPublishedDate: { $ref: "#/components/schemas/Scalar" }
+            adCity: { $ref: "#/components/schemas/Scalar" }
+
+    MyAd:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Numeric" }
+        title: { $ref: "#/components/schemas/Scalar" }
+        price: { $ref: "#/components/schemas/Numeric" }
+        priceWithoutDiscount: { $ref: "#/components/schemas/Numeric" }
+        showPriceDropIcon: { $ref: "#/components/schemas/Flag" }
+        showMessageIcon: { $ref: "#/components/schemas/Flag" }
+        showStatisticIcon: { $ref: "#/components/schemas/Flag" }
+        messagesNumber: { $ref: "#/components/schemas/Numeric" }
+        mainImage: { $ref: "#/components/schemas/Scalar" }
+        images: { $ref: "#/components/schemas/StringList" }
+        currencyType: { $ref: "#/components/schemas/Scalar" }
+        createdDateString: { $ref: "#/components/schemas/Scalar" }
+        isApproved: { $ref: "#/components/schemas/Flag" }
+
+    SearchOption:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Numeric" }
+        propertyId: { $ref: "#/components/schemas/Numeric" }
+        title: { $ref: "#/components/schemas/Scalar" }
+        value: { $ref: "#/components/schemas/Scalar" }
+        rank: { $ref: "#/components/schemas/Numeric" }
+        parentId: { $ref: "#/components/schemas/Numeric" }
+        isToList: { $ref: "#/components/schemas/Flag" }
+
+    Envelope:
+      type: object
+      properties:
+        status:
+          type: [boolean, "null"]
+        errorCode: { $ref: "#/components/schemas/Numeric" }
+        message: { $ref: "#/components/schemas/Scalar" }
+
+    Listings:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            totalAds: { $ref: "#/components/schemas/Numeric" }
+            totalPages: { $ref: "#/components/schemas/Numeric" }
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/Listing" }
+
+    TotalCount:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            value: { $ref: "#/components/schemas/Scalar" }
+
+    Categories:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/Category" }
+
+    Cities:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/City" }
+
+    City:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Numeric" }
+        name: { $ref: "#/components/schemas/Scalar" }
+        latitude: { $ref: "#/components/schemas/Numeric" }
+        longitude: { $ref: "#/components/schemas/Numeric" }
+        parentId: { $ref: "#/components/schemas/Numeric" }
+        hasChilds: { $ref: "#/components/schemas/Flag" }
+
+    Ad:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/AdDetail" }
+            userDetails:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/Seller" }
+
+    SellerProfile:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            id: { $ref: "#/components/schemas/Numeric" }
+            name: { $ref: "#/components/schemas/Scalar" }
+            address: { $ref: "#/components/schemas/Scalar" }
+            city: { $ref: "#/components/schemas/Scalar" }
+            description: { $ref: "#/components/schemas/Scalar" }
+            facebookPage: { $ref: "#/components/schemas/Scalar" }
+            phone: { $ref: "#/components/schemas/Scalar" }
+            website: { $ref: "#/components/schemas/Scalar" }
+            email: { $ref: "#/components/schemas/Scalar" }
+            coverPicture: { $ref: "#/components/schemas/Scalar" }
+            profilePicture: { $ref: "#/components/schemas/Scalar" }
+            categories:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/Category" }
+            totalAds: { $ref: "#/components/schemas/Numeric" }
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/SellerListing" }
+            lat: { $ref: "#/components/schemas/Numeric" }
+            lon: { $ref: "#/components/schemas/Numeric" }
+            images:
+              type: [array, "null"]
+              items:
+                {}
+
+    SearchProperties:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/SearchControl" }
+
+    LoginResult:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            token:
+              $ref: "#/components/schemas/Scalar"
+              description: Session credential for subsequent requests.
+            userId: { $ref: "#/components/schemas/Numeric" }
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/User" }
+
+    UserInfo:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/User" }
+
+    SavedAds:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/Listing" }
+
+    SavedSearches:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/SavedSearch" }
+
+    SavedSearch:
+      type: object
+      properties:
+        Id: { $ref: "#/components/schemas/Numeric" }
+        id: { $ref: "#/components/schemas/Numeric" }
+        QueryString: { $ref: "#/components/schemas/Scalar" }
+        queryString: { $ref: "#/components/schemas/Scalar" }
+
+    Messages:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            haveNewMessage: { $ref: "#/components/schemas/Flag" }
+            newMessageCount: { $ref: "#/components/schemas/Numeric" }
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/Conversation" }
+
+    MessageCount:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            newMessagesForUser: { $ref: "#/components/schemas/Numeric" }
+            newPostedMessages: { $ref: "#/components/schemas/Numeric" }
+            totalNewMessages: { $ref: "#/components/schemas/Numeric" }
+
+    MyAds:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            totalPages: { $ref: "#/components/schemas/Numeric" }
+            totalAds: { $ref: "#/components/schemas/Numeric" }
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/MyAd" }
+
+    Statistics:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/StatsRow" }
+
+    StatsRow:
+      type: object
+      properties:
+        total: { $ref: "#/components/schemas/Scalar" }
+        spendToday: { $ref: "#/components/schemas/Scalar" }
+        spendThisMonth: { $ref: "#/components/schemas/Scalar" }
+        bonus: { $ref: "#/components/schemas/Scalar" }
+        renewedToday: { $ref: "#/components/schemas/Numeric" }
+        renewedThisWeek: { $ref: "#/components/schemas/Numeric" }
+        renewedThisMonth: { $ref: "#/components/schemas/Numeric" }
+        renewedLeft: { $ref: "#/components/schemas/Numeric" }
+        activeAds: { $ref: "#/components/schemas/Numeric" }
+        addedAds: { $ref: "#/components/schemas/Numeric" }
+        addedAdsThisYear: { $ref: "#/components/schemas/Numeric" }
+
+    PlaceAdForm:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/SearchControl" }
+
+    AdForEdit:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/EditableAd" }
+
+    EditableAd:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Numeric" }
+        adType: { $ref: "#/components/schemas/Numeric" }
+        isTrade: { $ref: "#/components/schemas/Flag" }
+        isNew: { $ref: "#/components/schemas/Flag" }
+        adProperties:
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/Property" }
+        adTitle: { $ref: "#/components/schemas/Scalar" }
+        adDescription: { $ref: "#/components/schemas/Scalar" }
+        adPrice: { $ref: "#/components/schemas/Scalar" }
+        adCurrency: { $ref: "#/components/schemas/Numeric" }
+        isFixedPrice: { $ref: "#/components/schemas/Flag" }
+        isSuggestPrice: { $ref: "#/components/schemas/Flag" }
+        adYoutubeLink: { $ref: "#/components/schemas/Scalar" }
+        videoId: { $ref: "#/components/schemas/Scalar" }
+        videoUrl: { $ref: "#/components/schemas/Scalar" }
+        filelist: { $ref: "#/components/schemas/StringList" }
+        headfile: { $ref: "#/components/schemas/Scalar" }
+        adCity: { $ref: "#/components/schemas/Numeric" }
+        opstina: { $ref: "#/components/schemas/Numeric" }
+        lat: { $ref: "#/components/schemas/Numeric" }
+        lng: { $ref: "#/components/schemas/Numeric" }
+        categoryId: { $ref: "#/components/schemas/Numeric" }
+        cargoReady: { $ref: "#/components/schemas/Flag" }
+        showDDV: { $ref: "#/components/schemas/Flag" }
+
+    AdResult:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values:
+              type: [array, "null"]
+              items: { $ref: "#/components/schemas/AdIdentifier" }
+
+    AdIdentifier:
+      type: object
+      properties:
+        adId: { $ref: "#/components/schemas/Numeric" }
+
+    FormToken:
+      type: string
+      writeOnly: true
+      description: Session token returned by Login.
+
+    Switch:
+      type: string
+      enum: ["0", "1"]
+      description: "0 = false, 1 = true."
+
+    LoginForm:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          writeOnly: true
+
+    RegisterForm:
+      type: object
+      required:
+        - email
+        - password
+        - rePassword
+        - name
+        - telephone
+        - city
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          writeOnly: true
+        rePassword:
+          type: string
+          format: password
+          writeOnly: true
+        name:
+          type: string
+        telephone:
+          type: string
+        city:
+          type: string
+
+    EmailForm:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+
+    UpdateUserInfoForm:
+      type: object
+      required:
+        - token
+        - isCompany
+        - name
+        - catId
+        - phone
+        - email
+        - zipCode
+        - city
+        - opstina
+        - lat
+        - lon
+        - onWhatsup
+        - onViber
+      properties:
+        token: { $ref: "#/components/schemas/FormToken" }
+        isCompany: { $ref: "#/components/schemas/Switch" }
+        name:
+          type: string
+        catId:
+          type: string
+          example: "0"
+        phone:
+          type: string
+        email:
+          type: string
+          format: email
+        zipCode:
+          type: string
+        city:
+          type: string
+        opstina:
+          type: string
+        lat:
+          type: string
+        lon:
+          type: string
+        onWhatsup: { $ref: "#/components/schemas/Switch" }
+        onViber: { $ref: "#/components/schemas/Switch" }
+        displayName:
+          type: string
+        desc:
+          type: string
+        address:
+          type: string
+        web:
+          type: string
+        fb:
+          type: string
+        instagram:
+          type: string
+        youtube:
+          type: string
+        tikTok:
+          type: string
+        slogan:
+          type: string
+
+    ChangePasswordForm:
+      type: object
+      required:
+        - token
+        - oldPassword
+        - newPassword
+        - reNewPassword
+      properties:
+        token: { $ref: "#/components/schemas/FormToken" }
+        oldPassword:
+          type: string
+          format: password
+          writeOnly: true
+        newPassword:
+          type: string
+          format: password
+          writeOnly: true
+        reNewPassword:
+          type: string
+          format: password
+          writeOnly: true
+
+    ListingIdForm:
+      type: object
+      required:
+        - token
+        - id
+      properties:
+        token: { $ref: "#/components/schemas/FormToken" }
+        id:
+          type: string
+          description: Listing ID.
+
+    AddToSaveSearchForm:
+      type: object
+      required:
+        - token
+        - queryString
+      properties:
+        token: { $ref: "#/components/schemas/FormToken" }
+        queryString:
+          type: string
+          description: Query string without the leading question mark.
+          example: cat=0&q=bike
+
+    RemoveFromSavedSearchesForm:
+      type: object
+      required:
+        - token
+        - id
+      properties:
+        token: { $ref: "#/components/schemas/FormToken" }
+        id:
+          type: string
+          description: "Saved search ID, not a listing ID."
+
+    ReplyToMessageForm:
+      type: object
+      required:
+        - token
+        - conversationId
+        - message
+        - adId
+        - name
+        - phone
+        - email
+      properties:
+        token: { $ref: "#/components/schemas/FormToken" }
+        conversationId:
+          type: string
+        message:
+          type: string
+        adId:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+          format: email
+
+    ConversationForm:
+      type: object
+      required:
+        - token
+        - conversationId
+      properties:
+        token: { $ref: "#/components/schemas/FormToken" }
+        conversationId:
+          type: string
+
+    AddUpdateAdForm:
+      type: object
+      required:
+        - token
+        - categoryId
+        - adTitle
+        - adDescription
+        - adPrice
+        - adCurrency
+        - adType
+        - isNew
+        - isTrade
+        - isSuggestPrice
+        - adYoutubeLink
+        - adCity
+        - opstina
+        - cargoReady
+        - showDDV
+        - lat
+        - lng
+      properties:
+        token: { $ref: "#/components/schemas/FormToken" }
+        categoryId:
+          type: string
+        adTitle:
+          type: string
+        adDescription:
+          type: string
+        adPrice:
+          type: string
+        adCurrency:
+          type: string
+          enum: ["0", "1"]
+          description: "0 = MKD, 1 = EUR."
+        adType:
+          type: string
+          enum: ["0", "1"]
+          description: "0 = sell, 1 = buy."
+        isNew: { $ref: "#/components/schemas/Switch" }
+        isTrade: { $ref: "#/components/schemas/Switch" }
+        isSuggestPrice: { $ref: "#/components/schemas/Switch" }
+        adYoutubeLink:
+          type: string
+        adCity:
+          type: string
+        opstina:
+          type: string
+        cargoReady: { $ref: "#/components/schemas/Switch" }
+        showDDV: { $ref: "#/components/schemas/Switch" }
+        lat:
+          type: string
+        lng:
+          type: string
+        adId:
+          type: string
+          description: Omit for creation. Supply the existing ID for an edit.
+        filelist:
+          type: string
+          description: Comma-separated new upload filenames.
+        fileremovedlist:
+          type: string
+          description: Comma-separated filenames to remove.
+        headfile:
+          type: string
+          description: Main image filename.
+      patternProperties:
+        "^f[0-9]+$":
+          type: string
+
+    Images:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            values: { $ref: "#/components/schemas/StringList" }

@@ -9,6 +9,11 @@ Reklama5 name and trademarks belong to Reklama5 and their respective owners. Use
 [Reklama5 site](https://reklama5.mk) for authoritative listings, account management, posting,
 payments and paid services.
 
+**[Raw Reklama5 OpenAPI 3.1 reference](./reklama5.openapi.yaml)** — import this standalone YAML
+file into an OpenAPI viewer for the upstream paths, parameters, forms and response fields known
+to this integration. It includes account operations and the separate image upload host. For
+reklama55’s normalized, read-only API, see [the public API reference](./api.md).
+
 ## Integration principles
 
 - **Treat the service with respect.** Cache lookups, searches and taxonomy, cap upstream calls per
