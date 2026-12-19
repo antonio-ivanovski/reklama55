@@ -390,6 +390,7 @@ describe('structured data builders', () => {
         '@id': `${SITE_URL}/mk/ad/42#offer`,
         price: 4500,
         priceCurrency: 'EUR',
+        availability: 'https://schema.org/InStock',
         url: `${SITE_URL}/mk/ad/42`,
         seller: { '@type': 'Organization', name: 'Auto Dealer' },
       },
@@ -460,6 +461,13 @@ describe('structured data builders', () => {
       Array.from({ length: 6 }, (_, index) => `https://cdn.example/${index}.jpg`),
     )
     expect(unknownCurrency.url).toBe(`${SITE_URL}/en/ad/42`)
+  })
+
+  test('adJsonLd never emits a Product without an image', () => {
+    const noPhoto = adJsonLd('mk', makeAd({ images: [], imageUrl: null }), 1)
+    expect(noPhoto['@type']).toBe('WebPage')
+    expect(noPhoto.image).toBeUndefined()
+    expect(noPhoto.offers).toBeUndefined()
   })
 
   test('adBreadcrumbJsonLd links home, listings, category and ad', () => {

@@ -330,6 +330,10 @@ function listingBrand(ad: AdDetail): string | undefined {
   return undefined
 }
 
+/**
+ * Listing node for an ad page. `Product` needs a photo and a fixed price; Google
+ * rejects products without an image, so other goods stay a plain `WebPage`.
+ */
 export function adJsonLd(locale: Locale, ad: AdDetail, rootId: number | undefined): JsonLdNode {
   const url = absoluteUrl(`/${locale}/ad/${ad.id}`)
   const description = toExcerpt(stripHtml(ad.description), 300) ?? ad.title
@@ -353,7 +357,8 @@ export function adJsonLd(locale: Locale, ad: AdDetail, rootId: number | undefine
     amount === null ||
     !Number.isFinite(amount) ||
     amount <= 0 ||
-    !currency
+    !currency ||
+    images.length === 0
   ) {
     return { ...common, '@type': type === 'Product' ? 'WebPage' : type, '@id': `${url}#listing` }
   }
@@ -370,6 +375,8 @@ export function adJsonLd(locale: Locale, ad: AdDetail, rootId: number | undefine
       '@id': `${url}#offer`,
       price: amount,
       priceCurrency: currency,
+      // Removed ads 404 before rendering, so a rendered listing is still offered.
+      availability: 'https://schema.org/InStock',
       url,
       ...(seller && sellerName
         ? { seller: { '@type': seller.isCompany ? 'Organization' : 'Person', name: sellerName } }
