@@ -50,7 +50,7 @@ function CompareThumbnail({ ad }: { ad: AdDetail }) {
   return (
     <AdThumbnail
       image={adPrimaryImageSet(ad)}
-      className="border-ink/10 bg-line aspect-[4/3] w-full rounded-xl border"
+      className="border-line bg-line aspect-[4/3] w-full rounded-xl border"
       imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
     />
   )
@@ -243,8 +243,8 @@ function CellStatusIcon({
 function CompareEmpty({ locale, title, body }: { locale: Locale; title: string; body: string }) {
   const mk = locale === 'mk'
   return (
-    <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
-      <span className="border-ink bg-butter shadow-tag grid size-14 -rotate-2 place-items-center rounded-2xl border-2">
+    <div className="rounded-card border-line bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
+      <span className="border-line bg-canvas text-ink grid size-14 place-items-center rounded-xl border">
         <GitCompareArrows aria-hidden="true" className="size-6" />
       </span>
       <div className="max-w-md">
@@ -292,15 +292,15 @@ function CompareHeader({
     <div className="mb-6 flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex items-start gap-4">
-          <span className="border-ink bg-butter shadow-tag mt-1 grid size-12 shrink-0 -rotate-2 place-items-center rounded-2xl border-2">
+          <span className="border-line bg-canvas text-ink mt-1 grid size-12 shrink-0 place-items-center rounded-xl border">
             <GitCompareArrows aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0">
-            <p className="text-cobalt inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase">
+            <p className="text-cobalt inline-flex items-center gap-1.5 text-xs font-bold">
               <Layers aria-hidden="true" className="size-3.5" />
               {mk ? 'Споредба на огласи' : 'Side by side'}
             </p>
-            <h1 className="font-display mt-1.5 text-[clamp(1.9rem,4vw,3rem)] leading-tight font-extrabold tracking-[-0.045em]">
+            <h1 className="mt-1.5 text-2xl leading-tight font-extrabold tracking-[-0.045em] sm:text-3xl">
               {mk ? 'Спореди огласи' : 'Compare listings'}
             </h1>
             <p className="text-muted mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
@@ -321,7 +321,7 @@ function CompareHeader({
             <button
               type="button"
               onClick={onClear}
-              className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors focus-visible:outline-offset-2"
+              className="border-line bg-surface text-ink hover:border-danger hover:bg-canvas inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors focus-visible:outline-offset-2"
             >
               <Eraser aria-hidden="true" className="size-4" />
               {mk ? 'Исчисти споредба' : 'Clear compare'}
@@ -331,7 +331,7 @@ function CompareHeader({
             to="/$locale/search"
             params={{ locale }}
             search={{}}
-            className="border-ink bg-ink text-surface hover:bg-cobalt inline-flex h-10 items-center gap-2 rounded-full border-2 px-4 text-sm font-extrabold transition-colors"
+            className="border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-extrabold transition-colors"
           >
             <Plus aria-hidden="true" className="size-4" />
             {mk ? 'Додај огласи' : 'Add listings'}
@@ -342,13 +342,13 @@ function CompareHeader({
       {ads.length >= 2 && (
         <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-bold">
           <span className="inline-flex items-center gap-1.5">
-            <span className="border-success/30 bg-mintblock/60 grid size-6 place-items-center rounded-full border">
+            <span className="border-success/30 bg-success/5 grid size-6 place-items-center rounded-full border">
               <Check aria-hidden="true" className="text-success size-3.5" />
             </span>
             {mk ? 'Исти вредности' : 'Same values'}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="border-ink/15 bg-butter/60 grid size-6 place-items-center rounded-full border">
+            <span className="border-line bg-butter/20 grid size-6 place-items-center rounded-full border">
               <TriangleAlert aria-hidden="true" className="text-ink/75 size-3.5" />
             </span>
             {mk ? 'Различни вредности' : 'Different values'}
@@ -425,14 +425,14 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
       {isLoading ? (
         <div
           aria-busy="true"
-          className="rounded-card border-ink/10 bg-surface shadow-card flex flex-col items-center gap-4 border px-6 py-16 text-center"
+          className="rounded-card border-line bg-surface shadow-card flex flex-col items-center gap-4 border px-6 py-16 text-center"
         >
           <output aria-live="polite" className="sr-only">
             {mk ? 'Се вчитува споредбата…' : 'Loading comparison…'}
           </output>
           <span
             aria-hidden="true"
-            className="border-ink bg-butter shadow-tag grid size-12 animate-pulse place-items-center rounded-2xl border-2"
+            className="border-line bg-canvas text-ink grid size-12 animate-pulse place-items-center rounded-xl border"
           >
             <GitCompareArrows aria-hidden="true" className="size-5" />
           </span>
@@ -446,7 +446,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
             {[0, 1, 2, 3].map((item) => (
               <div
                 key={item}
-                className="border-line bg-canvas/60 flex flex-col gap-2 rounded-2xl border p-3"
+                className="border-line bg-canvas flex flex-col gap-2 rounded-xl border p-3"
               >
                 <span className="bg-line/80 block aspect-[4/3] w-full animate-pulse rounded-xl" />
                 <span className="bg-line/80 block h-3 w-4/5 animate-pulse rounded-full" />
@@ -470,9 +470,9 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
       ) : query.isError ? (
         <div
           role="alert"
-          className="rounded-card border-ink/20 bg-peachblock/50 flex flex-col items-center gap-4 border px-6 py-14 text-center"
+          className="rounded-card border-line bg-surface flex flex-col items-center gap-4 border px-6 py-14 text-center"
         >
-          <span className="border-ink bg-surface shadow-tag grid size-14 place-items-center rounded-2xl border-2">
+          <span className="border-line bg-surface grid size-14 place-items-center rounded-xl border">
             <TriangleAlert aria-hidden="true" className="size-6" />
           </span>
           <div className="max-w-md">
@@ -490,7 +490,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
             onClick={() => {
               void query.refetch()
             }}
-            className="bg-ink text-surface hover:bg-cobalt inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
+            className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
           >
             <RefreshCw aria-hidden="true" className="size-4" />
             {mk ? 'Пробај повторно' : 'Try again'}
@@ -512,8 +512,8 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
         />
       ) : ads.length === 1 ? (
         <div className="flex flex-col gap-4">
-          <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-3 border border-dashed px-6 py-10 text-center">
-            <span className="border-ink bg-butter shadow-tag grid size-12 place-items-center rounded-2xl border-2">
+          <div className="rounded-card border-line bg-surface flex flex-col items-center gap-3 border border-dashed px-6 py-10 text-center">
+            <span className="border-line bg-canvas text-ink grid size-12 place-items-center rounded-xl border">
               <GitCompareArrows aria-hidden="true" className="size-5" />
             </span>
             <h2 className="text-lg font-extrabold tracking-[-0.02em]">
@@ -539,7 +539,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
           {ads.map((ad) => (
             <article
               key={ad.id}
-              className="rounded-card border-ink/10 bg-surface shadow-card flex flex-col gap-4 border p-4 sm:flex-row sm:items-center sm:p-5"
+              className="rounded-card border-line bg-surface shadow-card flex flex-col gap-4 border p-4 sm:flex-row sm:items-center sm:p-5"
             >
               <Link
                 to="/$locale/ad/$adId"
@@ -559,7 +559,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                   </Link>
                 </h2>
                 <div className="text-muted mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-semibold">
-                  <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1.5 border-2 px-2.5 py-1 font-extrabold tabular-nums">
+                  <span className="rounded-tag border-line bg-surface text-ink inline-flex items-center gap-1.5 border px-2.5 py-1 font-extrabold tabular-nums">
                     <Banknote aria-hidden="true" className="size-3.5" />
                     {formatPriceInCurrency(ad.price, locale, displayCurrency)}
                   </span>
@@ -583,7 +583,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                   removeAd(ad.id)
                 }}
                 aria-label={`${mk ? 'Отстрани од споредба' : 'Remove from compare'}: ${ad.title}`}
-                className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-start rounded-full border px-4 text-xs font-bold transition-colors sm:self-center"
+                className="border-line bg-surface text-ink hover:border-danger hover:bg-canvas inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-start rounded-full border px-4 text-xs font-bold transition-colors sm:self-center"
               >
                 <Trash2 aria-hidden="true" className="size-4" />
                 {mk ? 'Отстрани' : 'Remove'}
@@ -592,7 +592,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
           ))}
         </div>
       ) : (
-        <div className="rounded-card border-ink/10 bg-surface shadow-card overflow-hidden border">
+        <div className="rounded-card border-line bg-surface shadow-card overflow-hidden border">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <caption className="sr-only">
@@ -604,7 +604,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                     scope="col"
                     className="border-line bg-surface sticky left-0 z-20 w-[132px] min-w-[132px] border-r border-b p-4 align-bottom"
                   >
-                    <span className="text-muted inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase">
+                    <span className="text-muted inline-flex items-center gap-1.5 text-[11px] font-extrabold">
                       <GitCompareArrows aria-hidden="true" className="size-3.5" />
                       {mk ? 'Оглас' : 'Listing'}
                     </span>
@@ -613,7 +613,7 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                     <th
                       key={ad.id}
                       scope="col"
-                      className="border-line bg-canvas/50 min-w-[236px] border-r border-b p-4 align-top font-normal last:border-r-0"
+                      className="border-line bg-canvas min-w-[236px] border-r border-b p-4 align-top font-normal last:border-r-0"
                     >
                       <Link
                         to="/$locale/ad/$adId"
@@ -639,13 +639,13 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                           }}
                           aria-label={`${mk ? 'Отстрани од споредба' : 'Remove from compare'}: ${ad.title}`}
                           title={mk ? 'Отстрани од споредба' : 'Remove from compare'}
-                          className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
+                          className="border-line bg-surface text-ink hover:border-danger hover:bg-canvas inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
                         >
                           <Trash2 aria-hidden="true" className="size-4" />
                         </button>
                       </div>
                       <div className="text-muted mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold">
-                        <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1 border-2 px-2.5 py-0.5 text-xs font-extrabold tabular-nums">
+                        <span className="rounded-tag border-line bg-surface text-ink inline-flex items-center gap-1 border px-2.5 py-0.5 text-xs font-extrabold tabular-nums">
                           <Banknote aria-hidden="true" className="size-3.5" />
                           {formatPriceInCurrency(ad.price, locale, displayCurrency)}
                         </span>
@@ -696,10 +696,10 @@ export function ComparePage({ locale, urlIds }: { locale: Locale; urlIds: number
                           className={cn(
                             'border-line border-r border-b p-4 align-top last:border-r-0',
                             missing
-                              ? 'bg-canvas/40 text-muted'
+                              ? 'bg-canvas/70 text-muted'
                               : row.shared
-                                ? 'bg-mintblock/35 text-ink'
-                                : 'bg-butter/35 text-ink',
+                                ? 'bg-success/5 text-ink'
+                                : 'bg-butter/15 text-ink',
                           )}
                         >
                           <span className="flex items-start justify-between gap-2">

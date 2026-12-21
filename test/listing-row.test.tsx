@@ -16,6 +16,7 @@ import { useEffect, type ReactNode } from 'react'
 import { ResultCard } from '#/features/search/ResultCard'
 import { ResultRow } from '#/features/search/ResultRow'
 import type { AdSummary, Locale } from '#/lib/domain'
+import { ensureLocalStoreHydrated, resetLocalStoreForTests } from '#/lib/local-store'
 
 let panelMounts = 0
 let panelContent: (props: { adId: number; locale: Locale }) => ReactNode = ({ adId }) => (
@@ -113,6 +114,26 @@ async function renderAt(path: string, element: ReactNode) {
   return { view, router }
 }
 
+async function openOverflow(
+  user: ReturnType<typeof userEvent.setup>,
+  locale: Locale,
+  title = 'BMW 320d',
+): Promise<HTMLButtonElement> {
+  const label = locale === 'mk' ? `Повеќе дејства: ${title}` : `More actions: ${title}`
+  const more = screen.getByRole<HTMLButtonElement>('button', { name: label })
+  expect(more.getAttribute('aria-expanded')).toBe('false')
+  expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
+  await user.click(more)
+  expect(more.getAttribute('aria-expanded')).toBe('true')
+  const openRoot = document.querySelector('[data-listing-actions-open]')
+  expect(openRoot?.contains(more)).toBe(true)
+  const panel = more.nextElementSibling
+  if (!(panel instanceof HTMLElement)) throw new Error('Expected overflow panel after trigger')
+  expect(panel.className).toContain('right-0')
+  expect(panel.className).toContain('max-w-[calc(100vw-2rem)]')
+  return more
+}
+
 beforeEach(() => {
   panelMounts = 0
   panelContent = ({ adId }) => <div>Similar panel for {adId}</div>
@@ -138,6 +159,8 @@ describe('Similar results action', () => {
 
     expect(screen.queryByText('Similar panel for 501')).toBeNull()
     expect(panelMounts).toBe(0)
+    expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
+    const more = await openOverflow(user, 'en')
     const trigger = screen.getByRole('button', { name: 'Similar' })
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(trigger.className).toContain('cursor-pointer')
@@ -145,11 +168,14 @@ describe('Similar results action', () => {
     installMatchMedia(true)
     await user.click(trigger)
     expect(await screen.findByText('Similar panel for 501')).toBeTruthy()
-    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    await waitFor(() => {
+      expect(more.getAttribute('aria-expanded')).toBe('false')
+      expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
+    })
+    expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
     const region = screen.getByRole('region', { name: 'Similar listings' })
     expect(within(region).getByText('Similar panel for 501')).toBeTruthy()
-    expect(trigger.getAttribute('aria-controls')).toBe(region.id)
     expect(panelMounts).toBe(1)
     expect(router.state.location.pathname).toBe('/en/search')
     expect(router.state.location.searchStr).toBe('?q=bmw&cat=24')
@@ -158,7 +184,9 @@ describe('Similar results action', () => {
     close.focus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('region', { name: 'Similar listings' })).toBeNull()
-    expect(document.activeElement).toBe(trigger)
+    await waitFor(() => {
+      expect(document.activeElement).toBe(more)
+    })
     expect(router.state.location.searchStr).toBe('?q=bmw&cat=24')
   })
 
@@ -169,11 +197,16 @@ describe('Similar results action', () => {
       <ResultRow ad={makeAd({ id: 502 })} locale="mk" />,
     )
 
+    const more = await openOverflow(user, 'mk')
     const trigger = screen.getByRole('button', { name: 'Слични' })
     expect(trigger.className).toContain('cursor-pointer')
     await user.click(trigger)
     const dialog = await screen.findByRole('dialog', { name: 'Слични огласи' })
     expect(within(dialog).getByText('Similar panel for 502')).toBeTruthy()
+    await waitFor(() => {
+      expect(more.getAttribute('aria-expanded')).toBe('false')
+      expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
+    })
     expect(panelMounts).toBe(1)
     expect(screen.queryByRole('region', { name: 'Слични огласи' })).toBeNull()
     expect(router.state.location.searchStr).toBe('?cat=24')
@@ -186,7 +219,9 @@ describe('Similar results action', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Слични огласи' })).toBeNull()
     })
-    expect(document.activeElement).toBe(trigger)
+    await waitFor(() => {
+      expect(document.activeElement).toBe(more)
+    })
     expect(router.state.location.searchStr).toBe('?cat=24')
   })
 
@@ -199,19 +234,30 @@ describe('Similar results action', () => {
       <ResultCard ad={ad} locale="en" showSimilar />,
     )
 
+    const more = await openOverflow(user, 'en')
     await user.click(screen.getByRole('button', { name: 'Similar' }))
     const dialog = await screen.findByRole('dialog', { name: 'Similar listings' })
     expect(within(dialog).getByText('Similar panel for 503')).toBeTruthy()
+    await waitFor(() => {
+      expect(more.getAttribute('aria-expanded')).toBe('false')
+      expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
+    })
     expect(panelMounts).toBe(1)
     await user.click(within(dialog).getByRole('button', { name: 'Close similar listings' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Similar listings' })).toBeNull()
+    })
+    await waitFor(() => {
+      expect(document.activeElement).toBe(more)
     })
     searchView.view.unmount()
 
     panelMounts = 0
     await renderAt('/en/search?view=grid', <ResultCard ad={ad} locale="en" />)
     expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
+    const plainMore = await openOverflow(user, 'en')
+    expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
+    expect(plainMore.getAttribute('aria-expanded')).toBe('true')
     expect(panelMounts).toBe(0)
   })
 
@@ -226,12 +272,48 @@ describe('Similar results action', () => {
     )
     await renderAt('/en/search', <ResultRow ad={makeAd({ id: 504 })} locale="en" />)
 
+    const more = await openOverflow(user, 'en')
     expect(screen.getAllByRole('button', { name: 'Similar' })).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Similar' }))
     expect(await screen.findByText('Similar panel for 504')).toBeTruthy()
     expect(screen.getByText('Nested card')).toBeTruthy()
     expect(panelMounts).toBe(1)
-    expect(screen.getAllByRole('button', { name: 'Similar' })).toHaveLength(1)
+    await waitFor(() => {
+      expect(more.getAttribute('aria-expanded')).toBe('false')
+      expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
+    })
+
+    const nestedCard = screen.getByText('Nested card').closest('article')
+    if (!nestedCard) throw new Error('Expected nested card article')
+    await user.click(within(nestedCard).getByRole('button', { name: 'More actions: Nested card' }))
+    expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
+  })
+
+  test('row overflow closes with Escape and keeps compare interactive', async () => {
+    await resetLocalStoreForTests()
+    await ensureLocalStoreHydrated()
+    const user = userEvent.setup()
+    await renderAt('/en/search', <ResultRow ad={makeAd({ id: 506 })} locale="en" />)
+
+    const more = await openOverflow(user, 'en')
+    const compare = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Add to compare: BMW 320d',
+    })
+    await waitFor(() => {
+      expect(compare.disabled).toBe(false)
+    })
+    await user.click(compare)
+    expect(compare.getAttribute('aria-pressed')).toBe('true')
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[data-listing-actions-open]')).not.toBeNull()
+
+    await user.keyboard('{Escape}')
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
+    expect(document.activeElement).toBe(more)
+
+    await user.click(more)
+    expect(screen.getByRole('button', { name: 'Remove from compare: BMW 320d' })).toBeTruthy()
   })
 
   test('cards show up to four verified match badges plus overflow', async () => {

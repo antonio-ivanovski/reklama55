@@ -48,12 +48,14 @@ function copyFor(locale: Locale) {
   }
 }
 
+export type SimilarActionTrigger = (closeMenu: () => void) => ReactNode
+
 interface SimilarResultsProps {
   adId: number
   locale: Locale
   /** Rows expand inline on desktop and open a sheet on mobile; cards always use a sheet. */
   layout: 'row' | 'card'
-  children: (trigger: ReactNode) => ReactNode
+  children: (similarAction: SimilarActionTrigger) => ReactNode
 }
 
 /**
@@ -66,6 +68,7 @@ export function SimilarResults({ adId, locale, layout, children }: SimilarResult
   const [panelComponent, setPanelComponent] = useState<SimilarPanelComponent | null>(null)
   const [failed, setFailed] = useState(false)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
   const panelId = useId()
   const open = openMode !== 'closed'
   const inline = openMode === 'inline'
@@ -75,7 +78,9 @@ export function SimilarResults({ adId, locale, layout, children }: SimilarResult
   }, [])
   const closeInline = useCallback(() => {
     setOpenMode('closed')
-    triggerRef.current?.focus()
+    const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : triggerRef.current
+    returnFocusRef.current = null
+    target?.focus()
   }, [])
   const sheetRef = useModalBehavior(sheetOpen, close)
   const copy = copyFor(locale)
@@ -97,24 +102,28 @@ export function SimilarResults({ adId, locale, layout, children }: SimilarResult
     }
   }, [open, panelComponent, failed])
 
-  const trigger = (
+  const similarAction: SimilarActionTrigger = (closeMenu) => (
     <button
       ref={triggerRef}
       type="button"
       aria-expanded={open}
       aria-controls={open ? panelId : undefined}
       onClick={() => {
+        closeMenu()
         if (openMode !== 'closed') {
           if (inline) closeInline()
           else setOpenMode('closed')
-        } else {
-          setOpenMode(layout === 'row' && isDesktopRowViewport() ? 'inline' : 'sheet')
+          return
         }
+        returnFocusRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null
+        setOpenMode(layout === 'row' && isDesktopRowViewport() ? 'inline' : 'sheet')
       }}
       onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
         if (event.key === 'Escape' && inline) {
           event.preventDefault()
           event.stopPropagation()
+          closeMenu()
           closeInline()
         }
       }}
@@ -223,7 +232,7 @@ export function SimilarResults({ adId, locale, layout, children }: SimilarResult
 
   return (
     <>
-      {children(trigger)}
+      {children(similarAction)}
       {inlinePanel}
       {sheet}
     </>

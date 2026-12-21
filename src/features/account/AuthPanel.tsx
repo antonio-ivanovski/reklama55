@@ -275,11 +275,11 @@ export function AuthPanel({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
-      <section className="border-ink bg-surface shadow-card overflow-hidden rounded-[24px] border-2 sm:rounded-[28px]">
-        <div className="border-line bg-canvas/60 flex items-center gap-3 border-b px-4 py-4 sm:px-7 sm:py-5">
+      <section className="border-line bg-surface shadow-card rounded-card sm:rounded-card overflow-hidden border">
+        <div className="border-line bg-canvas flex items-center gap-3 border-b px-4 py-4 sm:px-7 sm:py-5">
           <AccountAvatar name={mk ? 'Профил' : 'Account'} size="md" />
           <div className="min-w-0">
-            <h1 className="font-display text-xl leading-tight font-extrabold tracking-[-0.03em] text-balance sm:text-2xl">
+            <h1 className="text-xl leading-tight font-extrabold tracking-[-0.03em] text-balance sm:text-2xl">
               {mk ? 'Твојот профил на reklama55' : 'Your reklama55 account'}
             </h1>
             <p className="text-muted mt-1 text-xs leading-relaxed font-semibold">
@@ -295,7 +295,7 @@ export function AuthPanel({
             <div
               role="tablist"
               aria-label={mk ? 'Најава или регистрација' : 'Sign in or register'}
-              className="border-line bg-canvas/70 grid grid-cols-2 gap-1 rounded-full border p-1"
+              className="border-line bg-canvas grid grid-cols-2 gap-1 rounded-full border p-1"
             >
               <button
                 ref={loginTabRef}
@@ -309,9 +309,7 @@ export function AuthPanel({
                 onKeyDown={(event) => handleTabKeyDown(event, 'login')}
                 className={cn(
                   'inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 sm:gap-2 sm:px-4 sm:text-sm',
-                  mode === 'login'
-                    ? 'bg-cobalt text-surface shadow-tag'
-                    : 'text-muted hover:text-ink',
+                  mode === 'login' ? 'bg-cobalt text-surface' : 'text-muted hover:text-ink',
                 )}
               >
                 <LogIn aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
@@ -329,9 +327,7 @@ export function AuthPanel({
                 onKeyDown={(event) => handleTabKeyDown(event, 'register')}
                 className={cn(
                   'inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 sm:gap-2 sm:px-4 sm:text-sm',
-                  mode === 'register'
-                    ? 'bg-cobalt text-surface shadow-tag'
-                    : 'text-muted hover:text-ink',
+                  mode === 'register' ? 'bg-cobalt text-surface' : 'text-muted hover:text-ink',
                 )}
               >
                 <UserPlus aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
@@ -450,7 +446,7 @@ export function AuthPanel({
                   id="resend-form"
                   onSubmit={handleResend}
                   noValidate
-                  className="border-line bg-canvas/60 flex flex-col gap-3 rounded-2xl border p-4"
+                  className="border-line bg-canvas flex flex-col gap-3 rounded-xl border p-4"
                 >
                   <FormField
                     id="resend-email"
@@ -669,7 +665,7 @@ export function AuthPanel({
                 ref={forgotHeadingRef}
                 id="auth-forgot-heading"
                 tabIndex={-1}
-                className="font-display text-xl font-extrabold tracking-[-0.03em] focus-visible:outline-offset-4"
+                className="text-xl font-extrabold tracking-[-0.03em] focus-visible:outline-offset-4"
               >
                 {mk ? 'Нова лозинка по е-пошта' : 'New password by email'}
               </h2>
@@ -742,7 +738,7 @@ export function AuthPanel({
           )}
         </div>
 
-        <div className="border-line bg-canvas/50 text-muted flex flex-col gap-2 border-t px-4 py-4 text-xs leading-relaxed font-semibold sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-7">
+        <div className="border-line bg-canvas text-muted flex flex-col gap-2 border-t px-4 py-4 text-xs leading-relaxed font-semibold sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-7">
           <p className="flex items-start gap-2">
             <ShieldCheck aria-hidden="true" className="text-success mt-0.5 size-4 shrink-0" />
             <span>
@@ -764,9 +760,9 @@ export function AuthPanel({
       </section>
 
       <aside className="lg:sticky lg:top-24">
-        <section className="border-line bg-surface shadow-card rounded-[24px] border p-5">
+        <section className="border-line bg-surface shadow-card rounded-card border p-5">
           <div className="flex items-center gap-3">
-            <span className="border-ink bg-butter grid size-10 shrink-0 place-items-center rounded-xl border-2">
+            <span className="border-line bg-surface grid size-10 shrink-0 place-items-center rounded-xl border">
               <UserPlus aria-hidden="true" className="size-4" />
             </span>
             <h2 className="text-base font-extrabold tracking-[-0.02em]">

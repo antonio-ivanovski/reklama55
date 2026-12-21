@@ -327,9 +327,9 @@ export function categoryIconFor(
 }
 
 export const TONE_CLASS: Record<CategoryTone, { bg: string; soft: string; ring: string }> = {
-  butter: { bg: 'bg-butter', soft: 'bg-butter/35', ring: 'ring-butter/60' },
-  sky: { bg: 'bg-skyblock', soft: 'bg-skyblock/45', ring: 'ring-skyblock/60' },
-  mint: { bg: 'bg-mintblock', soft: 'bg-mintblock/45', ring: 'ring-mintblock/60' },
-  peach: { bg: 'bg-peachblock', soft: 'bg-peachblock/45', ring: 'ring-peachblock/60' },
-  lilac: { bg: 'bg-lilacblock', soft: 'bg-lilacblock/45', ring: 'ring-lilacblock/60' },
+  butter: { bg: 'bg-butter', soft: 'bg-butter/15', ring: 'ring-butter/60' },
+  sky: { bg: 'bg-skyblock', soft: 'bg-skyblock/15', ring: 'ring-skyblock/60' },
+  mint: { bg: 'bg-mintblock', soft: 'bg-mintblock/15', ring: 'ring-mintblock/60' },
+  peach: { bg: 'bg-peachblock', soft: 'bg-peachblock/15', ring: 'ring-peachblock/60' },
+  lilac: { bg: 'bg-lilacblock', soft: 'bg-lilacblock/15', ring: 'ring-lilacblock/60' },
 }

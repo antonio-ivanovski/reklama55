@@ -52,7 +52,7 @@ function SavedSkeleton({ locale }: { locale: Locale }) {
         <div
           key={item}
           aria-hidden="true"
-          className="rounded-card border-ink/10 bg-surface shadow-card flex flex-col gap-4 border p-4 sm:flex-row sm:p-5"
+          className="rounded-card border-line bg-surface shadow-card flex flex-col gap-4 border p-4 sm:flex-row sm:p-5"
         >
           <span className="bg-line/80 block aspect-[4/3] w-full shrink-0 animate-pulse rounded-xl sm:w-44" />
           <div className="flex flex-1 flex-col gap-2.5">
@@ -145,28 +145,6 @@ export function SavedPage({
     },
   ]
 
-  const listingWord = mk
-    ? counts.ads === 1
-      ? 'оглас'
-      : 'огласи'
-    : counts.ads === 1
-      ? 'listing'
-      : 'listings'
-  const searchWord = mk
-    ? counts.searches === 1
-      ? 'пребарување'
-      : 'пребарувања'
-    : counts.searches === 1
-      ? 'search'
-      : 'searches'
-  const collectionWord = mk
-    ? counts.collections === 1
-      ? 'колекција'
-      : 'колекции'
-    : counts.collections === 1
-      ? 'collection'
-      : 'collections'
-
   function retrySync() {
     if (activeUserId === null) return
     void syncSavedItems(locale, activeUserId)
@@ -176,7 +154,7 @@ export function SavedPage({
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex items-start gap-4">
-          <span className="border-ink bg-butter shadow-tag mt-1 grid size-12 shrink-0 -rotate-2 place-items-center rounded-2xl border-2">
+          <span className="border-line bg-canvas text-ink mt-1 grid size-12 shrink-0 place-items-center rounded-xl border">
             <BookmarkCheck aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0">
@@ -184,7 +162,7 @@ export function SavedPage({
               <output
                 aria-live="polite"
                 className={cn(
-                  'inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase',
+                  'inline-flex items-center gap-1.5 text-xs font-bold',
                   syncFailed ? 'text-danger' : 'text-cobalt',
                 )}
               >
@@ -206,8 +184,8 @@ export function SavedPage({
                   className={cn(
                     'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold transition-colors focus-visible:outline-offset-2',
                     syncFailed
-                      ? 'border-danger/40 bg-surface text-danger hover:bg-peachblock/50'
-                      : 'border-line bg-surface text-cobalt hover:border-ink hover:bg-butter/40',
+                      ? 'border-danger/40 bg-surface text-danger hover:bg-canvas'
+                      : 'border-line bg-surface text-cobalt hover:border-ink hover:bg-canvas',
                   )}
                 >
                   <RefreshCw aria-hidden="true" className="size-3 shrink-0" />
@@ -215,44 +193,26 @@ export function SavedPage({
                 </button>
               )}
             </div>
-            <h1 className="font-display mt-1.5 text-[clamp(2rem,4.4vw,3.2rem)] leading-tight font-extrabold tracking-[-0.045em]">
+            <h1 className="mt-1.5 text-2xl leading-tight font-extrabold tracking-[-0.045em] sm:text-3xl">
               {mk ? 'Зачувано' : 'Saved'}
             </h1>
-            <p className="text-muted mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-semibold">
-              <span className="inline-flex items-center gap-1.5">
-                <BookmarkCheck aria-hidden="true" className="text-cobalt size-4 shrink-0" />
-                {counts.ads} {listingWord}
-              </span>
-              <span aria-hidden="true" className="text-line">
-                ·
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Search aria-hidden="true" className="text-cobalt size-4 shrink-0" />
-                {counts.searches} {searchWord}
-              </span>
-              <span aria-hidden="true" className="text-line">
-                ·
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <FolderHeart aria-hidden="true" className="text-cobalt size-4 shrink-0" />
-                {counts.collections} {collectionWord}
-              </span>
-            </p>
           </div>
         </div>
 
         <div className="flex flex-col items-start gap-2 sm:items-end">
           <SavedToolbar locale={locale} hydrated={store.hydrated} hasData={hasData} />
-          <Link
-            to="/$locale/compare"
-            params={{ locale }}
-            search={store.compare.length > 0 ? { ids: compareIds } : {}}
-            className="text-cobalt hover:text-cobalt-deep inline-flex items-center gap-1.5 text-xs font-bold underline-offset-2 hover:underline"
-          >
-            <GitCompareArrows aria-hidden="true" className="size-3.5" />
-            {mk ? 'Споредба' : 'Compare'} ({counts.compare})
-            <ArrowRight aria-hidden="true" className="size-3.5" />
-          </Link>
+          {counts.compare > 0 && (
+            <Link
+              to="/$locale/compare"
+              params={{ locale }}
+              search={store.compare.length > 0 ? { ids: compareIds } : {}}
+              className="text-cobalt hover:text-cobalt-deep inline-flex items-center gap-1.5 text-xs font-bold underline-offset-2 hover:underline"
+            >
+              <GitCompareArrows aria-hidden="true" className="size-3.5" />
+              {mk ? 'Споредба' : 'Compare'} ({counts.compare})
+              <ArrowRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          )}
         </div>
       </header>
 
@@ -271,18 +231,18 @@ export function SavedPage({
               search={item.id === 'ads' ? {} : { tab: item.id }}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2',
+                'inline-flex min-h-11 items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-offset-2',
                 active
-                  ? 'border-ink bg-ink text-surface shadow-tag -translate-y-0.5'
-                  : 'border-line bg-surface text-ink hover:border-ink hover:bg-butter/40',
+                  ? 'border-cobalt bg-cobalt text-surface'
+                  : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
               )}
             >
-              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              <Icon aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
               {item.label}
               <span
                 className={cn(
                   'grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold tabular-nums',
-                  active ? 'bg-butter text-ink' : 'bg-canvas text-ink/75',
+                  active ? 'bg-surface text-cobalt' : 'bg-canvas text-ink/75',
                 )}
               >
                 {item.count}

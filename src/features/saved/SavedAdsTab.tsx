@@ -128,7 +128,7 @@ function SavedAdCard({
   const openLabel = `${mk ? 'Отвори оглас' : 'Open listing'}: ${ad.title}`
 
   return (
-    <article className="rounded-card border-ink/10 bg-surface shadow-card flex flex-col gap-4 border p-4 sm:p-5">
+    <article className="rounded-card border-line bg-surface shadow-card flex flex-col gap-4 border p-4 sm:p-5">
       <div className="group relative flex flex-col gap-4 sm:flex-row">
         <Link
           to="/$locale/ad/$adId"
@@ -141,7 +141,7 @@ function SavedAdCard({
         <div className="block w-full shrink-0 sm:w-44">
           <AdThumbnail
             image={image}
-            className="border-ink/10 bg-line aspect-[4/3] w-full rounded-xl border"
+            className="border-line bg-line aspect-[4/3] w-full rounded-xl border"
           />
         </div>
 
@@ -158,12 +158,12 @@ function SavedAdCard({
                 disabled={pending}
                 aria-label={`${mk ? 'Избриши од зачувани' : 'Remove from saved'}: ${ad.title}`}
                 title={mk ? 'Избриши од зачувани' : 'Remove from saved'}
-                className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
+                className="border-line bg-surface text-ink hover:border-danger hover:bg-canvas inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {pending ? (
                   <span
                     aria-hidden="true"
-                    className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                    className="size-4 animate-spin rounded-full border border-current border-t-transparent"
                   />
                 ) : (
                   <Trash2 aria-hidden="true" className="size-4" />
@@ -173,7 +173,7 @@ function SavedAdCard({
           </div>
 
           <div className="text-muted mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] font-semibold">
-            <span className="rounded-tag border-ink bg-butter text-ink shadow-tag inline-flex items-center gap-1 border-2 px-2.5 py-0.5 text-xs font-extrabold tabular-nums">
+            <span className="rounded-tag border-line bg-surface text-ink inline-flex items-center gap-1 border px-2.5 py-0.5 text-xs font-extrabold tabular-nums">
               <Banknote aria-hidden="true" className="size-3.5" />
               {formatPriceInCurrency(ad.price, locale, displayCurrency)}
             </span>
@@ -219,7 +219,7 @@ function SavedAdCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label
               htmlFor={noteId}
-              className="text-muted inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.08em] uppercase"
+              className="text-muted inline-flex items-center gap-1.5 text-[11px] font-bold"
             >
               <NotebookPen aria-hidden="true" className="size-3.5" />
               {mk ? 'Белешка' : 'Note'}
@@ -263,7 +263,7 @@ function SavedAdCard({
                 ? 'Пр. Договори цена, провери сервисна книшка…'
                 : 'E.g. negotiate price, check service history…'
             }
-            className="border-line bg-canvas/50 text-ink placeholder:text-muted/70 focus:border-cobalt mt-2 w-full resize-y rounded-xl border px-3 py-2 text-sm leading-relaxed transition-colors"
+            className="border-line bg-canvas text-ink placeholder:text-muted/70 focus:border-cobalt mt-2 w-full resize-y rounded-xl border px-3 py-2 text-sm leading-relaxed transition-colors"
           />
           <p className="text-muted/80 mt-1 text-right text-[11px] font-semibold tabular-nums">
             {note.length} / 1000
@@ -271,7 +271,7 @@ function SavedAdCard({
         </div>
 
         <div className="min-w-0">
-          <span className="text-muted inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.08em] uppercase">
+          <span className="text-muted inline-flex items-center gap-1.5 text-[11px] font-bold">
             <FolderHeart aria-hidden="true" className="size-3.5" />
             {mk ? 'Колекции' : 'Collections'}
           </span>
@@ -290,8 +290,8 @@ function SavedAdCard({
                     className={cn(
                       'inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-colors focus-visible:outline-offset-2',
                       active
-                        ? 'border-ink bg-lilacblock/70 text-ink shadow-tag'
-                        : 'border-line bg-canvas/60 text-ink/80 hover:border-ink hover:bg-lilacblock/30',
+                        ? 'border-cobalt bg-cobalt/5 text-cobalt'
+                        : 'border-line bg-canvas text-ink/80 hover:border-ink hover:bg-canvas',
                     )}
                   >
                     {active ? (
@@ -374,8 +374,8 @@ export function SavedAdsTab({
       <div className="flex flex-col gap-3">
         {error && <FormBanner tone="error">{error}</FormBanner>}
         {notice && <FormBanner tone="success">{notice}</FormBanner>}
-        <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
-          <span className="border-ink bg-butter shadow-tag grid size-14 -rotate-2 place-items-center rounded-2xl border-2">
+        <div className="rounded-card border-line bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
+          <span className="border-line bg-canvas text-ink grid size-14 place-items-center rounded-xl border">
             <Bookmark aria-hidden="true" className="size-6" />
           </span>
           <div className="max-w-md">

@@ -63,9 +63,7 @@ function OfferHeading({
 }) {
   return (
     <div className="min-w-0">
-      <p className="text-cobalt text-[10px] font-extrabold tracking-[0.12em] uppercase">
-        {eyebrow}
-      </p>
+      <p className="text-cobalt text-[10px] font-extrabold">{eyebrow}</p>
       <p className="text-ink mt-0.5 text-sm leading-snug font-extrabold tracking-[-0.01em]">
         {title}
       </p>

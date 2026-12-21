@@ -1,5 +1,5 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { Bot, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import {
   Suspense,
   lazy,
@@ -28,7 +28,9 @@ import { useModalBehavior } from '#/lib/use-modal'
 
 type AgentMode = 'full' | 'mini' | 'hidden'
 
-const MOBILE_MEDIA_QUERY = '(max-width: 639px)'
+// Match the mobile tab bar / sticky contact breakpoint (`lg`): below it the
+// assistant is a bottom-sheet modal, never a floating panel over bottom bars.
+const MOBILE_MEDIA_QUERY = '(max-width: 1023px)'
 const FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
@@ -133,12 +135,6 @@ export function AgentHost({ locale }: { locale: Locale }) {
     [locale, navigate],
   )
 
-  const handleOpenMini = useCallback(() => {
-    if (!canShowMini) return
-    setHasOpened(true)
-    setMiniOpen(true)
-  }, [canShowMini])
-
   const [prefill, setPrefill] = useState<AgentPrefill | undefined>(undefined)
 
   useEffect(() => {
@@ -182,53 +178,20 @@ export function AgentHost({ locale }: { locale: Locale }) {
     }
   }, [desktopMini, handleMinimize, panelRef])
 
-  const fabPositionClass = compareVisible
-    ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom))] sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))]'
-    : 'bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]'
-
   const panelClassName = cn(
     'overscroll-contain [&>div]:h-full [&>div]:min-h-0',
     mode === 'full' && 'mx-auto h-[calc(100dvh-4.0625rem)] min-h-0 w-full overflow-hidden',
     mode === 'mini' &&
-      'border-ink bg-surface shadow-lift fixed inset-x-0 bottom-0 z-[46] flex h-[min(85dvh,620px)] w-full flex-col overflow-hidden rounded-t-[26px] border-2 border-b-0 pb-[env(safe-area-inset-bottom)] focus:outline-none sm:inset-x-auto sm:right-6 sm:bottom-6 sm:h-[580px] sm:w-[400px] sm:max-h-[calc(100dvh-5rem)] sm:rounded-[26px] sm:border-b-2 sm:pb-0',
+      'border-line bg-surface shadow-card fixed inset-x-0 bottom-0 z-[46] flex h-[min(85dvh,620px)] w-full flex-col overflow-hidden rounded-t-2xl border border-b-0 pb-[env(safe-area-inset-bottom)] focus:outline-none lg:inset-x-auto lg:right-6 lg:bottom-6 lg:h-[580px] lg:w-[400px] lg:max-h-[calc(100dvh-5rem)] lg:rounded-card lg:border-b lg:pb-0',
     mode === 'mini' &&
       compareVisible &&
-      'sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] sm:max-h-[calc(100dvh-8.5rem)]',
+      'lg:bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:max-h-[calc(100dvh-6.5rem)]',
     mode === 'mini' &&
-      '[html:has([data-pwa-banner])_&]:bottom-[calc(13rem+env(safe-area-inset-bottom))] [html:has([data-pwa-banner])_&]:max-h-[calc(100dvh-15rem)] [html:has([data-pwa-banner])_&]:rounded-b-[26px] [html:has([data-pwa-banner])_&]:border-b-2 [html:has([data-pwa-banner])_&]:pb-0',
+      '[html:has([data-pwa-banner])_&]:bottom-[calc(13rem+env(safe-area-inset-bottom))] [html:has([data-pwa-banner])_&]:max-h-[calc(100dvh-15rem)] [html:has([data-pwa-banner])_&]:rounded-b-2xl [html:has([data-pwa-banner])_&]:border-b [html:has([data-pwa-banner])_&]:pb-0',
   )
 
   return (
     <>
-      {pathInfo.showFab && (
-        <button
-          key="agent-fab"
-          type="button"
-          onClick={handleOpenMini}
-          aria-label={mk ? 'Отвори асистент' : 'Open assistant'}
-          title={mk ? 'Асистент' : 'Assistant'}
-          aria-haspopup="dialog"
-          aria-expanded={miniVisible}
-          aria-controls="agent-host-panel"
-          className={cn(
-            'border-ink bg-butter text-ink shadow-tag hover:bg-surface focus-visible:ring-cobalt/40 fixed z-30 inline-flex h-14 min-w-14 items-center justify-center gap-2 rounded-full border-2 p-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:justify-start sm:pr-4',
-            'right-[max(1rem,env(safe-area-inset-right))] sm:right-[max(1.5rem,env(safe-area-inset-right))]',
-            fabPositionClass,
-            '[html:has([data-pwa-banner])_&]:bottom-[calc(13rem+env(safe-area-inset-bottom))]',
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className="border-ink bg-ink text-butter grid size-9 shrink-0 place-items-center rounded-full border-2"
-          >
-            <Bot className="size-[18px]" />
-          </span>
-          <span className="hidden pr-1 text-sm font-extrabold sm:inline">
-            {mk ? 'Асистент' : 'Assistant'}
-          </span>
-        </button>
-      )}
-
       {mobileModal && (
         <button
           key="agent-backdrop"

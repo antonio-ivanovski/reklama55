@@ -23,31 +23,37 @@ export function CompareTray({ locale, hidden = false }: { locale: Locale; hidden
 
   return (
     <>
-      <div aria-hidden="true" className="h-20" />
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+      <div
+        aria-hidden="true"
+        className="h-20 max-lg:[body:has([data-mobile-tabbar])_&]:h-[calc(8.5rem+env(safe-area-inset-bottom))]"
+      />
+      <div
+        data-compare-tray
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 max-lg:[body:has([data-mobile-tabbar])_&]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:[body:has([data-mobile-tabbar])_&]:pb-2"
+      >
         <section
           aria-label={mk ? 'Споредба на огласи' : 'Compare listings'}
-          className="border-ink bg-ink text-surface shadow-lift pointer-events-auto mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border-2 px-3 py-2.5 sm:flex-nowrap sm:gap-x-4 sm:px-4"
+          className="border-line bg-surface text-ink shadow-lift rounded-card pointer-events-auto mx-auto flex max-w-3xl items-center gap-2 border px-3 py-2.5 sm:gap-4 sm:px-4"
         >
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="bg-butter text-ink hidden size-9 shrink-0 place-items-center rounded-full sm:grid">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+            <span className="bg-canvas border-line text-ink hidden size-9 shrink-0 place-items-center rounded-full border sm:grid">
               <GitCompareArrows aria-hidden="true" className="size-4" />
             </span>
-            <ul className="flex shrink-0 items-center" aria-hidden="true">
+            <ul className="hidden shrink-0 items-center sm:flex" aria-hidden="true">
               {compare.map((entry, index) => (
                 <li
                   key={entry.id}
                   className={cn(
-                    'border-surface bg-canvas relative size-9 overflow-hidden rounded-lg border-2',
+                    'border-line bg-canvas relative size-8 overflow-hidden rounded-lg border',
                     index > 0 && '-ml-2',
                   )}
                 >
                   <AdThumbnail
                     image={adPrimaryImageSet(entry.ad, 'medium')}
-                    sizes="36px"
+                    sizes="32px"
                     className="size-full"
                     fallback={
-                      <span className="pattern-grid text-ink/70 grid size-full place-items-center">
+                      <span className="pattern-grid text-muted grid size-full place-items-center">
                         <Images className="size-3.5" />
                       </span>
                     }
@@ -56,16 +62,16 @@ export function CompareTray({ locale, hidden = false }: { locale: Locale; hidden
               ))}
             </ul>
             <p className="min-w-0 truncate text-sm font-bold">
-              <span className="text-butter tabular-nums">
+              <span className="text-cobalt tabular-nums">
                 {count} / {MAX_COMPARE}
               </span>{' '}
-              <span className="text-surface/75 font-semibold">
+              <span className="text-muted hidden font-semibold sm:inline">
                 {mk ? 'огласи за споредба' : 'ads to compare'}
               </span>
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => {
@@ -73,7 +79,7 @@ export function CompareTray({ locale, hidden = false }: { locale: Locale; hidden
               }}
               aria-label={mk ? 'Исчисти споредба' : 'Clear compare'}
               title={mk ? 'Исчисти' : 'Clear'}
-              className="border-surface/25 text-surface hover:bg-surface/10 inline-flex size-9 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
+              className="border-line text-muted hover:border-ink hover:text-ink inline-flex size-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
             >
               <X aria-hidden="true" className="size-4" />
             </button>
@@ -81,7 +87,7 @@ export function CompareTray({ locale, hidden = false }: { locale: Locale; hidden
               to="/$locale/compare"
               params={{ locale }}
               search={{ ids }}
-              className="bg-butter text-ink hover:bg-surface inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-extrabold whitespace-nowrap transition-colors"
+              className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-extrabold whitespace-nowrap transition-colors"
             >
               <GitCompareArrows aria-hidden="true" className="size-4 shrink-0" />
               {mk ? 'Спореди' : 'Compare'} ({count})

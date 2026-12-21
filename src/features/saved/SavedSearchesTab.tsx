@@ -119,7 +119,7 @@ function SavedSearchCard({
   const openLabel = `${mk ? 'Отвори зачувано пребарување' : 'Open saved search'}: ${saved.label}`
 
   return (
-    <article className="rounded-card border-ink/10 bg-surface shadow-card hover:border-ink/25 group relative flex flex-col gap-4 border p-4 transition-colors sm:flex-row sm:items-center sm:justify-between sm:p-5">
+    <article className="rounded-card border-line bg-surface shadow-card hover:border-line group relative flex flex-col gap-4 border p-4 transition-colors sm:flex-row sm:items-center sm:justify-between sm:p-5">
       <Link
         to="/$locale/search"
         params={{ locale }}
@@ -131,7 +131,7 @@ function SavedSearchCard({
       </Link>
       <div className="min-w-0">
         <div className="flex items-start gap-2.5">
-          <span className="border-ink/10 bg-skyblock/55 text-ink grid size-9 shrink-0 place-items-center rounded-xl border">
+          <span className="border-line bg-surface text-ink grid size-9 shrink-0 place-items-center rounded-xl border">
             <BookmarkPlus aria-hidden="true" className="size-4" />
           </span>
           <div className="min-w-0">
@@ -150,7 +150,7 @@ function SavedSearchCard({
             {chips.map((chip) => (
               <span
                 key={chip.key}
-                className="border-line bg-canvas/70 text-ink/85 inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold"
+                className="border-line bg-canvas text-ink/85 inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold"
               >
                 {chip.icon}
                 <span className="truncate">{chip.label}</span>
@@ -181,7 +181,7 @@ function SavedSearchCard({
           {pending ? (
             <span
               aria-hidden="true"
-              className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+              className="size-4 animate-spin rounded-full border border-current border-t-transparent"
             />
           ) : (
             <Trash2 aria-hidden="true" className="size-4" />
@@ -241,8 +241,8 @@ export function SavedSearchesTab({
       <div className="flex flex-col gap-3">
         {error && <FormBanner tone="error">{error}</FormBanner>}
         {notice && <FormBanner tone="success">{notice}</FormBanner>}
-        <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
-          <span className="border-ink bg-butter shadow-tag grid size-14 -rotate-2 place-items-center rounded-2xl border-2">
+        <div className="rounded-card border-line bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
+          <span className="border-line bg-canvas text-ink grid size-14 place-items-center rounded-xl border">
             <BookmarkPlus aria-hidden="true" className="size-6" />
           </span>
           <div className="max-w-md">

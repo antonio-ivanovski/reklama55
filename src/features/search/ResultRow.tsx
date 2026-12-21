@@ -11,7 +11,6 @@ interface ResultRowProps {
   locale: Locale
   priority?: boolean
   initialEnrichment?: RowEnrichment
-  showCategory?: boolean
   actions?: ReactNode
 }
 
@@ -20,14 +19,13 @@ export function ResultRow({
   locale,
   priority = false,
   initialEnrichment,
-  showCategory = true,
   actions,
 }: ResultRowProps) {
   const { ref, enrichment, loading } = useLazyRowEnrichment(ad.id, initialEnrichment)
 
   return (
     <SimilarResults adId={ad.id} locale={locale} layout="row">
-      {(similarTrigger) => (
+      {(similarAction) => (
         <div ref={ref}>
           <ListingRow
             ad={ad}
@@ -35,9 +33,8 @@ export function ResultRow({
             priority={priority}
             enrichment={enrichment}
             enrichmentLoading={loading}
-            showCategory={showCategory}
             actions={actions}
-            similarAction={similarTrigger}
+            similarAction={similarAction}
           />
         </div>
       )}

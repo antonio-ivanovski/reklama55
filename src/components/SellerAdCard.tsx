@@ -17,9 +17,9 @@ export function SellerAdCard({ ad, locale }: { ad: SellerAdPreview; locale: Loca
     <article className="group relative flex min-w-0 flex-col">
       <a
         href={`/${locale}/ad/${ad.id}`}
-        className="rounded-card block focus-visible:outline-offset-4"
+        className="rounded-card border-line bg-surface hover:border-cobalt/40 flex flex-1 flex-col overflow-hidden border transition-colors focus-visible:outline-offset-4"
       >
-        <div className="rounded-card border-line bg-line relative aspect-[4/3] overflow-hidden border">
+        <div className="bg-line relative aspect-[4/3] overflow-hidden">
           {src ? (
             <img
               src={src}
@@ -34,21 +34,14 @@ export function SellerAdCard({ ad, locale }: { ad: SellerAdPreview; locale: Loca
               height={480}
               loading="lazy"
               decoding="async"
-              className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+              className="size-full object-cover"
             />
           ) : (
-            <ListingFallback
-              locale={locale}
-              categoryName={ad.categoryName}
-              className="transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-            />
+            <ListingFallback locale={locale} categoryName={ad.categoryName} />
           )}
-          <div className="absolute right-2.5 bottom-2.5 z-20 max-w-[calc(100%-1.25rem)]">
-            <AdPriceTag price={ad.price} locale={locale} displayCurrency={displayCurrency} />
-          </div>
         </div>
 
-        <div className="flex flex-1 flex-col gap-2 px-0.5 pt-3 pb-1">
+        <div className="flex flex-1 flex-col items-start gap-2 p-3">
           {ad.categoryName && (
             <span className="text-muted inline-flex min-w-0 items-center gap-1 text-[11.5px] font-semibold">
               <Tag aria-hidden="true" className="size-3 shrink-0" />
@@ -58,7 +51,8 @@ export function SellerAdCard({ ad, locale }: { ad: SellerAdPreview; locale: Loca
           <h3 className="text-ink group-hover:text-cobalt min-h-[2.75em] text-[15.5px] leading-snug font-bold tracking-[-0.01em] transition-colors">
             <span className="line-clamp-2">{ad.title}</span>
           </h3>
-          <div className="text-muted mt-auto flex min-w-0 items-center gap-x-2.5 pt-1 text-[12px]">
+          <AdPriceTag price={ad.price} locale={locale} displayCurrency={displayCurrency} />
+          <div className="text-muted mt-auto flex w-full min-w-0 flex-wrap items-center gap-x-2.5 pt-1 text-xs">
             {ad.cityName && (
               <span className="inline-flex min-w-0 items-center gap-1">
                 <MapPin aria-hidden="true" className="text-cobalt size-3 shrink-0" />

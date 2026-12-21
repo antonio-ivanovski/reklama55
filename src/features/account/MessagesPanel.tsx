@@ -214,7 +214,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                 onClick={() => changeFolder(item.id)}
                 className={cn(
                   'inline-flex h-10 items-center justify-center gap-2 rounded-full px-3.5 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 sm:px-4 sm:text-sm',
-                  active ? 'bg-ink text-surface shadow-tag' : 'text-muted hover:text-ink',
+                  active ? 'bg-cobalt text-surface' : 'text-muted hover:text-ink',
                 )}
               >
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -223,7 +223,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                   <span
                     className={cn(
                       'grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold tabular-nums',
-                      active ? 'bg-butter text-ink' : 'bg-coral text-ink',
+                      active ? 'bg-surface text-ink' : 'bg-cobalt text-surface',
                     )}
                   >
                     {item.unread}
@@ -235,7 +235,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
         </div>
         <div className="flex items-center justify-between gap-2 sm:justify-end">
           {totalUnread > 0 && (
-            <span className="border-coral/40 bg-peachblock/60 text-ink inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-extrabold">
+            <span className="border-cobalt/30 bg-cobalt/5 text-cobalt inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-extrabold">
               <Mail aria-hidden="true" className="size-3.5 shrink-0" />
               {totalUnread} {mk ? 'непрочитани' : 'unread'}
             </span>
@@ -247,7 +247,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
             }}
             disabled={query.isFetching}
             aria-label={mk ? 'Освежи пораки' : 'Refresh messages'}
-            className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 disabled:opacity-60"
+            className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-extrabold transition-colors focus-visible:outline-offset-2 disabled:opacity-60"
           >
             <RefreshCw
               aria-hidden="true"
@@ -311,8 +311,8 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                         onClick={() => selectConversation(item)}
                         aria-current={active ? 'true' : undefined}
                         className={cn(
-                          'rounded-card border-line bg-surface hover:border-ink flex w-full items-start gap-3 border-2 p-3 text-left transition-colors focus-visible:outline-offset-2',
-                          active && 'border-ink bg-skyblock/35 shadow-tag',
+                          'rounded-card border-line bg-surface hover:border-ink flex w-full items-start gap-3 border p-3 text-left transition-colors focus-visible:outline-offset-2',
+                          active && 'border-cobalt bg-cobalt/5',
                         )}
                       >
                         <AdThumbnail
@@ -332,7 +332,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                                     ? `${Math.max(1, item.unreadCount)} непрочитани`
                                     : `${Math.max(1, item.unreadCount)} unread`
                                 }
-                                className="bg-coral border-ink mt-0.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-full border px-1 text-[10px] font-extrabold"
+                                className="bg-cobalt text-surface mt-0.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1 text-[10px] font-extrabold"
                               >
                                 {Math.max(1, item.unreadCount)}
                               </span>
@@ -366,9 +366,9 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
           {conversation ? (
             <section
               aria-label={mk ? 'Разговор' : 'Conversation'}
-              className="rounded-card border-ink bg-surface shadow-card flex min-h-[360px] min-w-0 flex-col overflow-hidden border-2 sm:min-h-[420px]"
+              className="rounded-card border-line bg-surface shadow-card flex min-h-[360px] min-w-0 flex-col overflow-hidden border sm:min-h-[420px]"
             >
-              <header className="border-line bg-canvas/70 flex flex-col gap-3 border-b px-4 py-3.5 sm:px-5">
+              <header className="border-line bg-canvas flex flex-col gap-3 border-b px-4 py-3.5 sm:px-5">
                 <div className="flex items-start justify-between gap-3">
                   <button
                     type="button"
@@ -411,7 +411,7 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                       onClick={() => setConfirmDeleteId(conversation.conversationId)}
                       aria-label={mk ? 'Избриши разговор' : 'Delete conversation'}
                       title={mk ? 'Избриши разговор' : 'Delete conversation'}
-                      className="border-line bg-surface text-danger hover:border-danger hover:bg-peachblock/50 ml-auto grid size-11 place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
+                      className="border-line bg-surface text-danger hover:border-danger hover:bg-canvas ml-auto grid size-11 place-items-center rounded-full border transition-colors focus-visible:outline-offset-2"
                     >
                       <Trash2 aria-hidden="true" className="size-4" />
                     </button>
@@ -468,20 +468,20 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
                     >
                       <div
                         className={cn(
-                          'max-w-[88%] rounded-2xl border px-3.5 py-2.5 text-sm leading-relaxed break-words shadow-sm',
+                          'max-w-[88%] rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed break-words shadow-sm',
                           message.isOwner
-                            ? 'border-cobalt/25 bg-skyblock/70 text-ink rounded-br-md'
+                            ? 'border-cobalt/25 bg-surface text-ink rounded-br-md'
                             : 'border-line bg-surface text-ink rounded-bl-md',
                         )}
                       >
                         <p className="whitespace-pre-line">{message.text}</p>
                         {message.suggestPriceText && (
-                          <p className="border-ink/15 bg-butter/70 mt-2 inline-flex rounded-full border px-2.5 py-0.5 text-xs font-extrabold">
+                          <p className="border-line bg-surface mt-2 inline-flex rounded-full border px-2.5 py-0.5 text-xs font-extrabold">
                             {message.suggestPriceText}
                           </p>
                         )}
                         {message.containsAttachments && message.attachmentLinks.length > 0 && (
-                          <div className="border-ink/15 bg-surface/70 mt-2 rounded-xl border p-2 text-xs font-semibold">
+                          <div className="border-line bg-surface mt-2 rounded-xl border p-2 text-xs font-semibold">
                             <span className="text-muted inline-flex items-center gap-1">
                               <Paperclip aria-hidden="true" className="size-3.5" />
                               {mk ? 'Прилози' : 'Attachments'}
@@ -584,8 +584,8 @@ export function MessagesPanel({ locale }: { locale: Locale }) {
               </form>
             </section>
           ) : (
-            <section className="rounded-card border-line bg-canvas/40 hidden min-w-0 flex-col items-center justify-center gap-3 border border-dashed p-10 text-center lg:flex">
-              <span className="border-ink bg-butter shadow-tag grid size-12 rotate-2 place-items-center rounded-2xl border-2">
+            <section className="rounded-card border-line bg-canvas hidden min-w-0 flex-col items-center justify-center gap-3 border border-dashed p-10 text-center lg:flex">
+              <span className="border-line bg-canvas text-ink grid size-12 place-items-center rounded-xl border">
                 <CheckCheck aria-hidden="true" className="size-5" />
               </span>
               <h2 className="text-base font-extrabold tracking-[-0.02em]">

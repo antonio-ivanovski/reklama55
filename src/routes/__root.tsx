@@ -33,7 +33,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       meta: [
         { charSet: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        { name: 'theme-color', content: '#f2f4ef' },
+        { name: 'theme-color', content: '#f5f6f8' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-title', content: 'reklama55' },
@@ -106,7 +106,7 @@ function RootApp() {
 function RootNotFound() {
   return (
     <div className="mx-auto flex min-h-[60dvh] max-w-xl flex-col items-center justify-center gap-4 px-4 py-16 text-center">
-      <p className="font-display text-cobalt text-6xl font-extrabold tracking-[-0.06em]">404</p>
+      <p className="font-poster text-cobalt text-6xl font-extrabold tracking-[-0.06em]">404</p>
       <h1 className="text-2xl font-extrabold tracking-[-0.02em]">
         Страницата не постои · Page not found
       </h1>

@@ -87,12 +87,12 @@ export function SavedToolbar({
 
   return (
     <div className="flex flex-col items-end gap-2">
-      <div className="border-ink/10 bg-surface shadow-card flex flex-wrap items-center gap-1.5 rounded-2xl border p-1.5">
+      <div className="border-line bg-surface shadow-card flex flex-wrap items-center gap-1.5 rounded-xl border p-1.5">
         <button
           type="button"
           onClick={handleExport}
           disabled={!hydrated || !hasData}
-          className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+          className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Download aria-hidden="true" className="size-3.5" />
           {mk ? 'Извези' : 'Export'}
@@ -103,7 +103,7 @@ export function SavedToolbar({
             fileInputRef.current?.click()
           }}
           disabled={!hydrated}
-          className="border-line bg-surface text-ink hover:border-ink hover:bg-skyblock/40 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+          className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Upload aria-hidden="true" className="size-3.5" />
           {mk ? 'Увези' : 'Import'}
@@ -128,13 +128,13 @@ export function SavedToolbar({
               setStatus(null)
             }}
             disabled={!hydrated || !hasData}
-            className="border-line bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+            className="border-line bg-surface text-ink hover:border-danger hover:bg-canvas inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Trash2 aria-hidden="true" className="size-3.5" />
             {mk ? 'Избриши сè' : 'Clear all'}
           </button>
         ) : (
-          <span className="border-danger/40 bg-peachblock/50 inline-flex items-center gap-1 rounded-full border py-0.5 pr-0.5 pl-2.5">
+          <span className="border-danger/40 bg-surface inline-flex items-center gap-1 rounded-full border py-0.5 pr-0.5 pl-2.5">
             <span className="text-ink inline-flex items-center gap-1 text-xs font-bold">
               <TriangleAlert aria-hidden="true" className="text-danger size-3.5" />
               {mk ? 'Избриши сè?' : 'Clear everything?'}
@@ -153,7 +153,7 @@ export function SavedToolbar({
                 setConfirmingClear(false)
               }}
               aria-label={mk ? 'Откажи' : 'Cancel'}
-              className="text-ink hover:bg-surface inline-flex size-8 items-center justify-center rounded-full transition-colors"
+              className="text-ink inline-flex size-8 items-center justify-center rounded-full transition-colors"
             >
               <X aria-hidden="true" className="size-3.5" />
             </button>

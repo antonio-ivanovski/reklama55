@@ -1,22 +1,23 @@
 import { Link } from '@tanstack/react-router'
 import {
   ArrowLeft,
-  Banknote,
   Building2,
   CalendarDays,
   ChevronRight,
   Clapperboard,
+  Ellipsis,
+  ExternalLink,
   FileText,
-  HandCoins,
   ListChecks,
+  Mail,
   MapPin,
-  Ruler,
+  Phone,
   Sparkles,
   Tag,
 } from 'lucide-react'
-import { Fragment, useCallback, type ReactNode } from 'react'
+import { Fragment, useCallback, useId, useState, type ReactNode } from 'react'
 
-import { AdActions, ShareButton, adDetailToSummary } from '#/components/AdActions'
+import { CompareButton, SaveButton, ShareButton, adDetailToSummary } from '#/components/AdActions'
 import { AdGallery } from '#/components/AdGallery'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { CompareTray } from '#/components/CompareTray'
@@ -28,11 +29,13 @@ import { AdAgentTools } from '#/features/agent/AdAgentTools'
 import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
 import { categoryOptionLabel } from '#/lib/categories'
+import { cn } from '#/lib/cn'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdDetail, AdSummary, Category, Locale } from '#/lib/domain'
 import { formatDateTime } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import { formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
+import { mailtoHref, telHref } from '#/lib/seller-contact'
 
 import { RecentlyViewedTracker } from './RecentlyViewedTracker'
 import { SimilarMatchProvider, SimilarPanel } from './SimilarPanel'
@@ -64,6 +67,8 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
   const displayCurrency = useDisplayCurrency()
   // Contact details are visible by default; the tool callback stays a safe no-op.
   const revealContact = useCallback(() => undefined, [])
+  const actionsPanelId = useId()
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false)
 
   const mapUrl =
     ad.latitude != null && ad.longitude != null
@@ -75,7 +80,8 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
     { price: ad.price, specs: [], categoryId: ad.categoryId },
     ad.specs,
   )
-  const PriceIcon = ad.price.kind === 'negotiable' ? HandCoins : Banknote
+  const sellerPhoneHref = telHref(ad.seller?.phone)
+  const sellerEmailHref = mailtoHref(ad.seller?.email)
   const categoryCrumbs: Array<{
     key: string
     categoryId: number | null
@@ -103,10 +109,10 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
   return (
     <RowEnrichmentProvider>
       <SimilarProviderBoundary enabled={similar === undefined} adId={ad.id}>
-        <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+        <div className="mx-auto w-full max-w-[1320px] px-4 pt-5 pb-28 sm:px-6 sm:pt-7 lg:px-8 lg:pb-16">
           <nav
             aria-label="Патека"
-            className="text-muted mb-5 flex flex-wrap items-center gap-2 text-sm font-semibold"
+            className="text-muted mb-4 flex flex-wrap items-center gap-2 text-sm font-semibold"
           >
             <Link
               to="/$locale/search"
@@ -150,73 +156,146 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
             ))}
           </nav>
 
-          <header className="flex flex-col gap-5 sm:gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-4xl min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                {ad.adType && (
-                  <span className="border-ink/15 bg-surface text-ink rounded-full border px-3 py-1 text-xs font-bold">
-                    {ad.adType}
-                  </span>
-                )}
-                {ad.badges.isNew && (
-                  <span className="border-ink bg-butter text-ink shadow-tag rounded-full border-2 px-3 py-1 text-xs font-extrabold">
-                    {t(locale, 'ad.new')}
-                  </span>
-                )}
-                {ad.badges.company && (
-                  <span className="border-ink/15 bg-surface text-ink inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold">
-                    <Building2 aria-hidden="true" className="size-3.5" />
-                    {t(locale, 'ad.company')}
-                  </span>
-                )}
-                {ad.videoUrl && (
-                  <span className="border-ink bg-ink text-surface shadow-tag inline-flex items-center gap-1 rounded-full border-2 px-3 py-1 text-xs font-bold">
-                    <Clapperboard aria-hidden="true" className="size-3.5" />
-                    {locale === 'mk' ? 'Видео' : 'Video'}
-                  </span>
-                )}
+          <header className="mb-5 sm:mb-6">
+            <div className="flex flex-col gap-3">
+              {(ad.adType || ad.badges.isNew || ad.badges.company || ad.videoUrl) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {ad.adType && (
+                    <span className="border-line bg-surface text-ink/80 rounded-full border px-2.5 py-0.5 text-xs font-bold">
+                      {ad.adType}
+                    </span>
+                  )}
+                  {ad.badges.isNew && (
+                    <span className="border-line bg-surface text-ink rounded-full border px-2.5 py-0.5 text-xs font-bold">
+                      {t(locale, 'ad.new')}
+                    </span>
+                  )}
+                  {ad.badges.company && (
+                    <span className="border-line bg-surface text-ink inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold">
+                      <Building2 aria-hidden="true" className="size-3.5" />
+                      {t(locale, 'ad.company')}
+                    </span>
+                  )}
+                  {ad.videoUrl && (
+                    <span className="border-line bg-surface text-ink inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold">
+                      <Clapperboard aria-hidden="true" className="size-3.5" />
+                      {locale === 'mk' ? 'Видео' : 'Video'}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="min-w-0">
+                <h1 className="text-[clamp(1.45rem,2.6vw,2.1rem)] leading-[1.15] font-extrabold tracking-[-0.025em] text-balance">
+                  {ad.title}
+                </h1>
+
+                <div className="text-muted mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm font-semibold">
+                  {mapUrl ? (
+                    <a
+                      href={mapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-ink inline-flex items-center gap-1.5 underline underline-offset-4 transition-colors"
+                    >
+                      <MapPin aria-hidden="true" className="text-cobalt size-4" />
+                      {ad.locationText?.trim() ||
+                        (locale === 'mk' ? 'Отвори на карта' : 'Open on map')}
+                    </a>
+                  ) : (
+                    ad.locationText && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin aria-hidden="true" className="text-cobalt size-4" />
+                        {ad.locationText}
+                      </span>
+                    )
+                  )}
+                  {ad.publishedAt && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarDays aria-hidden="true" className="text-cobalt size-4" />
+                      <time dateTime={ad.publishedAt}>
+                        {formatDateTime(ad.publishedAt, locale)}
+                      </time>
+                    </span>
+                  )}
+                  {ad.categoryText && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Tag aria-hidden="true" className="text-cobalt size-4" />
+                      {ad.categoryText}
+                    </span>
+                  )}
+                </div>
               </div>
+            </div>
 
-              <h1 className="font-display mt-4 text-[clamp(1.6rem,3.4vw,2.9rem)] leading-[1.12] font-extrabold tracking-[-0.045em] text-balance">
-                {ad.title}
-              </h1>
-
-              <div className="text-muted mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold">
-                {mapUrl ? (
+            {/*
+             * One action set for both layouts: an inline row on desktop and the
+             * fixed mobile purchase bar, where Save stays visible and secondary
+             * actions live behind an accessible disclosure.
+             */}
+            <div className="border-line bg-surface/95 fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(16,20,23,0.06)] backdrop-blur lg:static lg:z-auto lg:mt-4 lg:flex-row lg:flex-wrap lg:items-center lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+              <div className="flex items-center gap-2 lg:contents">
+                {sellerPhoneHref ? (
                   <a
-                    href={mapUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-ink inline-flex items-center gap-1.5 underline underline-offset-4 transition-colors"
+                    href={sellerPhoneHref}
+                    className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-extrabold transition-colors lg:hidden"
                   >
-                    <MapPin aria-hidden="true" className="text-cobalt size-4" />
-                    {ad.locationText?.trim() ||
-                      (locale === 'mk' ? 'Отвори на карта' : 'Open on map')}
+                    <Phone aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="sr-only">{locale === 'mk' ? 'Повикај ' : 'Call '}</span>
+                    <span className="truncate tabular-nums">{ad.seller?.phone}</span>
+                  </a>
+                ) : sellerEmailHref ? (
+                  <a
+                    href={sellerEmailHref}
+                    className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-extrabold transition-colors lg:hidden"
+                  >
+                    <Mail aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="sr-only">{locale === 'mk' ? 'Пиши на ' : 'Email '}</span>
+                    <span className="truncate">{ad.seller?.email}</span>
                   </a>
                 ) : (
-                  ad.locationText && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin aria-hidden="true" className="text-cobalt size-4" />
-                      {ad.locationText}
+                  <a
+                    href={ad.originalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-extrabold transition-colors lg:hidden"
+                  >
+                    <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate">
+                      {locale === 'mk' ? 'Контакт на изворот' : 'Contact at source'}
                     </span>
-                  )
+                  </a>
                 )}
-                {ad.publishedAt && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarDays aria-hidden="true" className="text-cobalt size-4" />
-                    <time dateTime={ad.publishedAt}>{formatDateTime(ad.publishedAt, locale)}</time>
-                  </span>
-                )}
-                {ad.categoryText && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Tag aria-hidden="true" className="text-cobalt size-4" />
-                    {ad.categoryText}
-                  </span>
-                )}
+
+                <SaveButton
+                  ad={summary}
+                  locale={locale}
+                  variant="detail"
+                  className="h-11 rounded-xl px-3"
+                />
+
+                <button
+                  type="button"
+                  aria-expanded={moreActionsOpen}
+                  aria-controls={actionsPanelId}
+                  aria-label={locale === 'mk' ? 'Повеќе дејства' : 'More actions'}
+                  onClick={() => {
+                    setMoreActionsOpen((open) => !open)
+                  }}
+                  className="border-line bg-surface text-ink hover:border-ink inline-flex size-11 shrink-0 items-center justify-center rounded-xl border transition-colors lg:hidden"
+                >
+                  <Ellipsis aria-hidden="true" className="size-5" />
+                </button>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-2">
-                <AdActions ad={summary} locale={locale} variant="detail" />
+              <div
+                id={actionsPanelId}
+                className={cn(
+                  'order-first flex-wrap items-center gap-2 lg:contents',
+                  moreActionsOpen ? 'flex' : 'hidden',
+                )}
+              >
+                <CompareButton ad={summary} locale={locale} variant="detail" />
                 <AdPriceAlertControl
                   adId={ad.id}
                   title={ad.title}
@@ -226,7 +305,7 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
                 />
                 <a
                   href={`/${locale}/agent?ad=${ad.id}`}
-                  className="border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/60 inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-bold transition-colors"
+                  className="border-line bg-surface text-ink hover:border-ink inline-flex h-11 items-center gap-1.5 rounded-xl border px-4 text-sm font-bold transition-colors"
                 >
                   <Sparkles aria-hidden="true" className="text-cobalt size-4 shrink-0" />
                   {locale === 'mk' ? 'Прашај асистент' : 'Ask assistant'}
@@ -234,40 +313,10 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
                 <ShareButton locale={locale} label={ad.title} />
               </div>
             </div>
-
-            <div className="shrink-0 lg:pb-1">
-              <div className="border-ink bg-butter shadow-tag inline-flex -rotate-1 flex-col gap-1 rounded-[22px] border-2 px-5 py-4 sm:px-6">
-                <span className="text-ink/60 inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.14em] uppercase">
-                  <PriceIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                  {locale === 'mk' ? 'Цена' : 'Price'}
-                </span>
-                <span className="font-display text-ink text-[clamp(1.7rem,3.2vw,2.35rem)] leading-none font-extrabold tracking-[-0.04em] tabular-nums">
-                  {formatPriceInCurrency(ad.price, locale, displayCurrency)}
-                </span>
-                {pricePerSqm && (
-                  <span className="text-ink/70 inline-flex items-center gap-1 text-[11px] font-bold tabular-nums">
-                    <Ruler aria-hidden="true" className="size-3.5 shrink-0" />
-                    {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
-                  </span>
-                )}
-                {hasDiscount && ad.price.previousAmount !== null && (
-                  <span className="text-ink/60 text-xs font-bold">
-                    <span className="tabular-nums line-through">
-                      {formatPriceInCurrency(
-                        { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
-                        locale,
-                        displayCurrency,
-                      )}
-                    </span>{' '}
-                    · {locale === 'mk' ? 'намалено' : 'reduced'}
-                  </span>
-                )}
-              </div>
-            </div>
           </header>
 
-          <div className="mt-7 grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_370px] xl:gap-10">
-            <div className="flex min-w-0 flex-col gap-7">
+          <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-x-8 xl:gap-x-10">
+            <div className="order-2 flex min-w-0 flex-col gap-5 sm:gap-6 lg:order-1">
               <AdGallery
                 images={ad.images}
                 title={ad.title}
@@ -277,10 +326,10 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
               />
 
               {(ad.specs.length > 0 || Boolean(ad.description)) && (
-                <section className="rounded-card border-ink/10 bg-surface shadow-card border p-5 sm:p-7">
+                <section className="rounded-card border-line bg-surface border p-4 sm:p-6">
                   {ad.specs.length > 0 && (
                     <>
-                      <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+                      <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-[-0.02em]">
                         <ListChecks aria-hidden="true" className="text-cobalt size-5 shrink-0" />
                         {t(locale, 'ad.specs')}
                       </h2>
@@ -294,15 +343,13 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
                   )}
                   {ad.description && (
                     <div
-                      className={
-                        ad.specs.length > 0 ? 'border-ink/10 mt-3 border-t pt-5' : undefined
-                      }
+                      className={ad.specs.length > 0 ? 'border-line mt-4 border-t pt-4' : undefined}
                     >
-                      <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+                      <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-[-0.02em]">
                         <FileText aria-hidden="true" className="text-cobalt size-5 shrink-0" />
                         {t(locale, 'ad.description')}
                       </h2>
-                      <p className="text-ink/85 mt-4 text-[15px] leading-[1.75] wrap-anywhere whitespace-pre-line">
+                      <p className="text-ink/85 mt-3 text-[15px] leading-[1.7] wrap-anywhere whitespace-pre-line">
                         {ad.description}
                       </p>
                     </div>
@@ -311,17 +358,51 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
               )}
             </div>
 
-            <aside className="flex flex-col gap-5 lg:sticky lg:top-24">
-              <SellerContactCard seller={ad.seller} originalUrl={ad.originalUrl} locale={locale} />
+            <aside className="contents lg:sticky lg:top-20 lg:order-2 lg:flex lg:flex-col lg:gap-4 lg:self-start">
+              <div className="rounded-card border-line bg-surface order-1 border p-4 sm:p-5">
+                <p className="text-muted text-[11px] font-bold tracking-[0.12em] uppercase">
+                  {locale === 'mk' ? 'Цена' : 'Price'}
+                </p>
+                <p className="text-ink mt-1 text-[clamp(1.9rem,4vw,2.5rem)] leading-none font-extrabold tracking-[-0.03em] wrap-anywhere tabular-nums">
+                  {formatPriceInCurrency(ad.price, locale, displayCurrency)}
+                </p>
+                {pricePerSqm && (
+                  <p className="text-muted mt-1.5 text-xs font-semibold tabular-nums">
+                    {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
+                  </p>
+                )}
+                {hasDiscount && ad.price.previousAmount !== null && (
+                  <p className="text-muted mt-1.5 text-xs font-semibold">
+                    <span className="tabular-nums line-through">
+                      {formatPriceInCurrency(
+                        { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
+                        locale,
+                        displayCurrency,
+                      )}
+                    </span>{' '}
+                    · {locale === 'mk' ? 'намалено' : 'reduced'}
+                  </p>
+                )}
+              </div>
 
-              <PriceContextCard adId={ad.id} locale={locale} />
+              <div className="order-3">
+                <SellerContactCard
+                  seller={ad.seller}
+                  originalUrl={ad.originalUrl}
+                  locale={locale}
+                />
+              </div>
+
+              <div className="order-4">
+                <PriceContextCard adId={ad.id} locale={locale} />
+              </div>
             </aside>
           </div>
 
           {similar !== undefined ? (
             similar.length > 0 && (
               <section className="mt-16 sm:mt-20">
-                <h2 className="font-display flex items-center gap-2.5 text-[clamp(1.5rem,2.6vw,2.1rem)] font-extrabold tracking-[-0.04em]">
+                <h2 className="flex items-center gap-2.5 text-[clamp(1.5rem,2.6vw,2.1rem)] font-extrabold tracking-[-0.03em]">
                   <Sparkles aria-hidden="true" className="text-signal size-5 shrink-0 sm:size-6" />
                   {t(locale, 'ad.similar')}
                 </h2>
@@ -338,7 +419,14 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
             </div>
           )}
 
-          <CompareTray locale={locale} />
+          <div
+            className={cn(
+              'max-lg:[&_[data-compare-tray]]:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]',
+              moreActionsOpen && 'max-lg:hidden',
+            )}
+          >
+            <CompareTray locale={locale} />
+          </div>
           <AdAgentTools locale={locale} ad={ad} revealContact={revealContact} />
           <RecentlyViewedTracker ad={summary} />
         </div>

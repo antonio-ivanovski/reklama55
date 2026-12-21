@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, Banknote, Clock, HandCoins, History, Search, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Banknote, HandCoins, Trash2 } from 'lucide-react'
 
 import { AdThumbnail } from '#/components/gallery/AdThumbnail'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
@@ -23,52 +23,49 @@ export function RecentActivity({ locale }: { locale: Locale }) {
   return (
     <section
       aria-labelledby="recent-activity-title"
-      className="mx-auto mt-16 w-full max-w-[1320px] px-4 sm:mt-20 sm:px-6 lg:px-8"
+      className="mx-auto mt-4 w-full max-w-[1320px] px-4 sm:mt-8 sm:px-6 lg:px-8"
     >
-      <div>
-        <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
-          <History aria-hidden="true" className="size-3.5 shrink-0" />
-          {mk ? 'Само на уредов' : 'On this device only'}
-        </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2
           id="recent-activity-title"
-          className="font-display mt-2 text-[clamp(1.55rem,2.8vw,2.35rem)] leading-tight font-extrabold tracking-[-0.04em]"
+          className="text-ink text-lg font-extrabold tracking-[-0.02em] sm:text-xl"
         >
           {mk ? 'Продолжи каде што застана' : 'Pick up where you left off'}
         </h2>
+        <p className="text-muted text-xs font-medium">
+          {mk ? 'Само на уредов' : 'On this device only'}
+        </p>
       </div>
 
-      <div className="mt-6 flex flex-col gap-8">
+      <div className="mt-3 flex flex-col gap-4">
         {searches.length > 0 && (
           <div aria-labelledby="recent-searches-title">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3
                 id="recent-searches-title"
-                className="inline-flex items-center gap-2 text-sm font-extrabold tracking-[-0.01em]"
+                className="text-ink text-sm font-bold tracking-[-0.01em]"
               >
-                <Search aria-hidden="true" className="text-cobalt size-4 shrink-0" />
                 {mk ? 'Последни пребарувања' : 'Recent searches'}
               </h3>
               <button
                 type="button"
                 onClick={clearRecentSearches}
                 aria-label={mk ? 'Исчисти последни пребарувања' : 'Clear recent searches'}
-                className="text-muted hover:text-ink hover:bg-canvas inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold transition-colors focus-visible:outline-offset-2"
+                className="text-muted hover:text-ink hover:bg-canvas inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold transition-colors focus-visible:outline-offset-2 md:min-h-8"
               >
                 <Trash2 aria-hidden="true" className="size-3.5 shrink-0" />
                 {mk ? 'Исчисти' : 'Clear'}
               </button>
             </div>
-            <ul className="mt-3 flex flex-wrap gap-2">
+            <ul className="mt-2 flex flex-wrap gap-2">
               {searches.map((entry) => (
                 <li key={entry.id} className="max-w-full min-w-0">
                   <Link
                     to="/$locale/search"
                     params={{ locale }}
                     search={entry.search}
-                    className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 group inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline-offset-2"
+                    className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas/60 group inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline-offset-2"
                   >
-                    <Search aria-hidden="true" className="text-muted size-3.5 shrink-0" />
                     <span className="truncate">{entry.label}</span>
                     <ArrowUpRight
                       aria-hidden="true"
@@ -86,22 +83,21 @@ export function RecentActivity({ locale }: { locale: Locale }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3
                 id="recently-viewed-title"
-                className="inline-flex items-center gap-2 text-sm font-extrabold tracking-[-0.01em]"
+                className="text-ink text-sm font-bold tracking-[-0.01em]"
               >
-                <Clock aria-hidden="true" className="text-cobalt size-4 shrink-0" />
                 {mk ? 'Неодамна видени' : 'Recently viewed'}
               </h3>
               <button
                 type="button"
                 onClick={clearRecentlyViewed}
                 aria-label={mk ? 'Исчисти неодамна видени' : 'Clear recently viewed'}
-                className="text-muted hover:text-ink hover:bg-canvas inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold transition-colors focus-visible:outline-offset-2"
+                className="text-muted hover:text-ink hover:bg-canvas inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold transition-colors focus-visible:outline-offset-2 md:min-h-8"
               >
                 <Trash2 aria-hidden="true" className="size-3.5 shrink-0" />
                 {mk ? 'Исчисти' : 'Clear'}
               </button>
             </div>
-            <ul className="-mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+            <ul className="-mx-4 mt-2 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
               {viewed.map(({ ad }) => {
                 const PriceIcon = ad.price.kind === 'negotiable' ? HandCoins : Banknote
                 const image = adPrimaryImageSet(ad)
@@ -110,12 +106,11 @@ export function RecentActivity({ locale }: { locale: Locale }) {
                     <Link
                       to="/$locale/ad/$adId"
                       params={{ locale, adId: String(ad.id) }}
-                      className="rounded-card border-ink/10 bg-surface shadow-card hover:shadow-lift group flex h-full flex-col overflow-hidden border transition-shadow focus-visible:outline-offset-2"
+                      className="rounded-card border-line bg-surface hover:border-ink group flex h-full flex-col overflow-hidden border transition-colors focus-visible:outline-offset-2"
                     >
                       <AdThumbnail
                         image={image}
                         className="border-line/70 bg-line aspect-[4/3] w-full border-b"
-                        imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                       />
                       <span className="flex flex-1 flex-col gap-1.5 p-3">
                         <span className="text-ink line-clamp-2 text-[13px] leading-snug font-bold">

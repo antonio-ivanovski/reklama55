@@ -87,7 +87,7 @@ function PreferenceRow({
   const labelId = useId()
   const descriptionId = useId()
   return (
-    <div className="border-line bg-canvas/35 flex items-start justify-between gap-3 rounded-xl border p-3">
+    <div className="border-line bg-canvas flex items-start justify-between gap-3 rounded-xl border p-3">
       <div className="min-w-0">
         <p id={labelId} className="text-ink text-sm leading-snug font-extrabold">
           {label}
@@ -113,13 +113,13 @@ function PreferenceRow({
         <span
           aria-hidden="true"
           className={cn(
-            'relative flex h-6 w-11 items-center rounded-full border-2 transition-colors',
-            checked ? 'border-ink bg-cobalt' : 'border-line bg-canvas',
+            'relative flex h-6 w-11 items-center rounded-full border transition-colors',
+            checked ? 'border-cobalt bg-cobalt' : 'border-line bg-canvas',
           )}
         >
           <span
             className={cn(
-              'border-ink bg-surface block size-4 rounded-full border-2 transition-transform',
+              'border-line bg-surface block size-4 rounded-full border transition-transform',
               checked ? 'translate-x-[20px]' : 'translate-x-[2px]',
             )}
           />
@@ -199,7 +199,7 @@ function EventRow({
     <li
       className={cn(
         'rounded-card border-line bg-surface shadow-card flex items-start gap-3 border p-3.5 transition-colors',
-        !event.read && 'border-cobalt/35 bg-skyblock/25',
+        !event.read && 'border-cobalt/35 bg-surface',
       )}
     >
       <span className="border-line bg-canvas grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border">
@@ -211,12 +211,12 @@ function EventRow({
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="border-ink/15 bg-surface text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
+          <span className="border-line bg-surface text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
             <TypeIcon aria-hidden="true" className="size-3.5 shrink-0" />
             {alertTypeLabel(event.type, locale)}
           </span>
           {!event.read && (
-            <span className="border-ink bg-butter text-ink rounded-full border px-2 py-0.5 text-[10px] font-extrabold tracking-[0.06em] uppercase">
+            <span className="border-line bg-surface text-ink rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
               {mk ? 'Непрочитано' : 'Unread'}
             </span>
           )}
@@ -392,7 +392,7 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h2 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em] sm:text-2xl">
+        <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em] sm:text-2xl">
           <BellRing aria-hidden="true" className="text-cobalt size-5 shrink-0" />
           {mk ? 'Известувања' : 'Notifications'}
         </h2>
@@ -414,7 +414,7 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
               ? `Последни известувања (${events.length})`
               : `Recent notifications (${events.length})`}
             {unread > 0 && (
-              <span className="border-ink bg-butter text-ink rounded-full border px-2 py-0.5 text-[11px] font-extrabold tabular-nums">
+              <span className="border-line bg-surface text-ink rounded-full border px-2 py-0.5 text-[11px] font-extrabold tabular-nums">
                 {mk ? `${unread} непрочитани` : `${unread} unread`}
               </span>
             )}
@@ -556,7 +556,7 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
                             ? 'Вклучи е-пошта за ова известување'
                             : 'Turn email back on for this alert'
                         }
-                        className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/50 inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
+                        className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
                       >
                         {reenablingId === subscription.id ? (
                           <RefreshCw
@@ -578,7 +578,7 @@ export function AccountNotificationsPanel({ locale }: { locale: Locale }) {
                     aria-busy={removingId === subscription.id || undefined}
                     aria-label={`${mk ? 'Исклучи известување' : 'Turn off alert'}: ${subscription.label}`}
                     title={mk ? 'Исклучи известување' : 'Turn off alert'}
-                    className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
+                    className="border-line bg-surface text-ink hover:border-danger hover:bg-canvas inline-flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     {removingId === subscription.id ? (
                       <RefreshCw aria-hidden="true" className="size-4 shrink-0 animate-spin" />

@@ -521,8 +521,8 @@ export function AdPhotos({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          'border-ink/20 bg-canvas/50 rounded-2xl border-2 border-dashed p-3 transition-colors sm:p-4',
-          dragHighlight && 'border-cobalt bg-skyblock/45',
+          'border-line bg-canvas rounded-xl border border-dashed p-3 transition-colors sm:p-4',
+          dragHighlight && 'border-cobalt bg-surface',
           disabled && 'opacity-60',
         )}
       >
@@ -546,7 +546,7 @@ export function AdPhotos({
             onClick={() => fileInputRef.current?.click()}
             disabled={addDisabled}
             title={remaining <= 0 ? copy.limitReached : undefined}
-            className="border-ink bg-surface text-ink hover:bg-butter focus-visible:outline-cobalt inline-flex h-11 touch-manipulation items-center justify-center gap-2 rounded-full border-2 px-4 text-xs font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55"
+            className="border-line bg-surface text-ink hover:bg-canvas focus-visible:outline-cobalt inline-flex h-11 touch-manipulation items-center justify-center gap-2 rounded-full border px-4 text-xs font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55"
           >
             <ImagePlus aria-hidden="true" className="size-4" />
             {copy.addPhotos}
@@ -584,9 +584,7 @@ export function AdPhotos({
 
       {tasks.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h3 className="text-ink text-xs font-extrabold tracking-[0.08em] uppercase">
-            {copy.queueHeading}
-          </h3>
+          <h3 className="text-ink text-xs font-extrabold">{copy.queueHeading}</h3>
           <ul aria-label={copy.queueHeading} className="flex flex-col gap-2">
             {tasks.map((task) => {
               const errorText = task.error ? uploadErrorMessage(task.error, locale) : ''
@@ -602,8 +600,8 @@ export function AdPhotos({
                 <li
                   key={task.id}
                   className={cn(
-                    'border-line bg-surface flex items-start gap-2.5 rounded-2xl border-2 p-2.5',
-                    task.phase === 'error' && 'border-danger/35 bg-peachblock/35',
+                    'border-line bg-surface flex items-start gap-2.5 rounded-xl border p-2.5',
+                    task.phase === 'error' && 'border-danger/35 bg-surface',
                   )}
                 >
                   <span
@@ -702,10 +700,10 @@ export function AdPhotos({
                   key={image.name}
                   data-photo-index={index}
                   className={cn(
-                    'bg-canvas relative rounded-2xl border-2 transition-[border-color,box-shadow,opacity]',
-                    isMain ? 'border-ink shadow-tag' : 'border-line',
+                    'bg-canvas relative rounded-xl border transition-[border-color,box-shadow,opacity]',
+                    isMain ? 'border-line' : 'border-line',
                     isDragging && 'opacity-60',
-                    isDropTarget && 'border-cobalt bg-skyblock/35',
+                    isDropTarget && 'border-cobalt bg-surface',
                   )}
                 >
                   <div className="bg-canvas relative aspect-[4/3] overflow-hidden rounded-t-[14px]">
@@ -715,7 +713,7 @@ export function AdPhotos({
                       sizes="(max-width: 640px) 50vw, 240px"
                     />
                     {isMain && (
-                      <span className="border-ink bg-butter text-ink absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
+                      <span className="border-line bg-surface text-ink absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
                         <Star aria-hidden="true" className="size-3 fill-current" />
                         {copy.mainPhoto}
                       </span>
@@ -731,12 +729,12 @@ export function AdPhotos({
                       onPointerUp={(event) => finishPointerReorder(event, false)}
                       onPointerCancel={(event) => finishPointerReorder(event, true)}
                       onKeyDown={(event) => handleReorderKeyDown(event, index)}
-                      className="border-ink/15 bg-surface/95 text-ink hover:bg-butter focus-visible:outline-cobalt absolute top-2 right-2 grid size-11 touch-none place-items-center rounded-full border shadow-sm transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="border-line bg-surface text-ink hover:bg-canvas focus-visible:outline-cobalt absolute top-2 right-2 grid size-11 touch-none place-items-center rounded-full border shadow-sm transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <GripVertical aria-hidden="true" className="size-4" />
                     </button>
                   </div>
-                  <div className="border-line bg-surface/95 flex flex-wrap items-center justify-between gap-0.5 rounded-b-[14px] border-t p-1">
+                  <div className="border-line bg-surface flex flex-wrap items-center justify-between gap-0.5 rounded-b-[14px] border-t p-1">
                     <div className="flex items-center gap-0.5">
                       <button
                         type="button"
@@ -769,7 +767,7 @@ export function AdPhotos({
                           disabled={disabled}
                           aria-label={copy.setMain}
                           title={copy.setMain}
-                          className={cn(photoIconButtonClass, 'hover:bg-butter/60')}
+                          className={cn(photoIconButtonClass, 'hover:bg-canvas')}
                         >
                           <Star aria-hidden="true" className="size-4" />
                         </button>
@@ -784,7 +782,7 @@ export function AdPhotos({
                         disabled={disabled}
                         aria-label={copy.removePhoto}
                         title={copy.removePhoto}
-                        className={cn(photoIconButtonClass, 'text-danger hover:bg-peachblock/60')}
+                        className={cn(photoIconButtonClass, 'text-danger hover:bg-canvas')}
                       >
                         <Trash2 aria-hidden="true" className="size-4" />
                       </button>

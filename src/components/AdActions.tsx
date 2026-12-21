@@ -1,10 +1,19 @@
-import { Bookmark, BookmarkCheck, Check, CircleAlert, GitCompareArrows, Share2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import {
+  Bookmark,
+  BookmarkCheck,
+  Check,
+  CircleAlert,
+  Ellipsis,
+  GitCompareArrows,
+  Share2,
+} from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 import { AlertPopover } from '#/components/AlertPopover'
 import { AdPriceAlertBell } from '#/features/account/AlertControls'
 import { AdSaveAlertOffer } from '#/features/account/AlertOffers'
 import { useSavedItemActions } from '#/features/account/saved-actions'
+import { useAccountSession } from '#/features/account/use-account'
 import { cn } from '#/lib/cn'
 import type { AdDetail, AdSummary, Locale } from '#/lib/domain'
 import { t } from '#/lib/i18n'
@@ -22,8 +31,8 @@ interface ActionButtonProps {
 }
 
 function compactSizeClass(variant: AdActionVariant): string {
-  if (variant === 'row') return 'size-9'
-  return 'size-10'
+  if (variant === 'row') return 'size-11 [@media(hover:hover)]:size-9'
+  return 'size-11'
 }
 
 /** Converts a full ad detail record into the summary shape stored locally. */
@@ -124,14 +133,16 @@ export function SaveButton({
           'inline-flex shrink-0 items-center justify-center rounded-full font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           isCard
             ? cn(
-                'size-11 [@media(hover:hover)]:size-8',
-                saved ? 'bg-butter text-ink' : 'hover:bg-canvas bg-transparent text-ink',
+                'size-11 border [@media(hover:hover)]:size-9',
+                saved
+                  ? 'border-cobalt/30 bg-cobalt/5 text-cobalt'
+                  : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
               )
             : cn(
                 'border',
                 withText ? 'h-10 gap-2 px-4 text-sm' : compactSizeClass(variant),
                 saved
-                  ? 'border-ink bg-butter text-ink'
+                  ? 'border-cobalt/30 bg-cobalt/5 text-cobalt'
                   : 'border-line bg-surface/95 text-ink hover:border-ink hover:bg-canvas',
               ),
           className,
@@ -238,8 +249,10 @@ export function CompareButton({
           'inline-flex shrink-0 items-center justify-center rounded-full font-bold transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           isCard
             ? cn(
-                'size-11 [@media(hover:hover)]:size-8',
-                inCompare ? 'bg-ink text-surface' : 'hover:bg-canvas bg-transparent text-ink',
+                'size-11 border [@media(hover:hover)]:size-9',
+                inCompare
+                  ? 'border-ink bg-ink text-surface'
+                  : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
               )
             : cn(
                 'border',
@@ -272,41 +285,154 @@ export function CompareButton({
   )
 }
 
+export type AdOverflowSimilarAction = (closeMenu: () => void) => ReactNode
+
+function ListingAlertRow({ ad, locale }: { ad: AdSummary; locale: Locale }) {
+  const session = useAccountSession()
+  if (!session.data?.authenticated) return null
+  const alertLabel = locale === 'mk' ? 'Известување за цена' : 'Price alert'
+  return (
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-1.5 rounded-lg px-2 py-1">
+      <span className="text-ink text-xs leading-tight font-bold">{alertLabel}</span>
+      <AdPriceAlertBell
+        adId={ad.id}
+        title={ad.title}
+        priceKind={ad.price.kind}
+        currency={ad.price.currency === 'UNKNOWN' ? null : ad.price.currency}
+        locale={locale}
+        variant="row"
+      />
+    </div>
+  )
+}
+
+function ListingActions({
+  ad,
+  locale,
+  variant,
+  className,
+  similarAction,
+}: {
+  ad: AdSummary
+  locale: Locale
+  variant: Exclude<AdActionVariant, 'detail'>
+  className?: string
+  similarAction?: AdOverflowSimilarAction
+}) {
+  const [open, setOpen] = useState(false)
+  const [triggerElement, setTriggerElement] = useState<HTMLButtonElement | null>(null)
+  const menuId = useId()
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const moreLabel = locale === 'mk' ? 'Повеќе дејства' : 'More actions'
+
+  const closeMenu = useCallback(() => {
+    setOpen(false)
+    triggerElement?.focus()
+  }, [triggerElement])
+
+  useEffect(() => {
+    if (!open) return undefined
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target instanceof Node ? event.target : null
+      if (!target) return
+      if (rootRef.current?.contains(target)) return
+      if (target instanceof Element && target.closest('[role="dialog"]')) return
+      setOpen(false)
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      const active = document.activeElement
+      if (!(active instanceof Node)) return
+      if (active instanceof Element && active.closest('[role="dialog"]')) return
+      if (!rootRef.current?.contains(active)) return
+      event.preventDefault()
+      event.stopPropagation()
+      closeMenu()
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [closeMenu, open])
+
+  return (
+    <div
+      ref={rootRef}
+      data-listing-actions-open={open ? 'true' : undefined}
+      className={cn('relative inline-flex items-center gap-1.5', className)}
+    >
+      <SaveButton ad={ad} locale={locale} variant={variant} showLabel={false} />
+      <button
+        ref={setTriggerElement}
+        type="button"
+        aria-expanded={open}
+        aria-controls={menuId}
+        aria-label={`${moreLabel}: ${ad.title}`}
+        title={moreLabel}
+        onClick={() => {
+          setOpen((current) => !current)
+        }}
+        className={cn(
+          'inline-flex size-11 shrink-0 items-center justify-center rounded-full border font-bold transition-colors focus-visible:outline-offset-2 [@media(hover:hover)]:size-9',
+          open
+            ? 'border-ink bg-canvas text-ink'
+            : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
+        )}
+      >
+        <Ellipsis aria-hidden="true" className="size-4 shrink-0" />
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          className="border-line bg-surface shadow-lift absolute top-full right-0 z-40 mt-1.5 flex w-60 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-xl border p-1.5"
+        >
+          <ListingAlertRow ad={ad} locale={locale} />
+          <CompareButton
+            ad={ad}
+            locale={locale}
+            variant={variant}
+            showLabel
+            className="h-11 w-full justify-start rounded-lg px-3 text-xs"
+          />
+          {similarAction?.(closeMenu)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AdActions({
   ad,
   locale,
   variant = 'row',
   className,
+  similarAction,
 }: {
   ad: AdSummary
   locale: Locale
   variant?: AdActionVariant
   className?: string
+  /** Extra overflow action supplied by a listing shell (for example the lazy Similar trigger). */
+  similarAction?: AdOverflowSimilarAction
 }) {
-  const showLabel = variant === 'detail'
-  const isCard = variant === 'card'
+  if (variant === 'detail') {
+    return (
+      <div className={cn('inline-flex items-center gap-1.5', className)}>
+        <SaveButton ad={ad} locale={locale} variant="detail" showLabel />
+        <CompareButton ad={ad} locale={locale} variant="detail" showLabel />
+      </div>
+    )
+  }
   return (
-    <div
-      className={cn(
-        isCard
-          ? 'border-ink/10 bg-surface/90 shadow-card inline-flex items-center rounded-full border p-0.5 backdrop-blur-sm'
-          : 'inline-flex items-center gap-1.5',
-        className,
-      )}
-    >
-      <SaveButton ad={ad} locale={locale} variant={variant} showLabel={showLabel} />
-      {variant !== 'detail' && (
-        <AdPriceAlertBell
-          adId={ad.id}
-          title={ad.title}
-          priceKind={ad.price.kind}
-          currency={ad.price.currency === 'UNKNOWN' ? null : ad.price.currency}
-          locale={locale}
-          variant={variant === 'card' ? 'card' : 'row'}
-        />
-      )}
-      <CompareButton ad={ad} locale={locale} variant={variant} showLabel={showLabel} />
-    </div>
+    <ListingActions
+      ad={ad}
+      locale={locale}
+      variant={variant}
+      className={className}
+      similarAction={similarAction}
+    />
   )
 }
 

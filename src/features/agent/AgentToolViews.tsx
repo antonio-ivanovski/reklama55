@@ -106,7 +106,7 @@ export function AgentToolStatus({
   const label = AGENT_TOOL_LABELS[toolName]?.[locale]
   if (!label) return null
   return (
-    <div className="border-ink/10 bg-canvas/70 text-ink/75 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold">
+    <div className="border-line bg-canvas text-ink/75 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold">
       {state === 'input-streaming' || state === 'input-available' ? (
         <LoaderCircle aria-hidden="true" className="text-cobalt size-3.5 shrink-0 animate-spin" />
       ) : (
@@ -133,7 +133,7 @@ function SearchResultsView({
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-ink text-xs font-extrabold tracking-[0.04em] uppercase">{countLabel}</p>
+        <p className="text-ink text-xs font-extrabold">{countLabel}</p>
         {result.items.length > 0 && safeLocalUrl(result.url, locale) ? (
           <a
             href={safeLocalUrl(result.url, locale) ?? undefined}
@@ -145,7 +145,7 @@ function SearchResultsView({
         ) : null}
       </div>
       {result.items.length === 0 ? (
-        <div className="border-ink/15 bg-surface rounded-2xl border border-dashed p-4">
+        <div className="border-line bg-surface rounded-xl border border-dashed p-4">
           <p className="text-ink text-sm font-bold">
             {locale === 'mk'
               ? 'Нема огласи за овие критериуми.'
@@ -158,7 +158,7 @@ function SearchResultsView({
                 return (
                   <li
                     key={suggestion}
-                    className="border-ink/10 bg-surface text-ink/80 rounded-full border px-2.5 py-1 text-[11px] font-bold"
+                    className="border-line bg-surface text-ink/80 rounded-full border px-2.5 py-1 text-[11px] font-bold"
                   >
                     {label}
                   </li>
@@ -246,7 +246,7 @@ function ListingDescription({ text, locale }: { text: string; locale: Locale }) 
   const [expanded, setExpanded] = useState(false)
   const long = text.length > 280 || text.split('\n').length > 4
   return (
-    <div className="bg-surface border-ink/10 rounded-2xl border p-3.5">
+    <div className="bg-surface border-line rounded-xl border p-3.5">
       <p
         className={cn(
           'text-ink/80 text-sm leading-relaxed whitespace-pre-line',
@@ -326,7 +326,7 @@ export function AgentToolResult({
     const context = output.context
     if (!context) {
       return (
-        <p className="text-muted border-ink/10 bg-surface rounded-2xl border p-3.5 text-xs font-semibold">
+        <p className="text-muted border-line bg-surface rounded-xl border p-3.5 text-xs font-semibold">
           {locale === 'mk'
             ? 'Нема доволно споредливи цени за овој оглас.'
             : 'Not enough comparable prices for this listing.'}
@@ -356,17 +356,17 @@ export function AgentToolResult({
             : 'around comparable'
     const criteria = context.comparable?.criteria ?? []
     return (
-      <div className="border-ink bg-skyblock/35 rounded-2xl border-2 p-4">
+      <div className="border-line bg-surface rounded-xl border p-4">
         <div className="flex flex-wrap items-center gap-2 text-sm font-extrabold">
           <BadgeEuro aria-hidden="true" className="text-cobalt size-4 shrink-0" />
           {locale === 'mk' ? 'Ценовен контекст' : 'Price context'}
           {unreliable ? (
-            <span className="border-danger/30 bg-peachblock text-danger inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold">
+            <span className="border-danger/30 bg-surface text-danger inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold">
               <TriangleAlert aria-hidden="true" className="size-3 shrink-0" />
               {locale === 'mk' ? 'несигурна цена' : 'unreliable price'}
             </span>
           ) : (
-            <span className="border-ink/15 bg-surface rounded-full border px-2 py-0.5 text-[11px] font-bold">
+            <span className="border-line bg-surface rounded-full border px-2 py-0.5 text-[11px] font-bold">
               {positionLabel}
             </span>
           )}
@@ -388,7 +388,7 @@ export function AgentToolResult({
             {criteria.map((criterion) => (
               <span
                 key={criterion.key}
-                className="border-ink/10 bg-surface text-ink/80 rounded-full border px-2 py-0.5 text-[10px] font-bold"
+                className="border-line bg-surface text-ink/80 rounded-full border px-2 py-0.5 text-[10px] font-bold"
               >
                 {locale === 'mk'
                   ? `${criterion.label}: ${criterion.value}`
@@ -419,7 +419,7 @@ export function AgentToolResult({
     return (
       <a
         href={url}
-        className="border-ink bg-butter text-ink hover:bg-butter/80 inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs font-extrabold"
+        className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-extrabold"
       >
         {locale === 'mk' ? 'Отвори оглас и зачувај рачно' : 'Open listing to save manually'}
         <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
@@ -447,7 +447,7 @@ export function AgentToolResult({
     return (
       <a
         href={url}
-        className="border-ink bg-butter text-ink hover:bg-butter/80 inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs font-extrabold"
+        className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-extrabold"
       >
         {locale === 'mk' ? 'Отвори споредба' : 'Open comparison'}
         <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
@@ -484,7 +484,7 @@ export function AgentToolError({ locale }: { locale: Locale }) {
   return (
     <p
       role="alert"
-      className="text-danger border-danger/30 bg-peachblock/50 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold"
+      className="text-danger border-danger/30 bg-surface inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold"
     >
       <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0" />
       {locale === 'mk'

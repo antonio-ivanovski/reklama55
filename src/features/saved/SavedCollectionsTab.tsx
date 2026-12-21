@@ -76,10 +76,10 @@ function CollectionCard({
   }
 
   return (
-    <article className="rounded-card border-ink/10 bg-surface shadow-card border p-4 sm:p-5">
+    <article className="rounded-card border-line bg-surface shadow-card border p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <span className="border-ink bg-lilacblock/70 shadow-tag grid size-10 shrink-0 -rotate-1 place-items-center rounded-xl border-2">
+          <span className="border-line bg-surface grid size-10 shrink-0 place-items-center rounded-xl border">
             <FolderHeart aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
@@ -96,13 +96,13 @@ function CollectionCard({
                     setRenameError('')
                   }}
                   maxLength={60}
-                  className="border-line bg-canvas/50 text-ink focus:border-cobalt h-9 min-w-0 flex-1 rounded-full border px-3.5 text-sm font-bold transition-colors"
+                  className="border-line bg-canvas text-ink focus:border-cobalt h-9 min-w-0 flex-1 rounded-full border px-3.5 text-sm font-bold transition-colors"
                 />
                 <button
                   type="submit"
                   aria-label={mk ? 'Зачувај име' : 'Save name'}
                   title={mk ? 'Зачувај' : 'Save'}
-                  className="bg-ink text-surface hover:bg-cobalt inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-offset-2"
+                  className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-offset-2"
                 >
                   <Check aria-hidden="true" className="size-4" />
                 </button>
@@ -150,7 +150,7 @@ function CollectionCard({
               onClick={startEditing}
               aria-label={`${mk ? 'Преименувај колекција' : 'Rename collection'}: ${collection.name}`}
               title={mk ? 'Преименувај' : 'Rename'}
-              className="border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex size-9 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
+              className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex size-9 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
             >
               <Pencil aria-hidden="true" className="size-4" />
             </button>
@@ -164,12 +164,12 @@ function CollectionCard({
               }}
               aria-label={`${mk ? 'Избриши колекција' : 'Delete collection'}: ${collection.name}`}
               title={mk ? 'Избриши колекција' : 'Delete collection'}
-              className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-9 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
+              className="border-line bg-surface text-ink hover:border-danger hover:bg-canvas inline-flex size-9 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
             >
               <Trash2 aria-hidden="true" className="size-4" />
             </button>
           ) : (
-            <span className="border-danger/40 bg-peachblock/50 inline-flex items-center gap-1 rounded-full border py-0.5 pr-0.5 pl-2.5">
+            <span className="border-danger/40 bg-surface inline-flex items-center gap-1 rounded-full border py-0.5 pr-0.5 pl-2.5">
               <span className="text-ink text-xs font-bold">
                 {mk ? 'Избриши колекција?' : 'Delete collection?'}
               </span>
@@ -190,7 +190,7 @@ function CollectionCard({
                 }}
                 aria-label={mk ? 'Откажи' : 'Cancel'}
                 title={mk ? 'Откажи' : 'Cancel'}
-                className="text-ink hover:bg-surface inline-flex size-8 items-center justify-center rounded-full transition-colors focus-visible:outline-offset-2"
+                className="text-ink inline-flex size-8 items-center justify-center rounded-full transition-colors focus-visible:outline-offset-2"
               >
                 <X aria-hidden="true" className="size-3.5" />
               </button>
@@ -200,7 +200,7 @@ function CollectionCard({
       </div>
 
       {ads.length === 0 ? (
-        <div className="border-line bg-canvas/40 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-4 py-3">
+        <div className="border-line bg-canvas mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-4 py-3">
           <p className="text-muted inline-flex items-center gap-2 text-xs font-semibold">
             <FolderOpen aria-hidden="true" className="size-4 shrink-0" />
             {mk ? 'Сè уште нема огласи во оваа колекција.' : 'No listings in this collection yet.'}
@@ -222,12 +222,12 @@ function CollectionCard({
             return (
               <li
                 key={ad.id}
-                className="border-line/80 bg-canvas/40 flex items-center gap-3 rounded-xl border p-2.5"
+                className="border-line/80 bg-canvas flex items-center gap-3 rounded-xl border p-2.5"
               >
                 <Link
                   to="/$locale/ad/$adId"
                   params={{ locale, adId: String(ad.id) }}
-                  className="border-ink/10 bg-line block size-14 shrink-0 overflow-hidden rounded-lg border"
+                  className="border-line bg-line block size-14 shrink-0 overflow-hidden rounded-lg border"
                 >
                   <AdThumbnail image={adPrimaryImageSet(ad, 'medium')} className="size-full" />
                 </Link>
@@ -262,7 +262,7 @@ function CollectionCard({
                   }}
                   aria-label={`${mk ? 'Отстрани од колекција' : 'Remove from collection'}: ${ad.title}`}
                   title={mk ? 'Отстрани од колекција' : 'Remove from collection'}
-                  className="border-ink/15 bg-surface text-ink hover:border-danger hover:bg-peachblock/50 inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
+                  className="border-line bg-surface text-ink hover:border-danger hover:bg-canvas inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-offset-2"
                 >
                   <FolderMinus aria-hidden="true" className="size-4" />
                 </button>
@@ -312,12 +312,12 @@ export function SavedCollectionsTab({
     <div className="flex flex-col gap-4">
       <form
         onSubmit={handleCreate}
-        className="rounded-card border-ink/10 bg-surface shadow-card flex flex-wrap items-end gap-3 border p-4 sm:p-5"
+        className="rounded-card border-line bg-surface shadow-card flex flex-wrap items-end gap-3 border p-4 sm:p-5"
       >
         <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <label
             htmlFor="new-collection-name"
-            className="text-muted inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.08em] uppercase"
+            className="text-muted inline-flex items-center gap-1.5 text-[11px] font-bold"
           >
             <FolderPlus aria-hidden="true" className="size-3.5" />
             {mk ? 'Нова колекција' : 'New collection'}
@@ -333,12 +333,12 @@ export function SavedCollectionsTab({
             placeholder={mk ? 'Пр. Викенд во Охрид' : 'E.g. Weekend in Ohrid'}
             aria-invalid={createError ? true : undefined}
             aria-describedby={createError ? 'new-collection-error' : undefined}
-            className="border-line bg-canvas/50 text-ink placeholder:text-muted/70 focus:border-cobalt mt-2 h-11 w-full rounded-full border px-4 text-sm font-semibold transition-colors"
+            className="border-line bg-canvas text-ink placeholder:text-muted/70 focus:border-cobalt mt-2 h-11 w-full rounded-full border px-4 text-sm font-semibold transition-colors"
           />
         </div>
         <button
           type="submit"
-          className="bg-ink text-surface hover:bg-cobalt inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors focus-visible:outline-offset-2"
+          className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors focus-visible:outline-offset-2"
         >
           <FolderPlus aria-hidden="true" className="size-4" />
           {mk ? 'Создај колекција' : 'Create collection'}
@@ -355,8 +355,8 @@ export function SavedCollectionsTab({
       </form>
 
       {items.length === 0 ? (
-        <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-12 text-center">
-          <span className="border-ink bg-butter shadow-tag grid size-14 -rotate-2 place-items-center rounded-2xl border-2">
+        <div className="rounded-card border-line bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-12 text-center">
+          <span className="border-line bg-canvas text-ink grid size-14 place-items-center rounded-xl border">
             <FolderOpen aria-hidden="true" className="size-6" />
           </span>
           <div className="max-w-md">

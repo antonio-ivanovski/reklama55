@@ -157,7 +157,7 @@ function AnchoredPopover({
         zIndex: 80,
       }}
       className={cn(
-        'border-ink bg-surface shadow-lift overflow-y-auto overscroll-contain rounded-[20px] border-2 p-3.5 focus:outline-none',
+        'border-line bg-surface shadow-lift overflow-y-auto overscroll-contain rounded-card border p-3.5 focus:outline-none',
         className,
       )}
     >
@@ -192,7 +192,7 @@ function MobileSheet({
         aria-label={title}
         tabIndex={-1}
         className={cn(
-          'border-ink bg-surface shadow-lift relative max-h-[88dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl border-t-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] focus:outline-none',
+          'border-line bg-surface shadow-lift relative max-h-[88dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] focus:outline-none',
           className,
         )}
       >

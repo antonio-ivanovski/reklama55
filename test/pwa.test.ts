@@ -52,8 +52,8 @@ describe('PWA manifest', () => {
     expect(manifest.start_url).toBe('/mk')
     expect(manifest.scope).toBe('/')
     expect(manifest.display).toBe('standalone')
-    expect(manifest.background_color).toBe('#F2F4EF')
-    expect(manifest.theme_color).toBe('#F2F4EF')
+    expect(manifest.background_color).toBe('#F5F6F8')
+    expect(manifest.theme_color).toBe('#F5F6F8')
     expect(manifest.lang).toBe('mk')
     expect(manifest.dir).toBe('ltr')
 

@@ -83,7 +83,7 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl font-extrabold tracking-[-0.03em] sm:text-2xl">
+          <h2 className="text-xl font-extrabold tracking-[-0.03em] sm:text-2xl">
             {mk ? 'Мои огласи' : 'My ads'}
           </h2>
           <p className="text-muted mt-0.5 text-xs font-semibold">
@@ -114,13 +114,13 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
       {actionError && <FormBanner tone="error">{actionError}</FormBanner>}
 
       {draft && (
-        <div className="rounded-card border-cobalt/25 bg-skyblock/35 flex flex-wrap items-center justify-between gap-3 border px-4 py-3">
+        <div className="rounded-card border-cobalt/25 bg-surface flex flex-wrap items-center justify-between gap-3 border px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="border-ink bg-surface grid size-10 shrink-0 place-items-center rounded-xl border-2">
+            <span className="border-line bg-surface grid size-10 shrink-0 place-items-center rounded-xl border">
               <FilePenLine aria-hidden="true" className="size-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-cobalt text-[10.5px] font-extrabold tracking-[0.1em] uppercase">
+              <p className="text-cobalt text-[10.5px] font-extrabold">
                 {mk ? 'Недовршен оглас' : 'Unfinished ad'}
               </p>
               <p className="truncate text-sm font-extrabold tracking-[-0.01em]">
@@ -164,9 +164,7 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
               key={item.label}
               className="bg-surface flex min-w-0 flex-col gap-0.5 px-3.5 py-2.5"
             >
-              <dt className="text-muted truncate text-[10.5px] font-extrabold tracking-[0.08em] uppercase">
-                {item.label}
-              </dt>
+              <dt className="text-muted truncate text-[10.5px] font-extrabold">{item.label}</dt>
               <dd className="truncate text-sm font-extrabold tabular-nums sm:text-base">
                 {item.value}
                 {item.sub && (
@@ -206,7 +204,7 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
             return (
               <li
                 key={ad.id}
-                className="rounded-card border-line bg-surface shadow-card hover:shadow-lift border transition-shadow"
+                className="rounded-card border-line bg-surface shadow-card hover:shadow-card border transition-shadow"
               >
                 <article className="grid grid-cols-1 gap-3.5 p-3.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-4 sm:p-4">
                   <Link
@@ -237,8 +235,8 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
                         className={cn(
                           'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold',
                           ad.isApproved
-                            ? 'border-success/35 bg-mintblock/65 text-ink'
-                            : 'border-ink/20 bg-peachblock/60 text-ink',
+                            ? 'border-success/35 bg-surface text-ink'
+                            : 'border-line bg-surface text-ink',
                         )}
                       >
                         {ad.isApproved ? (

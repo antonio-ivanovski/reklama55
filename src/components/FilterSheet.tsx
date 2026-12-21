@@ -43,7 +43,7 @@ export function FilterSheet({
   const closeLabel = locale === 'mk' ? 'Затвори филтри' : 'Close filters'
 
   const content = (
-    <div className="fixed inset-0 z-[60] flex flex-col justify-end lg:hidden">
+    <div className="fixed inset-0 z-[60] flex flex-col lg:hidden">
       <button
         type="button"
         aria-label={closeLabel}
@@ -57,13 +57,11 @@ export function FilterSheet({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="bg-surface shadow-lift relative flex h-[94dvh] max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl focus:outline-none"
+        className="bg-surface text-ink relative flex h-dvh max-h-dvh w-full flex-col overflow-hidden focus:outline-none"
       >
-        <div className="border-line/80 flex items-center justify-between gap-3 border-b px-5 py-4">
-          <h2 className="font-display flex items-center gap-2 text-lg font-extrabold tracking-[-0.03em]">
-            <span className="border-line bg-canvas grid size-8 shrink-0 place-items-center rounded-lg border">
-              <SlidersHorizontal aria-hidden="true" className="size-4" />
-            </span>
+        <div className="border-line flex items-center justify-between gap-3 border-b px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
+          <h2 className="flex items-center gap-2 text-[17px] font-extrabold tracking-[-0.02em]">
+            <SlidersHorizontal aria-hidden="true" className="text-cobalt size-4 shrink-0" />
             {title}
           </h2>
           <button
@@ -71,12 +69,12 @@ export function FilterSheet({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="border-line bg-surface text-ink hover:border-ink grid size-11 place-items-center rounded-full border transition-colors"
+            className="border-line bg-surface text-ink hover:border-cobalt hover:text-cobalt grid size-11 place-items-center rounded-full border transition-colors"
           >
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4">
           <FilterForm
             key={buildSearchQueryString(state)}
             locale={locale}

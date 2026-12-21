@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -9,7 +9,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { SiteFooter } from '#/components/SiteFooter'
@@ -48,8 +48,12 @@ function buildShellRouter(initialEntry: string) {
         page('/saved', 'saved'),
         page('/compare', 'compare'),
         page('/agent', 'agent'),
+        page('/agent/$threadId', 'agent-thread'),
+        page('/agent/playground', 'agent-playground'),
         page('/account', 'account'),
         page('/post', 'post'),
+        page('/post/$adId', 'post-edit'),
+        page('/ad/$adId', 'ad'),
         page('/notice', 'notice'),
       ]),
     ]),
@@ -78,43 +82,90 @@ function getMenuPanel(): HTMLElement {
   return panel
 }
 
+async function expectTabBarHiddenOn(paths: string[]): Promise<void> {
+  const [path, ...rest] = paths
+  if (!path) return
+  const view = await renderShell(path)
+  expect(screen.queryByRole('navigation', { name: 'Мобилна навигација' })).toBeNull()
+  view.unmount()
+  await expectTabBarHiddenOn(rest)
+}
+
+beforeEach(() => {
+  window.localStorage.clear()
+})
+
 describe('SiteHeader', () => {
-  test('renders primary navigation, account action, preferences and post CTA', async () => {
+  test('renders simplified desktop navigation, account, cobalt post CTA and utilities menu', async () => {
     await renderShell('/mk')
 
-    const mainNav = await screen.findByRole('navigation', { name: 'Главна навигација' })
-    const expectedLinks: [string, string][] = [
-      ['Дома', '/mk'],
-      ['Огласи', '/mk/search'],
-      ['Зачувани', '/mk/saved'],
-      ['Спореди', '/mk/compare'],
-      ['Асистент', '/mk/agent'],
-    ]
-    for (const [name, href] of expectedLinks) {
-      const link = within(mainNav).getByRole('link', { name })
-      expect(link.getAttribute('href')).toBe(href)
-    }
-    expect(within(mainNav).queryByRole('link', { name: 'Профил' })).toBeNull()
-    expect(within(mainNav).getByRole('link', { name: 'Дома' }).getAttribute('aria-current')).toBe(
-      'page',
+    const header = screen.getByRole('banner')
+    const mainNav = await within(header).findByRole('navigation', { name: 'Главна навигација' })
+    expect(
+      within(mainNav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Огласи', 'Зачувани'])
+    expect(within(mainNav).getByRole('link', { name: 'Огласи' }).getAttribute('href')).toBe(
+      '/mk/search',
+    )
+    expect(within(mainNav).getByRole('link', { name: 'Зачувани' }).getAttribute('href')).toBe(
+      '/mk/saved',
     )
     expect(
       within(mainNav).getByRole('link', { name: 'Огласи' }).getAttribute('aria-current'),
     ).toBeNull()
+    expect(within(mainNav).queryByRole('link', { name: 'Дома' })).toBeNull()
+    expect(within(mainNav).queryByRole('link', { name: 'Спореди' })).toBeNull()
+    expect(within(mainNav).queryByRole('link', { name: 'Асистент' })).toBeNull()
 
-    const header = screen.getByRole('banner')
     const accountLink = within(header).getByRole('link', { name: 'Профил' })
     expect(accountLink.getAttribute('href')).toBe('/mk/account')
 
     const postLink = within(header).getByRole('link', { name: 'Објави оглас' })
     expect(postLink.getAttribute('href')).toBe('/mk/post')
+    expect(postLink.className).toContain('bg-cobalt')
     expect(postLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
 
-    const preferences = within(header).getByRole('button', { name: 'Јазик и цени' })
-    expect(preferences.getAttribute('aria-expanded')).toBe('false')
+    const utilities = within(header).getByRole('button', { name: 'Алатки' })
+    expect(utilities.getAttribute('aria-expanded')).toBe('false')
   })
 
-  test('opens the mobile menu with all links and preferences, closes on Escape and restores focus', async () => {
+  test('renders mobile bottom tabs with safe-area styling and hides them on fixed-CTA routes', async () => {
+    const view = await renderShell('/mk/saved')
+
+    const tabs = screen.getByRole('navigation', { name: 'Мобилна навигација' })
+    expect(tabs.getAttribute('data-mobile-tabbar')).not.toBeNull()
+    expect(tabs.className).toContain('lg:hidden')
+    expect(tabs.className).toContain('env(safe-area-inset-bottom)')
+
+    const expectedLinks: [string, string][] = [
+      ['Дома', '/mk'],
+      ['Огласи', '/mk/search'],
+      ['Објави оглас', '/mk/post'],
+      ['Зачувани', '/mk/saved'],
+      ['Профил', '/mk/account'],
+    ]
+    for (const [name, href] of expectedLinks) {
+      expect(within(tabs).getByRole('link', { name }).getAttribute('href')).toBe(href)
+    }
+    expect(within(tabs).getByRole('link', { name: 'Зачувани' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+    expect(within(tabs).getByRole('link', { name: 'Дома' }).getAttribute('aria-current')).toBeNull()
+    view.unmount()
+
+    await expectTabBarHiddenOn([
+      '/mk/ad/123',
+      '/mk/post',
+      '/mk/post/123',
+      '/mk/agent',
+      '/mk/agent/thread-1234',
+      '/mk/agent/playground',
+    ])
+  })
+
+  test('opens the compact mobile menu with utilities and preferences, closes on Escape and restores focus', async () => {
     const user = userEvent.setup()
     await renderShell('/mk/saved')
 
@@ -127,27 +178,21 @@ describe('SiteHeader', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(getMenuPanel().hidden).toBe(false)
 
-    const mobileNav = within(getMenuPanel()).getByRole('navigation', {
-      name: 'Мобилна навигација',
-    })
-    const savedLink = within(mobileNav).getByRole('link', { name: 'Зачувани' })
-    expect(savedLink.getAttribute('href')).toBe('/mk/saved')
-    expect(savedLink.getAttribute('aria-current')).toBe('page')
-    expect(within(mobileNav).getByRole('link', { name: 'Спореди' }).getAttribute('href')).toBe(
+    const utilitiesNav = within(getMenuPanel()).getByRole('navigation', { name: 'Алатки' })
+    expect(within(utilitiesNav).getByRole('link', { name: 'Спореди' }).getAttribute('href')).toBe(
       '/mk/compare',
     )
-    expect(within(mobileNav).getByRole('link', { name: 'Асистент' }).getAttribute('href')).toBe(
+    expect(within(utilitiesNav).getByRole('link', { name: 'Асистент' }).getAttribute('href')).toBe(
       '/mk/agent',
     )
-    expect(within(mobileNav).getByRole('link', { name: 'Профил' }).getAttribute('href')).toBe(
-      '/mk/account',
-    )
-    expect(
-      within(getMenuPanel()).getByRole('link', { name: 'Објави оглас' }).getAttribute('href'),
-    ).toBe('/mk/post')
     expect(
       within(getMenuPanel()).getByRole('link', { name: 'English (EN)' }).getAttribute('href'),
     ).toBe('/en/saved')
+
+    expect(within(getMenuPanel()).queryByRole('link', { name: 'Дома' })).toBeNull()
+    expect(within(getMenuPanel()).queryByRole('link', { name: 'Зачувани' })).toBeNull()
+    expect(within(getMenuPanel()).queryByRole('link', { name: 'Објави оглас' })).toBeNull()
+    expect(within(getMenuPanel()).queryByRole('link', { name: 'Профил' })).toBeNull()
 
     await user.keyboard('{Escape}')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -155,16 +200,22 @@ describe('SiteHeader', () => {
     expect(document.activeElement).toBe(toggle)
   })
 
-  test('preferences popover switches locale preserving path/search and closes on Escape', async () => {
+  test('utilities menu surfaces compare, assistant and preferences, preserves path/search and closes on Escape', async () => {
     const user = userEvent.setup()
     await renderShell('/mk/search?q=bmw')
 
     const header = screen.getByRole('banner')
-    const trigger = within(header).getByRole('button', { name: 'Јазик и цени' })
+    const trigger = within(header).getByRole('button', { name: 'Алатки' })
     await user.click(trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
 
-    const dialog = screen.getByRole('dialog', { name: 'Јазик и приказ на цени' })
+    const dialog = screen.getByRole('dialog', { name: 'Алатки и приказ' })
+    expect(within(dialog).getByRole('link', { name: 'Спореди' }).getAttribute('href')).toBe(
+      '/mk/compare',
+    )
+    expect(within(dialog).getByRole('link', { name: 'Асистент' }).getAttribute('href')).toBe(
+      '/mk/agent',
+    )
     const localeLink = within(dialog).getByRole('link', { name: 'English (EN)' })
     expect(localeLink.getAttribute('href')).toBe('/en/search?q=bmw')
     expect(localeLink.getAttribute('hrefLang')).toBe('en')
@@ -176,32 +227,77 @@ describe('SiteHeader', () => {
 
     await user.keyboard('{Escape}')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Алатки и приказ' })).toBeNull()
     expect(document.activeElement).toBe(trigger)
+  })
+
+  test('surfaces the browser install action inside shell menus instead of floating', async () => {
+    const user = userEvent.setup()
+    let promptCalls = 0
+    const installEvent = new Event('beforeinstallprompt')
+    Object.defineProperty(installEvent, 'prompt', {
+      value: () => {
+        promptCalls += 1
+        return Promise.resolve()
+      },
+    })
+    Object.defineProperty(installEvent, 'userChoice', {
+      value: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
+    })
+
+    await renderShell('/mk')
+    await act(async () => {
+      window.dispatchEvent(installEvent)
+    })
+
+    expect(screen.queryByRole('button', { name: 'Инсталирај апликација' })).toBeNull()
+
+    const header = screen.getByRole('banner')
+    await user.click(within(header).getByRole('button', { name: 'Алатки' }))
+    const dialog = screen.getByRole('dialog', { name: 'Алатки и приказ' })
+    const installButton = within(dialog).getByRole('button', { name: 'Инсталирај апликација' })
+    await user.click(installButton)
+
+    await waitFor(() => expect(promptCalls).toBe(1))
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Инсталирај апликација' })).toBeNull(),
+    )
   })
 
   test('renders English labels for the English locale', async () => {
     const user = userEvent.setup()
     await renderShell('/en')
 
-    const mainNav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    const header = screen.getByRole('banner')
+    const mainNav = await within(header).findByRole('navigation', { name: 'Main navigation' })
     expect(within(mainNav).getByRole('link', { name: 'Listings' }).getAttribute('href')).toBe(
       '/en/search',
     )
-    expect(within(mainNav).getByRole('link', { name: 'Assistant' }).getAttribute('href')).toBe(
-      '/en/agent',
+    expect(within(mainNav).getByRole('link', { name: 'Saved' }).getAttribute('href')).toBe(
+      '/en/saved',
     )
-    expect(within(mainNav).queryByRole('link', { name: 'Account' })).toBeNull()
-    const header = screen.getByRole('banner')
+    expect(within(mainNav).queryByRole('link', { name: 'Home' })).toBeNull()
     expect(within(header).getByRole('link', { name: 'Account' }).getAttribute('href')).toBe(
       '/en/account',
     )
-    expect(within(header).getByRole('link', { name: 'Post an ad' }).getAttribute('href')).toBe(
+    const postLink = within(header).getByRole('link', { name: 'Post an ad' })
+    expect(postLink.getAttribute('href')).toBe('/en/post')
+    expect(postLink.className).toContain('bg-cobalt')
+
+    const tabs = screen.getByRole('navigation', { name: 'Mobile navigation' })
+    expect(within(tabs).getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/en')
+    expect(within(tabs).getByRole('link', { name: 'Post an ad' }).getAttribute('href')).toBe(
       '/en/post',
     )
 
-    await user.click(within(header).getByRole('button', { name: 'Language and prices' }))
-    const dialog = screen.getByRole('dialog', { name: 'Language and price display' })
+    await user.click(within(header).getByRole('button', { name: 'Utilities' }))
+    const dialog = screen.getByRole('dialog', { name: 'Utilities and display' })
+    expect(within(dialog).getByRole('link', { name: 'Compare' }).getAttribute('href')).toBe(
+      '/en/compare',
+    )
+    expect(within(dialog).getByRole('link', { name: 'Assistant' }).getAttribute('href')).toBe(
+      '/en/agent',
+    )
     expect(within(dialog).getByRole('link', { name: 'Македонски (МК)' }).getAttribute('href')).toBe(
       '/mk',
     )

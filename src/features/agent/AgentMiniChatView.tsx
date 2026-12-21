@@ -30,7 +30,7 @@ function buildMiniSuggestions(
   const suggestions: AgentPromptSuggestion[] = []
   const contextual = contextualPromptFor(locale, context)
   if (contextual) {
-    suggestions.push({ id: 'context', icon: Sparkles, tone: 'bg-butter/70', text: contextual })
+    suggestions.push({ id: 'context', icon: Sparkles, tone: 'bg-surface', text: contextual })
   }
   for (const prompt of AGENT_EXAMPLE_PROMPTS) {
     const text = mk ? prompt.text.mk : prompt.text.en
@@ -71,10 +71,10 @@ export function AgentMiniChatView({
   return (
     <div className="bg-surface text-ink flex h-full min-h-0 w-full flex-col overflow-hidden">
       <header className="border-line bg-surface flex shrink-0 items-center gap-1 border-b px-2 py-1.5">
-        <span className="border-ink bg-butter grid size-8 shrink-0 place-items-center rounded-lg border-2">
+        <span className="border-line bg-surface grid size-8 shrink-0 place-items-center rounded-lg border">
           <Bot aria-hidden="true" className="size-3.5" />
         </span>
-        <p className="font-display min-w-0 flex-1 truncate px-1 text-sm font-extrabold tracking-[-0.03em]">
+        <p className="min-w-0 flex-1 truncate px-1 text-sm font-extrabold tracking-[-0.03em]">
           {headerTitle}
         </p>
         <button
@@ -83,7 +83,7 @@ export function AgentMiniChatView({
           disabled={!chat.hydrated}
           aria-label={mk ? 'Нов разговор' : 'New chat'}
           title={mk ? 'Нов разговор' : 'New chat'}
-          className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 grid size-11 shrink-0 place-items-center rounded-xl border transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+          className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas grid size-11 shrink-0 place-items-center rounded-xl border transition-colors disabled:cursor-not-allowed disabled:opacity-60"
         >
           <MessageSquarePlus aria-hidden="true" className="size-4" />
         </button>
@@ -96,7 +96,7 @@ export function AgentMiniChatView({
             }}
             aria-label={mk ? 'Отвори целосен разговор' : 'Open full chat'}
             title={mk ? 'Отвори целосен разговор' : 'Open full chat'}
-            className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
+            className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
           >
             <Maximize2 aria-hidden="true" className="size-4" />
           </button>
@@ -107,7 +107,7 @@ export function AgentMiniChatView({
             onClick={onMinimize}
             aria-label={mk ? 'Намали разговор' : 'Minimize chat'}
             title={mk ? 'Намали разговор' : 'Minimize chat'}
-            className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
+            className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
           >
             <Minus aria-hidden="true" className="size-4" />
           </button>
@@ -128,7 +128,7 @@ export function AgentMiniChatView({
         >
           <div className="flex min-h-full flex-col justify-center gap-3 p-3">
             <div className="min-w-0">
-              <h2 className="font-display text-sm font-extrabold tracking-[-0.03em]">
+              <h2 className="text-sm font-extrabold tracking-[-0.03em]">
                 {adContext
                   ? mk
                     ? 'Што те интересира за овој оглас?'
@@ -165,11 +165,11 @@ export function AgentMiniChatView({
                         onClick={() => {
                           void chat.submitText(suggestion.text)
                         }}
-                        className="border-line bg-canvas/60 text-ink hover:border-ink hover:bg-butter/35 flex w-full items-start gap-2 rounded-xl border p-2.5 text-left text-xs leading-snug font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                        className="border-line bg-canvas text-ink hover:border-ink hover:bg-canvas flex w-full items-start gap-2 rounded-xl border p-2.5 text-left text-xs leading-snug font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <span
                           className={cn(
-                            'border-ink/10 grid size-6 shrink-0 place-items-center rounded-md border',
+                            'border-line grid size-6 shrink-0 place-items-center rounded-md border',
                             suggestion.tone,
                           )}
                         >

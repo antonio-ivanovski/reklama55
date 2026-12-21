@@ -105,7 +105,7 @@ export function AdAlertForm({
       className={cn('min-w-0', className)}
     >
       <fieldset className="m-0 border-0 p-0">
-        <legend className="text-ink text-[11px] font-extrabold tracking-[0.08em] uppercase">
+        <legend className="text-ink text-[11px] font-extrabold">
           {mk ? 'Известување за цената' : 'Price alert'}
         </legend>
         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -115,7 +115,7 @@ export function AdAlertForm({
               className={cn(
                 'inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors',
                 effectiveMode === option
-                  ? 'border-ink bg-butter text-ink'
+                  ? 'border-cobalt bg-cobalt/5 text-cobalt'
                   : 'border-line bg-surface text-ink hover:border-ink',
               )}
             >

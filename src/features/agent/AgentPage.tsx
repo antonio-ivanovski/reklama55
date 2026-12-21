@@ -78,7 +78,7 @@ const EXAMPLE_PROMPTS: ExamplePrompt[] = [
   {
     id: 'bmw',
     icon: Search,
-    tone: 'bg-skyblock/60',
+    tone: 'bg-surface',
     text: {
       mk: 'Најди BMW под 10.000 € во Скопје',
       en: 'Find a BMW under €10,000 in Skopje',
@@ -87,7 +87,7 @@ const EXAMPLE_PROMPTS: ExamplePrompt[] = [
   {
     id: 'apartments',
     icon: Building2,
-    tone: 'bg-mintblock/60',
+    tone: 'bg-surface',
     text: {
       mk: 'Прикажи станови во Скопје со барем 2 соби',
       en: 'Show apartments in Skopje with at least 2 rooms',
@@ -96,7 +96,7 @@ const EXAMPLE_PROMPTS: ExamplePrompt[] = [
   {
     id: 'second-ad',
     icon: FileText,
-    tone: 'bg-lilacblock/60',
+    tone: 'bg-surface',
     text: {
       mk: 'Отвори го вториот оглас и кажи ми ги карактеристиките',
       en: 'Open the second listing and summarize its specs',
@@ -105,7 +105,7 @@ const EXAMPLE_PROMPTS: ExamplePrompt[] = [
   {
     id: 'compare',
     icon: GitCompareArrows,
-    tone: 'bg-peachblock/60',
+    tone: 'bg-surface',
     text: {
       mk: 'Спореди ги првите два огласи',
       en: 'Compare the first two listings',
@@ -114,7 +114,7 @@ const EXAMPLE_PROMPTS: ExamplePrompt[] = [
   {
     id: 'save',
     icon: Bookmark,
-    tone: 'bg-butter/60',
+    tone: 'bg-surface',
     text: {
       mk: 'Зачувај го овој оглас',
       en: 'Save this listing',
@@ -132,7 +132,7 @@ const HOW_STEPS: {
   {
     id: 'open',
     icon: MousePointerClick,
-    tone: 'bg-butter/60',
+    tone: 'bg-surface',
     title: { mk: 'Отвори страница', en: 'Open a page' },
     body: {
       mk: 'Огласи, оглас или Зачувани регистрираат алатки врзани за нивната содржина.',
@@ -142,7 +142,7 @@ const HOW_STEPS: {
   {
     id: 'discover',
     icon: ScanSearch,
-    tone: 'bg-skyblock/60',
+    tone: 'bg-surface',
     title: { mk: 'Агентот ги открива', en: 'Agent discovers them' },
     body: {
       mk: 'Прелистувачкиот агент чита име, опис, шеми и ознаки преку WebMCP.',
@@ -152,7 +152,7 @@ const HOW_STEPS: {
   {
     id: 'run',
     icon: Zap,
-    tone: 'bg-mintblock/60',
+    tone: 'bg-surface',
     title: { mk: 'Алатката го менува приказот', en: 'Tool updates the view' },
     body: {
       mk: 'Агентот ја повикува алатката, а резултатот се гледа во видливиот интерфејс.',
@@ -165,7 +165,7 @@ const DOC_LINKS: DocLink[] = [
   {
     href: '/llms.txt',
     icon: FileText,
-    tone: 'bg-mintblock/70',
+    tone: 'bg-surface',
     title: 'llms.txt',
     description: {
       mk: 'Краток преглед на сајтот за јазични модели.',
@@ -175,7 +175,7 @@ const DOC_LINKS: DocLink[] = [
   {
     href: '/api/openapi.json',
     icon: FileJson,
-    tone: 'bg-skyblock/70',
+    tone: 'bg-surface',
     title: 'OpenAPI',
     description: {
       mk: 'Машински читлив опис на јавното API.',
@@ -185,7 +185,7 @@ const DOC_LINKS: DocLink[] = [
   {
     href: '/mcp',
     icon: Server,
-    tone: 'bg-peachblock/70',
+    tone: 'bg-surface',
     title: 'MCP',
     description: {
       mk: 'Model Context Protocol крајна точка за агенти.',
@@ -506,26 +506,18 @@ export function AgentPage({ locale }: { locale: Locale }) {
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-      <section className="border-ink bg-surface shadow-card relative overflow-hidden rounded-[28px] border-2 p-6 sm:p-9">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-[-30%] right-[-10%] size-[340px] rounded-full opacity-70 [background:radial-gradient(circle_at_center,var(--color-skyblock)_0%,transparent_68%)]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-[-40%] left-[35%] size-[260px] rounded-full opacity-50 [background:radial-gradient(circle_at_center,var(--color-butter)_0%,transparent_70%)]"
-        />
-        <div className="relative max-w-3xl">
+      <section className="border-line bg-surface shadow-card rounded-card border p-6 sm:p-9">
+        <div className="max-w-3xl">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="border-ink bg-butter shadow-tag grid size-12 -rotate-2 place-items-center rounded-2xl border-2">
+            <span className="border-line bg-canvas text-ink grid size-12 shrink-0 place-items-center rounded-xl border">
               <Bot aria-hidden="true" className="size-6" />
             </span>
-            <span className="border-ink/15 bg-canvas text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tracking-[0.08em] uppercase">
+            <span className="border-line bg-canvas text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold">
               <Sparkles aria-hidden="true" className="text-cobalt size-4" />
               {mk ? 'Агентска површина' : 'Agent surface'}
             </span>
           </div>
-          <h1 className="font-display mt-5 text-[clamp(2rem,4.8vw,3.6rem)] leading-[1.04] font-extrabold tracking-[-0.05em] text-balance">
+          <h1 className="mt-5 text-2xl leading-[1.04] font-extrabold tracking-[-0.05em] text-balance sm:text-3xl">
             {mk ? 'Агентски playground' : 'Agent playground'}
           </h1>
           <p className="text-muted mt-4 max-w-[62ch] text-base leading-relaxed sm:text-lg">
@@ -537,7 +529,7 @@ export function AgentPage({ locale }: { locale: Locale }) {
             <StatusPill support={state.support} countLabel={countLabel} mk={mk} />
             <a
               href={`/${locale}/search`}
-              className="border-ink bg-surface text-ink hover:bg-butter inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors"
+              className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors"
             >
               <Search aria-hidden="true" className="size-4" />
               {mk ? 'Огласи' : 'Listings'}
@@ -545,7 +537,7 @@ export function AgentPage({ locale }: { locale: Locale }) {
             </a>
             <a
               href={`/${locale}/saved`}
-              className="border-ink bg-surface text-ink hover:bg-butter inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors"
+              className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors"
             >
               <Bookmark aria-hidden="true" className="size-4" />
               {mk ? 'Зачувани' : 'Saved'}
@@ -557,19 +549,17 @@ export function AgentPage({ locale }: { locale: Locale }) {
       <div className="mt-6 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
         <section
           aria-labelledby="agent-how-heading"
-          className="border-ink/10 bg-surface shadow-card rounded-[26px] border p-5 sm:p-7"
+          className="border-line bg-surface shadow-card rounded-card border p-5 sm:p-7"
         >
           <div className="flex items-center gap-3">
-            <span className="border-ink/10 bg-lilacblock/60 grid size-11 shrink-0 place-items-center rounded-2xl border">
+            <span className="border-line bg-surface grid size-11 shrink-0 place-items-center rounded-xl border">
               <Compass aria-hidden="true" className="size-5" />
             </span>
             <div>
-              <p className="text-muted text-xs font-bold tracking-[0.14em] uppercase">
-                {mk ? 'Како работи' : 'How it works'}
-              </p>
+              <p className="text-muted text-xs font-bold">{mk ? 'Како работи' : 'How it works'}</p>
               <h2
                 id="agent-how-heading"
-                className="font-display mt-1 text-xl font-extrabold tracking-[-0.04em] sm:text-2xl"
+                className="mt-1 text-xl font-extrabold tracking-[-0.04em] sm:text-2xl"
               >
                 {mk ? 'Од страница до алатка' : 'From page to tool'}
               </h2>
@@ -581,12 +571,12 @@ export function AgentPage({ locale }: { locale: Locale }) {
               return (
                 <li
                   key={step.id}
-                  className="border-ink/10 bg-canvas/60 relative flex flex-col rounded-2xl border p-4"
+                  className="border-line bg-canvas relative flex flex-col rounded-xl border p-4"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={cn(
-                        'text-ink grid size-10 place-items-center rounded-2xl border border-ink/10',
+                        'text-ink grid size-10 place-items-center rounded-xl border border-line',
                         step.tone,
                       )}
                     >
@@ -610,19 +600,17 @@ export function AgentPage({ locale }: { locale: Locale }) {
 
         <section
           aria-labelledby="agent-docs-heading"
-          className="border-ink bg-skyblock/45 rounded-[26px] border-2 p-5 sm:p-7"
+          className="border-line bg-surface rounded-card border p-5 sm:p-7"
         >
           <div className="flex items-center gap-3">
-            <span className="border-ink bg-surface grid size-11 shrink-0 place-items-center rounded-2xl border-2">
+            <span className="border-line bg-surface grid size-11 shrink-0 place-items-center rounded-xl border">
               <BookOpen aria-hidden="true" className="size-5" />
             </span>
             <div>
-              <p className="text-ink/70 text-xs font-bold tracking-[0.14em] uppercase">
-                {mk ? 'За агенти' : 'For agents'}
-              </p>
+              <p className="text-ink/70 text-xs font-bold">{mk ? 'За агенти' : 'For agents'}</p>
               <h2
                 id="agent-docs-heading"
-                className="font-display mt-1 text-xl font-extrabold tracking-[-0.04em] sm:text-2xl"
+                className="mt-1 text-xl font-extrabold tracking-[-0.04em] sm:text-2xl"
               >
                 {mk ? 'Документи и крајни точки' : 'Docs & endpoints'}
               </h2>
@@ -637,11 +625,11 @@ export function AgentPage({ locale }: { locale: Locale }) {
                     href={link.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group border-ink bg-surface hover:bg-butter flex items-center gap-3 rounded-2xl border-2 px-4 py-3 transition-colors"
+                    className="group border-line bg-surface hover:bg-canvas flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors"
                   >
                     <span
                       className={cn(
-                        'text-ink grid size-10 shrink-0 place-items-center rounded-xl border border-ink/10',
+                        'text-ink grid size-10 shrink-0 place-items-center rounded-xl border border-line',
                         link.tone,
                       )}
                     >
@@ -650,9 +638,7 @@ export function AgentPage({ locale }: { locale: Locale }) {
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-baseline gap-x-2">
                         <span className="font-mono text-sm font-bold">{link.href}</span>
-                        <span className="text-muted text-[11px] font-bold tracking-[0.08em] uppercase">
-                          {link.title}
-                        </span>
+                        <span className="text-muted text-[11px] font-bold">{link.title}</span>
                       </span>
                       <span className="text-muted mt-0.5 block text-xs leading-relaxed">
                         {mk ? link.description.mk : link.description.en}
@@ -672,20 +658,20 @@ export function AgentPage({ locale }: { locale: Locale }) {
 
       <section
         aria-labelledby="agent-prompts-heading"
-        className="border-ink/10 bg-surface shadow-card mt-6 rounded-[26px] border p-5 sm:p-7"
+        className="border-line bg-surface shadow-card rounded-card mt-6 border p-5 sm:p-7"
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-center gap-3">
-            <span className="border-ink/10 bg-butter grid size-11 shrink-0 place-items-center rounded-2xl border">
+            <span className="border-line bg-surface grid size-11 shrink-0 place-items-center rounded-xl border">
               <Lightbulb aria-hidden="true" className="size-5" />
             </span>
             <div>
-              <p className="text-muted text-xs font-bold tracking-[0.14em] uppercase">
+              <p className="text-muted text-xs font-bold">
                 {mk ? 'Пример промпти' : 'Example prompts'}
               </p>
               <h2
                 id="agent-prompts-heading"
-                className="font-display mt-1 text-xl font-extrabold tracking-[-0.04em] sm:text-2xl"
+                className="mt-1 text-xl font-extrabold tracking-[-0.04em] sm:text-2xl"
               >
                 {mk ? 'Што да му кажеш на агентот' : 'What to ask the agent'}
               </h2>
@@ -707,12 +693,12 @@ export function AgentPage({ locale }: { locale: Locale }) {
       <section aria-labelledby="agent-tools-heading" className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-muted text-xs font-bold tracking-[0.14em] uppercase">
+            <p className="text-muted text-xs font-bold">
               {mk ? 'Регистрирани алатки' : 'Registered tools'}
             </p>
             <h2
               id="agent-tools-heading"
-              className="font-display mt-2 text-2xl font-extrabold tracking-[-0.04em] sm:text-3xl"
+              className="mt-2 text-2xl font-extrabold tracking-[-0.04em] sm:text-3xl"
             >
               {mk ? 'Алатки во живо' : 'Live tools'}
             </h2>
@@ -721,7 +707,7 @@ export function AgentPage({ locale }: { locale: Locale }) {
             {supported && (
               <span
                 aria-live="polite"
-                className="border-ink/15 bg-canvas text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold"
+                className="border-line bg-canvas text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold"
               >
                 <Wrench aria-hidden="true" className="text-cobalt size-4" />
                 {countLabel}
@@ -733,7 +719,7 @@ export function AgentPage({ locale }: { locale: Locale }) {
                 void reloadRef.current?.()
               }}
               disabled={state.loading}
-              className="border-ink bg-surface text-ink hover:bg-butter inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+              className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             >
               <RotateCw
                 aria-hidden="true"
@@ -746,7 +732,7 @@ export function AgentPage({ locale }: { locale: Locale }) {
 
         <div className="mt-5">
           {state.support === 'checking' && (
-            <output className="border-ink/15 bg-surface flex items-center gap-3 rounded-[22px] border border-dashed p-6">
+            <output className="border-line bg-surface rounded-card flex items-center gap-3 border border-dashed p-6">
               <LoaderCircle aria-hidden="true" className="text-cobalt size-5 animate-spin" />
               <span className="text-muted text-sm font-semibold">
                 {mk ? 'Се проверува достапноста на WebMCP…' : 'Checking WebMCP availability…'}
@@ -759,13 +745,13 @@ export function AgentPage({ locale }: { locale: Locale }) {
           {supported && state.error && (
             <div
               role="alert"
-              className="border-danger/40 bg-peachblock/50 flex flex-col gap-4 rounded-[24px] border-2 p-5 sm:flex-row sm:items-start sm:gap-5 sm:p-7"
+              className="border-danger/40 bg-surface rounded-card flex flex-col gap-4 border p-5 sm:flex-row sm:items-start sm:gap-5 sm:p-7"
             >
-              <span className="border-ink bg-butter grid size-11 shrink-0 place-items-center rounded-2xl border-2">
+              <span className="border-line bg-surface grid size-11 shrink-0 place-items-center rounded-xl border">
                 <TriangleAlert aria-hidden="true" className="size-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <h3 className="font-display text-xl leading-tight font-extrabold tracking-[-0.03em]">
+                <h3 className="text-xl leading-tight font-extrabold tracking-[-0.03em]">
                   {mk ? 'Алатките не можеа да се вчитаат' : 'Could not load tools'}
                 </h3>
                 <p className="text-ink/80 mt-2 text-sm leading-relaxed">{state.error}</p>
@@ -774,7 +760,7 @@ export function AgentPage({ locale }: { locale: Locale }) {
                   onClick={() => {
                     void reloadRef.current?.()
                   }}
-                  className="border-ink bg-ink text-surface hover:bg-cobalt hover:border-cobalt mt-4 inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors"
+                  className="border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep mt-4 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors"
                 >
                   <RotateCw aria-hidden="true" className="size-4" />
                   {mk ? 'Пробај повторно' : 'Try again'}
@@ -784,7 +770,7 @@ export function AgentPage({ locale }: { locale: Locale }) {
           )}
 
           {supported && !state.error && state.loading && state.tools.length === 0 && (
-            <output className="border-ink/15 bg-surface flex items-center gap-3 rounded-[22px] border border-dashed p-6">
+            <output className="border-line bg-surface rounded-card flex items-center gap-3 border border-dashed p-6">
               <LoaderCircle aria-hidden="true" className="text-cobalt size-5 animate-spin" />
               <span className="text-muted text-sm font-semibold">
                 {mk ? 'Се вчитуваат алатките…' : 'Loading tools…'}
@@ -822,7 +808,7 @@ function StatusPill({
 }) {
   if (support === 'checking') {
     return (
-      <span className="border-ink/15 bg-canvas text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold">
+      <span className="border-line bg-canvas text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold">
         <LoaderCircle aria-hidden="true" className="text-cobalt size-4 animate-spin" />
         {mk ? 'Се проверува WebMCP…' : 'Checking WebMCP…'}
       </span>
@@ -830,14 +816,14 @@ function StatusPill({
   }
   if (support === 'unsupported') {
     return (
-      <span className="border-danger/30 bg-peachblock/70 text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold">
+      <span className="border-danger/30 bg-surface text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold">
         <Unplug aria-hidden="true" className="text-danger size-4" />
         {mk ? 'WebMCP не е достапен' : 'WebMCP not available'}
       </span>
     )
   }
   return (
-    <span className="border-success/30 bg-mintblock/70 text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold">
+    <span className="border-success/30 bg-surface text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold">
       <PlugZap aria-hidden="true" className="text-success size-4" />
       {mk ? `WebMCP активен · ${countLabel}` : `WebMCP active · ${countLabel}`}
     </span>
@@ -846,13 +832,13 @@ function StatusPill({
 
 function UnsupportedPanel({ mk, locale }: { mk: boolean; locale: Locale }) {
   return (
-    <div className="border-ink bg-peachblock/55 relative overflow-hidden rounded-[24px] border-2 p-5 sm:p-7">
+    <div className="border-line bg-surface rounded-card relative overflow-hidden border p-5 sm:p-7">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
-        <span className="border-ink bg-butter grid size-11 shrink-0 place-items-center rounded-2xl border-2">
+        <span className="border-line bg-surface grid size-11 shrink-0 place-items-center rounded-xl border">
           <Unplug aria-hidden="true" className="size-5" />
         </span>
         <div className="min-w-0">
-          <h3 className="font-display text-xl leading-tight font-extrabold tracking-[-0.03em] sm:text-2xl">
+          <h3 className="text-xl leading-tight font-extrabold tracking-[-0.03em] sm:text-2xl">
             {mk
               ? 'WebMCP не е достапен во овој прелистувач'
               : 'WebMCP is not available in this browser'}
@@ -862,7 +848,7 @@ function UnsupportedPanel({ mk, locale }: { mk: boolean; locale: Locale }) {
               ? 'Оваа страница не го гледа document.modelContext, па не може да прикаже ниту да изврши алатки. Отвори ја во Chrome со вклучен WebMCP за да ги видиш и тестираш алатките во живо.'
               : 'This page cannot see document.modelContext, so it cannot list or run tools. Open it in Chrome with WebMCP enabled to inspect and test live tools.'}
           </p>
-          <p className="border-ink bg-surface mt-4 inline-flex max-w-full items-start gap-2 rounded-2xl border-2 px-3.5 py-2.5 text-sm font-bold">
+          <p className="border-line bg-surface mt-4 inline-flex max-w-full items-start gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-bold">
             <LockKeyhole aria-hidden="true" className="text-danger mt-0.5 size-4 shrink-0" />
             <span className="min-w-0 break-words">
               {mk ? 'Вклучи WebMCP преку ' : 'Enable WebMCP via '}
@@ -872,7 +858,7 @@ function UnsupportedPanel({ mk, locale }: { mk: boolean; locale: Locale }) {
           <div className="mt-5 flex flex-wrap gap-3">
             <a
               href={`/${locale}/search`}
-              className="border-ink bg-ink text-surface hover:bg-cobalt hover:border-cobalt inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors"
+              className="border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors"
             >
               <Search aria-hidden="true" className="size-4" />
               {mk ? 'Отвори огласи' : 'Browse listings'}
@@ -880,7 +866,7 @@ function UnsupportedPanel({ mk, locale }: { mk: boolean; locale: Locale }) {
             </a>
             <a
               href={`/${locale}/saved`}
-              className="border-ink bg-surface text-ink hover:bg-butter inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors"
+              className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors"
             >
               <Bookmark aria-hidden="true" className="size-4" />
               {mk ? 'Зачувани' : 'Saved'}
@@ -894,8 +880,8 @@ function UnsupportedPanel({ mk, locale }: { mk: boolean; locale: Locale }) {
 
 function EmptyToolsPanel({ mk, locale }: { mk: boolean; locale: Locale }) {
   return (
-    <div className="border-ink/20 bg-surface flex flex-col items-center gap-4 rounded-[24px] border border-dashed px-5 py-10 text-center sm:px-8">
-      <span className="border-ink bg-butter shadow-tag grid size-14 place-items-center rounded-2xl border-2">
+    <div className="border-line bg-surface rounded-card flex flex-col items-center gap-4 border border-dashed px-5 py-10 text-center sm:px-8">
+      <span className="border-line bg-canvas text-ink grid size-14 place-items-center rounded-xl border">
         <Wrench aria-hidden="true" className="size-6" />
       </span>
       <div className="max-w-xl">
@@ -921,7 +907,7 @@ function EmptyToolsPanel({ mk, locale }: { mk: boolean; locale: Locale }) {
       <div className="flex flex-wrap justify-center gap-3">
         <a
           href={`/${locale}/search`}
-          className="border-ink bg-ink text-surface hover:bg-cobalt hover:border-cobalt inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors"
+          className="border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors"
         >
           <Search aria-hidden="true" className="size-4" />
           {mk ? 'Огласи' : 'Listings'}
@@ -929,7 +915,7 @@ function EmptyToolsPanel({ mk, locale }: { mk: boolean; locale: Locale }) {
         </a>
         <a
           href={`/${locale}/saved`}
-          className="border-ink bg-surface text-ink hover:bg-butter inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors"
+          className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors"
         >
           <Bookmark aria-hidden="true" className="size-4" />
           {mk ? 'Зачувани' : 'Saved'}
@@ -945,10 +931,10 @@ function PromptCard({ prompt, mk }: { prompt: ExamplePrompt; mk: boolean }) {
   const text = mk ? prompt.text.mk : prompt.text.en
 
   return (
-    <li className="border-ink/10 bg-canvas/50 flex items-start gap-3 rounded-2xl border p-4">
+    <li className="border-line bg-canvas flex items-start gap-3 rounded-xl border p-4">
       <span
         className={cn(
-          'text-ink grid size-10 shrink-0 place-items-center rounded-2xl border border-ink/10',
+          'text-ink grid size-10 shrink-0 place-items-center rounded-xl border border-line',
           prompt.tone,
         )}
       >
@@ -962,7 +948,7 @@ function PromptCard({ prompt, mk }: { prompt: ExamplePrompt; mk: boolean }) {
             onClick={() => {
               void copy(text)
             }}
-            className="border-ink/20 bg-surface text-ink hover:bg-butter inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-colors"
+            className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-colors"
           >
             {copied ? (
               <Check aria-hidden="true" className="text-success size-3.5" />
@@ -1012,7 +998,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
       key: 'readOnly',
       label: mk ? 'Само чита' : 'Read-only',
       icon: Eye,
-      tone: 'border-success/30 bg-mintblock/60',
+      tone: 'border-success/30 bg-surface',
     })
   }
   if (annotations?.untrustedContentHint) {
@@ -1020,7 +1006,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
       key: 'untrusted',
       label: mk ? 'Несигурна содржина' : 'Untrusted content',
       icon: ShieldAlert,
-      tone: 'border-ink/20 bg-butter/60',
+      tone: 'border-line bg-surface',
     })
   }
   if (annotations?.consequentialHint) {
@@ -1028,7 +1014,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
       key: 'consequential',
       label: mk ? 'Последична акција' : 'Consequential',
       icon: TriangleAlert,
-      tone: 'border-danger/30 bg-peachblock/70',
+      tone: 'border-danger/30 bg-surface',
     })
   }
   if (annotations?.debugging) {
@@ -1036,7 +1022,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
       key: 'debugging',
       label: mk ? 'За дебагирање' : 'Debugging',
       icon: Blocks,
-      tone: 'border-ink/20 bg-lilacblock/60',
+      tone: 'border-line bg-surface',
     })
   }
 
@@ -1115,9 +1101,9 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
   }
 
   return (
-    <article className="border-ink bg-surface shadow-card overflow-hidden rounded-[24px] border-2">
+    <article className="border-line bg-surface shadow-card rounded-card overflow-hidden border">
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
-        <span className="border-ink bg-butter grid size-11 shrink-0 place-items-center rounded-2xl border-2">
+        <span className="border-line bg-surface grid size-11 shrink-0 place-items-center rounded-xl border">
           <Wrench aria-hidden="true" className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
@@ -1125,12 +1111,12 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
             <h3 className="text-lg leading-snug font-extrabold tracking-[-0.02em]">
               {tool.title || tool.name}
             </h3>
-            <span className="border-ink/15 bg-canvas text-muted rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold">
+            <span className="border-line bg-canvas text-muted rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold">
               #{String(index + 1).padStart(2, '0')}
             </span>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <code className="border-ink/15 bg-canvas text-ink rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold">
+            <code className="border-line bg-canvas text-ink rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold">
               {tool.name}
             </code>
             <span className="text-muted inline-flex items-center gap-1 text-xs font-semibold">
@@ -1163,14 +1149,14 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
         </div>
       </div>
 
-      <div className="border-ink/10 border-t p-5 sm:p-6">
+      <div className="border-line border-t p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             aria-expanded={showSchemas}
             aria-controls={`${argsId}-schemas`}
             onClick={() => setShowSchemas((value) => !value)}
-            className="border-ink bg-canvas text-ink hover:bg-butter inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors"
+            className="border-line bg-canvas text-ink hover:bg-canvas inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors"
           >
             <Braces aria-hidden="true" className="size-4" />
             {showSchemas
@@ -1199,7 +1185,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
               emptyLabel={mk ? 'Нема дефинирана влезна шема.' : 'No input schema defined.'}
               schema={tool.inputSchema}
               icon={Braces}
-              tone="bg-skyblock/60"
+              tone="bg-surface"
               mk={mk}
             />
             <SchemaBlock
@@ -1207,7 +1193,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
               emptyLabel={mk ? 'Нема дефинирана излезна шема.' : 'No output schema defined.'}
               schema={tool.outputSchema}
               icon={FileJson}
-              tone="bg-mintblock/60"
+              tone="bg-surface"
               mk={mk}
             />
           </div>
@@ -1229,7 +1215,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
             spellCheck={false}
             aria-invalid={argError ? true : undefined}
             aria-describedby={argError ? errorId : undefined}
-            className="border-ink/20 bg-canvas text-ink focus-visible:border-cobalt mt-2 w-full resize-y rounded-2xl border-2 p-3.5 font-mono text-xs leading-relaxed sm:text-sm"
+            className="border-line bg-canvas text-ink focus-visible:border-cobalt mt-2 w-full resize-y rounded-xl border p-3.5 font-mono text-xs leading-relaxed sm:text-sm"
           />
           {argError && (
             <p
@@ -1248,7 +1234,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
                 void handleExecute()
               }}
               disabled={running}
-              className="border-ink bg-ink text-surface hover:bg-cobalt hover:border-cobalt inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+              className="border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             >
               {running ? (
                 <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
@@ -1264,7 +1250,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
                 setArgError(null)
               }}
               disabled={running}
-              className="border-ink/20 bg-surface text-ink hover:bg-butter inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+              className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             >
               <RotateCw aria-hidden="true" className="size-4" />
               {mk ? 'Ресетирај' : 'Reset'}
@@ -1279,10 +1265,8 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
             {result && (
               <div
                 className={cn(
-                  'rounded-2xl border-2 p-4',
-                  result.ok
-                    ? 'border-success/40 bg-mintblock/40'
-                    : 'border-danger/40 bg-peachblock/50',
+                  'rounded-xl border p-4',
+                  result.ok ? 'border-success/40 bg-surface' : 'border-danger/40 bg-surface',
                 )}
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-extrabold">
@@ -1305,7 +1289,7 @@ function ToolCard({ tool, index, locale }: { tool: WebMCP.Tool; index: number; l
                     {mk ? `${result.durationMs} мс` : `${result.durationMs} ms`} · {result.time}
                   </span>
                 </div>
-                <pre className="bg-ink text-canvas mt-3 max-h-80 overflow-auto rounded-2xl p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
+                <pre className="bg-ink text-canvas mt-3 max-h-80 overflow-auto rounded-xl p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
                   {result.text}
                 </pre>
               </div>
@@ -1336,12 +1320,12 @@ function SchemaBlock({
   const text = schema ? (JSON.stringify(schema, null, 2) ?? '{}') : ''
 
   return (
-    <section className="border-ink/10 bg-canvas/50 flex min-w-0 flex-col rounded-2xl border p-4">
+    <section className="border-line bg-canvas flex min-w-0 flex-col rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="flex items-center gap-2 text-sm font-extrabold">
           <span
             className={cn(
-              'text-ink grid size-8 place-items-center rounded-xl border border-ink/10',
+              'text-ink grid size-8 place-items-center rounded-xl border border-line',
               tone,
             )}
           >
@@ -1360,7 +1344,7 @@ function SchemaBlock({
                 ? `${title}: ${mk ? 'копирано' : 'copied'}`
                 : `${mk ? 'Копирај' : 'Copy'} ${title}`
             }
-            className="border-ink/20 bg-surface text-ink hover:bg-butter inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors"
+            className="border-line bg-surface text-ink hover:bg-canvas inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors"
           >
             {copied ? (
               <Check aria-hidden="true" className="text-success size-3.5" />
@@ -1372,7 +1356,7 @@ function SchemaBlock({
         )}
       </div>
       {schema ? (
-        <pre className="bg-ink text-canvas mt-3 max-h-72 overflow-auto rounded-2xl p-4 font-mono text-xs leading-relaxed">
+        <pre className="bg-ink text-canvas mt-3 max-h-72 overflow-auto rounded-xl p-4 font-mono text-xs leading-relaxed">
           {text}
         </pre>
       ) : (

@@ -117,12 +117,12 @@ export function NoticePage({ locale }: { locale: Locale }) {
 
   return (
     <article className="mx-auto w-full max-w-[920px] px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
-      <header className="border-ink bg-surface shadow-card rounded-[28px] border-2 p-6 sm:p-10">
-        <p className="text-signal inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+      <header className="border-line bg-surface shadow-card rounded-card border p-6 sm:p-10">
+        <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
           <HeartHandshake aria-hidden="true" className="size-4 shrink-0" />
           {copy.eyebrow}
         </p>
-        <h1 className="font-display mt-3 text-[clamp(2rem,5vw,3.4rem)] leading-[1.05] font-extrabold tracking-[-0.04em]">
+        <h1 className="mt-3 text-2xl leading-[1.05] font-extrabold tracking-[-0.04em] sm:text-3xl">
           {copy.title}
         </h1>
         <p className="text-muted mt-4 max-w-2xl text-base leading-relaxed">{copy.intro}</p>

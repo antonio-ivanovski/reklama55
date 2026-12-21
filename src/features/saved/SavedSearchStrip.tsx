@@ -26,10 +26,10 @@ export function SavedSearchStrip({ locale }: { locale: Locale }) {
   return (
     <nav
       aria-label={mk ? 'Зачувани пребарувања' : 'Saved searches'}
-      className="border-line/80 bg-surface/85 shadow-card mb-4 rounded-[20px] border p-3"
+      className="border-line/80 bg-surface shadow-card rounded-card mb-4 border p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.12em] uppercase">
+        <p className="text-muted inline-flex items-center gap-1.5 text-[11px] font-extrabold">
           <Bookmark aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
           {mk ? 'Зачувани пребарувања' : 'Saved searches'}
           <span className="border-line bg-canvas text-ink/75 grid h-5 min-w-5 place-items-center rounded-full border px-1 text-[10px] font-extrabold tabular-nums">
@@ -50,7 +50,7 @@ export function SavedSearchStrip({ locale }: { locale: Locale }) {
         {items.map((saved) => (
           <li
             key={saved.id}
-            className="border-line bg-canvas/70 inline-flex shrink-0 items-center rounded-full border p-0.5"
+            className="border-line bg-canvas inline-flex shrink-0 items-center rounded-full border p-0.5"
           >
             <Link
               to="/$locale/search"

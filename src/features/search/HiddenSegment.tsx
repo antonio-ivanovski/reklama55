@@ -104,7 +104,7 @@ export function HiddenSegment({
           aria-expanded={expanded}
           aria-controls={panelId}
           onClick={toggle}
-          className="text-muted hover:text-ink hover:border-ink inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-bold transition-colors"
+          className="text-muted hover:text-cobalt inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-bold transition-colors"
         >
           <span>{countLabel}</span>
           <span aria-hidden="true">·</span>
@@ -127,7 +127,7 @@ export function HiddenSegment({
               <button
                 type="button"
                 onClick={retry}
-                className="border-line bg-surface text-ink hover:border-ink inline-flex h-8 items-center rounded-full border px-3 text-xs font-bold transition-colors"
+                className="border-line bg-surface text-ink hover:border-cobalt hover:text-cobalt inline-flex h-8 items-center rounded-full border px-3 text-xs font-bold transition-colors"
               >
                 {t(locale, 'common.retry')}
               </button>
@@ -143,7 +143,7 @@ export function HiddenSegment({
               <button
                 type="button"
                 onClick={loadMore}
-                className="border-line bg-surface text-ink hover:border-ink inline-flex h-9 items-center rounded-full border px-4 text-xs font-bold transition-colors"
+                className="border-line bg-surface text-ink hover:border-cobalt hover:text-cobalt inline-flex h-9 items-center rounded-full border px-4 text-xs font-bold transition-colors"
               >
                 {t(locale, 'search.hidden.loadMore')}
               </button>

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   RouterProvider,
   createMemoryHistory,
@@ -412,6 +413,10 @@ async function renderListingRow(
   ad: AdSummary,
   props: Omit<ComponentProps<typeof ListingRow>, 'ad' | 'locale'> = {},
 ) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  queryClient.setQueryData(['account', 'session'], { authenticated: false, user: null })
   const rootRoute = createRootRoute()
   const adRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -423,11 +428,15 @@ async function renderListingRow(
     history: createMemoryHistory({ initialEntries: ['/mk/ad/123'] }),
   })
   await router.load()
-  return render(<RouterProvider router={router} />)
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
 }
 
 describe('ListingRow', () => {
-  test('renders the enriched excerpt, spec pills, title link and actions slot', async () => {
+  test('renders the compact row with specs, title link, city/age and actions slot', async () => {
     const ad = makeAd()
     await renderListingRow(ad, {
       enrichment: {
@@ -440,22 +449,25 @@ describe('ListingRow', () => {
       actions: <button type="button">Зачувај</button>,
     })
 
-    expect(screen.getByText('Одличен автомобил во добра состојба')).toBeTruthy()
+    expect(screen.queryByText('Одличен автомобил во добра состојба')).toBeNull()
     expect(screen.getByText('2020')).toBeTruthy()
     expect(screen.getByText('Бензин')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'BMW 320d' }).getAttribute('href')).toBe('/mk/ad/123')
     expect(screen.getByRole('button', { name: 'Зачувај' })).toBeTruthy()
+    expect(screen.getByText('Битола')).toBeTruthy()
+    expect(screen.getByText('Денес')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Види детали/ })).toBeNull()
+    expect(screen.getByRole('article').textContent).toContain('18.500')
   })
 
-  test('shows a skeleton region while enrichment is loading and no excerpt', async () => {
+  test('keeps the compact row stable while enrichment loads without an excerpt skeleton', async () => {
     await renderListingRow(makeAd(), { enrichmentLoading: true })
 
     const article = screen.getByRole('article')
-    const skeleton = article.querySelector('.animate-pulse')
-    expect(skeleton).not.toBeNull()
-    expect(skeleton?.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(article.querySelector('.animate-pulse')).toBeNull()
     expect(article.querySelector('p')).toBeNull()
     expect(screen.getByText('2020')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Зачувај оглас: BMW 320d' })).toBeTruthy()
   })
 
   test('renders the brand identity line and value-aware tiles from enriched specs', async () => {

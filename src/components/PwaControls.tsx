@@ -1,74 +1,43 @@
-import { Download, RefreshCw, Share, Smartphone, WifiOff, X } from 'lucide-react'
+import { RefreshCw, WifiOff, X } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Locale } from '#/lib/domain'
 import { flushLocalStoreWrites } from '#/lib/local-store'
 
-const INSTALL_DISMISSED_KEY = 'reklama55:pwa-install-dismissed'
-const IOS_HINT_DISMISSED_KEY = 'reklama55:pwa-ios-hint-dismissed'
-
-interface BeforeInstallPromptEvent extends Event {
-  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
-  prompt: () => Promise<void>
-}
-
 const COPY: Record<
   Locale,
   {
     offline: string
-    install: string
-    iosHint: string
     updateAvailable: string
     refresh: string
     close: string
-    appLabel: string
   }
 > = {
   mk: {
     offline: 'Нема интернет врска. Прикажани се достапните податоци.',
-    install: 'Инсталирај апликација',
-    iosHint: 'За да ја инсталираш апликацијата: Сподели → Додај на почетен екран.',
     updateAvailable: 'Достапна е нова верзија. Освежи за да ја вчиташ.',
     refresh: 'Освежи',
     close: 'Затвори',
-    appLabel: 'reklama55',
   },
   en: {
     offline: 'You are offline. Available data is shown.',
-    install: 'Install app',
-    iosHint: 'To install: Share → Add to Home Screen.',
     updateAvailable: 'A new version is available. Refresh to load it.',
     refresh: 'Refresh',
     close: 'Close',
-    appLabel: 'reklama55',
   },
 }
 
-function readDismissed(key: string): boolean {
-  try {
-    return window.localStorage.getItem(key) === '1'
-  } catch {
-    return false
-  }
-}
-
-function writeDismissed(key: string): void {
-  try {
-    window.localStorage.setItem(key, '1')
-  } catch {
-    // localStorage may be unavailable (private mode / disabled storage); dismissal stays best-effort.
-  }
-}
-
-function isStandaloneDisplay(): boolean {
-  try {
-    if (window.matchMedia('(display-mode: standalone)').matches) return true
-  } catch {
-    // matchMedia unavailable; fall through to the iOS standalone flag.
-  }
-  const nav = navigator as Navigator & { standalone?: boolean }
-  return nav.standalone === true
-}
+// Keep floating banners clear of the mobile tab bar and compare tray wherever they render.
+const PWA_BOTTOM_OFFSETS = [
+  'max-lg:[body:has([data-mobile-tabbar]):has([data-compare-tray])_&]:bottom-[calc(7.75rem+env(safe-area-inset-bottom))]',
+  'max-lg:[body:has([data-mobile-tabbar]):not(:has([data-compare-tray]))_&]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]',
+  // Ad, post and chat screens reserve the bottom for their own actions.
+  'max-lg:[body:not(:has([data-mobile-tabbar]))_&]:top-16 max-lg:[body:not(:has([data-mobile-tabbar]))_&]:bottom-auto',
+  'lg:[html:has([data-compare-tray])_&]:bottom-[calc(4.25rem+env(safe-area-inset-bottom))]',
+  'max-lg:[body:has([data-mobile-tabbar])_&]:pb-2',
+  'max-lg:[body:has([data-compare-tray])_&]:pb-2',
+  'lg:[html:has([data-compare-tray])_&]:pb-2',
+].join(' ')
 
 function subscribeOnline(onChange: () => void): () => void {
   window.addEventListener('online', onChange)
@@ -87,34 +56,9 @@ function getServerFalse(): boolean {
   return false
 }
 
-function isIosSafari(): boolean {
-  const ua = navigator.userAgent
-  const isIos =
-    /iPad|iPhone|iPod/.test(ua) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  if (!isIos) return false
-  // Exclude Chrome, Firefox, Edge, Opera and in-app browsers on iOS.
-  return /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)
-}
-
-function getIosHintEligible(): boolean {
-  return isIosSafari() && !isStandaloneDisplay() && !readDismissed(IOS_HINT_DISMISSED_KEY)
-}
-
-function subscribeToNothing(): () => void {
-  return () => {}
-}
-
 export function PwaControls({ locale }: { locale: Locale }) {
   const copy = COPY[locale]
   const isOffline = useSyncExternalStore(subscribeOnline, getIsOffline, getServerFalse)
-  const iosHintEligible = useSyncExternalStore(
-    subscribeToNothing,
-    getIosHintEligible,
-    getServerFalse,
-  )
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
-  const [iosHintDismissed, setIosHintDismissed] = useState(false)
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const [updateDismissed, setUpdateDismissed] = useState(false)
   const requestRefreshRef = useRef<() => void>(() => {})
@@ -237,34 +181,6 @@ export function PwaControls({ locale }: { locale: Locale }) {
     }
   }, [])
 
-  // Install prompt (Chromium beforeinstallprompt) and appinstalled.
-  useEffect(() => {
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault()
-      if (isStandaloneDisplay() || readDismissed(INSTALL_DISMISSED_KEY)) return
-      setInstallPrompt(event as BeforeInstallPromptEvent)
-    }
-    const handleAppInstalled = () => setInstallPrompt(null)
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-    window.addEventListener('appinstalled', handleAppInstalled)
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-      window.removeEventListener('appinstalled', handleAppInstalled)
-    }
-  }, [])
-
-  const handleInstall = async () => {
-    const promptEvent = installPrompt
-    if (!promptEvent) return
-    try {
-      await promptEvent.prompt()
-      await promptEvent.userChoice
-    } catch {
-      // The browser may reject a stale prompt event; hide the button either way.
-    }
-    setInstallPrompt(null)
-  }
-
   const handleRefreshUpdate = () => {
     requestRefreshRef.current()
   }
@@ -273,23 +189,11 @@ export function PwaControls({ locale }: { locale: Locale }) {
     setUpdateDismissed(true)
   }
 
-  const dismissInstall = () => {
-    writeDismissed(INSTALL_DISMISSED_KEY)
-    setInstallPrompt(null)
-  }
-
-  const dismissIosHint = () => {
-    writeDismissed(IOS_HINT_DISMISSED_KEY)
-    setIosHintDismissed(true)
-  }
-
-  const showInstall = installPrompt !== null
-  // iOS Safari install hint (Share -> Add to Home Screen), never on desktop or standalone.
-  const showIosHint = iosHintEligible && !iosHintDismissed
+  // The browser install prompt and iOS install hint live inside the shell menus
+  // (see PwaInstallMenu); only offline status and app updates float globally.
   const showUpdate = updateAvailable && !updateDismissed
-  const hasBottomBanners = showInstall || showIosHint || showUpdate
 
-  if (!isOffline && !hasBottomBanners) return null
+  if (!isOffline && !showUpdate) return null
 
   return (
     <>
@@ -298,9 +202,9 @@ export function PwaControls({ locale }: { locale: Locale }) {
         <div className="pointer-events-none fixed inset-x-0 top-[68px] z-[70] flex justify-center px-4 pt-2">
           <output
             aria-live="polite"
-            className="border-ink bg-ink text-surface shadow-tag pointer-events-auto inline-flex max-w-full items-center gap-2.5 rounded-full border-2 py-2 pr-4 pl-2 text-sm font-bold"
+            className="border-line bg-surface text-ink shadow-lift pointer-events-auto inline-flex max-w-full items-center gap-2.5 rounded-full border py-2 pr-4 pl-2 text-sm font-bold"
           >
-            <span className="bg-butter text-ink grid size-7 shrink-0 place-items-center rounded-full">
+            <span className="bg-canvas text-ink border-line grid size-7 shrink-0 place-items-center rounded-full border">
               <WifiOff aria-hidden="true" className="size-4" />
             </span>
             <span className="text-pretty">{copy.offline}</span>
@@ -308,83 +212,35 @@ export function PwaControls({ locale }: { locale: Locale }) {
         </div>
       )}
 
-      {hasBottomBanners && (
+      {showUpdate && (
         <div
           lang={locale}
           data-pwa-banner
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-[65] flex flex-col items-center gap-2 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end sm:px-6"
+          className={`pointer-events-none fixed inset-x-0 bottom-0 z-[65] flex flex-col items-center gap-2 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end sm:px-6 ${PWA_BOTTOM_OFFSETS}`}
         >
-          {showUpdate && (
-            <div className="border-ink bg-surface text-ink shadow-tag pointer-events-auto flex w-full max-w-sm items-center gap-2.5 rounded-2xl border-2 p-2">
-              <span className="bg-butter border-ink grid size-9 shrink-0 place-items-center rounded-xl border-2">
-                <RefreshCw aria-hidden="true" className="size-4" />
-              </span>
-              <p className="min-w-0 flex-1 text-sm leading-snug font-semibold">
-                {copy.updateAvailable}
-              </p>
-              <button
-                type="button"
-                onClick={handleRefreshUpdate}
-                className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 shrink-0 items-center justify-center rounded-xl px-3 text-sm font-extrabold transition-colors"
-              >
-                {copy.refresh}
-              </button>
-              <button
-                type="button"
-                aria-label={copy.close}
-                onClick={dismissUpdate}
-                className="text-muted hover:bg-canvas hover:text-ink grid size-11 shrink-0 place-items-center rounded-xl transition-colors"
-              >
-                <X aria-hidden="true" className="size-4" />
-              </button>
-            </div>
-          )}
-
-          {showInstall && (
-            <div className="border-ink bg-surface text-ink shadow-tag pointer-events-auto flex w-full max-w-sm items-center gap-1.5 rounded-2xl border-2 p-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  void handleInstall()
-                }}
-                className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold transition-colors"
-              >
-                <Download aria-hidden="true" className="size-4" />
-                {copy.install}
-              </button>
-              <button
-                type="button"
-                aria-label={copy.close}
-                onClick={dismissInstall}
-                className="text-muted hover:bg-canvas hover:text-ink grid size-11 shrink-0 place-items-center rounded-xl transition-colors"
-              >
-                <X aria-hidden="true" className="size-4" />
-              </button>
-            </div>
-          )}
-
-          {showIosHint && (
-            <div className="border-ink bg-surface text-ink shadow-tag pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border-2 p-3.5">
-              <span className="bg-skyblock border-ink grid size-9 shrink-0 place-items-center rounded-xl border-2">
-                <Share aria-hidden="true" className="size-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-muted flex items-center gap-1.5 text-[11px] font-extrabold tracking-wide uppercase">
-                  <Smartphone aria-hidden="true" className="size-3.5" />
-                  {copy.appLabel}
-                </p>
-                <p className="mt-1 text-sm leading-snug font-semibold">{copy.iosHint}</p>
-              </div>
-              <button
-                type="button"
-                aria-label={copy.close}
-                onClick={dismissIosHint}
-                className="text-muted hover:bg-canvas hover:text-ink -mt-1 -mr-1 grid size-9 shrink-0 place-items-center rounded-full transition-colors"
-              >
-                <X aria-hidden="true" className="size-4" />
-              </button>
-            </div>
-          )}
+          <div className="border-line bg-surface text-ink shadow-lift rounded-card pointer-events-auto flex w-full max-w-sm items-center gap-2.5 border p-2">
+            <span className="bg-canvas border-line text-ink grid size-9 shrink-0 place-items-center rounded-lg border">
+              <RefreshCw aria-hidden="true" className="size-4" />
+            </span>
+            <p className="min-w-0 flex-1 text-sm leading-snug font-semibold">
+              {copy.updateAvailable}
+            </p>
+            <button
+              type="button"
+              onClick={handleRefreshUpdate}
+              className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 shrink-0 items-center justify-center rounded-lg px-3 text-sm font-extrabold transition-colors"
+            >
+              {copy.refresh}
+            </button>
+            <button
+              type="button"
+              aria-label={copy.close}
+              onClick={dismissUpdate}
+              className="text-muted hover:bg-canvas hover:text-ink grid size-11 shrink-0 place-items-center rounded-full transition-colors"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </div>
         </div>
       )}
     </>

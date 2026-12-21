@@ -70,7 +70,7 @@ function LocaleLayout() {
     <>
       <a
         href="#main"
-        className="focus:border-ink focus:bg-butter focus:text-ink focus:shadow-tag sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:inline-flex focus:h-11 focus:items-center focus:rounded-full focus:border-2 focus:px-4 focus:text-sm focus:font-extrabold"
+        className="focus:bg-cobalt focus:text-surface sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:inline-flex focus:h-11 focus:items-center focus:rounded-full focus:border-2 focus:px-4 focus:text-sm focus:font-extrabold"
       >
         {locale === 'mk' ? 'Прескокни до содржината' : 'Skip to content'}
       </a>

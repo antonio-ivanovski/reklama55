@@ -1,18 +1,15 @@
-import type { ReactNode } from 'react'
-
 import { AdCard } from '#/components/AdCard'
 import { cn } from '#/lib/cn'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 
 import { useLazyRowEnrichment } from './row-enrichment-provider'
-import { SimilarResults } from './SimilarResults'
+import { SimilarResults, type SimilarActionTrigger } from './SimilarResults'
 
 interface ResultCardProps {
   ad: AdSummary
   locale: Locale
   priority?: boolean
   className?: string
-  showCategory?: boolean
   initialEnrichment?: RowEnrichment
   /** Opts search-grid cards into the lazy Similar action; other surfaces stay plain. */
   showSimilar?: boolean
@@ -26,21 +23,19 @@ export function ResultCard({
   locale,
   priority = false,
   className,
-  showCategory = true,
   initialEnrichment,
   showSimilar = false,
   similarMatches,
 }: ResultCardProps) {
   const { ref, enrichment, loading } = useLazyRowEnrichment(ad.id, initialEnrichment)
 
-  function renderCard(similarAction?: ReactNode) {
+  function renderCard(similarAction?: SimilarActionTrigger) {
     return (
       <div ref={ref} className={cn('flex min-w-0 flex-col', className)}>
         <AdCard
           ad={ad}
           locale={locale}
           priority={priority}
-          showCategory={showCategory}
           enrichment={enrichment}
           enrichmentLoading={loading}
           className="flex-1"
@@ -55,7 +50,7 @@ export function ResultCard({
 
   return (
     <SimilarResults adId={ad.id} locale={locale} layout="card">
-      {(similarTrigger) => renderCard(similarTrigger)}
+      {(similarAction) => renderCard(similarAction)}
     </SimilarResults>
   )
 }

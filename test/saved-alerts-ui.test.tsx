@@ -355,6 +355,7 @@ describe('Alert offers and unsaved alerts', () => {
     const user = userEvent.setup()
     renderWithQuery(<AdActions ad={makeAd(503)} locale="mk" variant="row" />)
 
+    await user.click(screen.getByRole('button', { name: 'Повеќе дејства: BMW 503' }))
     const bell = await screen.findByRole('button', { name: 'Извести ме за цена: BMW 503' })
     await waitFor(() => {
       expect((bell as HTMLButtonElement).disabled).toBe(false)

@@ -232,13 +232,14 @@ describe('FilterForm live desktop behavior', () => {
     expect((keyword as HTMLInputElement).value).toBe('passat')
     expect(document.activeElement).toBe(keyword)
 
-    // Body type has its own row, separate from the secondary facets.
+    // Body type and fuel live together inside the collapsible secondary filters.
     const moreButton = screen.getByRole('button', { name: /Повеќе филтри/ })
     expect(moreButton.getAttribute('aria-expanded')).toBe('false')
     await user.click(moreButton)
     expect(moreButton.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector('img[src="/illustrations/subjects/fuel.svg"]')).not.toBeNull()
-    expect(screen.queryByText('Каросерија')).toBeNull()
+    expect(screen.getByText('Каросерија')).toBeTruthy()
+    expect(document.querySelector('img[src="/illustrations/body-types/sedan.svg"]')).not.toBeNull()
     await user.click(screen.getByText('Дизел'))
     await waitFor(() => {
       expect(currentState()).toContain('f35=258')
@@ -257,7 +258,46 @@ describe('FilterForm live desktop behavior', () => {
     await user.click(screen.getByText('Дизел'))
     await waitFor(() => expect(currentState()).toContain('f35=258'))
     expect(currentState()).toContain('f38=311')
-    expect(moreButton.textContent).toContain('1')
+    expect(moreButton.textContent).toContain('2')
+  })
+
+  test('keeps the body type filter available in secondary filters without the rail row', async () => {
+    const user = userEvent.setup()
+    await renderFilterForm({ initialEntry: '/mk/search?cat=24' })
+
+    expect(screen.queryByText('Каросерија')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /Повеќе филтри/ }))
+
+    expect(screen.getByText('Каросерија')).toBeTruthy()
+    expect(document.querySelector('img[src="/illustrations/body-types/sedan.svg"]')).not.toBeNull()
+    await user.click(screen.getByRole('radio', { name: 'Седани' }))
+    await waitFor(() => {
+      expect(currentState()).toContain('f38=311')
+    })
+  })
+
+  test('exposes direct child categories for accessible subcategory discovery', async () => {
+    const user = userEvent.setup()
+    await renderFilterForm({
+      initialEntry: '/mk/search?cat=1&q=bmw&city=1&priceFrom=1000&f38=311',
+      schema: { categoryId: 1, controls: [] },
+    })
+
+    const group = screen.getByRole('group', { name: 'Подкатегории' })
+    const cars = within(group).getByRole('button', { name: 'Автомобили' })
+    expect(cars.querySelector('img')?.getAttribute('src')).toMatch(
+      /^\/illustrations\/categories\/.+\.svg$/,
+    )
+    expect(within(group).getByRole('button', { name: 'Мотоцикли' })).toBeTruthy()
+
+    await user.click(cars)
+    await waitFor(() => {
+      expect(currentState()).toContain('cat=24')
+    })
+    expect(currentState()).toContain('q=bmw')
+    expect(currentState()).toContain('city=1')
+    expect(currentState()).toContain('priceFrom=1000')
+    expect(currentState()).not.toContain('f38=')
   })
 
   test('lifts standalone brand controls into the identity tier', async () => {

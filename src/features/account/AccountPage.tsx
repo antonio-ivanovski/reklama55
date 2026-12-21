@@ -151,13 +151,13 @@ export function DashboardHeader({
           <AccountAvatar
             name={user.name || user.email}
             size="lg"
-            className="shadow-tag size-14 text-xl sm:size-16 sm:text-2xl"
+            className="size-14 text-xl sm:size-16 sm:text-2xl"
           />
           <div className="min-w-0">
-            <p className="text-cobalt text-[11px] font-extrabold tracking-[0.14em] uppercase">
+            <p className="text-cobalt text-[11px] font-extrabold">
               {mk ? 'Мојата сметка' : 'My account'}
             </p>
-            <h1 className="font-display mt-1 text-[clamp(1.7rem,4vw,2.8rem)] leading-tight font-extrabold tracking-[-0.045em] break-words">
+            <h1 className="mt-1 text-xl leading-tight font-extrabold tracking-[-0.045em] break-words sm:text-2xl">
               {user.name || (mk ? 'Профил' : 'Profile')}
             </h1>
             <div className="text-muted mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs font-semibold sm:text-sm">
@@ -166,13 +166,13 @@ export function DashboardHeader({
                 <span className="truncate">{user.email}</span>
               </span>
               {user.isVerified && (
-                <span className="border-success/35 bg-mintblock/60 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
+                <span className="border-success/35 bg-surface text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
                   <BadgeCheck aria-hidden="true" className="text-success size-3.5" />
                   {mk ? 'Верифициран' : 'Verified'}
                 </span>
               )}
               {user.isPremium && (
-                <span className="border-ink bg-butter inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
+                <span className="border-line bg-surface inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-extrabold">
                   {mk ? 'Премиум' : 'Premium'}
                 </span>
               )}
@@ -183,7 +183,7 @@ export function DashboardHeader({
           <Link
             to="/$locale/post"
             params={{ locale }}
-            className="border-ink bg-butter text-ink shadow-tag hover:bg-butter/85 inline-flex h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2"
+            className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2"
           >
             <Plus aria-hidden="true" className="size-4" />
             {t(locale, 'nav.post')}
@@ -266,7 +266,7 @@ export function DashboardTabs({
               onClick={(event) => {
                 if (canLeaveProfile && !canLeaveProfile()) event.preventDefault()
               }}
-              className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2"
+              className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2"
             >
               <Icon aria-hidden="true" className="size-4 shrink-0" />
               {label}
@@ -293,8 +293,8 @@ export function DashboardTabs({
             className={cn(
               'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-[transform,background-color,border-color,color] focus-visible:outline-offset-2',
               active
-                ? 'border-ink bg-ink text-surface shadow-tag -translate-y-0.5'
-                : 'border-line bg-surface text-ink hover:border-ink hover:bg-butter/40',
+                ? 'border-cobalt bg-cobalt text-surface'
+                : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
             )}
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -314,7 +314,7 @@ export function DashboardTabs({
                 }
                 className={cn(
                   'grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold tabular-nums',
-                  active ? 'bg-butter text-ink' : 'border-ink bg-coral text-ink border',
+                  active ? 'bg-surface text-cobalt' : 'bg-cobalt text-surface',
                 )}
               >
                 {badge}

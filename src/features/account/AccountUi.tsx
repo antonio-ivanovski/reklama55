@@ -11,13 +11,13 @@ export const accountTextareaClass =
   'border-line bg-surface text-ink placeholder:text-muted/70 focus:border-cobalt focus:ring-cobalt/20 aria-invalid:border-danger aria-invalid:ring-danger/20 w-full rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed font-medium transition-colors outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60'
 
 export const accountPrimaryButtonClass =
-  'border-ink bg-ink text-surface hover:bg-cobalt hover:border-cobalt inline-flex h-11 items-center justify-center gap-2 rounded-full border-2 px-5 text-sm font-extrabold transition-[transform,background-color,border-color,color] hover:-translate-y-0.5 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55'
+  'border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center justify-center gap-2 rounded-full border px-5 text-sm font-extrabold transition-[transform,background-color,border-color,color] hover:-translate-y-0.5 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55'
 
 export const accountSecondaryButtonClass =
-  'border-ink bg-surface text-ink hover:bg-butter inline-flex h-11 items-center justify-center gap-2 rounded-full border-2 px-5 text-sm font-extrabold transition-colors focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55'
+  'border-line bg-surface text-ink hover:bg-canvas inline-flex h-11 items-center justify-center gap-2 rounded-full border px-5 text-sm font-extrabold transition-colors focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55'
 
 export const accountDangerButtonClass =
-  'border-danger/40 bg-surface text-danger hover:bg-peachblock/60 inline-flex h-11 items-center justify-center gap-2 rounded-full border-2 px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55'
+  'border-danger/40 bg-surface text-danger hover:bg-canvas inline-flex h-11 items-center justify-center gap-2 rounded-full border px-4 text-sm font-extrabold transition-colors focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55'
 
 /** Connects an input to the hint/error element rendered by {@link FormField}. */
 export function accountFieldDescribedBy(
@@ -154,10 +154,10 @@ export function FormBanner({
       role={tone === 'error' ? 'alert' : 'status'}
       aria-live={tone === 'error' ? 'assertive' : 'polite'}
       className={cn(
-        'flex items-start gap-2 rounded-2xl border-2 px-3.5 py-2.5 text-sm leading-snug font-semibold',
-        tone === 'error' && 'border-danger/35 bg-peachblock/55 text-ink',
-        tone === 'success' && 'border-success/40 bg-mintblock/60 text-ink',
-        tone === 'info' && 'border-cobalt/25 bg-skyblock/45 text-ink',
+        'flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-sm leading-snug font-semibold',
+        tone === 'error' && 'border-danger/35 bg-surface text-ink',
+        tone === 'success' && 'border-success/40 bg-surface text-ink',
+        tone === 'info' && 'border-cobalt/25 bg-surface text-ink',
         className,
       )}
     >
@@ -189,7 +189,7 @@ export function AccountAvatar({
     <span
       aria-hidden="true"
       className={cn(
-        'border-ink bg-cobalt text-surface grid shrink-0 place-items-center rounded-full border-2 font-extrabold',
+        'border-cobalt bg-cobalt text-surface grid shrink-0 place-items-center rounded-full border font-extrabold',
         size === 'sm' && 'size-8 text-xs',
         size === 'md' && 'size-11 text-base',
         size === 'lg' && 'size-14 text-xl',
@@ -211,7 +211,7 @@ export function AccountSkeleton({ label }: { label: string }) {
         <div
           key={item}
           aria-hidden="true"
-          className="border-ink/10 bg-surface shadow-card flex flex-col gap-3 rounded-[22px] border p-5"
+          className="border-line bg-surface shadow-card rounded-card flex flex-col gap-3 border p-5"
         >
           <span className="bg-line/80 block h-5 w-2/5 animate-pulse rounded-full" />
           <span className="bg-line/80 block h-3 w-3/5 animate-pulse rounded-full" />

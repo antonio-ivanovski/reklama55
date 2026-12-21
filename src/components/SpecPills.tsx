@@ -672,7 +672,7 @@ function SpecSelectableDefinitionItem({
           className={cn(
             'inline-flex min-h-9 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-2 py-0.5 text-left transition-colors focus-visible:outline-offset-2',
             selected
-              ? 'border-ink bg-butter text-ink'
+              ? 'border-cobalt/30 bg-cobalt/5 text-cobalt'
               : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
           )}
         >

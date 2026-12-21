@@ -150,6 +150,7 @@ describe('AgentHost integration', () => {
       return sseResponse('unused')
     }) as typeof fetch
     await renderAgentHost()
+    expect(screen.queryByRole('button', { name: 'Open assistant' })).toBeNull()
     let accepted = false
     act(() => {
       accepted = openAssistant({ prompt: 'Help me find alternatives' })
@@ -170,8 +171,11 @@ describe('AgentHost integration', () => {
     )
     const router = await renderAgentHost()
     expect(screen.getByText('Listing page')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Open assistant' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open assistant' }))
+    act(() => {
+      expect(openAssistant()).toBe(true)
+    })
     const input = await screen.findByLabelText<HTMLTextAreaElement>('Message to the assistant')
     await waitFor(() => expect(input.disabled).toBe(false))
     expect(input.getAttribute('placeholder')).toBe('What can you tell me about this listing?')
@@ -194,11 +198,11 @@ describe('AgentHost integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Minimize chat' }))
     await waitFor(() => expect(screen.queryByLabelText('Message to the assistant')).toBeNull())
-    expect(
-      screen.getByRole('button', { name: 'Open assistant' }).getAttribute('aria-expanded'),
-    ).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Open assistant' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open assistant' }))
+    act(() => {
+      expect(openAssistant()).toBe(true)
+    })
     const reopened = await screen.findByLabelText<HTMLTextAreaElement>('Message to the assistant')
     await waitFor(() => expect(reopened.disabled).toBe(false))
     expect(reopened.value).toBe(draft)
@@ -253,7 +257,9 @@ describe('AgentHost integration', () => {
       return sseResponse('Answer')
     }) as typeof fetch
     const router = await renderAgentHost('/en/ad/482193')
-    fireEvent.click(screen.getByRole('button', { name: 'Open assistant' }))
+    act(() => {
+      expect(openAssistant()).toBe(true)
+    })
     const miniInput = await screen.findByLabelText<HTMLTextAreaElement>('Message to the assistant')
     await waitFor(() => expect(miniInput.disabled).toBe(false))
     expect(screen.getByRole('link', { name: 'BMW 320d 2018' })).toBeTruthy()

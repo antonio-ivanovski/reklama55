@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   ChartNoAxesColumnIncreasing,
+  ChevronDown,
   Info,
   Minus,
   Search,
@@ -83,16 +84,16 @@ const STRINGS: Record<Locale, PriceContextStrings> = {
 }
 
 const CHIP_CLASS =
-  'border-ink/10 bg-canvas text-ink/85 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold'
+  'border-line bg-canvas text-ink/85 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold'
 
 function isFilterKey(key: string): key is `f${string}` {
   return FILTER_KEY_PATTERN.test(key)
 }
 
 const POSITION_BADGE_CLASS: Record<PricePosition, string> = {
-  below: 'border-success/30 bg-mintblock text-ink',
-  around: 'border-ink/15 bg-butter/80 text-ink',
-  above: 'border-ink/15 bg-peachblock text-ink',
+  below: 'border-success/30 bg-success/5 text-success',
+  around: 'border-line bg-canvas text-ink',
+  above: 'border-line bg-canvas text-ink',
 }
 
 function formatContextPrice(value: number, locale: Locale, displayCurrency: 'EUR' | 'MKD'): string {
@@ -148,7 +149,6 @@ export function PriceContextCardContent({
   context: AdPriceContext | null
   locale: Locale
 }) {
-  const headingId = useId()
   const displayCurrency = useLocalDisplayCurrency()
   const strings = STRINGS[locale]
   if (!context || context.reliability !== 'ok') return null
@@ -176,19 +176,15 @@ export function PriceContextCardContent({
   const priceGuide = findPriceGuideForComparable(comparable)
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="rounded-card border-ink/10 bg-surface shadow-card border p-5"
-    >
-      <h2
-        id={headingId}
-        className="font-display flex items-center gap-2.5 text-base font-extrabold tracking-[-0.03em]"
-      >
-        <span className="border-ink/10 bg-skyblock grid size-8 shrink-0 place-items-center rounded-xl border">
-          <ChartNoAxesColumnIncreasing aria-hidden="true" className="text-ink size-4" />
-        </span>
+    <details className="group rounded-card border-line bg-surface border p-4">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 text-base font-bold">
+        <ChartNoAxesColumnIncreasing aria-hidden="true" className="text-cobalt size-5" />
         {t(locale, 'ad.priceContext')}
-      </h2>
+        <ChevronDown
+          aria-hidden="true"
+          className="text-muted ml-auto size-4 group-open:rotate-180"
+        />
+      </summary>
 
       <p className="text-muted mt-2 text-xs font-semibold">
         {strings.basedOn(formatNumber(context.sampleSize, locale))}
@@ -209,7 +205,7 @@ export function PriceContextCardContent({
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-extrabold ${POSITION_BADGE_CLASS[context.position]}`}
         >
@@ -224,16 +220,16 @@ export function PriceContextCardContent({
         </span>
       </div>
 
-      <dl className="mt-4 grid grid-cols-3 gap-2">
+      <dl className="mt-3 grid grid-cols-3 gap-2">
         {tiles.map((tile) => (
           <div
             key={tile.label}
-            className="border-ink/10 bg-canvas/70 min-w-0 rounded-xl border px-2.5 py-2"
+            className="border-line bg-canvas/70 min-w-0 rounded-lg border px-2.5 py-2"
           >
-            <dt className="text-muted text-[10px] font-extrabold tracking-[0.1em] uppercase">
+            <dt className="text-muted text-[10px] font-extrabold tracking-[0.08em] uppercase">
               {tile.label}
             </dt>
-            <dd className="font-display text-ink mt-1 text-[13px] leading-tight font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums">
+            <dd className="text-ink mt-1 text-[13px] leading-tight font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums">
               {formatContextPrice(tile.value, locale, displayCurrency)}
             </dd>
           </div>
@@ -249,7 +245,7 @@ export function PriceContextCardContent({
         to="/$locale/search"
         params={{ locale }}
         search={similarSearch}
-        className="border-line bg-surface text-ink hover:border-ink mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors"
+        className="border-line bg-surface text-ink hover:border-ink mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold transition-colors"
       >
         <Search aria-hidden="true" className="size-4 shrink-0" />
         {strings.seeSimilar}
@@ -258,13 +254,13 @@ export function PriceContextCardContent({
       {priceGuide && (
         <a
           href={priceGuidePath(locale, priceGuide.slug)}
-          className="border-line bg-surface text-ink hover:border-ink mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors"
+          className="border-line bg-surface text-ink hover:border-ink mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold transition-colors"
         >
           <ChartNoAxesColumnIncreasing aria-hidden="true" className="size-4 shrink-0" />
           {strings.seePriceGuide}
         </a>
       )}
-    </section>
+    </details>
   )
 }
 
@@ -285,9 +281,9 @@ export function PriceContextCard({ adId, locale }: PriceContextCardProps) {
   const heading = (
     <h2
       id={headingId}
-      className="font-display flex items-center gap-2.5 text-base font-extrabold tracking-[-0.03em]"
+      className="flex items-center gap-2.5 text-base font-extrabold tracking-[-0.02em]"
     >
-      <span className="border-ink/10 bg-skyblock grid size-8 shrink-0 place-items-center rounded-xl border">
+      <span className="border-line bg-canvas grid size-8 shrink-0 place-items-center rounded-lg border">
         <ChartNoAxesColumnIncreasing aria-hidden="true" className="text-ink size-4" />
       </span>
       {t(locale, 'ad.priceContext')}
@@ -299,29 +295,21 @@ export function PriceContextCard({ adId, locale }: PriceContextCardProps) {
       <section
         ref={sectionRef}
         aria-labelledby={headingId}
-        className="rounded-card border-ink/10 bg-surface shadow-card border p-5"
+        className="rounded-card border-line bg-surface border p-4"
       >
         {heading}
-        <div className="text-muted mt-3 flex min-h-[17rem] flex-col items-center justify-center gap-2.5 text-center">
-          <span
-            aria-hidden="true"
-            className="border-ink/10 bg-canvas text-muted grid size-10 place-items-center rounded-xl border"
-          >
-            <ChartNoAxesColumnIncreasing className="size-5" />
-          </span>
-          <p className="max-w-[15rem] text-xs leading-relaxed font-semibold">
-            {strings.deferredHint}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setRequested(true)
-            }}
-            className="border-line bg-surface text-ink hover:border-ink mt-1 inline-flex h-9 items-center justify-center rounded-full border px-3.5 text-xs font-bold transition-colors"
-          >
-            {strings.showEstimate}
-          </button>
-        </div>
+        <p className="text-muted mt-2 text-xs leading-relaxed font-semibold">
+          {strings.deferredHint}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setRequested(true)
+          }}
+          className="border-line bg-surface text-ink hover:border-ink mt-3 inline-flex h-10 w-full items-center justify-center rounded-xl border px-3.5 text-xs font-bold transition-colors"
+        >
+          {strings.showEstimate}
+        </button>
       </section>
     )
   }
@@ -331,10 +319,10 @@ export function PriceContextCard({ adId, locale }: PriceContextCardProps) {
       <section
         aria-busy="true"
         aria-labelledby={headingId}
-        className="rounded-card border-ink/10 bg-surface shadow-card border p-5"
+        className="rounded-card border-line bg-surface border p-4"
       >
         {heading}
-        <output aria-live="polite" className="mt-3 block min-h-[17rem]">
+        <output aria-live="polite" className="mt-3 block">
           <p className="text-muted flex items-center gap-2 text-xs font-semibold">
             <span
               aria-hidden="true"
@@ -343,9 +331,9 @@ export function PriceContextCard({ adId, locale }: PriceContextCardProps) {
             {t(locale, 'ad.priceContext.loading')}
           </p>
           <span aria-hidden="true" className="mt-3 grid grid-cols-3 gap-2">
-            <span className="bg-canvas block h-12 animate-pulse rounded-xl" />
-            <span className="bg-canvas block h-12 animate-pulse rounded-xl" />
-            <span className="bg-canvas block h-12 animate-pulse rounded-xl" />
+            <span className="bg-canvas block h-10 animate-pulse rounded-lg" />
+            <span className="bg-canvas block h-10 animate-pulse rounded-lg" />
+            <span className="bg-canvas block h-10 animate-pulse rounded-lg" />
           </span>
         </output>
       </section>

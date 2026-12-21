@@ -13,7 +13,7 @@ interface AdGalleryProps {
 export function AdGallery({ images, title, locale, categoryId, categoryName }: AdGalleryProps) {
   if (images.length === 0) {
     return (
-      <div className="border-line rounded-card aspect-[4/3] w-full overflow-hidden border sm:aspect-[16/10]">
+      <div className="border-line rounded-card aspect-[4/3] w-full overflow-hidden border sm:aspect-[3/2]">
         <ListingFallback categoryId={categoryId} categoryName={categoryName} locale={locale} />
         <span className="sr-only">{title}</span>
       </div>
@@ -28,7 +28,7 @@ export function AdGallery({ images, title, locale, categoryId, categoryName }: A
       priority
       preloadNeighbors
       className="gap-3"
-      frameClassName="rounded-card border-line bg-ink aspect-[4/3] overflow-hidden border sm:aspect-[16/10]"
+      frameClassName="rounded-card border-line bg-ink aspect-[4/3] overflow-hidden border sm:aspect-[3/2]"
       fit="contain"
       backdrop
       zoomHint

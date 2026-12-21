@@ -38,8 +38,8 @@ export function AdClarification({
     if (items.length) result[kind] = kind === 'model' ? [question.brand ?? '', ...items] : items
   }
   return (
-    <section className="border-ink bg-surface shadow-card rounded-[24px] border-2 p-5 sm:p-6">
-      <h2 tabIndex={-1} ref={heading} className="font-display text-lg font-bold outline-none">
+    <section className="border-line bg-surface shadow-card rounded-card border p-5 sm:p-6">
+      <h2 tabIndex={-1} ref={heading} className="text-lg font-bold outline-none">
         {mk ? 'Уште малку за огласот' : 'A quick check'}
       </h2>
       {questions.map(({ kind, choices, models, brand }) => {
@@ -79,7 +79,7 @@ export function AdClarification({
               {matches.map((choice) => (
                 <label
                   key={choice}
-                  className="border-ink/20 has-checked:bg-butter has-checked:border-ink flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold"
+                  className="border-line has-checked:border-cobalt has-checked:bg-cobalt/5 flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold"
                 >
                   <input
                     type={multiple ? 'checkbox' : 'radio'}

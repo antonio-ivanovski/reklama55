@@ -98,6 +98,7 @@ async function renderSearchPage(options: {
   locale?: Locale
   state?: SearchUrlState
   result: SearchPageResult
+  filterSchema?: FilterSchema
   loadMore?: (input: { state: SearchUrlState; cursor: string }) => Promise<LoadMoreSearchResponse>
   loadHidden?: (input: {
     state: SearchUrlState
@@ -111,7 +112,7 @@ async function renderSearchPage(options: {
       state={options.state ?? {}}
       result={options.result}
       taxonomy={taxonomy}
-      filterSchema={emptySchema}
+      filterSchema={options.filterSchema ?? emptySchema}
       enrichments={enrichmentsFor(options.enrichmentIds ?? [])}
       loadMore={options.loadMore}
       loadHidden={options.loadHidden}
@@ -195,6 +196,40 @@ describe('SearchPage cursor stream UI', () => {
     expect(screen.queryByRole('navigation', { name: /Result pages/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Previous|Next|Page/ })).toBeNull()
     expect(screen.getByText('All available results are shown.')).toBeTruthy()
+  })
+
+  test('renders one compact header without the duplicated category rail or body row', async () => {
+    const carSchema: FilterSchema = {
+      categoryId: 24,
+      controls: [
+        {
+          kind: 'select',
+          key: 'f38',
+          propertyId: 38,
+          label: 'Каросерија',
+          labelEn: 'Body',
+          multiple: false,
+          display: 'chips',
+          group: 'more',
+          options: [{ value: '311', label: 'Седани', labelEn: 'Sedan' }],
+        },
+      ],
+    }
+    await renderSearchPage({
+      locale: 'en',
+      state: { cat: 24 },
+      filterSchema: carSchema,
+      result: resultOf([adEntry(makeAd(1))], { total: 1 }),
+      enrichmentIds: [1],
+    })
+
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: 'Browse categories' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Related categories' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Subcategories' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Каросерија' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Автомобили/ })).toBeTruthy()
   })
 
   test('loads more with loading state, appends deduped entries, and reaches the end', async () => {

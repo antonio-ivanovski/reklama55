@@ -293,7 +293,7 @@ function CheckboxPill({
       className={cn(
         'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-bold transition-colors select-none',
         checked
-          ? 'border-ink bg-butter text-ink shadow-tag'
+          ? 'border-cobalt bg-cobalt/5 text-cobalt'
           : 'border-line bg-surface text-ink hover:border-ink',
       )}
     >
@@ -330,22 +330,19 @@ function SectionCard({
   return (
     <section
       aria-labelledby={id}
-      className={cn(
-        'border-ink/10 bg-surface shadow-card rounded-[24px] border p-4 sm:p-5',
-        className,
-      )}
+      className={cn('border-line bg-surface shadow-card rounded-card border p-4 sm:p-5', className)}
     >
       <div className="flex items-start gap-3">
-        <span className="border-ink bg-canvas grid size-9 shrink-0 place-items-center rounded-xl border-2">
+        <span className="border-line bg-canvas grid size-9 shrink-0 place-items-center rounded-xl border">
           {icon}
         </span>
         <div className="min-w-0">
           {step != null && (
-            <p className="text-cobalt text-[11px] font-extrabold tracking-[0.12em] uppercase">
+            <p className="text-cobalt text-[11px] font-extrabold">
               {step.toString().padStart(2, '0')}
             </p>
           )}
-          <h2 id={id} className="font-display text-lg font-extrabold tracking-[-0.02em] sm:text-xl">
+          <h2 id={id} className="text-lg font-extrabold tracking-[-0.02em] sm:text-xl">
             {title}
           </h2>
           {subtitle && <p className="text-muted mt-0.5 text-xs font-semibold">{subtitle}</p>}
@@ -375,11 +372,11 @@ function SuggestedWrap({
       className={cn(
         'flex min-w-0 flex-col gap-1.5',
         className,
-        highlighted && 'border-ink/15 bg-butter/20 rounded-2xl border p-2.5',
+        highlighted && 'border-cobalt/30 bg-cobalt/5 rounded-xl border p-2.5',
       )}
     >
       {highlighted && (
-        <span className="border-ink/20 bg-butter text-ink inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
+        <span className="border-line bg-surface text-ink inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold">
           {photo ? (
             <Camera aria-hidden="true" className="size-3 shrink-0" />
           ) : (
@@ -494,16 +491,12 @@ export function PostAdPage({
   if (!authenticated) {
     return (
       <div className="mx-auto w-full max-w-[760px] px-4 py-10 sm:px-6 lg:px-8">
-        <section className="border-ink bg-surface shadow-card relative overflow-hidden rounded-[28px] border-2 p-6 sm:p-9">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[-30%] right-[-10%] size-[280px] rounded-full opacity-70 [background:radial-gradient(circle_at_center,var(--color-skyblock)_0%,transparent_68%)]"
-          />
+        <section className="border-line bg-surface shadow-card rounded-card border p-6 sm:p-9">
           <div className="relative">
-            <span className="border-ink bg-butter shadow-tag grid size-12 -rotate-2 place-items-center rounded-2xl border-2">
+            <span className="border-line bg-canvas text-ink grid size-12 place-items-center rounded-xl border">
               <PenSquare aria-hidden="true" className="size-5" />
             </span>
-            <h1 className="font-display mt-5 text-[clamp(1.8rem,4.4vw,2.8rem)] leading-tight font-extrabold tracking-[-0.045em]">
+            <h1 className="mt-5 text-xl leading-tight font-extrabold tracking-[-0.045em] sm:text-2xl">
               {copy.signInHeading}
             </h1>
             <p className="text-muted mt-3 max-w-[58ch] text-sm leading-relaxed sm:text-base">
@@ -541,7 +534,7 @@ export function PostAdPage({
     const code = editQuery.error ? accountErrorCode(editQuery.error) : 'AD_NOT_FOUND'
     return (
       <div className="mx-auto w-full max-w-[760px] px-4 py-10 sm:px-6 lg:px-8">
-        <section className="border-danger/30 bg-peachblock/40 flex flex-col gap-4 rounded-[26px] border-2 p-6">
+        <section className="border-danger/30 bg-surface rounded-card flex flex-col gap-4 border p-6">
           <FormBanner tone="error">{accountErrorMessage(code, locale)}</FormBanner>
           <div className="flex flex-wrap gap-2">
             {editQuery.isError && (
@@ -1266,11 +1259,9 @@ function AdWizard({
   ) {
     return (
       <div className="mx-auto w-full max-w-[760px] px-4 py-10 sm:px-6 lg:px-8">
-        <section className="border-ink bg-surface shadow-card rounded-[28px] border-2 p-6 sm:p-9">
-          <p className="text-cobalt text-xs font-extrabold tracking-[0.14em] uppercase">
-            {copy.postTitle}
-          </p>
-          <h1 className="font-display mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+        <section className="border-line bg-surface shadow-card rounded-card border p-6 sm:p-9">
+          <p className="text-cobalt text-xs font-extrabold">{copy.postTitle}</p>
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
             {needsVerification
               ? mk
                 ? 'Верифицирај го профилот на Reklama5'
@@ -1336,10 +1327,10 @@ function AdWizard({
     return (
       <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 pb-36 sm:px-6 sm:pt-9 lg:px-8 lg:pb-9">
         <header className="flex flex-col gap-2">
-          <p className="text-cobalt text-xs font-extrabold tracking-[0.14em] uppercase">
+          <p className="text-cobalt text-xs font-extrabold">
             {isEdit ? copy.editTitle : copy.postTitle} · {copy.preview}
           </p>
-          <h1 className="font-display text-[clamp(1.8rem,4vw,2.8rem)] leading-tight font-extrabold tracking-[-0.04em]">
+          <h1 className="text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl">
             {copy.reviewHeading}
           </h1>
           <p className="text-muted max-w-[62ch] text-sm leading-relaxed">{copy.reviewHint}</p>
@@ -1390,8 +1381,8 @@ function AdWizard({
             />
           </div>
 
-          <aside className="border-ink/10 bg-surface/95 lg:border-ink lg:bg-butter/70 fixed inset-x-0 bottom-0 z-30 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(16,20,23,0.08)] backdrop-blur sm:px-6 lg:sticky lg:inset-x-auto lg:top-20 lg:bottom-auto lg:rounded-[24px] lg:border-2 lg:p-5 lg:shadow-none lg:backdrop-blur-none">
-            <h2 className="font-display hidden text-base font-extrabold tracking-[-0.02em] lg:block">
+          <aside className="border-line bg-surface shadow-card lg:rounded-card lg:shadow-card fixed inset-x-0 bottom-0 z-30 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 lg:sticky lg:inset-x-auto lg:top-20 lg:bottom-auto lg:border lg:p-5">
+            <h2 className="hidden text-base font-extrabold tracking-[-0.02em] lg:block">
               {isEdit ? copy.editTitle : copy.postTitle}
             </h2>
             <p className="text-ink/75 mt-1.5 hidden text-xs leading-relaxed font-semibold lg:block">
@@ -1506,7 +1497,7 @@ function AdWizard({
       <div ref={formTopRef} className="scroll-mt-24" />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
-          <h1 className="font-display mt-2 text-[clamp(2rem,4.6vw,3.2rem)] leading-[1.05] font-extrabold tracking-[-0.045em]">
+          <h1 className="mt-2 text-2xl leading-[1.05] font-extrabold tracking-[-0.045em] sm:text-3xl">
             {isEdit ? copy.editTitle : copy.postTitle}
           </h1>
           <p className="text-muted mt-2 text-sm leading-relaxed sm:text-base">
@@ -1516,7 +1507,7 @@ function AdWizard({
         {isEdit && adId != null && (
           <div className="flex flex-wrap items-center gap-2">
             {confirmDelete ? (
-              <div className="border-danger/40 bg-peachblock/50 flex flex-wrap items-center gap-2 rounded-2xl border px-3 py-2">
+              <div className="border-danger/40 bg-surface flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2">
                 <span className="text-xs font-bold">{copy.confirmDelete}</span>
                 <button
                   type="button"
@@ -1540,7 +1531,7 @@ function AdWizard({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="border-danger/35 bg-surface text-danger hover:bg-peachblock/50 inline-flex h-10 items-center gap-1.5 rounded-full border-2 px-4 text-xs font-extrabold transition-colors focus-visible:outline-offset-2"
+                className="border-danger/35 bg-surface text-danger hover:bg-canvas inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-xs font-extrabold transition-colors focus-visible:outline-offset-2"
               >
                 <Trash2 aria-hidden="true" className="size-4" />
                 {copy.deleteAd}
@@ -1613,7 +1604,7 @@ function AdWizard({
                         column.level < breadcrumb.length ? String(breadcrumb[column.level]!.id) : ''
                       return (
                         <label key={column.level} className="flex min-w-0 flex-col gap-1.5">
-                          <span className="text-ink text-xs font-bold tracking-[0.04em] uppercase">
+                          <span className="text-ink text-xs font-bold">
                             {column.level === 0 ? copy.category : copy.subcategory}
                           </span>
                           <select
@@ -1654,7 +1645,7 @@ function AdWizard({
                             key={category.id}
                             type="button"
                             onClick={() => selectCategory(category.id)}
-                            className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-offset-2"
+                            className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-offset-2"
                           >
                             {categoryOptionLabel(locale, category)}
                             <ChevronRight aria-hidden="true" className="text-muted size-3.5" />
@@ -1675,7 +1666,7 @@ function AdWizard({
                   )}
 
                   {categoryId != null && formQuery.isError && (
-                    <div className="border-cobalt/25 bg-skyblock/35 mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-3.5">
+                    <div className="border-cobalt/25 bg-surface mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3.5">
                       <p className="text-xs leading-relaxed font-semibold">
                         {accountErrorCode(formQuery.error) === 'FORM_NOT_FOUND' ? (
                           <>
@@ -1745,7 +1736,7 @@ function AdWizard({
                               }
                               className={cn(
                                 accountInputClass,
-                                isEdit && 'bg-canvas/60 cursor-not-allowed',
+                                isEdit && 'bg-canvas cursor-not-allowed',
                               )}
                             />
                           </FormField>
@@ -1834,7 +1825,7 @@ function AdWizard({
                             locale={locale}
                           >
                             <FormField id="ad-currency" label={copy.currency} required>
-                              <fieldset className="border-line bg-canvas/60 m-0 grid grid-cols-2 gap-1 rounded-xl border p-1">
+                              <fieldset className="border-line bg-canvas m-0 grid grid-cols-2 gap-1 rounded-xl border p-1">
                                 <legend className="sr-only">{copy.currency}</legend>
                                 {(
                                   [
@@ -1852,7 +1843,7 @@ function AdWizard({
                                     className={cn(
                                       'h-9 rounded-lg text-xs font-extrabold transition-colors focus-visible:outline-offset-2',
                                       values.adCurrency === item.code
-                                        ? 'bg-ink text-surface'
+                                        ? 'bg-cobalt text-surface'
                                         : 'text-muted hover:text-ink',
                                     )}
                                   >
@@ -1885,7 +1876,7 @@ function AdWizard({
                                 className={cn(
                                   'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-bold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
                                   values.adType === item.value
-                                    ? 'border-ink bg-ink text-surface shadow-tag'
+                                    ? 'border-cobalt bg-cobalt text-surface'
                                     : 'border-line bg-surface text-ink hover:border-ink',
                                 )}
                               >
@@ -2118,7 +2109,7 @@ function AdWizard({
                                   <select
                                     id={inputId}
                                     disabled
-                                    className={cn(accountInputClass, 'bg-canvas/60')}
+                                    className={cn(accountInputClass, 'bg-canvas')}
                                   >
                                     <option value="">{copy.choose}</option>
                                   </select>
@@ -2141,7 +2132,7 @@ function AdWizard({
                                           className={cn(
                                             'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
                                             selected
-                                              ? 'border-ink bg-ink text-surface shadow-tag'
+                                              ? 'border-cobalt bg-cobalt text-surface'
                                               : 'border-line bg-surface text-ink hover:border-ink',
                                           )}
                                         >
@@ -2231,7 +2222,7 @@ function AdWizard({
             className={cn(
               'flex items-center justify-between gap-3',
               step === 'compose'
-                ? 'border-ink/10 bg-surface/95 fixed inset-x-0 bottom-0 z-30 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(16,20,23,0.08)] backdrop-blur sm:px-6 lg:static lg:mx-0 lg:rounded-[22px] lg:border lg:border-ink/10 lg:bg-surface lg:p-3.5 lg:shadow-card lg:backdrop-blur-none'
+                ? 'border-line bg-surface shadow-card fixed inset-x-0 bottom-0 z-30 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 lg:static lg:mx-0 lg:rounded-card lg:border lg:border-line lg:bg-surface lg:p-3.5 lg:shadow-card'
                 : 'px-1',
             )}
           >

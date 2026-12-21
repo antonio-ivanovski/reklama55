@@ -81,7 +81,7 @@ export function AdExtraDetails({
       </button>
     )
   return (
-    <div className="bg-skyblock/30 space-y-3 rounded-2xl p-4">
+    <div className="bg-surface space-y-3 rounded-xl p-4">
       <label className="block text-sm font-bold" htmlFor="ad-extra">
         {mk ? 'Што друго треба да знае купувачот?' : 'What else should the buyer know?'}
       </label>

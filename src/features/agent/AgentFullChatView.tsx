@@ -105,7 +105,7 @@ export function AgentFullChatView({
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <header
           className={cn(
-            'border-line bg-surface/90 flex h-14 shrink-0 items-center gap-1.5 border-b px-2 backdrop-blur sm:px-4',
+            'border-line bg-surface flex h-14 shrink-0 items-center gap-1.5 border-b px-2 sm:px-4',
             isEmpty && 'lg:hidden',
           )}
         >
@@ -113,15 +113,15 @@ export function AgentFullChatView({
             type="button"
             onClick={() => setHistoryDrawerOpen(true)}
             aria-label={mk ? 'Отвори разговори' : 'Open conversations'}
-            className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 grid size-11 shrink-0 place-items-center rounded-xl border transition-colors lg:hidden"
+            className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas grid size-11 shrink-0 place-items-center rounded-xl border transition-colors lg:hidden"
           >
             <PanelLeft aria-hidden="true" className="size-4" />
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
-            <span className="border-ink bg-butter grid size-8 shrink-0 place-items-center rounded-lg border-2">
+            <span className="border-line bg-surface grid size-8 shrink-0 place-items-center rounded-lg border">
               <Bot aria-hidden="true" className="size-3.5" />
             </span>
-            <p className="font-display min-w-0 truncate text-sm font-extrabold tracking-[-0.03em]">
+            <p className="min-w-0 truncate text-sm font-extrabold tracking-[-0.03em]">
               {headerTitle}
             </p>
           </div>
@@ -135,7 +135,7 @@ export function AgentFullChatView({
               disabled={!chat.hydrated}
               aria-label={mk ? 'Нов разговор' : 'New chat'}
               title={mk ? 'Нов разговор' : 'New chat'}
-              className="border-ink bg-butter text-ink hover:bg-butter/80 shadow-tag-sm grid size-11 shrink-0 place-items-center rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+              className="border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep grid size-11 shrink-0 place-items-center rounded-xl border transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             >
               <MessageSquarePlus aria-hidden="true" className="size-4" />
             </button>
@@ -252,22 +252,18 @@ function EmptyWorkspace({
       onScroll={chat.handleConversationScroll}
       className="min-h-0 flex-1 overflow-y-auto"
     >
-      <div className="relative flex min-h-full w-full flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-10">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute top-[-18%] right-[-12%] size-[320px] rounded-full opacity-60 [background:radial-gradient(circle_at_center,var(--color-skyblock)_0%,transparent_68%)]" />
-          <div className="absolute bottom-[-24%] left-[20%] size-[260px] rounded-full opacity-45 [background:radial-gradient(circle_at_center,var(--color-butter)_0%,transparent_70%)]" />
-        </div>
-        <div className="relative mx-auto flex w-full max-w-2xl flex-col items-center text-center">
+      <div className="flex min-h-full w-full flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mx-auto flex w-full max-w-2xl flex-col items-center text-center">
           <div className="flex flex-wrap items-center justify-center gap-3">
-            <span className="border-ink bg-butter shadow-tag grid size-12 -rotate-2 place-items-center rounded-2xl border-2">
+            <span className="border-line bg-canvas text-ink grid size-12 shrink-0 place-items-center rounded-xl border">
               <Bot aria-hidden="true" className="size-5" />
             </span>
-            <span className="border-line bg-surface shadow-card text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tracking-[0.08em] uppercase">
+            <span className="border-line bg-surface shadow-card text-ink inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold">
               <Sparkles aria-hidden="true" className="text-cobalt size-3.5" />
               {mk ? 'AI асистент' : 'AI assistant'}
             </span>
           </div>
-          <h1 className="font-display mt-5 text-[clamp(2rem,5vw,3.3rem)] leading-[1.04] font-extrabold tracking-[-0.05em] text-balance">
+          <h1 className="mt-5 text-2xl leading-[1.04] font-extrabold tracking-[-0.05em] text-balance sm:text-3xl">
             {mk ? 'Прашај, споредувај, најди.' : 'Ask, compare, find.'}
           </h1>
           <p className="text-muted mt-3 max-w-[60ch] text-sm leading-relaxed sm:text-base">
@@ -287,7 +283,7 @@ function EmptyWorkspace({
           )}
 
           <div className="mt-8 w-full">
-            <h2 className="font-display text-lg font-extrabold tracking-[-0.03em] sm:text-xl">
+            <h2 className="text-lg font-extrabold tracking-[-0.03em] sm:text-xl">
               {mk ? 'Што бараш денес?' : 'What are you looking for today?'}
             </h2>
             <p className="text-muted mt-1 text-xs font-semibold sm:text-sm">
@@ -316,11 +312,11 @@ function EmptyWorkspace({
                     onClick={() => {
                       void chat.submitText(prompt.text)
                     }}
-                    className="group border-line bg-surface text-ink hover:border-ink hover:bg-butter/35 flex h-full w-full items-start gap-3 rounded-xl border p-3 text-left text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                    className="group border-line bg-surface text-ink hover:border-ink hover:bg-canvas flex h-full w-full items-start gap-3 rounded-xl border p-3 text-left text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span
                       className={cn(
-                        'border-ink/10 grid size-8 shrink-0 place-items-center rounded-lg border',
+                        'border-line grid size-8 shrink-0 place-items-center rounded-lg border',
                         prompt.tone,
                       )}
                     >
@@ -365,7 +361,7 @@ function NewChatButton({
       }}
       disabled={!hydrated}
       className={cn(
-        'border-ink bg-butter text-ink hover:bg-butter/80 shadow-tag-sm inline-flex h-11 items-center justify-center gap-2 rounded-xl border-2 px-3 text-sm font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+        'border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-60',
         fullWidth && 'w-full',
       )}
     >
@@ -395,7 +391,7 @@ function ConversationList({
             key={conversation.id}
             className={cn(
               'flex items-center gap-0.5 rounded-xl border pr-0.5 transition-colors',
-              isActive ? 'border-ink/15 bg-butter/35' : 'hover:bg-canvas/70 border-transparent',
+              isActive ? 'border-cobalt bg-cobalt/5' : 'hover:bg-canvas border-transparent',
             )}
           >
             <button
@@ -427,7 +423,7 @@ function ConversationList({
               }}
               disabled={!chat.hydrated}
               aria-label={mk ? `Избриши разговор: ${title}` : `Delete conversation: ${title}`}
-              className="text-muted hover:text-danger hover:bg-peachblock/60 grid size-11 shrink-0 place-items-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+              className="text-muted hover:text-danger hover:bg-canvas grid size-11 shrink-0 place-items-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Trash2 aria-hidden="true" className="size-4" />
             </button>
@@ -453,11 +449,11 @@ function SidebarBrand({ locale }: { locale: Locale }) {
   const mk = locale === 'mk'
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <span className="border-ink bg-butter shadow-tag-sm grid size-9 shrink-0 -rotate-1 place-items-center rounded-xl border-2">
+      <span className="border-line bg-canvas text-ink grid size-9 shrink-0 place-items-center rounded-xl border">
         <Bot aria-hidden="true" className="size-4" />
       </span>
       <div className="min-w-0">
-        <p className="font-display truncate text-sm font-extrabold tracking-[-0.03em]">
+        <p className="truncate text-sm font-extrabold tracking-[-0.03em]">
           {mk ? 'AI асистент' : 'AI assistant'}
         </p>
         <p className="text-muted truncate text-[11px] font-bold">reklama55</p>
@@ -486,7 +482,7 @@ function ExpandedHistorySidebar({
           onClick={onCollapse}
           aria-label={mk ? 'Скриј разговори' : 'Hide conversations'}
           title={mk ? 'Скриј разговори' : 'Hide conversations'}
-          className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
+          className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
         >
           <PanelLeftClose aria-hidden="true" className="size-4" />
         </button>
@@ -504,7 +500,7 @@ function ExpandedHistorySidebar({
           <>
             <h2
               id={headingId}
-              className="text-muted flex items-center gap-1.5 px-2 pb-2 text-[11px] font-bold tracking-[0.08em] uppercase"
+              className="text-muted flex items-center gap-1.5 px-2 pb-2 text-[11px] font-bold"
             >
               <MessagesSquare aria-hidden="true" className="size-3.5" />
               {mk ? 'Разговори' : 'Conversations'}
@@ -539,7 +535,7 @@ function CollapsedHistoryRail({
   const mk = locale === 'mk'
   return (
     <aside className="border-line bg-surface hidden h-full w-16 shrink-0 flex-col items-center gap-2 border-r px-2 py-3.5 lg:flex">
-      <span className="border-ink bg-butter shadow-tag-sm grid size-10 shrink-0 place-items-center rounded-xl border-2">
+      <span className="border-line bg-canvas text-ink grid size-10 shrink-0 place-items-center rounded-xl border">
         <Bot aria-hidden="true" className="size-4" />
       </span>
       <button
@@ -547,7 +543,7 @@ function CollapsedHistoryRail({
         onClick={onExpand}
         aria-label={mk ? 'Прикажи разговори' : 'Show conversations'}
         title={mk ? 'Прикажи разговори' : 'Show conversations'}
-        className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 mt-1 grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
+        className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas mt-1 grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
       >
         <PanelLeftOpen aria-hidden="true" className="size-4" />
       </button>
@@ -557,7 +553,7 @@ function CollapsedHistoryRail({
         disabled={!chat.hydrated}
         aria-label={mk ? 'Нов разговор' : 'New chat'}
         title={mk ? 'Нов разговор' : 'New chat'}
-        className="border-ink bg-butter text-ink hover:bg-butter/80 shadow-tag-sm grid size-11 shrink-0 place-items-center rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+        className="border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep grid size-11 shrink-0 place-items-center rounded-xl border transition-colors disabled:cursor-not-allowed disabled:opacity-60"
       >
         <MessageSquarePlus aria-hidden="true" className="size-4" />
       </button>
@@ -594,7 +590,7 @@ function MobileHistoryDrawer({
         aria-modal="true"
         aria-label={mk ? 'Разговори' : 'Conversations'}
         tabIndex={-1}
-        className="bg-surface shadow-lift relative flex h-full w-[min(86vw,320px)] flex-col overflow-hidden focus:outline-none"
+        className="bg-surface shadow-card relative flex h-full w-[min(86vw,320px)] flex-col overflow-hidden focus:outline-none"
       >
         <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-3">
           <SidebarBrand locale={locale} />
@@ -604,7 +600,7 @@ function MobileHistoryDrawer({
             onClick={onClose}
             aria-label={mk ? 'Затвори разговори' : 'Close conversations'}
             title={mk ? 'Затвори разговори' : 'Close conversations'}
-            className="border-line bg-surface text-ink hover:border-ink hover:bg-butter/40 grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
+            className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas grid size-11 shrink-0 place-items-center rounded-xl border transition-colors"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
@@ -623,7 +619,7 @@ function MobileHistoryDrawer({
             <>
               <h2
                 id={headingId}
-                className="text-muted flex items-center gap-1.5 px-2 pb-2 text-[11px] font-bold tracking-[0.08em] uppercase"
+                className="text-muted flex items-center gap-1.5 px-2 pb-2 text-[11px] font-bold"
               >
                 <MessagesSquare aria-hidden="true" className="size-3.5" />
                 {mk ? 'Разговори' : 'Conversations'}

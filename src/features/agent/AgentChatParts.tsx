@@ -51,7 +51,7 @@ export const AGENT_EXAMPLE_PROMPTS: AgentExamplePrompt[] = [
   {
     id: 'car',
     icon: Search,
-    tone: 'bg-skyblock/70',
+    tone: 'bg-surface',
     text: {
       mk: 'Барам Volkswagen Passat до 10.000 € во Скопје',
       en: 'Find a Volkswagen Passat under €10,000 in Skopje',
@@ -60,7 +60,7 @@ export const AGENT_EXAMPLE_PROMPTS: AgentExamplePrompt[] = [
   {
     id: 'apartment',
     icon: Building2,
-    tone: 'bg-mintblock/70',
+    tone: 'bg-surface',
     text: {
       mk: 'Прикажи станови во Скопје со барем 2 соби',
       en: 'Show apartments in Skopje with at least 2 rooms',
@@ -69,7 +69,7 @@ export const AGENT_EXAMPLE_PROMPTS: AgentExamplePrompt[] = [
   {
     id: 'phone',
     icon: Sparkles,
-    tone: 'bg-butter/70',
+    tone: 'bg-surface',
     text: {
       mk: 'Најди ми телефон до 300 €',
       en: 'Find me a phone under €300',
@@ -78,7 +78,7 @@ export const AGENT_EXAMPLE_PROMPTS: AgentExamplePrompt[] = [
   {
     id: 'compare',
     icon: GitCompareArrows,
-    tone: 'bg-peachblock/70',
+    tone: 'bg-surface',
     text: {
       mk: 'Најди два автомобили до 15.000 € и спореди ги',
       en: 'Find two cars under €15,000 and compare them',
@@ -201,7 +201,7 @@ export function AgentChatErrorAlert({
     <div
       role="alert"
       className={cn(
-        'border-danger/30 bg-peachblock/50 text-ink flex items-start gap-2 rounded-xl border font-bold',
+        'border-danger/30 bg-surface text-ink flex items-start gap-2 rounded-xl border font-bold',
         compact ? 'px-2.5 py-2 text-[11px]' : 'px-3.5 py-2.5 text-xs',
       )}
     >
@@ -222,7 +222,7 @@ export function AgentMissingThreadNotice({
   return (
     <output
       className={cn(
-        'border-ink/15 bg-butter/45 text-ink flex items-start gap-2 rounded-xl border font-bold',
+        'border-line bg-surface text-ink flex items-start gap-2 rounded-xl border font-bold',
         compact ? 'px-2.5 py-2 text-[11px]' : 'px-3.5 py-2.5 text-xs',
       )}
     >
@@ -273,7 +273,7 @@ export function AgentComposer({
       }}
       aria-label={mk ? 'Запри одговор' : 'Stop response'}
       className={cn(
-        'border-ink bg-surface text-ink hover:bg-peachblock grid shrink-0 place-items-center rounded-full border-2 transition-colors',
+        'border-line bg-surface text-ink grid shrink-0 place-items-center rounded-full border transition-colors',
         hero ? 'size-11' : 'size-10',
       )}
     >
@@ -305,12 +305,12 @@ export function AgentComposer({
       </span>
       <div
         className={cn(
-          'group/composer bg-surface focus-within:border-cobalt focus-within:ring-cobalt/15 border-2 transition-[border-color,box-shadow] focus-within:ring-2',
+          'group/composer bg-surface focus-within:border-cobalt focus-within:ring-cobalt/15 border transition-[border-color,box-shadow] focus-within:ring-2',
           hero
-            ? 'border-ink shadow-tag-sm focus-within:shadow-tag flex flex-col rounded-[22px] p-2'
+            ? 'border-line flex flex-col rounded-card p-2'
             : cn(
-                'border-ink/15 flex items-end gap-1.5 rounded-[24px] py-1 pr-1 pl-2',
-                variant === 'docked' && 'shadow-lift',
+                'border-line flex items-end gap-1.5 rounded-card py-1 pr-1 pl-2',
+                variant === 'docked' && 'shadow-card',
               ),
         )}
       >
@@ -480,7 +480,7 @@ function renderMessage(
     if (!text) return null
     return (
       <div key={message.id} className="flex justify-end">
-        <div className="bg-ink text-surface max-w-[88%] rounded-[20px] rounded-br-md px-4 py-2.5 text-sm leading-relaxed font-semibold whitespace-pre-line sm:max-w-[78%]">
+        <div className="bg-cobalt text-surface rounded-card max-w-[88%] rounded-br-md px-4 py-2.5 text-sm leading-relaxed font-semibold whitespace-pre-line sm:max-w-[78%]">
           {text}
         </div>
       </div>
@@ -518,7 +518,7 @@ function renderMessage(
   if (renderedParts.length === 0) return null
   return (
     <div key={message.id} className="flex min-w-0 items-start gap-2.5 sm:gap-3">
-      <span className="border-ink bg-butter shadow-tag-sm mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl border-2">
+      <span className="border-line bg-surface mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl border">
         <Bot aria-hidden="true" className="size-4" />
       </span>
       <div className="min-w-0 flex-1 space-y-2.5 pt-0.5">{renderedParts}</div>
@@ -619,7 +619,7 @@ export function AgentTranscript({
             )}
             {showBusyIndicator && (
               <output className="text-muted flex items-center gap-2.5 text-xs font-bold">
-                <span className="border-ink bg-butter grid size-8 shrink-0 place-items-center rounded-xl border-2">
+                <span className="border-line bg-surface grid size-8 shrink-0 place-items-center rounded-xl border">
                   <Bot aria-hidden="true" className="size-4" />
                 </span>
                 <span className="callout inline-flex items-center gap-2">
@@ -640,7 +640,7 @@ export function AgentTranscript({
           onClick={chat.scrollToBottom}
           aria-label={mk ? 'Оди до најновото' : 'Scroll to latest'}
           className={cn(
-            'border-ink bg-surface text-ink hover:bg-butter shadow-tag-sm absolute left-1/2 z-20 grid size-11 -translate-x-1/2 place-items-center rounded-full border-2 transition-colors',
+            'border-line bg-surface text-ink hover:bg-canvas absolute left-1/2 z-20 grid size-11 -translate-x-1/2 place-items-center rounded-full border transition-colors',
             floatingComposer ? 'bottom-[calc(var(--agent-composer-h,7rem)+0.5rem)]' : 'bottom-4',
           )}
         >

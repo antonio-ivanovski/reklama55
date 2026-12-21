@@ -25,13 +25,7 @@ import {
   brandHubVisibleItems,
   type BrandHubSeed,
 } from '#/lib/brand-hubs'
-import {
-  TONE_CLASS,
-  categoryIconFor,
-  curatedCategoryTitle,
-  getCuratedCategoryBySlug,
-} from '#/lib/catalog'
-import { cn } from '#/lib/cn'
+import { curatedCategoryTitle, getCuratedCategoryBySlug } from '#/lib/catalog'
 import type { Category, Locale, SearchHubResult } from '#/lib/domain'
 import { filterOptionLabel, type FilterSchema, type SelectFilterControl } from '#/lib/filters'
 import { formatNumber } from '#/lib/format'
@@ -52,8 +46,6 @@ const MAX_RELATED_BRANDS = 16
 export function BrandHubPage({ locale, seed, category, result, filterSchema }: BrandHubPageProps) {
   const parent = getCuratedCategoryBySlug(seed.categoryHubSlug)
   const parentTitle = parent ? curatedCategoryTitle(parent, locale) : seed.categoryHubSlug
-  const meta = categoryIconFor(seed.categoryId, category?.title ?? seed.displayName)
-  const tone = TONE_CLASS[meta.tone]
   const totalLabel = formatNumber(result.total, locale)
   const resultsLabel = result.total === 1 ? t(locale, 'search.result') : t(locale, 'search.results')
   const heading = brandHubHeading(locale, seed)
@@ -146,39 +138,32 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
 
         <section
           aria-labelledby="brand-hub-title"
-          className={cn(
-            'relative mt-5 overflow-hidden rounded-[28px] border border-ink/10 p-6 sm:p-8',
-            tone.soft,
-          )}
+          className="border-line bg-surface rounded-card mt-5 border p-6 sm:p-8"
         >
-          <span
-            aria-hidden="true"
-            className="border-ink/[0.06] pointer-events-none absolute -right-12 -bottom-20 size-64 rounded-full border-[30px]"
-          />
-          <div className="relative min-w-0">
-            <p className="text-ink/70 inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase">
+          <div className="min-w-0">
+            <p className="text-muted inline-flex items-center gap-1.5 text-xs font-bold">
               <Sparkles aria-hidden="true" className="size-3.5 shrink-0" />
               {locale === 'mk' ? 'Бренд' : 'Brand'}
             </p>
 
             <div className="mt-4 flex items-start gap-4">
-              <span className="bg-surface/80 text-ink border-ink/10 grid size-14 shrink-0 place-items-center rounded-2xl border sm:size-16">
+              <span className="border-line bg-canvas text-ink grid size-14 shrink-0 place-items-center rounded-xl border sm:size-16">
                 <BrandLogo name={seed.brandLabel} size="lg" />
               </span>
               <h1
                 id="brand-hub-title"
-                className="font-display text-ink text-[clamp(1.95rem,4.4vw,3.5rem)] leading-[1.05] font-extrabold tracking-[-0.045em] text-balance"
+                className="text-ink text-2xl leading-tight font-extrabold tracking-[-0.02em] text-balance sm:text-3xl"
               >
                 {heading}
               </h1>
             </div>
 
-            <p className="text-ink border-ink/15 bg-surface/80 mt-5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-extrabold tabular-nums">
-              <Database aria-hidden="true" className="text-ink/65 size-3.5 shrink-0" />
+            <p className="border-line bg-canvas text-ink mt-5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-bold tabular-nums">
+              <Database aria-hidden="true" className="text-muted size-3.5 shrink-0" />
               {totalLabel} {resultsLabel}
             </p>
 
-            <p className="text-ink/75 mt-4 max-w-[60ch] text-[15px] leading-relaxed sm:text-base">
+            <p className="text-muted mt-4 max-w-[60ch] text-[15px] leading-relaxed sm:text-base">
               {brandHubDescription(locale, seed)}
             </p>
 
@@ -187,7 +172,7 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
                 to="/$locale/search"
                 params={{ locale }}
                 search={brandSearch}
-                className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors"
+                className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold transition-colors"
               >
                 <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
                 {locale === 'mk' ? 'Отвори ги сите филтри' : 'Open all filters'}
@@ -195,7 +180,7 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
               <Link
                 to="/$locale/c/$slug"
                 params={{ locale, slug: seed.categoryHubSlug }}
-                className="border-ink/15 bg-surface/80 text-ink hover:border-ink hover:bg-surface inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-bold transition-colors"
+                className="border-line bg-surface text-ink hover:border-ink inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-bold transition-colors"
               >
                 <LayoutGrid aria-hidden="true" className="size-4 shrink-0" />
                 {locale === 'mk' ? `Разгледај ${parentTitle}` : `Browse ${parentTitle}`}
@@ -207,16 +192,16 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
         {models.length > 0 && (
           <section aria-labelledby="brand-hub-models" className="mt-12 sm:mt-14">
             <div>
-              <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+              <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
                 <LayoutGrid aria-hidden="true" className="size-3.5 shrink-0" />
                 {locale === 'mk' ? 'Избери модел' : 'Pick a model'}
               </p>
               <h2
                 id="brand-hub-models"
-                className="font-display mt-2 flex flex-wrap items-center gap-3 text-[clamp(1.45rem,2.5vw,2rem)] leading-tight font-extrabold tracking-[-0.04em]"
+                className="mt-2 flex flex-wrap items-center gap-3 text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl"
               >
                 {locale === 'mk' ? 'Модели' : 'Models'}
-                <span className="border-ink/15 bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">
+                <span className="border-line bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">
                   {formatNumber(models.length, locale)}
                 </span>
               </h2>
@@ -229,7 +214,7 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
                     to="/$locale/search"
                     params={{ locale }}
                     search={modelState(option.value)}
-                    className="group border-line bg-surface text-ink hover:border-ink hover:shadow-tag inline-flex max-w-full items-center gap-2 rounded-full border py-1.5 pr-3 pl-3.5 text-sm font-bold transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5"
+                    className="group border-line bg-surface text-ink hover:border-ink inline-flex max-w-full items-center gap-2 rounded-full border py-1.5 pr-3 pl-3.5 text-sm font-bold transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5"
                   >
                     <span className="min-w-0 truncate">
                       {filterOptionLabel(option, locale).text}
@@ -248,18 +233,18 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
         <section aria-labelledby="brand-hub-listings" className="mt-12 sm:mt-16">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+              <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
                 <Clock aria-hidden="true" className="size-3.5 shrink-0" />
                 {locale === 'mk' ? 'Свежо за брендот' : 'Fresh for this brand'}
               </p>
               <h2
                 id="brand-hub-listings"
-                className="font-display mt-2 flex flex-wrap items-center gap-3 text-[clamp(1.55rem,2.8vw,2.35rem)] leading-tight font-extrabold tracking-[-0.04em]"
+                className="mt-2 flex flex-wrap items-center gap-3 text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl"
               >
                 {locale === 'mk'
                   ? `Најнови ${seed.displayName} огласи`
                   : `Latest ${seed.displayName} listings`}
-                <span className="border-ink/15 bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">
+                <span className="border-line bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">
                   {totalLabel}
                 </span>
               </h2>
@@ -289,7 +274,7 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
                   to="/$locale/search"
                   params={{ locale }}
                   search={brandSearch}
-                  className="border-ink bg-surface text-ink hover:bg-butter shadow-tag inline-flex h-11 items-center gap-2 rounded-full border-2 px-5 text-sm font-extrabold transition-colors"
+                  className="border-line bg-surface text-ink hover:bg-canvas inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-extrabold transition-colors"
                 >
                   {locale === 'mk'
                     ? `Види ги сите ${totalLabel} огласи`
@@ -299,8 +284,8 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
               </div>
             </>
           ) : (
-            <div className="rounded-card border-ink/20 bg-surface mt-6 flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
-              <span className="border-ink bg-butter shadow-tag grid size-14 place-items-center rounded-2xl border-2">
+            <div className="rounded-card border-line bg-surface mt-6 flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
+              <span className="border-line bg-canvas text-ink grid size-14 place-items-center rounded-xl border">
                 <Inbox aria-hidden="true" className="size-6" />
               </span>
               <div className="max-w-md">
@@ -341,13 +326,13 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
         {related.length > 0 && (
           <nav
             aria-label={locale === 'mk' ? 'Други брендови' : 'Related brands'}
-            className="border-ink/10 bg-surface mt-14 rounded-[24px] border p-6 sm:p-7"
+            className="border-line bg-surface rounded-card mt-14 border p-6 sm:p-7"
           >
-            <p className="text-signal inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+            <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
               <LayoutGrid aria-hidden="true" className="size-3.5 shrink-0" />
               {locale === 'mk' ? 'Продолжи да разгледуваш' : 'Keep browsing'}
             </p>
-            <h2 className="font-display mt-2 text-xl leading-tight font-extrabold tracking-[-0.03em] sm:text-2xl">
+            <h2 className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.03em] sm:text-2xl">
               {locale === 'mk' ? 'Други брендови' : 'Related brands'}
             </h2>
             <ul className="mt-4 flex flex-wrap gap-2">
@@ -356,7 +341,7 @@ export function BrandHubPage({ locale, seed, category, result, filterSchema }: B
                   <Link
                     to="/$locale/b/$slug"
                     params={{ locale, slug: item.slug }}
-                    className="group border-line bg-canvas text-ink hover:border-ink hover:bg-surface inline-flex max-w-full items-center gap-1.5 rounded-full border py-1 pr-3 pl-1 text-[13px] font-bold transition-colors"
+                    className="group border-line bg-canvas text-ink hover:border-ink inline-flex max-w-full items-center gap-1.5 rounded-full border py-1 pr-3 pl-1 text-[13px] font-bold transition-colors"
                   >
                     <span className="border-line bg-surface grid size-6 shrink-0 place-items-center rounded-full border">
                       <BrandLogo name={item.brandLabel} size="sm" />

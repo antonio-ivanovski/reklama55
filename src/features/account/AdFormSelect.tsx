@@ -103,7 +103,7 @@ export function AdFormSelect({
   if (disabled) {
     return (
       <div className="flex flex-col gap-1.5">
-        <div className="border-line bg-canvas/60 text-muted/80 flex h-11 w-full cursor-not-allowed items-center justify-between gap-2 rounded-xl border px-3.5 text-sm font-semibold">
+        <div className="border-line bg-canvas text-muted/80 flex h-11 w-full cursor-not-allowed items-center justify-between gap-2 rounded-xl border px-3.5 text-sm font-semibold">
           <span className="truncate">{placeholder}</span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
         </div>
@@ -155,7 +155,7 @@ export function AdFormSelect({
       )}
 
       {open && (
-        <div className="border-ink/15 bg-surface shadow-lift absolute inset-x-0 top-full z-30 mt-2 rounded-2xl border p-2">
+        <div className="border-line bg-surface shadow-card absolute inset-x-0 top-full z-30 mt-2 rounded-xl border p-2">
           <div className="border-line focus-within:border-cobalt flex items-center gap-2 rounded-xl border px-3">
             <Search aria-hidden="true" className="text-muted size-4 shrink-0" />
             <input

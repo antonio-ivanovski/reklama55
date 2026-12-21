@@ -88,9 +88,7 @@ function AdNotFound() {
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   return (
     <div className="mx-auto flex max-w-xl flex-col items-center gap-4 px-4 py-20 text-center">
-      <span className="rounded-tag border-ink bg-butter font-display shadow-tag border-2 px-3 py-1.5 text-sm font-extrabold">
-        404
-      </span>
+      <span className="text-cobalt text-sm font-semibold">404</span>
       <h1 className="text-2xl font-extrabold tracking-[-0.02em]">
         {t(locale, 'ad.notFound.title')}
       </h1>

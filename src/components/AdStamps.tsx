@@ -7,14 +7,16 @@ import { t } from '#/lib/i18n'
 import { discountPercent } from '#/lib/listing-facts'
 
 /**
- * Signature rotated market price tag. `photo` is the compact tilted sticker
- * pinned to grid photos; `rail` is the straight, consistent price block in row rails.
+ * Plain bold tabular price in the listing ink colour. The default `rail`
+ * variant is the in-flow listing price shown outside photos on rows and grid
+ * cards; `photo` keeps a quiet surface backing for compact previews that still
+ * overlay a photo.
  */
 export function AdPriceTag({
   price,
   locale,
   displayCurrency,
-  variant = 'photo',
+  variant = 'rail',
   className,
 }: {
   price: Price
@@ -24,48 +26,41 @@ export function AdPriceTag({
   className?: string
 }) {
   const negotiable = price.kind === 'negotiable'
-  const { text, suffix, currency } = displayPriceParts(price, locale, displayCurrency)
-  const length = text.length + suffix.length
+  const { text, suffix } = displayPriceParts(price, locale, displayCurrency)
   return (
     <span
       className={cn(
-        'border-ink text-ink rounded-tag inline-flex w-fit max-w-full items-center border-2 text-center leading-tight font-extrabold tabular-nums',
-        currency === 'MKD' ? 'bg-mintblock' : 'bg-butter',
+        'text-ink inline-flex w-fit max-w-full items-center leading-tight font-extrabold tabular-nums',
         variant === 'photo'
-          ? 'shadow-tag-sm origin-left -rotate-1 gap-1 px-2.5 py-1 text-[15px]'
-          : 'shadow-tag rotate-0 gap-1.5 px-3 py-2 text-[19px]',
-        variant === 'rail' && length >= 12 && 'px-2 text-base',
-        variant === 'rail' && length >= 15 && 'px-1.5 text-sm',
-        variant === 'photo' && length >= 12 && 'px-2 text-[13.5px]',
-        variant === 'photo' && length >= 16 && 'px-1.5 text-xs',
-        negotiable && 'border-dashed',
+          ? 'border-line bg-surface/95 shadow-card gap-1 rounded-lg border px-2 py-1 text-[14px]'
+          : 'gap-1.5 text-[22px]',
         className,
       )}
     >
       {negotiable && (
         <HandCoins
           aria-hidden="true"
-          className={cn('shrink-0', variant === 'photo' ? 'size-3.5' : 'size-4')}
+          className={cn('text-muted shrink-0', variant === 'photo' ? 'size-3.5' : 'size-4')}
         />
       )}
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {text}
-        {suffix && <span className="text-[0.8em]">{suffix}</span>}
+        {suffix && <span className="text-[0.68em] font-bold">{suffix}</span>}
       </span>
     </span>
   )
 }
 
-/** Rotated stamp shown on top of listing photos for promoted placements. */
+/** Compact promoted label shown on listing photos, kept flat and calm. */
 export function AdPromoStamp({ locale, className }: { locale: Locale; className?: string }) {
   return (
     <span
       className={cn(
-        'border-ink bg-surface/95 text-ink shadow-card pointer-events-none inline-flex -rotate-1 items-center gap-1 rounded-full border-2 px-2 py-0.5 text-[10px] font-extrabold tracking-wide uppercase',
+        'border-line bg-surface/95 text-ink shadow-card pointer-events-none inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] leading-tight font-bold',
         className,
       )}
     >
-      <Sparkles aria-hidden="true" className="text-signal size-2.5 shrink-0" />
+      <Sparkles aria-hidden="true" className="text-signal size-3 shrink-0" />
       {t(locale, 'ad.promoted')}
     </span>
   )
@@ -90,8 +85,7 @@ export function AdDiscountBadge({
     <span
       title={mk ? 'Намалена цена' : 'Price drop'}
       className={cn(
-        'text-success border-line bg-surface inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-extrabold tabular-nums',
-        compact && 'px-1.5',
+        'text-success inline-flex items-center gap-1 text-[11.5px] leading-tight font-extrabold tabular-nums',
         className,
       )}
     >
@@ -133,13 +127,13 @@ export function AdStatusStamps({
         </span>
       )}
       {badges.isNew && (
-        <span className="border-ink/30 bg-mintblock/80 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-extrabold">
+        <span className="border-line bg-mintblock/70 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-bold">
           <Sparkles aria-hidden="true" className="size-3 shrink-0" />
           {t(locale, 'ad.new')}
         </span>
       )}
       {badges.urgent && (
-        <span className="border-signal/40 bg-signal/10 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-extrabold">
+        <span className="border-line bg-peachblock/70 text-ink inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-bold">
           <Zap aria-hidden="true" className="text-signal size-3 shrink-0" />
           {t(locale, 'ad.urgent')}
         </span>

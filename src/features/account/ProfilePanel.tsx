@@ -55,7 +55,7 @@ function Toggle({
       htmlFor={id}
       className={cn(
         'border-line bg-surface hover:border-ink flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-bold transition-colors',
-        checked && 'border-ink bg-butter/45',
+        checked && 'border-cobalt bg-cobalt/5',
       )}
     >
       <span>{label}</span>
@@ -348,14 +348,14 @@ export function ProfilePanel({
 
   return (
     <div className="flex flex-col gap-5">
-      <section className="border-ink bg-surface shadow-card rounded-[24px] border-2 p-4 sm:p-6">
+      <section className="border-line bg-surface shadow-card rounded-card border p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="border-ink bg-butter grid size-11 shrink-0 place-items-center rounded-xl border-2">
+            <span className="border-line bg-surface grid size-11 shrink-0 place-items-center rounded-xl border">
               <UserRound aria-hidden="true" className="size-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-display text-xl font-extrabold tracking-[-0.03em] sm:text-2xl">
+              <h2 className="text-xl font-extrabold tracking-[-0.03em] sm:text-2xl">
                 {copy.editHeading}
               </h2>
               <p className="text-muted mt-0.5 text-xs leading-relaxed font-semibold">
@@ -364,7 +364,7 @@ export function ProfilePanel({
             </div>
           </div>
           {dirty && (
-            <span className="border-signal/40 bg-peachblock/55 text-ink inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold">
+            <span className="border-signal/40 bg-surface text-ink inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold">
               <CircleAlert aria-hidden="true" className="text-signal size-3.5" />
               {mk ? 'Незачувани промени' : 'Unsaved changes'}
             </span>
@@ -372,13 +372,13 @@ export function ProfilePanel({
         </div>
 
         {user.verifiedMessage && (
-          <p className="border-line bg-canvas/60 text-ink/80 mt-4 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed font-semibold">
+          <p className="border-line bg-canvas text-ink/80 mt-4 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed font-semibold">
             {user.verifiedMessage}
           </p>
         )}
 
         {!user.isEmailVerified && (
-          <div className="border-cobalt/25 bg-skyblock/40 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5">
+          <div className="border-cobalt/25 bg-surface mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5">
             <p className="min-w-0 flex-1 text-xs leading-relaxed font-semibold">
               {mk
                 ? 'Е-поштата сè уште не е верифицирана. Побарај нова порака за верификација.'
@@ -721,15 +721,13 @@ export function ProfilePanel({
         </form>
       </section>
 
-      <section className="border-ink/15 bg-surface shadow-card rounded-[24px] border p-4 sm:p-6">
+      <section className="border-line bg-surface shadow-card rounded-card border p-4 sm:p-6">
         <div className="flex items-center gap-3">
-          <span className="border-ink bg-skyblock/60 grid size-11 shrink-0 place-items-center rounded-xl border-2">
+          <span className="border-line bg-surface grid size-11 shrink-0 place-items-center rounded-xl border">
             <KeyRound aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0">
-            <h2 className="font-display text-xl font-extrabold tracking-[-0.03em]">
-              {copy.changePassword}
-            </h2>
+            <h2 className="text-xl font-extrabold tracking-[-0.03em]">{copy.changePassword}</h2>
             <p className="text-muted mt-0.5 text-xs leading-relaxed font-semibold">
               {mk ? 'Промената се извршува кај Reklama5.' : 'Applied directly on Reklama5.'}
             </p>
@@ -817,9 +815,9 @@ export function ProfilePanel({
         </form>
       </section>
 
-      <section className="border-ink bg-canvas/55 rounded-[24px] border-2 p-4 text-sm sm:p-6">
+      <section className="border-line bg-canvas rounded-card border p-4 text-sm sm:p-6">
         <div className="flex flex-wrap items-start gap-3">
-          <span className="border-ink bg-surface grid size-10 shrink-0 place-items-center rounded-xl border-2">
+          <span className="border-line bg-surface grid size-10 shrink-0 place-items-center rounded-xl border">
             <Building2 aria-hidden="true" className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
@@ -836,7 +834,7 @@ export function ProfilePanel({
                 href="https://reklama5.mk/"
                 target="_blank"
                 rel="noopener noreferrer nofollow"
-                className="border-ink bg-surface text-ink hover:bg-butter inline-flex h-11 items-center gap-1.5 rounded-full border-2 px-4 text-xs font-extrabold transition-colors focus-visible:outline-offset-2"
+                className="border-line bg-surface text-ink hover:bg-canvas inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-extrabold transition-colors focus-visible:outline-offset-2"
               >
                 reklama5.mk
                 <ExternalLink aria-hidden="true" className="size-3.5" />

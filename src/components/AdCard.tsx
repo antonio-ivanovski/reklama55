@@ -1,15 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { Check, Clock, MapPin, Ruler } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import { useMemo } from 'react'
 
-import { AdActions } from '#/components/AdActions'
+import { AdActions, type AdOverflowSimilarAction } from '#/components/AdActions'
 import { AdDiscountBadge, AdPriceTag, AdPromoStamp, AdStatusStamps } from '#/components/AdStamps'
-import { CategoryVisual } from '#/components/CategoryVisual'
 import { GalleryCarousel } from '#/components/gallery/GalleryCarousel'
 import { ListingFallback } from '#/components/ListingFallback'
 import { SpecLine } from '#/components/SpecPills'
-import { getCuratedCategory, curatedCategoryTitle } from '#/lib/catalog'
 import { cn } from '#/lib/cn'
+import { formatPriceInCurrency } from '#/lib/currency'
 import type { AdSummary, Locale, RowEnrichment } from '#/lib/domain'
 import { formatAdAge } from '#/lib/format'
 import { imageSetFromUrl, imageSrcSet, imageVariantUrl } from '#/lib/images'
@@ -23,11 +22,10 @@ interface AdCardProps {
   locale: Locale
   priority?: boolean
   className?: string
-  showCategory?: boolean
   enrichment?: RowEnrichment | null
   enrichmentLoading?: boolean
-  /** Optional lazy action (for example similar listings) placed under the card meta. */
-  similarAction?: ReactNode
+  /** Optional lazy action (for example similar listings) placed in the card overflow panel. */
+  similarAction?: AdOverflowSimilarAction
   /** Localized verified match labels from a similar-listings query (max 4 shown + overflow). */
   similarMatches?: readonly string[]
 }
@@ -37,15 +35,12 @@ export function AdCard({
   locale,
   priority = false,
   className,
-  showCategory = true,
   enrichment,
   enrichmentLoading = false,
   similarAction,
   similarMatches,
 }: AdCardProps) {
   const displayCurrency = useLocalDisplayCurrency()
-  const curated = getCuratedCategory(ad.categoryId)
-  const categoryLabel = curated ? curatedCategoryTitle(curated, locale) : (ad.categoryName ?? null)
   const age = formatAdAge(ad, locale)
   const discount = discountPercent(ad.price)
   const hasDiscount = discount !== null && discount > 0
@@ -65,9 +60,15 @@ export function AdCard({
   const hiddenMatchCount = matchBadges.length - visibleMatches.length
   const fallbackImage = ad.images.length === 0 ? imageSetFromUrl(ad.imageUrl) : null
   const fallbackSrcSet = fallbackImage ? imageSrcSet(fallbackImage) : ''
+  const hasPreviousPrice = hasDiscount && ad.price.previousAmount !== null
 
   return (
-    <article className={cn('group relative flex min-w-0 flex-col', className)}>
+    <article
+      className={cn(
+        'group rounded-card border-line bg-surface shadow-card hover:shadow-lift relative flex min-w-0 flex-col border p-2.5 transition-shadow',
+        className,
+      )}
+    >
       <div className="rounded-card border-line bg-line relative aspect-[4/3] overflow-hidden border">
         {ad.images.length > 0 ? (
           <GalleryCarousel
@@ -115,41 +116,45 @@ export function AdCard({
           </Link>
         )}
 
-        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-20 flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            {ad.badges.promoted && <AdPromoStamp locale={locale} />}
+        {ad.badges.promoted && (
+          <div className="pointer-events-none absolute top-2 left-2 z-20 flex flex-wrap items-center gap-1.5">
+            <AdPromoStamp locale={locale} />
           </div>
-          <div className="pointer-events-auto shrink-0">
-            <AdActions ad={ad} locale={locale} variant="card" />
-          </div>
-        </div>
-
-        <div className="absolute right-2.5 bottom-2.5 z-20 max-w-[calc(100%-4.75rem)]">
-          <AdPriceTag price={ad.price} locale={locale} displayCurrency={displayCurrency} />
-        </div>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-2 px-0.5 pt-3 pb-1">
-        <div className="text-muted flex items-center justify-between gap-3 text-[11.5px] font-semibold">
-          <span className="inline-flex min-w-0 items-center gap-1">
-            {showCategory && categoryLabel ? (
-              <>
-                <CategoryVisual
-                  categoryId={ad.categoryId}
-                  title={ad.categoryName ?? categoryLabel ?? ''}
-                  size="2xs"
-                  className="shrink-0"
-                />
-                <span className="truncate">{categoryLabel}</span>
-              </>
-            ) : (
-              formatAdAge(ad, locale)
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <AdPriceTag
+                price={ad.price}
+                locale={locale}
+                displayCurrency={displayCurrency}
+                variant="rail"
+                className="text-[20px] md:text-[21px]"
+              />
+              {hasPreviousPrice && ad.price.previousAmount !== null && (
+                <span className="text-muted text-[11.5px] font-semibold tabular-nums line-through">
+                  {formatPriceInCurrency(
+                    { ...ad.price, amount: ad.price.previousAmount, previousAmount: null },
+                    locale,
+                    displayCurrency,
+                  )}
+                </span>
+              )}
+              <AdDiscountBadge price={ad.price} locale={locale} compact />
+            </div>
+            {pricePerSqm && (
+              <p className="text-muted inline-flex items-center gap-1 text-[11.5px] font-semibold tabular-nums">
+                <Ruler aria-hidden="true" className="size-3 shrink-0" />
+                {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
+              </p>
             )}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1">
-            <Clock aria-hidden="true" className="size-3 shrink-0" />
-            {age}
-          </span>
+          </div>
+          <div className="shrink-0">
+            <AdActions ad={ad} locale={locale} variant="card" similarAction={similarAction} />
+          </div>
         </div>
 
         <h3 className="text-ink group-hover:text-cobalt min-h-[2.75em] text-[15.5px] leading-snug font-bold tracking-[-0.01em] transition-colors">
@@ -210,28 +215,25 @@ export function AdCard({
           </div>
         ) : null}
 
-        {pricePerSqm && (
-          <p className="text-muted inline-flex items-center gap-1 text-[11.5px] font-semibold tabular-nums">
-            <Ruler aria-hidden="true" className="size-3 shrink-0" />
-            {formatPricePerSqm(pricePerSqm, locale, displayCurrency)}
-          </p>
-        )}
-
-        <div className="text-muted mt-auto flex min-w-0 flex-nowrap items-center gap-x-2.5 pt-1 text-[12px]">
+        <div className="text-muted mt-auto flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 pt-1 text-[12px]">
           {ad.cityName && (
             <span className="inline-flex min-w-0 items-center gap-1">
               <MapPin aria-hidden="true" className="text-cobalt size-3 shrink-0" />
               <span className="truncate">{ad.cityName}</span>
             </span>
           )}
-          {(hasDiscount || hasStatusCues) && (
+          {age && (
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Clock aria-hidden="true" className="size-3 shrink-0" />
+              {age}
+            </span>
+          )}
+          {hasStatusCues && (
             <span className="ml-auto inline-flex shrink-0 flex-nowrap items-center gap-x-1.5">
-              <AdDiscountBadge price={ad.price} locale={locale} compact />
               <AdStatusStamps badges={ad.badges} locale={locale} className="flex-nowrap gap-1" />
             </span>
           )}
         </div>
-        {similarAction && <div className="w-full">{similarAction}</div>}
       </div>
     </article>
   )

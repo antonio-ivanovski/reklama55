@@ -17,8 +17,7 @@ import { BrandLogo } from '#/components/BrandLogo'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
-import { TONE_CLASS, categoryIconFor, getCuratedCategoryBySlug } from '#/lib/catalog'
-import { cn } from '#/lib/cn'
+import { getCuratedCategoryBySlug } from '#/lib/catalog'
 import { formatPriceInCurrency, type DisplayCurrency } from '#/lib/currency'
 import type { Locale } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
@@ -44,7 +43,7 @@ interface PriceGuidePageProps {
 }
 
 const CHIP_CLASS =
-  'border-ink/10 bg-canvas text-ink/85 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold'
+  'border-line bg-canvas text-ink/85 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold'
 
 function formatGuidePrice(value: number, locale: Locale, displayCurrency: DisplayCurrency) {
   return formatPriceInCurrency(
@@ -103,8 +102,6 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
   const mk = locale === 'mk'
   const category = getCuratedCategoryBySlug(seed.categoryHubSlug)
   const categoryTitle = priceGuideCategoryTitle(seed, locale)
-  const meta = categoryIconFor(category?.id ?? seed.categoryId, category?.mk)
-  const tone = TONE_CLASS[meta.tone]
   const breadcrumb = priceGuideBreadcrumbItems(locale, seed)
   const categoryHref = `/${locale}/c/${seed.categoryHubSlug}`
   const brandHref = `/${locale}/b/${seed.brandHubSlug}`
@@ -187,32 +184,25 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
 
         <section
           aria-labelledby="price-guide-title"
-          className={cn(
-            'relative mt-5 overflow-hidden rounded-[28px] border border-ink/10 p-6 sm:p-8',
-            tone.soft,
-          )}
+          className="border-line bg-surface rounded-card mt-5 border p-6 sm:p-8"
         >
-          <span
-            aria-hidden="true"
-            className="border-ink/[0.06] pointer-events-none absolute -right-12 -bottom-20 size-64 rounded-full border-[30px]"
-          />
-          <div className="relative min-w-0">
-            <p className="text-ink/70 inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase">
+          <div className="min-w-0">
+            <p className="text-muted inline-flex items-center gap-1.5 text-xs font-bold">
               <ChartNoAxesColumnIncreasing aria-hidden="true" className="size-3.5 shrink-0" />
               {mk ? 'Ценовен водич' : 'Price guide'}
             </p>
             <div className="mt-4 flex items-start gap-4">
-              <span className="bg-surface/80 text-ink border-ink/10 grid size-14 shrink-0 place-items-center rounded-2xl border sm:size-16">
+              <span className="border-line bg-canvas text-ink grid size-14 shrink-0 place-items-center rounded-xl border sm:size-16">
                 <BrandLogo name={seed.brandName} size="lg" />
               </span>
               <h1
                 id="price-guide-title"
-                className="font-display text-ink text-[clamp(1.95rem,4.4vw,3.5rem)] leading-[1.05] font-extrabold tracking-[-0.045em] text-balance"
+                className="text-ink text-2xl leading-tight font-extrabold tracking-[-0.02em] text-balance sm:text-3xl"
               >
                 {priceGuideHeading(locale, seed)}
               </h1>
             </div>
-            <p className="text-ink/75 mt-4 max-w-[62ch] text-[15px] leading-relaxed sm:text-base">
+            <p className="text-muted mt-4 max-w-[62ch] text-[15px] leading-relaxed sm:text-base">
               {mk
                 ? `Проценет ценовен опсег за ${label} по годишни групи од слични активни огласи на reklama55. Ова е статистичка проценка, не официјална проценка на вредноста.`
                 : `Estimated price range for the ${label} by year band from comparable active listings on reklama55. This is a statistical estimate, not an official valuation.`}
@@ -241,7 +231,7 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
               </a>
               <a
                 href={brandHref}
-                className="border-ink/15 bg-surface/80 text-ink hover:border-ink hover:bg-surface inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-bold transition-colors"
+                className="border-line bg-surface text-ink hover:border-ink inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-bold transition-colors"
               >
                 <LayoutGrid aria-hidden="true" className="size-4 shrink-0" />
                 {mk ? `Сите ${seed.brandName} огласи` : `All ${seed.brandName} listings`}
@@ -269,20 +259,20 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
           <>
             <section aria-labelledby="price-guide-overall" className="mt-12 sm:mt-14">
               <div>
-                <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+                <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
                   <ChartNoAxesColumnIncreasing aria-hidden="true" className="size-3.5 shrink-0" />
                   {mk ? 'Проценка на моделот' : 'Model estimate'}
                 </p>
                 <h2
                   id="price-guide-overall"
-                  className="font-display mt-2 text-[clamp(1.5rem,2.7vw,2.2rem)] leading-tight font-extrabold tracking-[-0.04em]"
+                  className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl"
                 >
                   {mk ? `Цени за ${label}` : `${label} price estimate`}
                 </h2>
               </div>
 
               {data.stats ? (
-                <div className="rounded-card border-ink/10 bg-surface shadow-card mt-5 border p-5 sm:p-6">
+                <div className="rounded-card border-line bg-surface shadow-card mt-5 border p-5 sm:p-6">
                   <p className="text-muted text-xs font-semibold">
                     {mk
                       ? `Врз основа на ${formatNumber(data.stats.sampleSize, locale)} слични активни огласи`
@@ -310,12 +300,10 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
                     ).map((tile) => (
                       <div
                         key={tile.key}
-                        className="border-ink/10 bg-canvas/70 min-w-0 rounded-xl border px-3 py-2.5"
+                        className="border-line bg-canvas min-w-0 rounded-xl border px-3 py-2.5"
                       >
-                        <dt className="text-muted text-[10px] font-extrabold tracking-[0.1em] uppercase">
-                          {tile.label}
-                        </dt>
-                        <dd className="font-display text-ink mt-1 text-[15px] leading-tight font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums">
+                        <dt className="text-muted text-[10px] font-extrabold">{tile.label}</dt>
+                        <dd className="text-ink mt-1 text-[15px] leading-tight font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums">
                           {formatGuidePrice(tile.value, locale, displayCurrency)}
                         </dd>
                       </div>
@@ -329,8 +317,8 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
                   </p>
                 </div>
               ) : (
-                <div className="rounded-card border-ink/20 bg-surface mt-5 flex flex-col items-center gap-3 border border-dashed px-6 py-10 text-center">
-                  <span className="border-ink bg-canvas shadow-tag grid size-12 place-items-center rounded-2xl border-2">
+                <div className="rounded-card border-line bg-surface mt-5 flex flex-col items-center gap-3 border border-dashed px-6 py-10 text-center">
+                  <span className="border-line bg-canvas grid size-12 place-items-center rounded-xl border">
                     <Info aria-hidden="true" className="size-5" />
                   </span>
                   <div className="max-w-md">
@@ -359,13 +347,13 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
             <section aria-labelledby="price-guide-years" className="mt-12 sm:mt-14">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+                  <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
                     <Clock aria-hidden="true" className="size-3.5 shrink-0" />
                     {mk ? 'По годишни групи' : 'By year band'}
                   </p>
                   <h2
                     id="price-guide-years"
-                    className="font-display mt-2 text-[clamp(1.5rem,2.7vw,2.2rem)] leading-tight font-extrabold tracking-[-0.04em]"
+                    className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl"
                   >
                     {mk ? `Цени по години за ${label}` : `${label} prices by year`}
                   </h2>
@@ -386,39 +374,27 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
                         : `Estimated prices for the ${label} by year band`}
                     </caption>
                     <thead>
-                      <tr className="border-ink/10 border-b">
-                        <th
-                          scope="col"
-                          className="text-muted px-4 py-3 text-[11px] font-extrabold tracking-[0.12em] uppercase"
-                        >
+                      <tr className="border-line border-b">
+                        <th scope="col" className="text-muted px-4 py-3 text-[11px] font-extrabold">
                           {mk ? 'Години' : 'Years'}
                         </th>
-                        <th
-                          scope="col"
-                          className="text-muted px-4 py-3 text-[11px] font-extrabold tracking-[0.12em] uppercase"
-                        >
+                        <th scope="col" className="text-muted px-4 py-3 text-[11px] font-extrabold">
                           {mk ? 'Типичен опсег' : 'Typical range'}
                         </th>
-                        <th
-                          scope="col"
-                          className="text-muted px-4 py-3 text-[11px] font-extrabold tracking-[0.12em] uppercase"
-                        >
+                        <th scope="col" className="text-muted px-4 py-3 text-[11px] font-extrabold">
                           {mk ? 'Медијана' : 'Median'}
                         </th>
-                        <th
-                          scope="col"
-                          className="text-muted px-4 py-3 text-[11px] font-extrabold tracking-[0.12em] uppercase"
-                        >
+                        <th scope="col" className="text-muted px-4 py-3 text-[11px] font-extrabold">
                           {mk ? 'Примерок' : 'Sample'}
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {data.yearBands.map((band) => (
-                        <tr key={band.key} className="border-ink/10 border-b last:border-0">
+                        <tr key={band.key} className="border-line border-b last:border-0">
                           <th
                             scope="row"
-                            className="font-display text-ink px-4 py-3.5 font-extrabold tabular-nums"
+                            className="text-ink px-4 py-3.5 font-extrabold tabular-nums"
                           >
                             {priceGuideYearBandLabel(band, locale)}
                           </th>
@@ -438,8 +414,8 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
                   </table>
                 </div>
               ) : (
-                <div className="rounded-card border-ink/20 bg-surface mt-5 flex flex-col items-center gap-3 border border-dashed px-6 py-10 text-center">
-                  <span className="border-ink bg-canvas shadow-tag grid size-12 place-items-center rounded-2xl border-2">
+                <div className="rounded-card border-line bg-surface mt-5 flex flex-col items-center gap-3 border border-dashed px-6 py-10 text-center">
+                  <span className="border-line bg-canvas grid size-12 place-items-center rounded-xl border">
                     <Clock aria-hidden="true" className="size-5" />
                   </span>
                   <div className="max-w-md">
@@ -461,17 +437,17 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
             <section aria-labelledby="price-guide-listings" className="mt-12 sm:mt-16">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+                  <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
                     <Clock aria-hidden="true" className="size-3.5 shrink-0" />
                     {mk ? 'Свежо за моделот' : 'Fresh for this model'}
                   </p>
                   <h2
                     id="price-guide-listings"
-                    className="font-display mt-2 flex flex-wrap items-center gap-3 text-[clamp(1.55rem,2.8vw,2.35rem)] leading-tight font-extrabold tracking-[-0.04em]"
+                    className="mt-2 flex flex-wrap items-center gap-3 text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl"
                   >
                     {mk ? `Активни огласи за ${label}` : `Active ${label} listings`}
                     {!data.activeListingsUnavailable && (
-                      <span className="border-ink/15 bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">
+                      <span className="border-line bg-surface text-muted rounded-full border px-2.5 py-1 text-xs font-extrabold tabular-nums">
                         {formatNumber(data.sourceTotal, locale)}
                       </span>
                     )}
@@ -506,7 +482,7 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
                   <div className="mt-9 flex justify-center">
                     <a
                       href={searchHref}
-                      className="border-ink bg-surface text-ink hover:bg-butter shadow-tag inline-flex h-11 items-center gap-2 rounded-full border-2 px-5 text-sm font-extrabold transition-colors"
+                      className="border-line bg-surface text-ink hover:bg-canvas inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-extrabold transition-colors"
                     >
                       {mk ? `Види ги сите огласи за ${label}` : `See all listings for the ${label}`}
                       <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
@@ -514,8 +490,8 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
                   </div>
                 </>
               ) : (
-                <div className="rounded-card border-ink/20 bg-surface mt-5 flex flex-col items-center gap-4 border border-dashed px-6 py-12 text-center">
-                  <span className="border-ink bg-butter shadow-tag grid size-14 place-items-center rounded-2xl border-2">
+                <div className="rounded-card border-line bg-surface mt-5 flex flex-col items-center gap-4 border border-dashed px-6 py-12 text-center">
+                  <span className="border-line bg-canvas text-ink grid size-14 place-items-center rounded-xl border">
                     {data.activeListingsUnavailable ? (
                       <Info aria-hidden="true" className="size-6" />
                     ) : (
@@ -562,12 +538,12 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
               )}
             </section>
 
-            <section className="border-ink/10 bg-surface mt-12 rounded-[24px] border p-6 sm:p-7">
-              <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+            <section className="border-line bg-surface rounded-card mt-12 border p-6 sm:p-7">
+              <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
                 <Info aria-hidden="true" className="size-3.5 shrink-0" />
                 {mk ? 'За овие проценки' : 'About these estimates'}
               </p>
-              <h2 className="font-display mt-2 text-xl leading-tight font-extrabold tracking-[-0.03em] sm:text-2xl">
+              <h2 className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.03em] sm:text-2xl">
                 {mk
                   ? 'Проценки од слични активни огласи'
                   : 'Estimates from comparable active listings'}
@@ -580,21 +556,21 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
               <div className="mt-5 flex flex-wrap gap-2">
                 <a
                   href={searchHref}
-                  className="border-line bg-canvas text-ink hover:border-ink hover:bg-surface inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-bold transition-colors"
+                  className="border-line bg-canvas text-ink hover:border-ink inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-bold transition-colors"
                 >
                   <SlidersHorizontal aria-hidden="true" className="size-3.5 shrink-0" />
                   {mk ? 'Филтрирани огласи' : 'Filtered listings'}
                 </a>
                 <a
                   href={brandHref}
-                  className="border-line bg-canvas text-ink hover:border-ink hover:bg-surface inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-bold transition-colors"
+                  className="border-line bg-canvas text-ink hover:border-ink inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-bold transition-colors"
                 >
                   <LayoutGrid aria-hidden="true" className="size-3.5 shrink-0" />
                   {seed.brandName}
                 </a>
                 <a
                   href={indexHref}
-                  className="border-line bg-canvas text-ink hover:border-ink hover:bg-surface inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-bold transition-colors"
+                  className="border-line bg-canvas text-ink hover:border-ink inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-bold transition-colors"
                 >
                   {priceGuideIndexHeading(locale)}
                 </a>
@@ -625,9 +601,9 @@ function PriceGuideUnavailable({
   return (
     <section
       aria-labelledby="price-guide-unavailable"
-      className="rounded-card border-ink/20 bg-surface mt-8 flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center"
+      className="rounded-card border-line bg-surface mt-8 flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center"
     >
-      <span className="border-ink bg-butter shadow-tag grid size-14 place-items-center rounded-2xl border-2">
+      <span className="border-line bg-canvas text-ink grid size-14 place-items-center rounded-xl border">
         <Info aria-hidden="true" className="size-6" />
       </span>
       <div className="max-w-md">

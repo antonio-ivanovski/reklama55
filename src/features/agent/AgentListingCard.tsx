@@ -49,8 +49,8 @@ export function AgentListingCard({
   const priceText = formatPriceInCurrency(item.price, locale, displayCurrency)
   const showImage = Boolean(item.imageUrl) && !imageFailed
   return (
-    <article className="border-ink/10 bg-surface flex min-w-0 gap-3 rounded-2xl border p-3 sm:gap-4 sm:p-4">
-      <div className="border-ink/10 bg-canvas relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border sm:size-24">
+    <article className="border-line bg-surface flex min-w-0 gap-3 rounded-xl border p-3 sm:gap-4 sm:p-4">
+      <div className="border-line bg-canvas relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border sm:size-24">
         {showImage && item.imageUrl ? (
           <img
             src={item.imageUrl}
@@ -96,7 +96,7 @@ export function AgentListingCard({
             {item.specs.map((spec) => (
               <span
                 key={spec}
-                className="border-ink/10 bg-canvas text-ink/80 max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-bold"
+                className="border-line bg-canvas text-ink/80 max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-bold"
               >
                 {spec}
               </span>
@@ -107,7 +107,7 @@ export function AgentListingCard({
           <Link
             to="/$locale/ad/$adId"
             params={{ locale, adId: String(item.id) }}
-            className="border-ink bg-ink text-surface hover:bg-cobalt hover:border-cobalt inline-flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-xs font-extrabold transition-colors"
+            className="border-cobalt bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-extrabold transition-colors"
           >
             {locale === 'mk' ? 'Види оглас' : 'Open listing'}
             <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
@@ -136,7 +136,7 @@ export function AgentListingTile({
     <Link
       to="/$locale/ad/$adId"
       params={{ locale, adId: String(item.id) }}
-      className="group border-ink/10 bg-surface hover:border-ink flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-xl border transition-colors sm:w-40"
+      className="group border-line bg-surface hover:border-ink flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-xl border transition-colors sm:w-40"
     >
       <span className="bg-canvas relative grid aspect-[4/3] w-full place-items-center overflow-hidden">
         {showImage && item.imageUrl ? (
@@ -181,7 +181,7 @@ export function AgentListingChip({
       to="/$locale/ad/$adId"
       params={{ locale, adId: String(item.id) }}
       title={item.title}
-      className="border-ink/15 bg-surface hover:border-ink mx-0.5 inline-flex max-w-full items-center gap-1.5 rounded-full border py-0.5 pr-2 pl-0.5 align-middle text-[13px] leading-5 font-bold no-underline transition-colors"
+      className="border-line bg-surface hover:border-ink mx-0.5 inline-flex max-w-full items-center gap-1.5 rounded-full border py-0.5 pr-2 pl-0.5 align-middle text-[13px] leading-5 font-bold no-underline transition-colors"
     >
       {item.imageUrl ? (
         <img

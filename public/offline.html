@@ -3,19 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#F2F4EF" />
+    <meta name="theme-color" content="#F5F6F8" />
     <title>Офлајн · reklama55</title>
     <style>
       :root {
         color-scheme: light;
-        --canvas: #f2f4ef;
+        --canvas: #f5f6f8;
         --surface: #ffffff;
-        --ink: #101417;
-        --muted: #5b6562;
-        --line: #d7ded8;
-        --cobalt: #1f49ff;
-        --cobalt-deep: #1433c7;
-        --butter: #ffd43b;
+        --ink: #18212f;
+        --muted: #59687c;
+        --line: #e2e6eb;
+        --cobalt: #2455d6;
+        --cobalt-deep: #193fa8;
       }
 
       * {
@@ -34,10 +33,6 @@
         place-items: center;
         padding: 24px;
         background-color: var(--canvas);
-        background-image:
-          linear-gradient(to right, rgba(16, 20, 23, 0.06) 1px, transparent 1px),
-          linear-gradient(to bottom, rgba(16, 20, 23, 0.06) 1px, transparent 1px);
-        background-size: 22px 22px;
         color: var(--ink);
         font-family: 'Onest', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
         -webkit-font-smoothing: antialiased;
@@ -48,9 +43,8 @@
         max-width: 440px;
         padding: 28px 24px;
         background: var(--surface);
-        border: 2px solid var(--ink);
-        border-radius: 24px;
-        box-shadow: 6px 6px 0 0 var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 10px;
       }
 
       .icon {
@@ -59,10 +53,9 @@
         width: 64px;
         height: 64px;
         margin: 28px 0 18px;
-        border: 2px solid var(--ink);
-        border-radius: 18px;
-        background: var(--butter);
-        box-shadow: 3px 3px 0 0 var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--canvas);
       }
 
       h1 {
@@ -104,7 +97,7 @@
         min-height: 46px;
         padding: 0 22px;
         border: 0;
-        border-radius: 999px;
+        border-radius: 10px;
         background: var(--cobalt);
         color: #ffffff;
         font: inherit;
@@ -141,7 +134,7 @@
           height="32"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="#101417"
+          stroke="#18212f"
           stroke-width="2.2"
           stroke-linecap="round"
           stroke-linejoin="round"

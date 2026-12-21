@@ -77,7 +77,7 @@ export function SearchEmpty({
   const recovery = state ? recoveryChips(locale, state) : []
   return (
     <div className="rounded-card border-ink/20 bg-surface flex flex-col items-center gap-4 border border-dashed px-6 py-14 text-center">
-      <span className="border-ink bg-butter shadow-tag grid size-14 place-items-center rounded-2xl border-2">
+      <span className="bg-cobalt/5 text-cobalt rounded-card grid size-12 place-items-center">
         <Inbox aria-hidden="true" className="size-6" />
       </span>
       <div className="max-w-md">
@@ -138,7 +138,7 @@ export function RouteErrorPanel({
   const router = useRouter()
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 px-4 py-20 text-center sm:px-6">
-      <span className="border-ink bg-peachblock shadow-tag grid size-14 place-items-center rounded-2xl border-2">
+      <span className="bg-danger/5 text-danger rounded-card grid size-12 place-items-center">
         <AlertTriangle aria-hidden="true" className="size-6" />
       </span>
       <div>

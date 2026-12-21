@@ -41,7 +41,7 @@ export function AccountPanelError({
   retrying?: boolean
 }) {
   return (
-    <div className="rounded-card border-danger/35 bg-peachblock/35 flex flex-col items-start gap-3 border-2 p-5">
+    <div className="rounded-card border-danger/35 bg-surface flex flex-col items-start gap-3 border p-5">
       <FormBanner tone="error">{message}</FormBanner>
       <button
         type="button"
@@ -72,13 +72,13 @@ export function AccountPanelEmpty({
   return (
     <div
       className={cn(
-        'rounded-card border-ink/15 bg-surface flex flex-col items-center gap-3 border border-dashed text-center',
+        'rounded-card border-line bg-surface flex flex-col items-center gap-3 border border-dashed text-center',
         compact ? 'px-5 py-8' : 'px-6 py-10',
       )}
     >
       <span
         className={cn(
-          'border-ink bg-butter shadow-tag grid shrink-0 -rotate-2 place-items-center rounded-2xl border-2',
+          'border-line bg-canvas text-ink grid shrink-0 place-items-center rounded-xl border',
           compact ? 'size-11' : 'size-12',
         )}
       >

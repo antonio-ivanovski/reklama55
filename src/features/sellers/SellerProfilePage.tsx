@@ -92,9 +92,9 @@ export function SellerProfilePage({ locale, data }: SellerProfilePageProps) {
         </a>
       </nav>
 
-      <section className="rounded-card border-ink/10 bg-surface shadow-card overflow-hidden border">
+      <section className="rounded-card border-line bg-surface shadow-card overflow-hidden border">
         {coverUrl && showCover && (
-          <div className="bg-skyblock h-24 w-full overflow-hidden sm:h-32">
+          <div className="bg-surface h-24 w-full overflow-hidden sm:h-32">
             <img
               src={coverUrl}
               alt=""
@@ -108,7 +108,7 @@ export function SellerProfilePage({ locale, data }: SellerProfilePageProps) {
         <div className="p-5 sm:p-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
             <div className="flex min-w-0 flex-1 items-start gap-4">
-              <div className="border-ink bg-skyblock font-display text-ink relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border-2 text-lg font-extrabold shadow-[2px_2px_0_0_#101417] sm:size-20 sm:text-xl">
+              <div className="border-line bg-canvas text-ink relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border text-lg font-extrabold sm:size-20 sm:text-xl">
                 {logoUrl && showLogo ? (
                   <img
                     src={logoUrl}
@@ -125,11 +125,11 @@ export function SellerProfilePage({ locale, data }: SellerProfilePageProps) {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-muted inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.14em] uppercase">
+                <p className="text-muted inline-flex items-center gap-1.5 text-xs font-bold">
                   <UserRound aria-hidden="true" className="size-3.5 shrink-0" />
                   {t(locale, 'seller.eyebrow')}
                 </p>
-                <h1 className="font-display mt-1.5 text-[clamp(1.5rem,3vw,2.4rem)] leading-[1.12] font-extrabold tracking-[-0.04em] text-balance">
+                <h1 className="mt-1.5 text-xl leading-[1.12] font-extrabold tracking-[-0.04em] text-balance sm:text-2xl">
                   {profile.name}
                 </h1>
                 <div className="text-muted mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
@@ -171,11 +171,11 @@ export function SellerProfilePage({ locale, data }: SellerProfilePageProps) {
               </div>
             </div>
 
-            <div className="rounded-card border-ink/10 bg-canvas/70 w-full shrink-0 border p-4 sm:w-[330px]">
-              <p className="text-muted text-[11px] font-bold tracking-[0.12em] uppercase">
+            <div className="rounded-card border-line bg-canvas w-full shrink-0 border p-4 sm:w-[330px]">
+              <p className="text-muted text-[11px] font-bold">
                 {t(locale, 'seller.activeListings')}
               </p>
-              <p className="font-display mt-1 text-2xl font-extrabold tracking-[-0.03em] tabular-nums">
+              <p className="mt-1 text-2xl font-extrabold tracking-[-0.03em] tabular-nums">
                 {formatNumber(data.totalAds, locale)}
               </p>
               <SellerContactActions
@@ -188,7 +188,7 @@ export function SellerProfilePage({ locale, data }: SellerProfilePageProps) {
           </div>
 
           {(address || profile.website || socials.length > 0 || profile.categories.length > 0) && (
-            <div className="border-ink/10 mt-5 flex flex-col gap-4 border-t pt-5">
+            <div className="border-line mt-5 flex flex-col gap-4 border-t pt-5">
               {(address || profile.website || socials.length > 0) && (
                 <div className="flex flex-col gap-2 text-[13px] font-semibold">
                   {address && (
@@ -231,7 +231,7 @@ export function SellerProfilePage({ locale, data }: SellerProfilePageProps) {
               )}
               {profile.categories.length > 0 && (
                 <div>
-                  <p className="text-muted text-[11px] font-bold tracking-[0.12em] uppercase">
+                  <p className="text-muted text-[11px] font-bold">
                     {t(locale, 'seller.categories')}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -254,8 +254,8 @@ export function SellerProfilePage({ locale, data }: SellerProfilePageProps) {
 
       <section className="mt-10 sm:mt-12">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="font-display flex items-center gap-2.5 text-[clamp(1.5rem,2.6vw,2.1rem)] font-extrabold tracking-[-0.04em]">
-            <LayoutGrid aria-hidden="true" className="text-signal size-5 shrink-0 sm:size-6" />
+          <h2 className="flex items-center gap-2.5 text-xl font-extrabold tracking-[-0.04em] sm:text-2xl">
+            <LayoutGrid aria-hidden="true" className="text-cobalt size-5 shrink-0" />
             {t(locale, 'seller.listings')}
           </h2>
           <p className="text-muted text-sm font-semibold tabular-nums">
@@ -271,7 +271,7 @@ export function SellerProfilePage({ locale, data }: SellerProfilePageProps) {
 
         <div className="mt-8 flex flex-col items-center gap-2">
           {loadError && (
-            <p role="alert" className="text-signal text-sm font-semibold">
+            <p role="alert" className="text-danger text-sm font-semibold">
               {t(locale, 'seller.loadMoreError')}
             </p>
           )}

@@ -36,11 +36,10 @@ export function CurrencyToggle({ locale }: { locale: Locale }) {
                 if (store.hydrated) setDisplayCurrency(option.value)
               }}
               className={cn(
-                'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-extrabold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+                'inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-semibold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
                 isActive
-                  ? 'border-ink text-ink'
+                  ? 'border-cobalt/30 bg-cobalt/5 text-cobalt'
                   : 'text-muted hover:border-line hover:text-ink border-transparent',
-                isActive && (option.value === 'MKD' ? 'bg-mintblock' : 'bg-butter'),
               )}
             >
               {isActive && <Check aria-hidden="true" className="size-3.5 shrink-0" />}

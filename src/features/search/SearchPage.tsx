@@ -12,14 +12,12 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { AdActions } from '#/components/AdActions'
-import { BodyTypeRow, BrowseRail } from '#/components/BrowseRail'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { CompareTray } from '#/components/CompareTray'
 import { FilterForm } from '#/components/FilterForm'
 import { FilterIcon } from '#/components/FilterIcon'
 import { FilterSheet } from '#/components/FilterSheet'
-import { ResultsToolbar } from '#/components/ResultsToolbar'
+import { ResultsToolbar, SearchSortTabs } from '#/components/ResultsToolbar'
 import { SearchEmpty } from '#/components/StatePanels'
 import { SubjectVisual } from '#/components/SubjectVisual'
 import { openAssistant } from '#/features/agent/agent-launcher'
@@ -389,7 +387,6 @@ export function SearchPage({
         locale={locale}
         priority={priority}
         initialEnrichment={enrichments[String(ad.id)]}
-        actions={<AdActions ad={ad} locale={locale} variant="row" />}
       />
     )
   }
@@ -445,7 +442,7 @@ export function SearchPage({
         }
         if (openAssistant()) event.preventDefault()
       }}
-      className="border-line bg-surface text-ink hover:border-ink hover:bg-canvas inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-bold transition-colors"
+      className="border-line bg-surface text-ink hover:border-cobalt hover:text-cobalt inline-flex h-11 items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-bold transition-colors"
     >
       <Sparkles aria-hidden="true" className="text-cobalt size-3.5 shrink-0" />
       {locale === 'mk' ? 'Прашај асистент' : 'Ask assistant'}
@@ -456,15 +453,15 @@ export function SearchPage({
     <RowEnrichmentProvider initial={enrichments}>
       <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <RecentSearchRecorder locale={locale} state={state} taxonomy={taxonomy} />
-        <div className="mb-4 flex flex-col gap-2.5">
+        <div className="mb-4 flex flex-col gap-1.5">
           <nav
-            aria-label="Патека"
-            className="text-muted flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold"
+            aria-label={locale === 'mk' ? 'Патека' : 'Breadcrumb'}
+            className="text-muted hidden flex-wrap items-center gap-1.5 text-xs font-semibold sm:flex"
           >
             <Link
               to="/$locale"
               params={{ locale }}
-              className="hover:text-ink inline-flex items-center gap-1.5"
+              className="hover:text-cobalt inline-flex items-center gap-1.5"
             >
               <House aria-hidden="true" className="size-3.5 shrink-0" />
               {t(locale, 'nav.home')}
@@ -473,7 +470,7 @@ export function SearchPage({
             <Link
               to="/$locale/search"
               params={{ locale }}
-              className="hover:text-ink inline-flex items-center gap-1.5"
+              className="hover:text-cobalt inline-flex items-center gap-1.5"
             >
               <Search aria-hidden="true" className="size-3.5 shrink-0" />
               {t(locale, 'nav.search')}
@@ -501,7 +498,7 @@ export function SearchPage({
                       to="/$locale/search"
                       params={{ locale }}
                       search={categoryState(item.id)}
-                      className="hover:text-ink inline-flex items-center gap-1.5"
+                      className="hover:text-cobalt inline-flex items-center gap-1.5"
                     >
                       <CategoryVisual
                         categoryId={item.id}
@@ -517,17 +514,12 @@ export function SearchPage({
             })}
           </nav>
 
-          <h1 className="font-display text-[clamp(1.6rem,2.9vw,2.2rem)] leading-tight font-extrabold tracking-[-0.04em]">
+          <h1 className="text-ink text-[clamp(1.4rem,2.4vw,1.85rem)] leading-tight font-extrabold tracking-[-0.03em] text-balance break-words">
             {heading}
           </h1>
         </div>
 
-        <div className="mb-5">
-          <BrowseRail locale={locale} taxonomy={taxonomy} state={linkState} />
-          <BodyTypeRow locale={locale} state={linkState} schema={filterSchema} />
-        </div>
-
-        <div className="border-line bg-surface/95 sticky top-16 z-30 -mx-4 mb-4 flex items-center gap-2 border-y px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">
+        <div className="border-line bg-surface sticky top-16 z-30 -mx-4 mb-4 flex items-center gap-2 border-b px-4 py-2 sm:-mx-6 sm:px-6 lg:hidden">
           <button
             type="button"
             aria-haspopup="dialog"
@@ -536,25 +528,29 @@ export function SearchPage({
               setSheetFocusKeyword(false)
               setSheetOpen(true)
             }}
-            className="bg-ink text-surface inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[13px] font-extrabold"
+            className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[13px] font-extrabold transition-colors"
           >
             <SlidersHorizontal aria-hidden="true" className="size-4" />
             {t(locale, 'search.filters')}
             {filterCount > 0 && (
-              <span className="bg-butter text-ink grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold">
+              <span className="bg-surface text-cobalt grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold tabular-nums">
                 {filterCount}
               </span>
             )}
           </button>
+          <SearchSortTabs locale={locale} state={linkState} className="ml-auto" />
         </div>
 
         <div className="grid items-start gap-8 lg:grid-cols-[272px_minmax(0,1fr)]">
-          <aside className="rounded-card border-line bg-surface shadow-card hidden border p-4 lg:sticky lg:top-20 lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
-            <h2 className="flex items-center gap-2 text-[15px] font-extrabold tracking-[-0.01em]">
+          <aside
+            aria-label={t(locale, 'search.filters')}
+            className="rounded-card border-line bg-surface hidden border p-4 lg:sticky lg:top-20 lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:overscroll-contain"
+          >
+            <h2 className="text-ink flex items-center gap-2 text-[14px] font-extrabold tracking-[-0.01em]">
               <SlidersHorizontal aria-hidden="true" className="text-cobalt size-4" />
               {t(locale, 'search.filters')}
               {filterCount > 0 && (
-                <span className="bg-ink text-surface ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold tabular-nums">
+                <span className="bg-cobalt text-surface ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold tabular-nums">
                   {filterCount}
                 </span>
               )}
@@ -583,7 +579,6 @@ export function SearchPage({
               chips={chips}
               clearAllSearch={clearAllSearch}
               savedSearchLabel={savedSearchLabel}
-              extraActions={assistantLink}
             />
 
             {!hasStreamContent ? (
@@ -596,7 +591,7 @@ export function SearchPage({
                     onClick={() => {
                       openAssistant({ prompt: zeroResultPrompt(locale, state.q) })
                     }}
-                    className="border-ink bg-butter text-ink hover:bg-butter/80 shadow-tag-sm inline-flex h-11 items-center gap-2 rounded-full border-2 px-5 text-sm font-extrabold transition-colors"
+                    className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-colors"
                   >
                     <Sparkles aria-hidden="true" className="size-4 shrink-0" />
                     {locale === 'mk'
@@ -675,7 +670,7 @@ export function SearchPage({
                         void handleLoadMore()
                       }}
                       disabled={activeStream.loadingMore}
-                      className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-extrabold transition-colors disabled:cursor-wait disabled:opacity-70"
+                      className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-colors disabled:cursor-wait disabled:opacity-70"
                     >
                       {activeStream.loadingMore && (
                         <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
@@ -700,6 +695,7 @@ export function SearchPage({
                     {t(locale, 'search.windowCapped')}
                   </p>
                 )}
+                <div className="flex justify-center">{assistantLink}</div>
               </div>
             )}
           </div>

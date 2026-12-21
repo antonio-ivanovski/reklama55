@@ -120,10 +120,8 @@ function PreviewPriceSticker({
   return (
     <span
       className={cn(
-        'border-ink/40 bg-surface text-ink rounded-tag inline-flex w-fit max-w-full items-center border-2 border-dashed leading-tight font-extrabold break-words',
-        variant === 'photo'
-          ? 'shadow-tag-sm px-2.5 py-1 text-[13px]'
-          : 'shadow-tag px-3 py-2 text-sm',
+        'border-line bg-surface text-ink rounded-tag inline-flex w-fit max-w-full items-center border border-dashed leading-tight font-extrabold break-words',
+        variant === 'photo' ? 'px-2.5 py-1 text-[13px]' : 'px-3 py-2 text-sm',
         className,
       )}
     >
@@ -217,7 +215,7 @@ export function AdBuyerPreview({
       rawPrice={rawPrice}
       locale={locale}
       noPrice={copy.noPrice}
-      variant={compact ? 'photo' : 'rail'}
+      variant="rail"
     />
   )
 
@@ -225,12 +223,10 @@ export function AdBuyerPreview({
     return (
       <section
         aria-label={copy.previewLabel}
-        className="border-ink/10 bg-surface shadow-card overflow-hidden rounded-[24px] border"
+        className="border-line bg-surface shadow-card rounded-card overflow-hidden border"
       >
-        <div className="border-line bg-canvas/60 flex items-center justify-between gap-2 border-b px-4 py-3">
-          <h2 className="font-display text-base font-extrabold tracking-[-0.02em]">
-            {copy.previewLabel}
-          </h2>
+        <div className="border-line bg-canvas flex items-center justify-between gap-2 border-b px-4 py-3">
+          <h2 className="text-base font-extrabold tracking-[-0.02em]">{copy.previewLabel}</h2>
         </div>
 
         <div className="bg-canvas relative aspect-[4/3] overflow-hidden">
@@ -248,9 +244,6 @@ export function AdBuyerPreview({
           ) : (
             <ListingFallback categoryId={categoryId} categoryName={categoryTitle} locale={locale} />
           )}
-          <div className="pointer-events-none absolute right-2.5 bottom-2.5 z-20 max-w-[calc(100%-4.75rem)]">
-            {priceSticker}
-          </div>
         </div>
 
         <div className="flex flex-col gap-2.5 p-4">
@@ -273,6 +266,7 @@ export function AdBuyerPreview({
           >
             {title}
           </p>
+          <div className="flex items-center">{priceSticker}</div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="border-line bg-canvas text-ink rounded-full border px-2.5 py-1 text-[11px] font-bold">
               {adTypeLabel}
@@ -305,9 +299,7 @@ export function AdBuyerPreview({
           </div>
           {specTokens.length > 0 && (
             <div className="border-line border-t pt-2.5">
-              <p className="text-muted text-[10.5px] font-extrabold tracking-[0.08em] uppercase">
-                {t(locale, 'ad.specs')}
-              </p>
+              <p className="text-muted text-[10.5px] font-extrabold">{t(locale, 'ad.specs')}</p>
               <SpecTiles
                 tokens={specTokens}
                 fullTokens={specTokens}
@@ -330,8 +322,8 @@ export function AdBuyerPreview({
 
   return (
     <article aria-label={copy.previewLabel} className="flex min-w-0 flex-col gap-5">
-      <header className="border-ink bg-surface shadow-card rounded-[24px] border-2 p-5 sm:p-7">
-        <p className="text-cobalt flex items-center gap-1.5 text-xs font-extrabold tracking-[0.08em] uppercase">
+      <header className="border-line bg-surface shadow-card rounded-card border p-5 sm:p-7">
+        <p className="text-cobalt flex items-center gap-1.5 text-xs font-extrabold">
           {categoryId != null && (
             <CategoryVisual
               categoryId={categoryId}
@@ -344,7 +336,7 @@ export function AdBuyerPreview({
         </p>
         <h2
           className={cn(
-            'font-display mt-2 text-2xl leading-snug font-extrabold tracking-[-0.03em] break-words',
+            'mt-2 text-2xl leading-snug font-extrabold tracking-[-0.03em] break-words',
             hasTitle ? 'text-ink' : 'text-muted',
           )}
         >
@@ -380,7 +372,7 @@ export function AdBuyerPreview({
       </header>
 
       <div className="flex min-w-0 flex-col gap-5">
-        <div className="overflow-hidden rounded-[24px]">
+        <div className="rounded-card overflow-hidden">
           <AdGallery
             images={galleryImages}
             title={title}
@@ -390,10 +382,10 @@ export function AdBuyerPreview({
           />
         </div>
 
-        <section className="border-ink/10 bg-surface shadow-card rounded-[24px] border p-5 sm:p-7">
+        <section className="border-line bg-surface shadow-card rounded-card border p-5 sm:p-7">
           {hasSchemaControls && (
             <div>
-              <h3 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+              <h3 className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
                 <ListChecks aria-hidden="true" className="text-cobalt size-5 shrink-0" />
                 {t(locale, 'ad.specs')}
               </h3>
@@ -409,8 +401,8 @@ export function AdBuyerPreview({
               )}
             </div>
           )}
-          <div className={cn(hasSchemaControls && 'border-ink/10 mt-5 border-t pt-5')}>
-            <h3 className="font-display flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
+          <div className={cn(hasSchemaControls && 'border-line mt-5 border-t pt-5')}>
+            <h3 className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.03em]">
               <FileText aria-hidden="true" className="text-cobalt size-5 shrink-0" />
               {t(locale, 'ad.description')}
             </h3>
@@ -423,7 +415,7 @@ export function AdBuyerPreview({
             )}
           </div>
           {youtube && (
-            <p className="text-muted border-ink/10 mt-4 border-t pt-4 text-xs font-semibold break-all">
+            <p className="text-muted border-line mt-4 border-t pt-4 text-xs font-semibold break-all">
               {copy.youtube}: {youtube}
             </p>
           )}

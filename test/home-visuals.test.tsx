@@ -19,9 +19,6 @@ import type { Category, Taxonomy } from '#/lib/domain'
 const categories: Category[] = [
   { id: 1, parentId: null, title: 'Моторни возила', rank: 2, level: 1, hasChildren: true },
   { id: 24, parentId: 1, title: 'Автомобили', rank: 2, level: 2, hasChildren: false },
-  { id: 23, parentId: 1, title: 'Мотори (над 50 cc)', rank: 1, level: 2, hasChildren: false },
-  { id: 20, parentId: 1, title: 'Товарни возила', rank: 3, level: 2, hasChildren: false },
-  { id: 27, parentId: 1, title: 'Приколки', rank: 4, level: 2, hasChildren: false },
   { id: 157, parentId: null, title: 'Недвижности', rank: 1, level: 1, hasChildren: true },
   { id: 159, parentId: 157, title: 'Станови', rank: 1, level: 2, hasChildren: false },
   { id: 753, parentId: null, title: 'Музички инструменти', rank: 3, level: 1, hasChildren: true },
@@ -63,90 +60,62 @@ async function renderWithRouter(element: ReactNode, initialEntry = '/mk') {
 }
 
 describe('AllCategoriesGrid', () => {
-  test('renders illustrated poster tiles with ordered shortcuts and expands the remaining categories in place', async () => {
+  test('shows five shortcuts plus all-categories disclosure and expands the full directory in place', async () => {
     const user = userEvent.setup()
     await renderWithRouter(<AllCategoriesGrid locale="mk" taxonomy={taxonomy} />)
 
-    expect(screen.getAllByRole('article')).toHaveLength(15)
+    expect(screen.getAllByRole('link')).toHaveLength(5)
 
-    const vehicles = screen.getByRole('article', { name: 'Моторни возила — сите огласи' })
-    const vehicleLinks = within(vehicles).getAllByRole('link')
-    expect(vehicleLinks.map((link) => link.getAttribute('href'))).toEqual([
-      '/mk/search?cat=1',
-      '/mk/search?cat=24',
-      '/mk/search?cat=23',
-      '/mk/search?cat=20',
-      '/mk/c/vozila#category-hub-subcategories',
-    ])
-    expect(vehicleLinks[0]?.querySelector('img')?.getAttribute('src')).toBe(
+    const vehicles = screen.getByRole('link', { name: 'Моторни возила — сите огласи' })
+    expect(vehicles.getAttribute('href')).toBe('/mk/search?cat=1')
+    expect(vehicles.querySelector('img')?.getAttribute('src')).toBe(
       '/illustrations/categories/vehicles.svg',
     )
-    expect(within(vehicles).queryByRole('link', { name: 'Приколки' })).toBeNull()
-    expect(within(vehicles).getByText('Сите 4 поткатегории')).toBeTruthy()
-    expect(
-      within(vehicles)
-        .getByRole('link', { name: 'Мотори над 50 cc' })
-        .querySelector('img')
-        ?.getAttribute('src'),
-    ).toContain('/illustrations/categories/')
-    const thirdShortcutItem = vehicleLinks[3]?.closest('li')
-    expect(thirdShortcutItem?.className).toContain('hidden')
-    expect(thirdShortcutItem?.className).toContain('sm:block')
+    expect(vehicles.querySelector('img')?.getAttribute('aria-hidden')).toBe('true')
+    expect(within(vehicles).queryByRole('list')).toBeNull()
 
-    // Curated ids absent from the taxonomy still link out and simply omit shortcuts.
-    const phones = screen.getByRole('article', { name: 'Мобилни телефони — сите огласи' })
-    expect(
-      within(phones)
-        .getByRole('link', { name: 'Мобилни телефони — сите огласи' })
-        .getAttribute('href'),
-    ).toBe('/mk/search?cat=558')
-    expect(within(phones).queryByRole('list')).toBeNull()
+    const phones = screen.getByRole('link', { name: 'Мобилни телефони — сите огласи' })
+    expect(phones.getAttribute('href')).toBe('/mk/search?cat=558')
+    expect(screen.getByRole('link', { name: 'Дом и градина — сите огласи' })).toBeTruthy()
 
-    const toggle = await screen.findByRole('button', { name: /Уште 3 категории/ })
+    const toggle = screen.getByRole('button', { name: 'Сите категории' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     const gridId = toggle.getAttribute('aria-controls')
     expect(gridId).toBeTruthy()
     const grid = document.getElementById(gridId ?? '')
     expect(grid).not.toBeNull()
     expect(grid?.className).toContain('grid-cols-2')
-    expect(grid?.className).toContain('lg:grid-cols-4')
-    expect(grid?.children).toHaveLength(16)
+    expect(grid?.className).toContain('sm:grid-cols-3')
+    expect(grid?.className).toContain('lg:grid-cols-6')
+    expect(grid?.children).toHaveLength(6)
+    expect(grid?.lastElementChild).toBe(toggle)
     expect(
       toggle.querySelector('img[src="/illustrations/subjects/all-categories.svg"]'),
     ).not.toBeNull()
-    expect(within(toggle).getByText('Прикажи')).toBeTruthy()
+
+    expect(screen.queryByRole('link', { name: 'Мода и облека — сите огласи' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Книги — сите огласи' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Хоби и животни — сите огласи' })).toBeNull()
 
     await user.click(toggle)
 
-    expect(screen.queryByRole('button', { name: /Уште 3 категории/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Сите категории' })).toBeNull()
     const expandedGrid = document.getElementById(gridId ?? '')
     expect(expandedGrid?.children).toHaveLength(18)
-    expect(screen.getAllByRole('article')).toHaveLength(18)
+    expect(screen.getAllByRole('link')).toHaveLength(18)
 
-    const music = screen.getByRole('article', { name: 'Музички инструменти — сите огласи' })
-    const musicLink = within(music).getByRole('link', {
-      name: 'Музички инструменти — сите огласи',
-    })
-    expect(musicLink.getAttribute('href')).toBe('/mk/search?cat=753')
+    const fashion = screen.getByRole('link', { name: 'Мода и облека — сите огласи' })
+    expect(fashion.getAttribute('href')).toBe('/mk/search?cat=396')
     expect(
-      within(music)
-        .getByRole('link', { name: /1 поткатегорија/ })
-        .getAttribute('href'),
-    ).toBe('/mk/search?cat=753')
-    expect(within(music).getByRole('link', { name: 'Гитари' }).getAttribute('href')).toBe(
-      '/mk/search?cat=7531',
+      screen.getByRole('link', { name: 'Хоби и животни — сите огласи' }).getAttribute('href'),
+    ).toBe('/mk/search?cat=1032')
+    expect(screen.getByRole('link', { name: 'Книги — сите огласи' }).getAttribute('href')).toBe(
+      '/mk/search?cat=987',
     )
-    const books = screen.getByRole('article', { name: 'Книги — сите огласи' })
     expect(
-      within(books).getByRole('link', { name: 'Книги — сите огласи' }).getAttribute('href'),
-    ).toBe('/mk/search?cat=987')
-    const events = screen.getByRole('article', { name: 'Настани — сите огласи' })
-    expect(
-      within(events).getByRole('link', { name: 'Настани — сите огласи' }).getAttribute('href'),
-    ).toBe('/mk/search?cat=1257')
-    expect(within(events).queryByRole('list')).toBeNull()
-    await waitFor(() => expect(document.activeElement).toBe(musicLink))
+      screen.getByRole('link', { name: 'Музички инструменти — сите огласи' }).getAttribute('href'),
+    ).toBe('/mk/search?cat=753')
+    await waitFor(() => expect(document.activeElement).toBe(fashion))
 
     const collapse = screen.getByRole('button', { name: 'Прикажи помалку' })
     expect(collapse.getAttribute('aria-expanded')).toBe('true')
@@ -154,40 +123,33 @@ describe('AllCategoriesGrid', () => {
     await user.click(collapse)
 
     expect(screen.queryByRole('button', { name: 'Прикажи помалку' })).toBeNull()
-    expect(screen.getAllByRole('article')).toHaveLength(15)
+    expect(screen.getAllByRole('link')).toHaveLength(5)
     expect(screen.queryByRole('link', { name: 'Книги — сите огласи' })).toBeNull()
-    const restoredToggle = screen.getByRole('button', { name: /Уште 3 категории/ })
+    const restoredToggle = screen.getByRole('button', { name: 'Сите категории' })
     await waitFor(() => expect(document.activeElement).toBe(restoredToggle))
   })
 
-  test('renders English copy and returns no disclosure when no remaining categories exist', async () => {
-    const curatedOnly = categories.filter(
-      (category) => category.parentId === null && (category.id === 1 || category.id === 157),
-    )
-    const view = await renderWithRouter(
-      <AllCategoriesGrid locale="en" taxonomy={{ ...taxonomy, categories: curatedOnly }} />,
-      '/en',
-    )
+  test('renders English shortcut and disclosure copy', async () => {
+    const user = userEvent.setup()
+    await renderWithRouter(<AllCategoriesGrid locale="en" taxonomy={taxonomy} />, '/en')
 
-    expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.queryAllByRole('list')).toHaveLength(0)
-    expect(screen.getAllByRole('article')).toHaveLength(15)
+    expect(screen.getAllByRole('link')).toHaveLength(5)
     expect(screen.getByRole('link', { name: 'Vehicles — all listings' }).getAttribute('href')).toBe(
       '/en/search?cat=1',
     )
-    view.unmount()
+    expect(screen.getByRole('link', { name: 'Phones — all listings' }).getAttribute('href')).toBe(
+      '/en/search?cat=558',
+    )
 
-    const user = userEvent.setup()
-    await renderWithRouter(<AllCategoriesGrid locale="en" taxonomy={taxonomy} />, '/en')
-    const toggle = await screen.findByRole('button', { name: /3 more categories/ })
-    expect(within(toggle).getByText('Show')).toBeTruthy()
+    const toggle = screen.getByRole('button', { name: 'All categories' })
     await user.click(toggle)
     expect(screen.getByRole('link', { name: 'Книги — all listings' }).getAttribute('href')).toBe(
       '/en/search?cat=987',
     )
-    expect(screen.getByRole('link', { name: 'Vehicles — all listings' }).getAttribute('href')).toBe(
-      '/en/search?cat=1',
-    )
+    expect(
+      screen.getByRole('link', { name: 'Hobbies & Pets — all listings' }).getAttribute('href'),
+    ).toBe('/en/search?cat=1032')
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toBeTruthy()
   })
 })
 

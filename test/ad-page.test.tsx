@@ -10,6 +10,7 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 import { AdPage } from '#/features/ads/AdPage'
 import type { AdDetail, Locale } from '#/lib/domain'
@@ -95,6 +96,11 @@ function closestSection(element: HTMLElement | null): HTMLElement {
   const section = element?.closest('section')
   if (!section) throw new Error('Expected element inside a section')
   return section
+}
+
+function requireElement<T extends Element>(element: T | null, message: string): T {
+  if (!element) throw new Error(message)
+  return element
 }
 
 async function renderAdPage(ad: AdDetail, locale: Locale = 'mk') {
@@ -251,6 +257,116 @@ describe('AdPage three-card detail layout', () => {
     expect(screen.queryByRole('heading', { name: 'Details' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Description' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Location' })).toBeNull()
+  })
+
+  test('groups a plain prominent price with sticky seller contact and keeps seller info expandable', async () => {
+    const base = makeAd()
+    await renderAdPage({
+      ...base,
+      seller: {
+        ...base.seller!,
+        slogan: 'Најдобри цени',
+        description: 'Продавач со долго искуство.',
+        address: 'ул. Тест 1',
+        website: 'https://shop.example/catalog',
+        isCompany: true,
+      },
+    })
+
+    const sellerSection = closestSection(screen.getByText('Продавач'))
+    const pricePanel = screen.getByText('Цена').parentElement
+    expect(pricePanel).not.toBeNull()
+    const priceText = pricePanel?.querySelectorAll('p')[1]?.textContent ?? ''
+    expect(priceText).toMatch(/5\.200|319\.800/)
+    expect(pricePanel?.textContent?.match(/5\.200|319\.800/g)).toHaveLength(1)
+    expect(pricePanel?.className).toContain('rounded-card')
+    expect(pricePanel?.className).not.toContain('bg-butter')
+    expect(pricePanel?.className).not.toContain('rotate-1')
+
+    const stickyAside = pricePanel?.closest('aside')
+    expect(stickyAside).not.toBeNull()
+    expect(stickyAside?.className).toContain('lg:sticky')
+    expect(stickyAside?.contains(sellerSection)).toBe(true)
+
+    const details = requireElement(
+      sellerSection.querySelector('details'),
+      'Expected expandable seller details',
+    )
+    expect(details.open).toBe(false)
+    const summary = details.querySelector('summary')
+    expect(summary?.textContent).toContain('Повеќе за продавачот')
+    expect(within(details).getByText('Најдобри цени')).toBeTruthy()
+    expect(
+      details.contains(within(sellerSection).getByRole('link', { name: /shop\.example\/catalog/ })),
+    ).toBe(true)
+
+    const phoneLink = within(sellerSection).getByRole('link', { name: /\+389 70 000 000/ })
+    const sourceLink = within(sellerSection).getByRole('link', { name: 'Види на изворот' })
+    const reportLink = within(sellerSection).getByRole('link', {
+      name: 'Пријави оглас на изворот',
+    })
+    expect(details.contains(phoneLink)).toBe(false)
+    expect(details.contains(sourceLink)).toBe(false)
+    expect(details.contains(reportLink)).toBe(false)
+
+    const user = userEvent.setup()
+    await user.click(requireElement(summary, 'Expected seller details summary'))
+    expect(details.open).toBe(true)
+  })
+
+  test('keeps mobile contact sticky, Save visible and secondary actions in an accessible disclosure', async () => {
+    const user = userEvent.setup()
+    await renderAdPage(makeAd())
+
+    const sellerSection = closestSection(screen.getByText('Продавач'))
+    const stickyPhone = screen
+      .getAllByRole('link', { name: /\+389 70 000 000/ })
+      .find((link) => !sellerSection.contains(link))
+    expect(stickyPhone).toBeTruthy()
+    expect(stickyPhone?.getAttribute('href')).toBe('tel:+38970000000')
+
+    let bar = stickyPhone?.parentElement ?? null
+    while (bar && !bar.className.includes('fixed')) bar = bar.parentElement
+    const actionBar = requireElement(bar, 'Expected mobile action bar')
+    expect(actionBar.className).toContain('bottom-0')
+    expect(actionBar.className).toContain('lg:static')
+    expect(stickyPhone?.className).toContain('bg-cobalt')
+    expect(stickyPhone?.className).toContain('lg:hidden')
+
+    const saveButton = within(actionBar).getByRole('button', {
+      name: /Зачувај оглас/,
+    })
+    expect(saveButton).toBeTruthy()
+
+    const moreButton = within(actionBar).getByRole('button', { name: 'Повеќе дејства' })
+    expect(moreButton.getAttribute('aria-expanded')).toBe('false')
+    const panelId = moreButton.getAttribute('aria-controls')
+    expect(panelId).toBeTruthy()
+    const panel = requireElement(document.getElementById(panelId ?? ''), 'Expected actions panel')
+    expect(panel.className).toContain('hidden')
+    expect(panel.className).toContain('lg:contents')
+    expect(within(panel).getByRole('button', { name: /Додај во споредба/ })).toBeTruthy()
+    expect(within(panel).getByRole('link', { name: /Прашај асистент/ })).toBeTruthy()
+
+    await user.click(moreButton)
+    expect(moreButton.getAttribute('aria-expanded')).toBe('true')
+    expect(panel.className).toContain('flex')
+    expect(panel.className).not.toContain('hidden')
+  })
+
+  test('falls back to the seller email in the mobile contact bar when no phone exists', async () => {
+    const base = makeAd()
+    await renderAdPage({
+      ...base,
+      seller: { ...base.seller!, phone: null, email: 'seller@example.com' },
+    })
+
+    const sellerSection = closestSection(screen.getByText('Продавач'))
+    const stickyEmail = screen
+      .getAllByRole('link', { name: /seller@example\.com/ })
+      .find((link) => !sellerSection.contains(link))
+    expect(stickyEmail).toBeTruthy()
+    expect(stickyEmail?.getAttribute('href')).toBe('mailto:seller@example.com')
   })
 })
 

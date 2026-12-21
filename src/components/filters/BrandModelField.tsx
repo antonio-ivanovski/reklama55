@@ -3,12 +3,14 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, X } from 'lucide
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import { BrandLogo } from '#/components/BrandLogo'
-import { FilterIconTile } from '#/components/FilterIcon'
+import { FilterIcon } from '#/components/FilterIcon'
 import { SubjectVisual } from '#/components/SubjectVisual'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
 import { filterOptionLabel, type FilterOption, type SelectFilterControl } from '#/lib/filters'
 import { foldText, matchesFoldedQuery } from '#/lib/search-text'
+
+import { AnchoredPopover } from './AnchoredPopover'
 
 interface BrandModelFieldProps {
   brand: SelectFilterControl
@@ -55,6 +57,7 @@ export function BrandModelField({
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const triggerId = `${idPrefix}-trigger`
@@ -185,19 +188,26 @@ export function BrandModelField({
   useEffect(() => {
     if (!open) return
     function handlePointer(event: MouseEvent) {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+      if (
+        event.target instanceof Node &&
+        !rootRef.current?.contains(event.target) &&
+        !panelRef.current?.contains(event.target)
+      ) {
+        setOpen(false)
+      }
     }
     function handleKey(event: globalThis.KeyboardEvent) {
       if (event.key === 'Escape') {
+        event.preventDefault()
         setOpen(false)
         triggerRef.current?.focus()
       }
     }
     document.addEventListener('mousedown', handlePointer)
-    document.addEventListener('keydown', handleKey)
+    document.addEventListener('keydown', handleKey, true)
     return () => {
       document.removeEventListener('mousedown', handlePointer)
-      document.removeEventListener('keydown', handleKey)
+      document.removeEventListener('keydown', handleKey, true)
     }
   }, [open])
 
@@ -255,7 +265,7 @@ export function BrandModelField({
         htmlFor={triggerId}
         className="text-ink inline-flex items-center gap-2 text-[13px] font-bold"
       >
-        <FilterIconTile control={brand} size="sm" />
+        <FilterIcon control={brand} className="text-muted" />
         <span>{fieldLabel}</span>
       </label>
       <div ref={rootRef} className="relative">
@@ -273,7 +283,7 @@ export function BrandModelField({
             setOpen(!open)
           }}
           className={cn(
-            'border-line bg-surface text-ink hover:border-ink flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[13px] font-semibold transition-colors',
+            'border-line bg-surface text-ink hover:border-cobalt flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[13px] font-semibold transition-colors',
             open && 'border-cobalt',
             (brandValue || modelValue) && 'pr-14',
           )}
@@ -282,12 +292,7 @@ export function BrandModelField({
             {selectedBrand ? (
               <BrandLogo name={selectedBrand.option.label} size="sm" className="text-ink" />
             ) : (
-              <span
-                aria-hidden="true"
-                className="border-ink/10 bg-canvas grid size-5 shrink-0 place-items-center rounded-md border"
-              >
-                <SubjectVisual slug="brand" size="2xs" />
-              </span>
+              <SubjectVisual slug="brand" size="2xs" className="shrink-0" />
             )}
             <span className={cn('truncate', !selectedBrand && 'text-muted/80 font-medium')}>
               {triggerText || triggerPlaceholder}
@@ -307,15 +312,19 @@ export function BrandModelField({
               setQuery('')
               setActiveIndex(0)
             }}
-            className="text-muted hover:text-ink absolute top-1/2 right-8 grid size-6 -translate-y-1/2 place-items-center"
+            className="text-muted hover:text-cobalt absolute top-1/2 right-8 grid size-6 -translate-y-1/2 place-items-center"
           >
             <X aria-hidden="true" className="size-3.5" />
           </button>
         )}
 
         {open && (
-          <div className="border-ink/15 bg-surface shadow-lift absolute inset-x-0 top-full z-30 mt-2 rounded-xl border p-2">
-            <div className="border-line bg-canvas/60 focus-within:border-cobalt flex items-center gap-2 rounded-lg border px-2.5">
+          <AnchoredPopover
+            anchorRef={triggerRef}
+            panelRef={panelRef}
+            className="border-line bg-surface shadow-lift rounded-card border p-2"
+          >
+            <div className="border-line focus-within:border-cobalt flex items-center gap-2 rounded-xl border px-2.5">
               <Search aria-hidden="true" className="text-muted size-3.5 shrink-0" />
               <input
                 ref={inputRef}
@@ -345,7 +354,7 @@ export function BrandModelField({
                     setActiveIndex(0)
                     inputRef.current?.focus()
                   }}
-                  className="text-muted hover:text-ink shrink-0"
+                  className="text-muted hover:text-cobalt shrink-0"
                 >
                   <X aria-hidden="true" className="size-3.5" />
                 </button>
@@ -429,13 +438,13 @@ export function BrandModelField({
               )}
             </ul>
             {hiddenCount > 0 && (
-              <p className="text-muted border-line/70 border-t px-2.5 pt-2 text-[11px] font-medium">
+              <p className="text-muted border-line border-t px-2.5 pt-2 text-[11px] font-medium">
                 {locale === 'mk'
                   ? `Прикажани првите ${visibleSuggestions.length} од ${totalSuggestions}. Напиши за да прецизираш.`
                   : `Showing the first ${visibleSuggestions.length} of ${totalSuggestions}. Type to narrow down.`}
               </p>
             )}
-          </div>
+          </AnchoredPopover>
         )}
       </div>
     </div>

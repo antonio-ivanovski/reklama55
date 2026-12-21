@@ -14,12 +14,12 @@ export interface FilterIconSubject {
 
 const TONE_CLASS: Record<FilterIconTone, string> = {
   neutral: 'border-ink/10 bg-canvas text-ink',
-  cobalt: 'border-cobalt/15 bg-skyblock/55 text-ink',
-  butter: 'border-ink/10 bg-butter/45 text-ink',
-  mint: 'border-ink/10 bg-mintblock/60 text-ink',
-  peach: 'border-ink/10 bg-peachblock/55 text-ink',
-  lilac: 'border-ink/10 bg-lilacblock/55 text-ink',
-  sky: 'border-ink/10 bg-skyblock/45 text-ink',
+  cobalt: 'border-cobalt/15 bg-skyblock/15 text-ink',
+  butter: 'border-ink/10 bg-butter/15 text-ink',
+  mint: 'border-ink/10 bg-mintblock/15 text-ink',
+  peach: 'border-ink/10 bg-peachblock/15 text-ink',
+  lilac: 'border-ink/10 bg-lilacblock/15 text-ink',
+  sky: 'border-ink/10 bg-skyblock/15 text-ink',
 }
 
 interface FilterIconRule {

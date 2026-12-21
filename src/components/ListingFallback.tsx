@@ -58,7 +58,7 @@ export function ListingFallback({
           <SubjectVisual slug="all-categories" size="lg" />
         )}
       </span>
-      <span className="text-muted text-[11px] font-bold tracking-[0.08em] uppercase">
+      <span className="text-muted text-sm font-medium">
         {locale === 'mk' ? 'Нема слика' : 'No photo'}
       </span>
     </span>

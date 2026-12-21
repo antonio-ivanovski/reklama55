@@ -156,7 +156,7 @@ function SaveSearchButtonInner({
           className={cn(
             'inline-flex h-11 items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-bold transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
             saved
-              ? 'border-ink bg-butter text-ink'
+              ? 'border-cobalt/30 bg-cobalt/5 text-cobalt'
               : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
           )}
         >

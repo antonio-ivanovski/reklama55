@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 
 import { BrandLogo } from '#/components/BrandLogo'
 import { bodyTypeIllustrationUrl } from '#/components/CategoryVisual'
-import { FilterIconTile, type FilterIconSubject } from '#/components/FilterIcon'
+import { FilterIcon, type FilterIconSubject } from '#/components/FilterIcon'
 import { SubjectVisual } from '#/components/SubjectVisual'
 import { cn } from '#/lib/cn'
 import type { Locale } from '#/lib/domain'
@@ -21,6 +21,8 @@ import {
   type SelectFilterControl,
 } from '#/lib/filters'
 import { foldText, matchesFoldedQuery } from '#/lib/search-text'
+
+import { AnchoredPopover } from './AnchoredPopover'
 
 /** Small value-aware glyph for chip options (fuel glyphs, body silhouettes). */
 function chipOptionVisual(control: SelectFilterControl, option: FilterOption): ReactNode {
@@ -77,7 +79,7 @@ function LabelWithIcon({
 }) {
   return (
     <>
-      <FilterIconTile control={control} size="sm" />
+      <FilterIcon control={control} className="text-muted" />
       <FieldLabel label={label} locale={locale} />
     </>
   )
@@ -113,6 +115,7 @@ function SearchableCombobox({
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listId = `${id}-listbox`
 
@@ -138,19 +141,26 @@ function SearchableCombobox({
   useEffect(() => {
     if (!open) return
     function handlePointer(event: MouseEvent) {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+      if (
+        event.target instanceof Node &&
+        !rootRef.current?.contains(event.target) &&
+        !panelRef.current?.contains(event.target)
+      ) {
+        setOpen(false)
+      }
     }
     function handleKey(event: globalThis.KeyboardEvent) {
       if (event.key === 'Escape') {
+        event.preventDefault()
         setOpen(false)
         triggerRef.current?.focus()
       }
     }
     document.addEventListener('mousedown', handlePointer)
-    document.addEventListener('keydown', handleKey)
+    document.addEventListener('keydown', handleKey, true)
     return () => {
       document.removeEventListener('mousedown', handlePointer)
-      document.removeEventListener('keydown', handleKey)
+      document.removeEventListener('keydown', handleKey, true)
     }
   }, [open])
 
@@ -220,7 +230,7 @@ function SearchableCombobox({
           setOpen(!open)
         }}
         className={cn(
-          'border-line bg-surface text-ink hover:border-ink flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[13px] font-semibold transition-colors',
+          'border-line bg-surface text-ink hover:border-cobalt flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[13px] font-semibold transition-colors',
           open && 'border-cobalt',
           value && 'pr-14',
         )}
@@ -241,15 +251,19 @@ function SearchableCombobox({
           type="button"
           aria-label={locale === 'mk' ? 'Исчисти избор' : 'Clear selection'}
           onClick={() => onChange('')}
-          className="text-muted hover:text-ink absolute top-1/2 right-8 grid size-6 -translate-y-1/2 place-items-center"
+          className="text-muted hover:text-cobalt absolute top-1/2 right-8 grid size-6 -translate-y-1/2 place-items-center"
         >
           <X aria-hidden="true" className="size-3.5" />
         </button>
       )}
 
       {open && (
-        <div className="border-ink/15 bg-surface shadow-lift absolute inset-x-0 top-full z-30 mt-2 rounded-xl border p-2">
-          <div className="border-line bg-canvas/60 focus-within:border-cobalt flex items-center gap-2 rounded-lg border px-2.5">
+        <AnchoredPopover
+          anchorRef={triggerRef}
+          panelRef={panelRef}
+          className="border-line bg-surface shadow-lift rounded-card border p-2"
+        >
+          <div className="border-line focus-within:border-cobalt flex items-center gap-2 rounded-xl border px-2.5">
             <Search aria-hidden="true" className="text-muted size-3.5 shrink-0" />
             <input
               ref={inputRef}
@@ -279,7 +293,7 @@ function SearchableCombobox({
                   setActiveIndex(0)
                   inputRef.current?.focus()
                 }}
-                className="text-muted hover:text-ink shrink-0"
+                className="text-muted hover:text-cobalt shrink-0"
               >
                 <X aria-hidden="true" className="size-3.5" />
               </button>
@@ -348,13 +362,13 @@ function SearchableCombobox({
             )}
           </ul>
           {options.length > maxVisible && (
-            <p className="text-muted border-line/70 border-t px-2.5 pt-2 text-[11px] font-medium">
+            <p className="text-muted border-line border-t px-2.5 pt-2 text-[11px] font-medium">
               {locale === 'mk'
                 ? `Прикажани првите ${maxVisible} од ${options.length}. Напиши за да прецизираш.`
                 : `Showing the first ${maxVisible} of ${options.length}. Type to narrow down.`}
             </p>
           )}
-        </div>
+        </AnchoredPopover>
       )}
     </div>
   )
@@ -384,10 +398,10 @@ function ChipsSelect({
       'focus-within:ring-cobalt/40 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] font-semibold transition-colors focus-within:ring-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt',
       disabled && 'cursor-not-allowed opacity-60',
       selected
-        ? 'border-ink bg-ink text-surface'
+        ? 'border-cobalt bg-cobalt text-surface'
         : disabled
           ? 'border-line bg-surface text-ink'
-          : 'border-line bg-surface text-ink hover:border-ink',
+          : 'border-line bg-surface text-ink hover:border-cobalt hover:text-cobalt',
     )
 
   return (
@@ -518,8 +532,8 @@ function RangeControlField({
                 className={cn(
                   'rounded-full border px-2 py-0.5 text-[11.5px] font-semibold transition-colors',
                   isActive
-                    ? 'border-ink bg-ink text-surface'
-                    : 'border-line bg-surface text-ink/80 hover:border-ink hover:text-ink',
+                    ? 'border-cobalt bg-cobalt text-surface'
+                    : 'border-line bg-surface text-ink/80 hover:border-cobalt hover:text-cobalt',
                 )}
               >
                 {preset.label}

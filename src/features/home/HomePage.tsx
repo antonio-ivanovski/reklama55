@@ -1,15 +1,13 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Clock, Database, LayoutGrid, MapPin, Sparkles } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 
-import { AllCategoriesGrid } from '#/components/AllCategoriesGrid'
 import { CompareTray } from '#/components/CompareTray'
-import { SearchStrip, topLevelCategories } from '#/components/SearchStrip'
 import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
 import type { HomeData, Locale, Taxonomy } from '#/lib/domain'
-import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
 
+import { HomeSearchSection } from './HomeSearchSection'
 import { RecentActivity } from './RecentActivity'
 
 interface HomePageProps {
@@ -19,192 +17,72 @@ interface HomePageProps {
 }
 
 export function HomePage({ locale, home, taxonomy }: HomePageProps) {
-  const totalAds = home.totalAds
-  const cityCount = taxonomy.cities.length
-  const categoryCount = topLevelCategories(taxonomy).length
   const featured = home.featured.slice(0, 8)
   const latest = home.latest.slice(0, 8)
 
   return (
     <RowEnrichmentProvider>
       <div>
-        <section className="relative pt-8 pb-2 sm:pt-14">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="absolute top-0 right-[-10%] h-[420px] w-[55%] opacity-70 [background:radial-gradient(circle_at_center,var(--color-skyblock)_0%,transparent_68%)]" />
-          </div>
-          <div className="relative mx-auto w-full max-w-[1320px] px-4 sm:px-6 lg:px-8">
-            <div className="grid gap-8 lg:grid-cols-[1.35fr_0.65fr] lg:items-end">
-              <div className="animate-rise">
-                <p className="text-muted inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold tracking-[0.14em] uppercase">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="relative flex size-2">
-                      <span className="bg-success absolute inline-flex size-full animate-ping rounded-full opacity-50" />
-                      <span className="bg-success relative inline-flex size-2 rounded-full" />
-                    </span>
-                    {t(locale, 'home.eyebrow')}
-                  </span>
-                  {totalAds !== null && (
-                    <>
-                      <span aria-hidden="true" className="text-ink/25">
-                        ·
-                      </span>
-                      <span className="text-ink/70 tabular-nums">
-                        {formatNumber(totalAds, locale)} {t(locale, 'home.liveAds')}
-                      </span>
-                    </>
-                  )}
-                </p>
-
-                <h1 className="font-display text-ink mt-5 max-w-[16ch] text-[clamp(2.15rem,5.4vw,4.5rem)] leading-[1.02] font-extrabold tracking-[-0.05em] text-balance">
-                  {t(locale, 'home.title.1')}{' '}
-                  <span className="relative inline-block">
-                    <span className="relative z-10">{t(locale, 'home.title.2')}</span>
-                    <span
-                      aria-hidden="true"
-                      className="bg-butter absolute inset-x-[-0.12em] bottom-[0.07em] z-0 h-[0.34em] -rotate-1 rounded-sm"
-                    />
-                  </span>{' '}
-                  {t(locale, 'home.title.3')}
-                </h1>
-
-                <p className="text-muted mt-5 max-w-[56ch] text-base leading-relaxed sm:text-lg">
-                  {t(locale, 'home.subtitle')}
-                </p>
-              </div>
-
-              <aside className="relative hidden lg:block" aria-label={t(locale, 'home.liveAds')}>
-                <div className="border-ink bg-butter shadow-card relative rotate-[1.4deg] rounded-[28px] border-2 p-7 pt-8">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 overflow-hidden rounded-[26px]"
-                  >
-                    <span className="absolute inset-x-0 top-3 block h-2 opacity-30 [background:radial-gradient(circle,var(--color-ink)_1.5px,transparent_1.8px)_0_0/14px_14px_repeat-x]" />
-                  </span>
-                  <span className="rounded-tag border-ink bg-surface shadow-tag absolute -top-3 right-6 inline-flex -rotate-3 items-center gap-1.5 border-2 px-3 py-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase">
-                    <Database aria-hidden="true" className="size-3.5 shrink-0" />
-                    {t(locale, 'home.trust.source')}
-                  </span>
-                  <p className="text-ink/65 mt-2 text-[11px] font-extrabold tracking-[0.16em] uppercase">
-                    {locale === 'mk' ? 'Моментално на пазарот' : 'On the market right now'}
-                  </p>
-                  <p className="font-display text-ink mt-2 text-[clamp(2.6rem,4vw,3.6rem)] leading-none font-extrabold tracking-[-0.06em] tabular-nums">
-                    {totalAds !== null ? formatNumber(totalAds, locale) : '—'}
-                  </p>
-                  <p className="text-ink/80 mt-2 text-base font-bold">
-                    {t(locale, 'home.liveAds')}
-                  </p>
-                  <dl className="border-ink/25 mt-7 grid grid-cols-2 gap-4 border-t-2 border-dashed pt-4 text-sm">
-                    <div>
-                      <dt className="text-ink/60 inline-flex items-center gap-1.5 font-semibold">
-                        <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-                        {locale === 'mk' ? 'Локации' : 'Locations'}
-                      </dt>
-                      <dd className="font-display mt-1 text-xl font-extrabold tabular-nums">
-                        {cityCount}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-ink/60 inline-flex items-center gap-1.5 font-semibold">
-                        <LayoutGrid aria-hidden="true" className="size-3.5 shrink-0" />
-                        {locale === 'mk' ? 'Категории' : 'Categories'}
-                      </dt>
-                      <dd className="font-display mt-1 text-xl font-extrabold tabular-nums">
-                        {categoryCount}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              </aside>
-            </div>
-
-            <div className="mt-8 sm:mt-10">
-              <SearchStrip locale={locale} taxonomy={taxonomy} />
-            </div>
-          </div>
-        </section>
-
-        <section className="mx-auto mt-16 w-full max-w-[1320px] px-4 sm:mt-20 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-            <div>
-              <p className="text-cobalt text-xs font-bold tracking-[0.14em] uppercase">
-                {t(locale, 'home.categoriesEyebrow')}
-              </p>
-              <h2 className="font-display mt-2 text-[clamp(1.55rem,2.8vw,2.35rem)] leading-tight font-extrabold tracking-[-0.04em]">
-                {t(locale, 'home.categoriesTitle')}
-              </h2>
-            </div>
-            <Link
-              to="/$locale/search"
-              params={{ locale }}
-              search={{}}
-              className="text-ink hover:text-cobalt inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-bold transition-colors [@media(hover:hover)]:min-h-0"
-            >
-              {locale === 'mk' ? 'Сите огласи' : 'All listings'}
-              <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-            </Link>
-          </div>
-
-          <div className="mt-6 sm:mt-7">
-            <AllCategoriesGrid locale={locale} taxonomy={taxonomy} />
-          </div>
-        </section>
+        <HomeSearchSection locale={locale} taxonomy={taxonomy} />
 
         <RecentActivity locale={locale} />
 
-        {featured.length > 0 && (
-          <section className="mx-auto mt-16 w-full max-w-[1320px] px-4 sm:mt-20 sm:px-6 lg:px-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="text-signal inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
-                  <Sparkles aria-hidden="true" className="size-3.5" />
-                  {t(locale, 'home.featuredEyebrow')}
-                </p>
-                <h2 className="font-display mt-2 flex flex-wrap items-center gap-3 text-[clamp(1.55rem,2.8vw,2.35rem)] leading-tight font-extrabold tracking-[-0.04em]">
-                  {t(locale, 'home.featuredTitle')}
-                  <span className="border-ink bg-butter shadow-tag rounded-full border-2 px-2.5 py-1 text-[11px] font-extrabold tracking-[0.12em] uppercase">
-                    {t(locale, 'ad.promoted')}
-                  </span>
-                </h2>
-              </div>
-              <p className="text-muted max-w-sm text-sm leading-relaxed">
-                {t(locale, 'search.promotedNote')}
-              </p>
+        {latest.length > 0 && (
+          <section
+            aria-labelledby="home-latest-title"
+            className="mx-auto mt-4 w-full max-w-[1320px] px-4 sm:mt-8 sm:px-6 lg:px-8"
+          >
+            <div className="flex items-end justify-between gap-4">
+              <h2
+                id="home-latest-title"
+                className="text-ink text-lg leading-tight font-extrabold tracking-[-0.02em] sm:text-xl"
+              >
+                {t(locale, 'home.latestTitle')}
+              </h2>
+              <Link
+                to="/$locale/search"
+                params={{ locale }}
+                search={{}}
+                className="text-ink hover:text-cobalt -my-2 inline-flex shrink-0 items-center gap-1.5 py-2 text-sm font-bold transition-colors"
+              >
+                {t(locale, 'home.seeAll')}
+                <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+              </Link>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-              {featured.map((ad, index) => (
-                <ResultCard key={ad.id} ad={ad} locale={locale} priority={index < 2} />
+            <div className="mt-2.5 grid grid-cols-1 gap-x-5 gap-y-6 sm:mt-3 sm:grid-cols-2 lg:grid-cols-4">
+              {latest.map((ad) => (
+                <ResultCard key={ad.id} ad={ad} locale={locale} />
               ))}
             </div>
           </section>
         )}
 
-        {latest.length > 0 && (
-          <section className="mx-auto mt-16 w-full max-w-[1320px] px-4 sm:mt-20 sm:px-6 lg:px-8">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
-                  <Clock aria-hidden="true" className="size-3.5 shrink-0" />
-                  {t(locale, 'home.latestEyebrow')}
-                </p>
-                <h2 className="font-display mt-2 text-[clamp(1.55rem,2.8vw,2.35rem)] leading-tight font-extrabold tracking-[-0.04em]">
-                  {t(locale, 'home.latestTitle')}
+        {featured.length > 0 && (
+          <section
+            aria-labelledby="home-promoted-title"
+            className="mx-auto mt-8 w-full max-w-[1320px] px-4 sm:mt-10 sm:px-6 lg:px-8"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  id="home-promoted-title"
+                  className="text-ink text-lg leading-tight font-extrabold tracking-[-0.02em] sm:text-xl"
+                >
+                  {t(locale, 'home.featuredTitle')}
                 </h2>
+                <span className="border-line bg-canvas text-ink rounded-full border px-2.5 py-1 text-[11px] font-bold">
+                  {t(locale, 'ad.promoted')}
+                </span>
               </div>
-              <Link
-                to="/$locale/search"
-                params={{ locale }}
-                search={{}}
-                className="text-ink hover:text-cobalt inline-flex shrink-0 items-center gap-1.5 text-sm font-bold transition-colors"
-              >
-                {t(locale, 'home.seeAll')}
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
+              <p className="text-muted max-w-md text-xs leading-relaxed">
+                {t(locale, 'search.promotedNote')}
+              </p>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-              {latest.map((ad) => (
-                <ResultCard key={ad.id} ad={ad} locale={locale} />
+            <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+              {featured.map((ad, index) => (
+                <ResultCard key={ad.id} ad={ad} locale={locale} priority={index < 2} />
               ))}
             </div>
           </section>

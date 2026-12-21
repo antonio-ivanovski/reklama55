@@ -69,7 +69,7 @@ function renderInline(
       nodes.push(
         <code
           key={key}
-          className="border-ink/15 bg-canvas text-ink rounded-md border px-1 py-0.5 font-mono text-[0.9em]"
+          className="border-line bg-canvas text-ink rounded-md border px-1 py-0.5 font-mono text-[0.9em]"
         >
           {token.slice(1, -1)}
         </code>,

@@ -115,7 +115,7 @@ export function AdPriceAlertControl({
         type="button"
         disabled
         aria-busy="true"
-        className="border-ink/15 bg-surface text-muted inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-bold opacity-70"
+        className="border-line bg-surface text-muted inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-bold opacity-70"
       >
         <RefreshCw aria-hidden="true" className="size-4 shrink-0 animate-spin" />
         {mk ? 'Се проверува известувања…' : 'Checking alerts…'}
@@ -172,7 +172,7 @@ export function AdPriceAlertControl({
   if (subscription) {
     return (
       <div className="flex flex-col items-start gap-1.5">
-        <div className="border-ink bg-butter text-ink shadow-tag inline-flex min-h-12 items-center gap-1.5 rounded-full border-2 pr-0.5 pl-4 text-sm font-bold">
+        <div className="border-line bg-surface text-ink inline-flex min-h-12 items-center gap-1.5 rounded-full border pr-0.5 pl-4 text-sm font-bold">
           <BellRing aria-hidden="true" className="size-4 shrink-0" />
           <span title={alertModeLabel(subscription.mode, locale)}>
             {mk ? 'Известување за цената' : 'Price alert on'}
@@ -185,7 +185,7 @@ export function AdPriceAlertControl({
             disabled={remove.isPending}
             aria-label={`${mk ? 'Исклучи известување за цената' : 'Turn off price alert'}: ${title}`}
             title={mk ? 'Исклучи известување за цената' : 'Turn off price alert'}
-            className="text-ink hover:bg-surface/70 focus-visible:outline-ink grid size-11 place-items-center rounded-full transition-colors focus-visible:outline-offset-2 disabled:opacity-55"
+            className="text-ink focus-visible:outline-ink grid size-11 place-items-center rounded-full transition-colors focus-visible:outline-offset-2 disabled:opacity-55"
           >
             {remove.isPending ? (
               <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
@@ -215,8 +215,8 @@ export function AdPriceAlertControl({
         className={cn(
           'inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-bold transition-colors focus-visible:outline-offset-2',
           open
-            ? 'border-ink bg-butter text-ink'
-            : 'border-ink/15 bg-surface text-ink hover:border-ink hover:bg-butter/60',
+            ? 'border-cobalt bg-cobalt/5 text-cobalt'
+            : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
         )}
       >
         <Bell aria-hidden="true" className="size-4 shrink-0" />
@@ -247,7 +247,7 @@ export function AdPriceAlertControl({
             setOpen(false)
             setError('')
           }}
-          className="border-ink bg-surface shadow-lift w-[min(23rem,calc(100vw-2rem))] rounded-[20px] border-2 p-3.5"
+          className="border-line bg-surface shadow-card rounded-card w-[min(23rem,calc(100vw-2rem))] border p-3.5"
         />
       )}
       <output aria-live="polite" className="sr-only">
@@ -300,7 +300,7 @@ function AdPriceAlertBellPanel({
     return (
       <div className="flex flex-col gap-2.5">
         <div className="min-w-0">
-          <p className="text-cobalt text-[10px] font-extrabold tracking-[0.12em] uppercase">
+          <p className="text-cobalt text-[10px] font-extrabold">
             {mk ? 'Известување за цената' : 'Price alert'}
           </p>
           <p className="text-ink mt-0.5 line-clamp-2 text-sm leading-snug font-extrabold">
@@ -467,7 +467,7 @@ export function AdPriceAlertBell({
             className={cn('shrink-0', variant === 'card' ? 'size-[15px]' : 'size-4')}
           />
         </button>
-        <span className="border-danger/35 bg-peachblock/55 text-ink inline-flex flex-wrap items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-3 text-[11px] leading-snug font-bold">
+        <span className="border-danger/35 bg-surface text-ink inline-flex flex-wrap items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-3 text-[11px] leading-snug font-bold">
           <span role="alert">{failure}</span>
           <button
             type="button"
@@ -506,7 +506,7 @@ export function AdPriceAlertBell({
           className={cn(
             'inline-flex shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-60',
             variant === 'card'
-              ? 'bg-canvas/70 text-ink size-11'
+              ? 'bg-canvas text-ink size-11'
               : 'border-line bg-surface text-ink size-11 border',
           )}
         >
@@ -531,13 +531,15 @@ export function AdPriceAlertBell({
           'inline-flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
           variant === 'card'
             ? cn(
-                'size-11 [@media(hover:hover)]:size-8',
-                active ? 'bg-butter text-ink' : 'hover:bg-canvas bg-transparent text-ink',
+                'size-11 border [@media(hover:hover)]:size-8',
+                active
+                  ? 'border-cobalt bg-cobalt/10 text-cobalt'
+                  : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
               )
             : cn(
                 'size-11 border',
                 active
-                  ? 'border-ink bg-butter text-ink shadow-tag'
+                  ? 'border-cobalt bg-cobalt/10 text-cobalt'
                   : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
               ),
         )}
@@ -697,7 +699,7 @@ function SavedSearchAlertControlInner({
         </button>
         <span
           role="alert"
-          className="text-danger bg-peachblock/55 border-danger/35 inline-flex max-w-[18rem] rounded-xl border px-2.5 py-1 text-[11px] leading-snug font-bold"
+          className="text-danger bg-surface border-danger/35 inline-flex max-w-[18rem] rounded-xl border px-2.5 py-1 text-[11px] leading-snug font-bold"
         >
           {failure}
         </span>
@@ -765,7 +767,7 @@ function SavedSearchAlertControlInner({
         className={cn(
           buttonSizeClass,
           active
-            ? 'border-ink bg-butter text-ink shadow-tag'
+            ? 'border-cobalt bg-cobalt/10 text-cobalt'
             : 'border-line bg-surface text-ink hover:border-ink hover:bg-canvas',
         )}
       >
@@ -781,7 +783,7 @@ function SavedSearchAlertControlInner({
       {error && (
         <span
           role="alert"
-          className="text-danger bg-peachblock/55 border-danger/35 inline-flex max-w-[18rem] rounded-xl border px-2.5 py-1 text-[11px] leading-snug font-bold"
+          className="text-danger bg-surface border-danger/35 inline-flex max-w-[18rem] rounded-xl border px-2.5 py-1 text-[11px] leading-snug font-bold"
         >
           {error}
         </span>

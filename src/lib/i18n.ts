@@ -45,8 +45,7 @@ const mk = {
   'search.reset': 'Исчисти',
   'search.sort': 'Подреди',
   'search.promoted': 'Промотивни',
-  'search.promotedNote':
-    'Промотивните ознаки доаѓаат од податоците на Reklama5 и се одвоени од органските резултати. reklama55 не продава промоција.',
+  'search.promotedNote': 'Означени од Reklama5. reklama55 не продава промоција.',
   'search.organic': 'Органски резултати',
   'search.empty.title': 'Нема резултати за оваа комбинација.',
   'search.empty.body':
@@ -182,8 +181,7 @@ const en: Record<MessageKey, string> = {
   'search.reset': 'Clear',
   'search.sort': 'Sort',
   'search.promoted': 'Promoted',
-  'search.promotedNote':
-    'Promoted labels come from Reklama5 listing data and are kept separate from organic results. reklama55 does not sell promotion.',
+  'search.promotedNote': 'Labeled by Reklama5. reklama55 does not sell promotion.',
   'search.organic': 'Organic results',
   'search.empty.title': 'No results for this combination.',
   'search.empty.body':

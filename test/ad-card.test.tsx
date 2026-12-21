@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event'
 
 import { AdCard } from '#/components/AdCard'
 import type { AdImageSet, AdSummary, RowEnrichment } from '#/lib/domain'
+import { ensureLocalStoreHydrated, resetLocalStoreForTests } from '#/lib/local-store'
 
 const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
 
@@ -185,6 +186,7 @@ describe('AdCard', () => {
   })
 
   test('keeps card actions grouped and the spec line on a single slot', async () => {
+    const user = userEvent.setup()
     await renderAdCard(
       makeAd({
         specs: ['2020', '200,000 km', 'Бензин', 'Автоматски', 'Црна'],
@@ -192,9 +194,55 @@ describe('AdCard', () => {
     )
 
     expect(screen.getByRole('button', { name: 'Зачувај оглас: BMW 320d' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Додај во споредба: BMW 320d' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Повеќе дејства: BMW 320d' }))
     expect(screen.getByRole('button', { name: 'Додај во споредба: BMW 320d' })).toBeTruthy()
     expect(document.querySelector('[data-spec-line][data-single-line="true"]')).not.toBeNull()
     expect(screen.getByRole('button', { name: '+3' })).toBeTruthy()
+  })
+
+  test('opens the card overflow with a reliable Escape close and focus restore', async () => {
+    const user = userEvent.setup()
+    await renderAdCard(makeAd())
+    const more = screen.getByRole('button', { name: 'Повеќе дејства: BMW 320d' })
+
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Додај во споредба: BMW 320d' })).toBeNull()
+
+    await user.click(more)
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[data-listing-actions-open]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Додај во споредба: BMW 320d' })).toBeTruthy()
+
+    await user.keyboard('{Escape}')
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Додај во споредба: BMW 320d' })).toBeNull()
+    expect(document.activeElement).toBe(more)
+  })
+
+  test('toggles compare inside the open card overflow without closing it', async () => {
+    const user = userEvent.setup()
+    await resetLocalStoreForTests()
+    await ensureLocalStoreHydrated()
+    await renderAdCard(makeAd())
+    const more = screen.getByRole('button', { name: 'Повеќе дејства: BMW 320d' })
+    await user.click(more)
+
+    const compare = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Додај во споредба: BMW 320d',
+    })
+    await waitFor(() => {
+      expect(compare.disabled).toBe(false)
+    })
+    await user.click(compare)
+    expect(compare.getAttribute('aria-pressed')).toBe('true')
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[data-listing-actions-open]')).not.toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Отстрани од споредба: BMW 320d' }))
+    expect(compare.getAttribute('aria-pressed')).toBe('false')
   })
 
   test('shows a category illustration fallback when a card has no photo', async () => {

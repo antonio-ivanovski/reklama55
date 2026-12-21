@@ -65,17 +65,14 @@ Macedonian is the default UI language; English is secondary.
 Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; `/` redirects to
 `/mk`.
 
-- Home: bold display headline, search strip with category + city segments and logo-aware typeahead
-  suggestions (categories, brands, cities), illustrated category directory with direct subcategory
-  links (4-column desktop grid, all 15 curated categories) plus an expander for the
-  remaining top-level categories, client-only recent searches / recently viewed section,
-  promoted/featured strip (labeled), recently added listings, and live ad count.
+- Home: universal keyword search with suggestions, category-specific fields and location,
+  compact illustrated category shortcuts with an expandable directory, local recent activity,
+  clearly labeled promoted listings and recently added listings.
 - Search: URL-driven state (`q`, `cat`, `city`, `priceFrom`, `priceTo`, dynamic `f*` property
   filters, `sort`, `view`); criteria-bound cursor stream with a Load more button (up to 45 visible
   items per web batch, no numbered pagination; legacy `?page=` links are ignored/canonicalized);
-  **rows view is the default** with optional grid toggle; single filter rail card on desktop, full-height filter sheet on mobile; **BrowseRail** is
-  a category-only rail (top-level tiles, or sibling/child tiles with a leading “Сите/All” parent
-  tile) and never duplicates property facets. All property facets live in `FilterForm`: compact
+  **rows view is the default** with optional grid toggle; single filter rail card on desktop, full-height filter sheet on mobile.
+  All property facets live in `FilterForm`: compact
   category picker (branching tree from the active branch with breadcrumb, rich tile visuals and
   search jump), identity control (brand + dependent model composed into one smart brand+model
   combobox, or standalone brand), keyword, location, unified price range, remaining primary
@@ -99,14 +96,9 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   popover — identity text already repeated in the title is omitted; ad detail, the passport and
   compare use flat hairline spec cells with the same inline value visuals, no boxed tiles, tinted
   icon slots, uppercase micro-labels or value frame pills (compare keeps its shared/different/missing
-  highlights and cues). Price block uses the straight `rail` tag variant on rows (dashed
-  negotiable/„По договор“ edge, previous price + computed `−N%` badge grouped with price) and the
-  rotated photo tag on grid cards; quiet status cues keep company/new/urgent; price-per-m² for
-  property listings when area is known (including enriched card specs); description excerpt is a
-  clean 2-line clamp with decorative emoji/symbols stripped; missing photos use `ListingFallback`
-  (category illustration on a soft tone + „Нема слика“/“No photo”). First 6 rows/cards enriched
-  during SSR on search, remaining visible cards enriched lazily via a shared visibility-driven
-  provider.
+  highlights and cues). Plain bold prices sit outside the photo with related discounts; quiet status cues keep company/new/urgent; price-per-m² for
+  property listings when area is known (including enriched card specs); missing photos use `ListingFallback`
+  (category illustration on a soft tone + „Нема слика“/“No photo”). SSR renders summaries; a shared visibility-driven provider enriches listings lazily.
 - Category and brand hubs: landing pages built from the taxonomy (`/{locale}/c/{categorySlug}` for
   the curated categories) and curated brand seeds (`/{locale}/b/{brandSlug}`) with brand logo, model
   chips for cars, listing grid, JSON-LD and sitemap entries.
@@ -137,7 +129,7 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   popover (also inside the mobile menu; locally persisted at pegged 61.5 MKD/EUR, converted values
   prefixed `≈`); recently viewed ads (last 12) and recent searches (last 10) stored locally with
   clear actions.
-- AI assistant at `/{locale}/agent`: streaming chat with structured server read tools (search, listing detail, filters, categories/cities, price context, similar ads) and client UI actions (apply search, open listing, save for confirmed guests, compare). Contextual "Ask assistant" entry points on search and listing pages; multiple local conversations persist through the local store with migration from the earlier single-chat draft. The WebMCP playground lives at `/{locale}/agent/playground`.
+- AI assistant at `/{locale}/agent`: streaming chat with structured server read tools (search, listing detail, filters, categories/cities, price context, similar ads) and client UI actions (apply search, open listing, save for confirmed guests, compare). Assistant access through navigation and contextual actions; multiple local conversations persist through the local store with migration from the earlier single-chat draft. The WebMCP playground lives at `/{locale}/agent/playground`.
 
 Design direction lives in `docs/design.md`. Public positioning copy appears in the footer,
 the public `/{locale}/notice` page, API metadata/disclaimer, discovery files and the
@@ -206,8 +198,7 @@ src/server        server-only code (API client/normalizers, services, API, auth,
   core filters + child drill-down hint.
 - **Category cascade:** 4-level taxonomy (observed 26/356/863/195 = 1,440 live nodes in the
   2026-12-16 snapshot). Branching tree category picker starting at the active branch (breadcrumb
-  up, rich category tiles, drill-down rows with leading „Сите/All“ selection, flat search jump) +
-  `BrowseRail` category-only row of sibling/child category tiles with custom illustrations;
+  up, rich category tiles, drill-down rows with leading „Сите/All“ selection, flat search jump);
   property facets live in the sidebar filter card. Searchable comboboxes/pickers place the search
   input first before the list. Selecting/changing category applies immediately, clears all
   property filters and loads the new schema. Parent categories with empty schemas rely on child
@@ -215,12 +206,12 @@ src/server        server-only code (API client/normalizers, services, API, auth,
 - Promoted ads flagged by the API are shown under a quiet labeled promoted header; organic results
   keep source order; price ascending (`SortByPrice=1`) is supported.
 - **Rows default:** listing rows/cards with gallery, `SpecLine` inline value-aware metadata,
-  identity visual, 2-line description excerpt, price/actions rail; optional grid toggle persisted
+  identity visual, plain price and compact actions; optional grid toggle persisted
   in URL/localStorage. Rows render low-res images immediately and lazily upgrade visible primaries
   to full-res; other slides/lightbox load big images on demand. Descriptions/full specs come from
-  `GetAdById`: first rows enriched during SSR, remaining visible cards lazily via
+  `GetAdById` for visible cards via
   `RowEnrichmentProvider` batches with bounded concurrency, cached detail and partial-failure
-  tolerance. Decorative emoji/dingbats are stripped from excerpts.
+  tolerance.
 - Price context uses a structured comparable engine (no brand/category fallback): mapped car,
   property, electronics or conservative generic cohorts from detail specs + category filter
   schema, sampled through price-sorted pages and cached; robust log-price outlier trimming, typical
@@ -376,7 +367,7 @@ Follows `.agents/skills/build-webmcp-tools` and the December 2026 spec:
   rate limits/request IDs/structured error logs.
 - **Visual exploration:** custom category illustrations covering the observed taxonomy, 99 subject
   glyphs, 9 car body silhouettes, 83 monochrome Simple Icons brand marks, illustrated home
-  directory, category-only BrowseRail + live sidebar filter card, `SpecLine` inline value
+  directory, live sidebar filter card, `SpecLine` inline value
   visuals, `ListingFallback` no-photo state, listing facts/cues, price context, category and brand
   hubs, search suggestions + zero-result recovery, recently viewed/searches, grouped language +
   €/MKD preferences.

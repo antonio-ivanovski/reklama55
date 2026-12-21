@@ -326,7 +326,7 @@ export function AdDraftStart({
 
   const mk = locale === 'mk'
   const progress = generating && (
-    <output className="bg-skyblock/40 text-cobalt flex flex-col gap-1 rounded-xl px-4 py-3 text-sm font-bold">
+    <output className="bg-surface text-cobalt flex flex-col gap-1 rounded-xl px-4 py-3 text-sm font-bold">
       {stage !== 'identify' && (
         <span className="text-muted text-xs">
           {mk ? 'Категоријата е избрана' : 'Category identified'}
@@ -411,19 +411,19 @@ export function AdDraftStart({
   return (
     <section
       aria-labelledby="ad-draft-heading"
-      className="border-ink/10 bg-surface shadow-card rounded-[24px] border p-5 sm:p-6"
+      className="border-line bg-surface shadow-card rounded-card border p-5 sm:p-6"
     >
       <div className="flex items-start gap-3">
         <span
           aria-hidden="true"
-          className="border-ink bg-butter shadow-tag grid size-11 shrink-0 -rotate-1 place-items-center rounded-2xl border-2"
+          className="border-line bg-canvas text-ink grid size-11 shrink-0 place-items-center rounded-xl border"
         >
           <Sparkles className="size-5" />
         </span>
         <div className="min-w-0">
           <h2
             id="ad-draft-heading"
-            className="font-display mt-1 text-lg font-extrabold tracking-[-0.02em] sm:text-xl"
+            className="mt-1 text-lg font-extrabold tracking-[-0.02em] sm:text-xl"
           >
             {copy.heading}
           </h2>
@@ -461,7 +461,7 @@ export function AdDraftStart({
           />
         </FormField>
 
-        <div className="border-line bg-canvas/50 rounded-2xl border p-3.5 sm:p-4">
+        <div className="border-line bg-canvas rounded-xl border p-3.5 sm:p-4">
           <label
             htmlFor="ad-draft-use-photos"
             className={cn(
@@ -486,9 +486,7 @@ export function AdDraftStart({
 
           {images.length > 0 && (
             <div className="mt-3.5 flex items-center justify-between gap-2">
-              <h3 className="text-ink text-xs font-extrabold tracking-[0.08em] uppercase">
-                {copy.photosHeading}
-              </h3>
+              <h3 className="text-ink text-xs font-extrabold">{copy.photosHeading}</h3>
               <span
                 aria-live="polite"
                 className="border-line bg-surface text-muted rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums"
@@ -514,14 +512,14 @@ export function AdDraftStart({
                   return (
                     <li
                       key={image.name}
-                      className="border-line bg-canvas relative overflow-hidden rounded-xl border-2 border-dashed opacity-75"
+                      className="border-line bg-canvas relative overflow-hidden rounded-xl border border-dashed opacity-75"
                     >
                       <AdThumbnail
                         image={imageSetFromUrl(image.previewUrl)}
                         className="aspect-[4/3] w-full"
                         sizes="140px"
                       />
-                      <span className="bg-surface/95 text-muted absolute inset-x-1 bottom-1 rounded-md px-1.5 py-0.5 text-center text-[10px] leading-tight font-bold">
+                      <span className="bg-surface text-muted absolute inset-x-1 bottom-1 rounded-md px-1.5 py-0.5 text-center text-[10px] leading-tight font-bold">
                         {copy.noLocalCopy}
                       </span>
                     </li>
@@ -532,10 +530,10 @@ export function AdDraftStart({
                   <li key={image.name}>
                     <label
                       className={cn(
-                        'relative block overflow-hidden rounded-xl border-2 transition-colors',
-                        checked ? 'border-ink bg-butter/40' : 'border-line bg-canvas',
+                        'relative block overflow-hidden rounded-xl border transition-colors',
+                        checked ? 'border-cobalt bg-cobalt/5' : 'border-line bg-canvas',
                         photosEnabled && !controlsLocked
-                          ? 'cursor-pointer hover:border-ink/60'
+                          ? 'cursor-pointer hover:border-line'
                           : 'cursor-not-allowed',
                       )}
                       title={photosEnabled && !checked && atLimit ? copy.maxPhotosHint : undefined}
@@ -545,7 +543,7 @@ export function AdDraftStart({
                         className="aspect-[4/3] w-full"
                         sizes="140px"
                       />
-                      <span className="border-ink bg-surface shadow-tag-sm absolute top-1.5 left-1.5 z-10 grid size-6 place-items-center rounded-md border-2">
+                      <span className="border-line bg-surface absolute top-1.5 left-1.5 z-10 grid size-6 place-items-center rounded-md border">
                         <input
                           type="checkbox"
                           checked={checked}

@@ -41,7 +41,8 @@ export function useModalBehavior(open: boolean, onClose: () => void) {
     else container?.focus()
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      // Nested pickers consume Escape before the enclosing dialog.
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
         event.stopPropagation()
         onCloseRef.current()

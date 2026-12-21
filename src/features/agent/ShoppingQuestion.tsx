@@ -89,7 +89,7 @@ export function ShoppingQuestion({
   return (
     <fieldset
       disabled={disabled}
-      className="border-ink/10 bg-surface min-w-0 space-y-2.5 rounded-2xl border p-3.5 sm:p-4"
+      className="border-line bg-surface min-w-0 space-y-2.5 rounded-xl border p-3.5 sm:p-4"
     >
       {total > 1 && (
         <div className="flex items-center gap-2" aria-hidden="true">
@@ -126,7 +126,7 @@ export function ShoppingQuestion({
         )}
         <div className="min-w-0 flex-1">
           {total > 1 && (
-            <p className="text-muted text-[11px] font-bold tracking-[0.06em] uppercase">
+            <p className="text-muted text-[11px] font-bold">
               {step + 1}/{total}
             </p>
           )}
@@ -155,8 +155,8 @@ export function ShoppingQuestion({
               className={cn(
                 'inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl border px-3 text-left text-sm font-semibold wrap-anywhere transition-colors',
                 checked
-                  ? 'border-ink bg-butter shadow-tag-sm'
-                  : 'border-line bg-surface hover:border-ink hover:bg-butter/40',
+                  ? 'border-cobalt bg-cobalt/5 text-cobalt'
+                  : 'border-line bg-surface hover:border-ink hover:bg-canvas',
               )}
               onClick={() => {
                 if (!multiple) record([option])
@@ -169,7 +169,7 @@ export function ShoppingQuestion({
               {multiple && (
                 <span
                   aria-hidden="true"
-                  className="border-ink grid size-4 shrink-0 place-items-center rounded border"
+                  className="border-line grid size-4 shrink-0 place-items-center rounded border"
                 >
                   {checked && <Check className="size-3" />}
                 </span>
@@ -184,7 +184,7 @@ export function ShoppingQuestion({
           <button
             type="button"
             disabled={!selected.length}
-            className="bg-ink text-surface min-h-10 rounded-xl px-3 text-sm font-bold disabled:opacity-50"
+            className="bg-cobalt text-surface min-h-10 rounded-xl px-3 text-sm font-bold disabled:opacity-50"
             onClick={() => record(selected)}
           >
             {last ? (mk ? 'Продолжи' : 'Continue') : mk ? 'Следно' : 'Next'}
