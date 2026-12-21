@@ -15,8 +15,8 @@ const ANCHOR_GAP = 8
 
 /**
  * Fixed-position popover rendered in a portal so scrollable filter containers
- * cannot clip dropdowns. Inside the mobile filter dialog it portals into the
- * dialog itself so the modal focus trap keeps seeing its contents.
+ * cannot clip dropdowns. Inside the full-screen dialog keep the fixed
+ * panel beside its trigger so the focus trap follows the visual tab order.
  */
 export function AnchoredPopover({
   anchorRef,
@@ -26,16 +26,16 @@ export function AnchoredPopover({
 }: AnchoredPopoverProps) {
   const ownRef = useRef<HTMLDivElement | null>(null)
   const resolvedRef = panelRef ?? ownRef
-  const [target, setTarget] = useState<HTMLElement | null>(null)
+  const [placement, setPlacement] = useState<'inline' | 'portal' | null>(null)
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current
     if (!anchor) return
-    setTarget(anchor.closest<HTMLElement>('[role="dialog"]') ?? document.body)
+    setPlacement(anchor.closest('[role="dialog"]') ? 'inline' : 'portal')
   }, [anchorRef])
 
   useLayoutEffect(() => {
-    if (!target) return undefined
+    if (!placement) return undefined
     const anchor = anchorRef.current
     const panel = resolvedRef.current
     if (!anchor || !panel) return undefined
@@ -75,17 +75,17 @@ export function AnchoredPopover({
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
     }
-  }, [anchorRef, resolvedRef, target])
+  }, [anchorRef, resolvedRef, placement])
 
-  if (!target) return null
-  return createPortal(
+  if (!placement) return null
+  const content = (
     <div
       ref={resolvedRef}
       style={{ position: 'fixed', top: 0, left: 0, visibility: 'hidden', zIndex: 70 }}
       className={cn('flex flex-col overflow-y-auto overscroll-contain', className)}
     >
       {children}
-    </div>,
-    target,
+    </div>
   )
+  return placement === 'inline' ? content : createPortal(content, document.body)
 }

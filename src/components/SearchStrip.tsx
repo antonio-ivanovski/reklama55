@@ -138,7 +138,7 @@ export function SearchStrip({
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
-  const rootRef = useRef<HTMLDivElement | null>(null)
+  const queryRef = useRef<HTMLDivElement | null>(null)
   const listId = 'search-strip-suggestions'
 
   const schemaQuery = useQuery({
@@ -191,7 +191,7 @@ export function SearchStrip({
   useEffect(() => {
     if (!open) return undefined
     function handlePointer(event: MouseEvent) {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+      if (event.target instanceof Node && !queryRef.current?.contains(event.target)) {
         setOpen(false)
         setActiveIndex(-1)
       }
@@ -282,18 +282,11 @@ export function SearchStrip({
   const idPrefix = schema ? `home-search-${schema.categoryId}` : 'home-search'
 
   return (
-    <div
-      ref={rootRef}
-      className="relative"
-      onBlur={(event) => {
-        const next = event.relatedTarget
-        if (next instanceof Node && rootRef.current?.contains(next)) return
-        closeSuggestions()
-      }}
-    >
+    <div className="relative">
       <form
         action={`/${locale}/search`}
         method="get"
+        noValidate
         onSubmit={handleSubmit}
         aria-label={t(locale, 'home.searchLabel')}
         className="border-line bg-surface rounded-card border p-1.5 sm:p-2.5"
@@ -304,7 +297,15 @@ export function SearchStrip({
         ))}
 
         <div className="flex flex-col gap-1.5 sm:gap-2 lg:flex-row lg:items-center">
-          <div className="relative min-w-0 flex-1 px-1.5">
+          <div
+            ref={queryRef}
+            className="relative min-w-0 flex-1 px-1.5"
+            onBlur={(event) => {
+              const next = event.relatedTarget
+              if (next instanceof Node && queryRef.current?.contains(next)) return
+              closeSuggestions()
+            }}
+          >
             <div className="flex min-h-11 items-center gap-2">
               <Search aria-hidden="true" className="text-muted size-[18px] shrink-0" />
               <label htmlFor="strip-query" className="sr-only">
@@ -422,10 +423,7 @@ export function SearchStrip({
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2 lg:flex lg:items-center">
-            <div
-              className="col-span-2 min-w-0 sm:col-span-1 lg:w-[220px]"
-              onFocusCapture={closeSuggestions}
-            >
+            <div className="col-span-2 min-w-0 sm:col-span-1 lg:w-[220px]">
               <CategoryPicker
                 locale={locale}
                 taxonomy={taxonomy}
@@ -436,7 +434,7 @@ export function SearchStrip({
               />
             </div>
 
-            <div className="relative min-w-0 lg:w-[230px]" onFocusCapture={closeSuggestions}>
+            <div className="relative min-w-0 lg:w-[230px]">
               <MapPin
                 aria-hidden="true"
                 className="text-muted pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
@@ -469,7 +467,6 @@ export function SearchStrip({
 
             <button
               type="submit"
-              onFocus={closeSuggestions}
               className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold whitespace-nowrap transition-colors sm:px-6"
             >
               <Search aria-hidden="true" className="size-4 shrink-0" />

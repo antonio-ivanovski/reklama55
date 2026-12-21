@@ -219,7 +219,12 @@ describe('SearchStrip tailored category search', () => {
     expect(loads).toEqual([240])
     expect(screen.queryByText('Боја')).toBeNull()
     await user.click(bmw)
-    await user.type(screen.getByRole('spinbutton', { name: 'Цена од' }), '7500')
+    await user.click(input)
+    expect(input.getAttribute('aria-expanded')).toBe('true')
+    const from = screen.getByRole('spinbutton', { name: 'Цена од' })
+    expect(from.closest('form')?.noValidate).toBe(true)
+    await user.type(from, '7500.5')
+    expect(input.getAttribute('aria-expanded')).toBe('false')
     await user.type(screen.getByRole('spinbutton', { name: 'Цена до' }), '2500')
 
     const location = screen.getByRole('combobox', { name: 'Локација' })
@@ -233,7 +238,7 @@ describe('SearchStrip tailored category search', () => {
       q: 'bmw',
       cat: 240,
       priceFrom: 2500,
-      priceTo: 7500,
+      priceTo: 7501,
       city: 1,
       f31: '84',
     })
