@@ -470,6 +470,38 @@ describe('structured data builders', () => {
     expect(noPhoto.offers).toBeUndefined()
   })
 
+  test('adJsonLd only emits Product nodes with offers', () => {
+    const variants: Array<[AdDetail, number | undefined]> = [
+      [makeAd(), 1],
+      [makeAd({ categoryId: 559 }), 558],
+      [makeAd({ images: [], imageUrl: null }), 1],
+      [
+        makeAd({
+          price: { kind: 'negotiable', amount: null, currency: 'EUR', previousAmount: null },
+        }),
+        1,
+      ],
+      [
+        makeAd({
+          price: { kind: 'fixed', amount: 0, currency: 'EUR', previousAmount: null },
+        }),
+        1,
+      ],
+      [
+        makeAd({
+          price: { kind: 'fixed', amount: 100, currency: 'UNKNOWN', previousAmount: null },
+        }),
+        1,
+      ],
+      [makeAd({ adType: 'buy' }), 1],
+    ]
+    for (const [ad, rootId] of variants) {
+      const node = adJsonLd('en', ad, rootId)
+      const types = Array.isArray(node['@type']) ? node['@type'] : [node['@type']]
+      expect(types.includes('Product')).toBe(Boolean(node.offers))
+    }
+  })
+
   test('adBreadcrumbJsonLd links home, listings, category and ad', () => {
     const ld = adBreadcrumbJsonLd('en', makeAd())
     expect(ld.itemListElement).toEqual([
