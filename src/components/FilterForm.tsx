@@ -395,7 +395,7 @@ export function FilterForm({
       action={`/${locale}/search`}
       method="get"
       onSubmit={handleSubmit}
-      className={cn('flex min-w-0 flex-col gap-4', !isDesktop && 'min-h-full')}
+      className={cn('flex w-full min-w-0 flex-col gap-4', !isDesktop && 'min-h-full')}
       noValidate
     >
       {state.sort === 'price_asc' && <input type="hidden" name="sort" value="price_asc" />}
