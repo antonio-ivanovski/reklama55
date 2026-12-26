@@ -247,7 +247,7 @@ adds `X-Request-Id`. Hono also sets `X-Content-Type-Options: nosniff` on API res
 
 | Header | Production value | Local dev difference |
 | --- | --- | --- |
-| `Content-Security-Policy` (HTML) | `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://reklama5.mk; img-src 'self' data: https://reklama5.mk https://*.reklama5.mk https://r5.mk https://*.r5.mk; font-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' https://reklama5.mk https://*.reklama5.mk; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; upgrade-insecure-requests` | Same, except `script-src 'self' 'unsafe-inline' 'unsafe-eval'`, `connect-src 'self' ws: wss:`, and no `upgrade-insecure-requests` |
+| `Content-Security-Policy` (HTML) | `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://reklama5.mk; img-src 'self' data: https://reklama5.mk https://*.reklama5.mk https://r5.mk https://*.r5.mk; font-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' https://reklama5.mk https://*.reklama5.mk; script-src 'self' 'unsafe-inline' https://umami.antonio.mk; style-src 'self' 'unsafe-inline'; connect-src 'self' https://umami.antonio.mk; upgrade-insecure-requests` | Same, except `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://umami.antonio.mk`, `connect-src 'self' ws: wss: https://umami.antonio.mk`, and no `upgrade-insecure-requests` |
 | `Content-Security-Policy` (non-HTML: JSON, text, XML) | `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'` | Same |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | Omitted |
 | `X-Frame-Options` | `DENY` | Same |
@@ -263,6 +263,9 @@ adds `X-Request-Id`. Hono also sets `X-Content-Type-Options: nosniff` on API res
 - `script-src` and `style-src` still allow `'unsafe-inline'` for TanStack Start hydration, JSON-LD
   and React inline styles. This is a known limitation; moving to per-request nonces or hashes is
   future hardening.
+- Production pages load the self-hosted Umami analytics script from `https://umami.antonio.mk`
+  (`src/lib/analytics.ts`; the website id is public) and send pageview data to the same origin via
+  `connect-src`. The script is omitted in development builds.
 - Local dev allows `'unsafe-eval'` and WebSocket connections for Vite HMR; production does not.
 - Images load only from the app origin, data URLs, and allowlisted Reklama5/R5 hosts. Listings
   reference Reklama5-hosted images, which the app loads cross-origin under this policy and does

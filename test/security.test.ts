@@ -236,6 +236,8 @@ describe('security response headers', () => {
     expect(csp).toContain('https://reklama5.mk https://*.reklama5.mk')
     expect(csp).toContain('https://r5.mk https://*.r5.mk')
     expect(csp).toContain("connect-src 'self'")
+    expect(csp).toContain("script-src 'self' 'unsafe-inline' https://umami.antonio.mk")
+    expect(csp).toContain("connect-src 'self' https://umami.antonio.mk")
     expect(csp).not.toContain('ws:')
     expect(csp).toContain("worker-src 'self'")
     expect(csp).toContain("manifest-src 'self'")
@@ -249,8 +251,10 @@ describe('security response headers', () => {
       requestUrl: DEV_URL,
     })
     const csp = headers['Content-Security-Policy'] ?? ''
-    expect(csp).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'")
-    expect(csp).toContain("connect-src 'self' ws: wss:")
+    expect(csp).toContain(
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://umami.antonio.mk",
+    )
+    expect(csp).toContain("connect-src 'self' ws: wss: https://umami.antonio.mk")
     expect(csp).not.toContain('upgrade-insecure-requests')
     expect(headers['Strict-Transport-Security']).toBeUndefined()
     expect(headers['X-Content-Type-Options']).toBe('nosniff')

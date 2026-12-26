@@ -14,6 +14,7 @@ import type { ReactNode } from 'react'
 
 import { LocalStoreNotice } from '#/components/LocalStoreNotice'
 import { PwaControls } from '#/components/PwaControls'
+import { UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from '#/lib/analytics'
 import type { Locale } from '#/lib/domain'
 import { buildFallbackPageHead } from '#/lib/page-head'
 
@@ -62,6 +63,15 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png', sizes: '180x180' },
         ...fallback.links,
       ],
+      scripts: import.meta.env.PROD
+        ? [
+            {
+              src: UMAMI_SCRIPT_URL,
+              defer: true,
+              'data-website-id': UMAMI_WEBSITE_ID,
+            },
+          ]
+        : [],
     }
   },
   shellComponent: RootDocument,

@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 
+import { UMAMI_ORIGIN } from '#/lib/analytics'
+
 export const RATE_LIMIT_WINDOW_SECONDS = 60
 const MAX_CLIENT_KEY_LENGTH = 64
 /** Internal request header carrying the Worker-generated request id downstream. */
@@ -307,9 +309,9 @@ export function buildSecurityHeaders(options: SecurityHeaderOptions): Record<str
   } else {
     const directives: string[] = [...FULL_CSP_DIRECTIVES]
     directives.push(
-      `script-src 'self' 'unsafe-inline'${relax ? " 'unsafe-eval'" : ''}`,
+      `script-src 'self' 'unsafe-inline'${relax ? " 'unsafe-eval'" : ''} ${UMAMI_ORIGIN}`,
       "style-src 'self' 'unsafe-inline'",
-      `connect-src 'self'${relax ? ' ws: wss:' : ''}`,
+      `connect-src 'self'${relax ? ' ws: wss:' : ''} ${UMAMI_ORIGIN}`,
     )
     if (secureProd) directives.push('upgrade-insecure-requests')
     headers['Content-Security-Policy'] = directives.join('; ')
