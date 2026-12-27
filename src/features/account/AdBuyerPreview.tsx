@@ -5,6 +5,7 @@ import { AdPriceTag } from '#/components/AdStamps'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { GalleryCarousel } from '#/components/gallery/GalleryCarousel'
 import { ListingFallback } from '#/components/ListingFallback'
+import { RichDescription } from '#/components/RichDescription'
 import { SpecGrid, SpecTiles } from '#/components/SpecPills'
 import {
   adFormControlLabel,
@@ -288,14 +289,13 @@ export function AdBuyerPreview({
             </p>
           )}
           <div className="border-line border-t pt-2.5">
-            <p
+            <RichDescription
+              text={description || copy.descriptionEmpty}
               className={cn(
                 'text-xs leading-relaxed break-words whitespace-pre-line',
                 description ? 'text-ink/80 line-clamp-3' : 'text-muted font-semibold',
               )}
-            >
-              {description || copy.descriptionEmpty}
-            </p>
+            />
           </div>
           {specTokens.length > 0 && (
             <div className="border-line border-t pt-2.5">
@@ -407,9 +407,10 @@ export function AdBuyerPreview({
               {t(locale, 'ad.description')}
             </h3>
             {description ? (
-              <p className="text-ink/85 mt-3 text-sm leading-relaxed break-words whitespace-pre-line sm:text-[15px] sm:leading-[1.75]">
-                {description}
-              </p>
+              <RichDescription
+                text={description}
+                className="text-ink/85 mt-3 text-sm leading-relaxed break-words whitespace-pre-line sm:text-[15px] sm:leading-[1.75]"
+              />
             ) : (
               <p className="text-muted mt-2 text-sm font-semibold">{copy.descriptionEmpty}</p>
             )}

@@ -22,6 +22,7 @@ import { AdGallery } from '#/components/AdGallery'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { CompareTray } from '#/components/CompareTray'
 import { PriceContextCard } from '#/components/PriceContextCard'
+import { RichDescription } from '#/components/RichDescription'
 import { SellerContactCard } from '#/components/SellerContactCard'
 import { SpecGrid } from '#/components/SpecPills'
 import { AdPriceAlertControl } from '#/features/account/AlertControls'
@@ -349,9 +350,10 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
                         <FileText aria-hidden="true" className="text-cobalt size-5 shrink-0" />
                         {t(locale, 'ad.description')}
                       </h2>
-                      <p className="text-ink/85 mt-3 text-[15px] leading-[1.7] wrap-anywhere whitespace-pre-line">
-                        {ad.description}
-                      </p>
+                      <RichDescription
+                        text={ad.description}
+                        className="text-ink/85 mt-3 text-[15px] leading-[1.7] wrap-anywhere whitespace-pre-line"
+                      />
                     </div>
                   )}
                 </section>

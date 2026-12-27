@@ -66,7 +66,7 @@ Use the ink lowercase lettering and cobalt numerals as a single wordmark, or pri
 ## Listing details
 
 - The header holds the posting date, location and available map link. The gallery owns the photo count.
-- Below the gallery, one card presents characteristics before the description. Only show a divider when both sections exist. Seller contact includes a distinct reporting footer; price analysis stays independent. The seller card stays self-contained (identity, details, contact intents, Premium seller ads list) so other seller listings are not repeated in a second page section.
+- Below the gallery, one card presents characteristics before the description. Only show a divider when both sections exist. Description text keeps its plain line breaks and highlights detected http(s) links (cobalt underlined, opening safely in a new tab) and phone numbers (cobalt tinted `tel:` anchors) without rendering third-party HTML; seller contact includes a distinct reporting footer; price analysis stays independent. The seller card stays self-contained (identity, details, contact intents, Premium seller ads list) so other seller listings are not repeated in a second page section.
 - Order full specs by what buyers check first in each category: make, model, year and mileage for cars; type, area and rooms for apartments. Use the same order in the `+N` dialog and same-category comparisons, including identity fields omitted from compact previews. Keep unranked fields in source order at the end.
 
 ## Mobile vs desktop
