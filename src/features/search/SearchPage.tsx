@@ -293,6 +293,13 @@ export function SearchPage({
 
   function changeView(next: 'rows' | 'grid') {
     writeStoredView(next)
+    if (staticPage) {
+      void navigate({
+        to: '.',
+        search: (previous) => ({ ...previous, view: next === 'grid' ? 'grid' : undefined }),
+      })
+      return
+    }
     void navigate({
       to: '/$locale/search',
       params: { locale },

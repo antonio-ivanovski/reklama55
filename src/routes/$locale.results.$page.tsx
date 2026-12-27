@@ -23,7 +23,7 @@ import { getDiscoveryResultsPageData } from '#/server/public.functions'
 
 export const Route = createFileRoute('/$locale/results/$page')({
   validateSearch: (search: Record<string, unknown>): SearchUrlState => parseSearchUrl(search),
-  loaderDeps: ({ search }) => parseSearchUrl(search),
+  loaderDeps: ({ search }) => parseSearchUrl({ ...search, view: undefined }),
   loader: async ({ deps, params }) => {
     const page = parseDiscoveryResultsPage(params.page)
     if (page === null) throw notFound()
@@ -73,6 +73,7 @@ function DiscoveryResultsRoute() {
   const raw = Route.useParams().locale
   const locale: Locale = isLocale(raw) ? raw : 'mk'
   const data = Route.useLoaderData()
+  const { view } = Route.useSearch()
   const pageLabel = locale === 'mk' ? `Страница ${data.page}` : `Page ${data.page}`
   const categoryPath = categoryBreadcrumb(data.taxonomy.categories, data.state.cat ?? null)
   const currentUrl = discoveryResultsPath(locale, data.page, data.state)
@@ -95,6 +96,7 @@ function DiscoveryResultsRoute() {
         taxonomy={data.taxonomy}
         filterSchema={data.filterSchema}
         staticPage
+        urlView={view === 'grid' ? 'grid' : undefined}
         discoveryPagination={
           <DiscoveryResultsPagination
             locale={locale}
