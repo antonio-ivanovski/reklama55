@@ -12,6 +12,8 @@ export const INDEXNOW_DEDUPE_MS = 24 * 60 * 60 * 1000
 export const INDEXNOW_DEDUPE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 export const INDEXNOW_TIMEOUT_MS = 5_000
 export const INDEXNOW_MAX_URLS = 20
+export const INDEXNOW_PENDING_MAX = 200
+export const INDEXNOW_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 const AD_PATH_PATTERN = /^\/(?:mk|en)\/ad\/[1-9]\d{0,9}$/
 const RESERVED_HOST_SUFFIXES = ['.example', '.example.com', '.localhost', '.invalid', '.test']
@@ -155,6 +157,176 @@ function d1Changes(result: D1Result): number {
   return 0
 }
 
+/**
+ * Re-validates a stored pending URL against the configured canonical origin
+ * and public path allowlist. Returns the canonical URL or null.
+ */
+function allowedPendingUrl(config: IndexNowConfig, rawUrl: unknown): string | null {
+  if (typeof rawUrl !== 'string' || rawUrl.length === 0 || rawUrl.length > 1024) return null
+  let url: URL
+  try {
+    url = new URL(rawUrl)
+  } catch {
+    return null
+  }
+  if (url.origin !== config.origin) return null
+  if (url.username || url.password || url.port || url.search || url.hash) return null
+  if (!isIndexNowPathAllowed(url.pathname)) return null
+  return `${config.origin}${url.pathname}`
+}
+
+async function prunePendingIndexNow(db: D1Database, now: number): Promise<void> {
+  await db
+    .prepare(
+      `DELETE FROM indexnow_pending
+       WHERE id IN (
+         SELECT id FROM indexnow_pending WHERE queued_at <= ? LIMIT 200
+       )`,
+    )
+    .bind(now - INDEXNOW_PENDING_TTL_MS)
+    .run()
+  await db
+    .prepare(
+      `DELETE FROM indexnow_pending
+       WHERE id IN (
+         SELECT id FROM indexnow_pending
+         ORDER BY queued_at ASC, id ASC
+         LIMIT MAX(0, (SELECT count(*) FROM indexnow_pending) - ?)
+       )`,
+    )
+    .bind(INDEXNOW_PENDING_MAX)
+    .run()
+}
+
+async function queuePendingIndexNow(
+  db: D1Database,
+  config: IndexNowConfig,
+  urls: readonly string[],
+  now: number,
+): Promise<void> {
+  const allowed: string[] = []
+  for (const url of urls) {
+    const canonical = allowedPendingUrl(config, url)
+    if (canonical) allowed.push(canonical)
+  }
+  if (allowed.length === 0) return
+  try {
+    for (const url of allowed) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- bounded (max 20) sequential queue writes after one throttled/failed attempt
+      await db
+        .prepare(
+          `INSERT INTO indexnow_pending (url, queued_at)
+           VALUES (?, ?)
+           ON CONFLICT(url) DO NOTHING`,
+        )
+        .bind(url, now)
+        .run()
+    }
+    await prunePendingIndexNow(db, now)
+  } catch (error) {
+    logIndexNowFailure('pending-queue', error)
+  }
+}
+
+async function claimSubmissionCooldown(
+  db: D1Database,
+  now: number,
+  cooldownMs: number,
+): Promise<boolean> {
+  const claim = await db
+    .prepare(
+      `INSERT INTO indexnow_state (key, value, updated_at)
+       VALUES ('last_submission_at', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+       WHERE CAST(indexnow_state.value AS INTEGER) <= ?`,
+    )
+    .bind(String(now), now, now - cooldownMs)
+    .run()
+  return d1Changes(claim) > 0
+}
+
+async function filterUnsubmittedUrls(
+  db: D1Database,
+  urls: readonly string[],
+  now: number,
+  dedupeMs: number,
+): Promise<{ available: string[]; deduped: string[] }> {
+  const rows = await db
+    .prepare(
+      `SELECT url FROM indexnow_dedupe WHERE last_submitted_at > ? AND url IN (${urls.map(() => '?').join(',')})`,
+    )
+    .bind(now - dedupeMs, ...urls)
+    .all<{ url: string }>()
+  const recent = new Set(rows.results.map((row) => row.url))
+  return {
+    available: urls.filter((url) => !recent.has(url)),
+    deduped: urls.filter((url) => recent.has(url)),
+  }
+}
+
+async function submitIndexNowUrls(
+  config: IndexNowConfig,
+  urlList: readonly string[],
+  timeoutMs: number,
+  fetchImpl: (input: string, init?: RequestInit) => Promise<Response>,
+): Promise<boolean> {
+  try {
+    const response = await fetchImpl(INDEXNOW_ENDPOINT, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json; charset=utf-8',
+        'User-Agent': 'reklama55-indexnow/1.0',
+      },
+      body: JSON.stringify({
+        host: config.host,
+        key: config.key,
+        keyLocation: config.keyLocation,
+        urlList,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    const ok = response.status >= 200 && response.status < 300
+    await response.body?.cancel().catch(() => undefined)
+    if (!ok) {
+      logIndexNowFailure('submit', undefined, { status: response.status })
+      return false
+    }
+    return true
+  } catch (error) {
+    logIndexNowFailure('submit', error)
+    return false
+  }
+}
+
+async function recordIndexNowSubmission(
+  db: D1Database,
+  urls: readonly string[],
+  now: number,
+  dedupeMs: number,
+): Promise<void> {
+  try {
+    await db
+      .prepare(`INSERT INTO indexnow_dedupe (url, last_submitted_at)
+       VALUES ${urls.map(() => '(?, ?)').join(',')}
+       ON CONFLICT(url) DO UPDATE SET last_submitted_at = excluded.last_submitted_at`)
+      .bind(...urls.flatMap((url) => [url, now]))
+      .run()
+    await db
+      .prepare(
+        `DELETE FROM indexnow_dedupe
+         WHERE url IN (
+           SELECT url FROM indexnow_dedupe WHERE last_submitted_at <= ? LIMIT 200
+         )`,
+      )
+      .bind(now - Math.max(dedupeMs, INDEXNOW_DEDUPE_RETENTION_MS))
+      .run()
+  } catch (error) {
+    logIndexNowFailure('dedupe-write', error)
+  }
+}
+
 function keyFileNotFound(): Response {
   return new Response('Not Found', {
     status: 404,
@@ -208,6 +380,9 @@ export function handleIndexNowKeyFileRequest(
  *   from the verified build-time origin, never from request headers.
  * - D1 enforces a per-URL dedupe window and a single global cooldown claim, so
  *   repeated or concurrent page views cannot replay or amplify submissions.
+ * - Throttled or failed eligible URLs are stored in a bounded D1 pending queue
+ *   for later `flushPendingIndexNow` retries (never removed until submitted or
+ *   found deduped).
  * - No response body is read; timeouts, redirects and missing bindings fail
  *   soft without logging paths, keys or payloads.
  */
@@ -231,19 +406,7 @@ export async function notifyIndexNowChange(
 
   let pending: string[]
   try {
-    const checks = await Promise.all(
-      payload.urlList.map((url) =>
-        db
-          .prepare('SELECT last_submitted_at FROM indexnow_dedupe WHERE url = ?')
-          .bind(url)
-          .first<{ last_submitted_at: number }>(),
-      ),
-    )
-    pending = payload.urlList.filter((_, index) => {
-      const row = checks[index]
-      if (!row || typeof row.last_submitted_at !== 'number') return true
-      return now - row.last_submitted_at >= dedupeMs
-    })
+    pending = (await filterUnsubmittedUrls(db, payload.urlList, now, dedupeMs)).available
   } catch (error) {
     logIndexNowFailure('dedupe', error)
     return 'unavailable'
@@ -251,16 +414,11 @@ export async function notifyIndexNowChange(
   if (pending.length === 0) return 'deduped'
 
   try {
-    const claim = await db
-      .prepare(
-        `INSERT INTO indexnow_state (key, value, updated_at)
-         VALUES ('last_submission_at', ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-         WHERE CAST(indexnow_state.value AS INTEGER) <= ?`,
-      )
-      .bind(String(now), now, now - cooldownMs)
-      .run()
-    if (d1Changes(claim) <= 0) return 'throttled'
+    const claimed = await claimSubmissionCooldown(db, now, cooldownMs)
+    if (!claimed) {
+      await queuePendingIndexNow(db, config, pending, now)
+      return 'throttled'
+    }
   } catch (error) {
     logIndexNowFailure('cooldown', error)
     return 'unavailable'
@@ -268,57 +426,144 @@ export async function notifyIndexNowChange(
 
   const fetchImpl: (input: string, init?: RequestInit) => Promise<Response> =
     options.fetchImpl ?? ((input, init) => fetch(input, init))
-  try {
-    const response = await fetchImpl(INDEXNOW_ENDPOINT, {
-      method: 'POST',
-      redirect: 'manual',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json; charset=utf-8',
-        'User-Agent': 'reklama55-indexnow/1.0',
-      },
-      body: JSON.stringify({
-        host: config.host,
-        key: config.key,
-        keyLocation: config.keyLocation,
-        urlList: pending,
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    const ok = response.status >= 200 && response.status < 300
-    await response.body?.cancel().catch(() => undefined)
-    if (!ok) {
-      logIndexNowFailure('submit', undefined, { status: response.status })
-      return 'failed'
-    }
-  } catch (error) {
-    logIndexNowFailure('submit', error)
+  const submitted = await submitIndexNowUrls(config, pending, timeoutMs, fetchImpl)
+  if (!submitted) {
+    await queuePendingIndexNow(db, config, pending, now)
     return 'failed'
   }
 
+  await recordIndexNowSubmission(db, pending, now, dedupeMs)
+  return 'submitted'
+}
+
+/**
+ * Drains up to one IndexNow batch (20) of the oldest pending eligible URLs.
+ *
+ * - Returns `disabled` without touching D1 when IndexNow is unconfigured.
+ * - Preserves the global submission cooldown; throttled or failed attempts
+ *   keep the pending rows for a later call.
+ * - Stored URLs are re-validated against the configured origin and path
+ *   allowlist; arbitrary hosts and non-allowlisted paths are discarded unsent.
+ * - Only submitted or already-deduped rows are removed; expired rows and
+ *   excess rows beyond the bounded cap are pruned.
+ */
+export async function flushPendingIndexNow(
+  env: Pick<Env, 'DB' | 'INDEXNOW_KEY'>,
+  options: IndexNowNotifyOptions = {},
+): Promise<IndexNowResult> {
+  const config = resolveIndexNowConfig(env, options.canonicalOrigin)
+  if (!config) return 'disabled'
+  const db = env.DB as D1Database | undefined
+  if (!db) return 'unavailable'
+
+  const now = options.now ?? Date.now()
+  const dedupeMs = options.dedupeMs ?? INDEXNOW_DEDUPE_MS
+  const cooldownMs = options.cooldownMs ?? INDEXNOW_COOLDOWN_MS
+  const timeoutMs = options.timeoutMs ?? INDEXNOW_TIMEOUT_MS
+  const fetchImpl: (input: string, init?: RequestInit) => Promise<Response> =
+    options.fetchImpl ?? ((input, init) => fetch(input, init))
+
   try {
-    for (const url of pending) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- bounded (max 20) sequential dedupe writes after one submission
-      await db
-        .prepare(
-          `INSERT INTO indexnow_dedupe (url, last_submitted_at)
-           VALUES (?, ?)
-           ON CONFLICT(url) DO UPDATE SET last_submitted_at = excluded.last_submitted_at`,
-        )
-        .bind(url, now)
-        .run()
-    }
-    await db
+    // Most observations have nothing to send. Avoid cleanup and per-URL
+    // work until the queue is populated and the cooldown has elapsed.
+    const state = await db
       .prepare(
-        `DELETE FROM indexnow_dedupe
-         WHERE url IN (
-           SELECT url FROM indexnow_dedupe WHERE last_submitted_at <= ? LIMIT 200
-         )`,
+        `SELECT (SELECT updated_at FROM indexnow_state WHERE key = 'last_submission_at') AS last FROM indexnow_pending LIMIT 1`,
       )
-      .bind(now - Math.max(dedupeMs, INDEXNOW_DEDUPE_RETENTION_MS))
+      .first<{ last: number | null }>()
+    if (!state) return 'deduped'
+    if (state.last !== null && state.last > now - cooldownMs) return 'throttled'
+    await prunePendingIndexNow(db, now)
+  } catch (error) {
+    logIndexNowFailure('pending-prune', error)
+  }
+
+  let rows: Array<{ id: number; url: string }>
+  try {
+    const result = await db
+      .prepare(
+        `SELECT id, url FROM indexnow_pending
+         WHERE queued_at > ?
+         ORDER BY queued_at ASC, id ASC
+         LIMIT ?`,
+      )
+      .bind(now - INDEXNOW_PENDING_TTL_MS, INDEXNOW_MAX_URLS)
+      .all<{ id: number; url: string }>()
+    rows = (result.results ?? []).filter(
+      (row): row is { id: number; url: string } =>
+        typeof row?.id === 'number' && Number.isFinite(row.id) && typeof row?.url === 'string',
+    )
+  } catch (error) {
+    logIndexNowFailure('pending-load', error)
+    return 'unavailable'
+  }
+
+  const eligible: Array<{ id: number; url: string }> = []
+  const discardIds: number[] = []
+  const seenUrls = new Set<string>()
+  for (const row of rows) {
+    const canonical = allowedPendingUrl(config, row.url)
+    if (!canonical || seenUrls.has(canonical)) {
+      discardIds.push(row.id)
+      continue
+    }
+    seenUrls.add(canonical)
+    eligible.push({ id: row.id, url: canonical })
+  }
+  if (discardIds.length > 0) {
+    try {
+      for (const id of discardIds) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- bounded (max 20) sequential pending discards
+        await db.prepare('DELETE FROM indexnow_pending WHERE id = ?').bind(id).run()
+      }
+    } catch (error) {
+      logIndexNowFailure('pending-discard', error)
+    }
+  }
+  if (eligible.length === 0) return 'deduped'
+
+  let available: string[]
+  try {
+    const filtered = await filterUnsubmittedUrls(
+      db,
+      eligible.map((row) => row.url),
+      now,
+      dedupeMs,
+    )
+    available = filtered.available
+    if (filtered.deduped.length > 0) {
+      const dedupedSet = new Set(filtered.deduped)
+      for (const row of eligible) {
+        if (!dedupedSet.has(row.url)) continue
+        // oxlint-disable-next-line eslint/no-await-in-loop -- bounded (max 20) sequential dedupe row removals
+        await db.prepare('DELETE FROM indexnow_pending WHERE id = ?').bind(row.id).run()
+      }
+    }
+  } catch (error) {
+    logIndexNowFailure('dedupe', error)
+    return 'unavailable'
+  }
+  if (available.length === 0) return 'deduped'
+
+  try {
+    const claimed = await claimSubmissionCooldown(db, now, cooldownMs)
+    if (!claimed) return 'throttled'
+  } catch (error) {
+    logIndexNowFailure('cooldown', error)
+    return 'unavailable'
+  }
+
+  const submitted = await submitIndexNowUrls(config, available, timeoutMs, fetchImpl)
+  if (!submitted) return 'failed'
+
+  await recordIndexNowSubmission(db, available, now, dedupeMs)
+  try {
+    await db
+      .prepare(`DELETE FROM indexnow_pending WHERE url IN (${available.map(() => '?').join(',')})`)
+      .bind(...available)
       .run()
   } catch (error) {
-    logIndexNowFailure('dedupe-write', error)
+    logIndexNowFailure('pending-remove', error)
   }
   return 'submitted'
 }

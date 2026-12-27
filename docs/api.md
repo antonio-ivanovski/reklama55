@@ -18,7 +18,7 @@ Base URL: configure `VITE_SITE_URL` at build time for your deployment (a public 
 deploy builds reject missing or placeholder values via `scripts/check-site-url.mjs`). Without it,
 build-time metadata, OpenAPI `servers`, `/api/v1/meta` `siteUrl` and `/llms.txt` use the reserved
 placeholder `https://reklama55.example`; the local dev server still answers at its request origin
-(for example `http://localhost:3000`). `/sitemap.xml` and `/robots.txt` always use the incoming
+(for example `http://localhost:3000`). All sitemap endpoints and `/robots.txt` always use the incoming
 request origin. The examples below use `https://your-demo.example` as a placeholder.
 
 Entry points:
@@ -46,7 +46,7 @@ Entry points:
   server logs.
 - `Access-Control-Allow-Origin: *` is set on public `/api/v1/*` (excluding `/api/v1/account/*`),
   `/openapi.json`, `/api/openapi.json`, and `/llms.txt` (including `OPTIONS` preflight returning
-  204). `/mcp`, `/api/v1/account/*` (same-origin BFF), `/robots.txt`, and `/sitemap.xml` do not
+  204). `/mcp`, `/api/v1/account/*` (same-origin BFF), `/robots.txt`, `/sitemap.xml`, `/sitemap-pages.xml` and `/sitemap-ads.xml` do not
   send CORS headers.
 - `Cache-Control: public, max-age=...` is modest per endpoint (taxonomy/filters 3600s, search 60s,
   ads/enrichments 120s, price context 600s, meta 300s, OpenAPI/discovery docs 3600s).
@@ -343,7 +343,7 @@ Missing or failed ads are skipped.
   disabled tool as callable, and no secrets or env values are exposed.
 - `/robots.txt` excludes `/api/`, `/mcp` and `/_serverFn/` and advertises `/sitemap.xml`.
 - The index always lists `/sitemap-pages.xml` (home, search, assistant, hubs, guides and curated
-  browse pages). Recently observed noindex hubs and guides are omitted in both languages.
+  browse pages). Known noindex hubs, browse landings and guides are omitted in both languages until observed indexable again.
   `/sitemap-ads.xml` joins the index only when recent listing IDs exist. This is a sample of
   public listing pages seen in the past 24 hours, not a catalog or proof of continued availability.
   D1 failures fall back to static discovery. No sitemap request fetches upstream data.
@@ -567,7 +567,7 @@ middleware in `src/server/api/app.ts`.
 | `POST /mcp` (any `/mcp` method) | `rate:mcp:<cf-connecting-ip>` | 120 requests / 60 s per IP |
 | `get_ad_images` MCP tool call | `agent:images:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (dedicated fail-closed scope) |
 | Optional `ask_reklama55` tool call (only when `MCP_ASK_ENABLED=true\|1`) | `agent:delegation:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (fail-closed scope) |
-| `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml` | not limited | — |
+| `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, `/sitemap-pages.xml`, `/sitemap-ads.xml` | not limited | — |
 
 - The API and MCP buckets have separate keys, so each IP independently gets 120/min on REST and
   120/min on MCP (both use the same 120/60 binding policy). `get_ad_images` adds a separate

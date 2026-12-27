@@ -257,16 +257,19 @@ inactive alert accounts without active sessions are eligible for cleanup after 1
 
 Only queryless public HTML GETs contribute to discovery. D1 stores numeric listing IDs and
 timestamps, not visitors, account state or listing contents. A confirmed 404 removes the ID.
-Recent observations expire logically after 24 hours and are pruned during traffic, not by a
+Listing observations expire logically after 24 hours and are pruned during traffic, not by a
 scheduled crawl. The listing sitemap is capped at 2,000 IDs. For allowlisted landing pages only,
 a streaming observer checks at most the first 64 KiB for robots directives. Both languages are
-suppressed while a noindex observation is current. Observation failures do not block the response.
+suppressed until the affected page is observed indexable again. Observation failures do not block the response.
 
 IndexNow is disabled by default. Its optional verification token is **public by design** at the
 matching root key file on the configured HTTPS origin. Never reuse an application secret.
 Submissions go only to the fixed IndexNow endpoint for generated public canonical URLs, never
 arbitrary user queries. D1 limits submissions to one per minute globally, with 24-hour URL
-deduplication. Delivery is best effort, not a guarantee of indexing.
+deduplication. Throttled or failed submissions are retried on subsequent unchanged page
+observations, in batches of up to 20. The queue keeps at most 200 canonical URLs for up to
+seven days, with opportunistic cleanup and no scheduled work. Delivery is best effort, not
+a guarantee of indexing.
 
 ## Response headers
 

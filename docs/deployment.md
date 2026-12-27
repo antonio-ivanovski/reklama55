@@ -6,7 +6,7 @@ delivery, see [Listing alerts](./listing-alerts.md).
 
 ## Optional IndexNow
 
-Apply migration `0005_sitemap_indexnow.sql` with the other D1 migrations. Sitemaps work without
+Apply `0005_sitemap_indexnow.sql` and `0006_indexnow_pending.sql` with the other D1 migrations. Sitemaps work without
 IndexNow. To enable notifications, configure `VITE_SITE_URL` for the canonical HTTPS deployment
 and set `INDEXNOW_KEY` via `bunx wrangler secret put INDEXNOW_KEY` using a fresh, dedicated
 verification token (8–128 ASCII letters, digits or hyphens). Its `/<key>.txt` file is publicly

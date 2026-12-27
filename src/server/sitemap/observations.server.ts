@@ -5,6 +5,7 @@ import {
   SITEMAP_LISTING_MAX_IDS,
 } from '#/server/api/sitemap'
 import {
+  flushPendingIndexNow,
   notifyIndexNowChange,
   type IndexNowNotifyOptions,
   type IndexNowResult,
@@ -13,7 +14,7 @@ import { currentRequestId } from '#/server/security.server'
 
 /** Short observation windows; stale rows are ignored by reads and pruned opportunistically. */
 export const SITEMAP_AD_TTL_MS = 24 * 60 * 60 * 1000
-export const SITEMAP_NOINDEX_TTL_MS = 24 * 60 * 60 * 1000
+const REFRESH_INTERVAL_MS = 15 * 60 * 1000
 export const SITEMAP_NOINDEX_MAX_PATHS = 512
 export const SITEMAP_CLEANUP_LIMIT = 100
 
@@ -56,17 +57,21 @@ function logSitemapFailure(scope: string, error: unknown): void {
 }
 
 function getDb(env: Pick<Env, 'DB'> | undefined): D1Database | null {
-  const db = env?.DB as D1Database | undefined
+  const db = env?.DB
   return db && typeof db.prepare === 'function' ? db : null
 }
 
 async function notifyChangedPath(
   env: Pick<Env, 'DB' | 'INDEXNOW_KEY'>,
-  path: string,
+  path: string | null,
   options: SitemapObservationOptions,
   now: number,
 ): Promise<IndexNowResult | null> {
   try {
+    if (!path) {
+      if (env.INDEXNOW_KEY) await flushPendingIndexNow(env, { ...options, now })
+      return null
+    }
     return await notifyIndexNowChange(env, [path], { ...options, now })
   } catch (error) {
     logSitemapFailure('indexnow', error)
@@ -85,35 +90,21 @@ async function pruneAdObservations(db: D1Database, cutoff: number): Promise<void
       )
       .bind(cutoff, SITEMAP_CLEANUP_LIMIT)
       .run()
+    // SQLite uses its Count opcode for the unfiltered count. Walk only the
+    // excess entries from the oldest end of the timestamp index, never OFFSET.
     await db
       .prepare(
         `DELETE FROM sitemap_ad_observations
          WHERE ad_id IN (
            SELECT ad_id FROM sitemap_ad_observations
-           ORDER BY last_seen_at DESC, ad_id DESC
-           LIMIT -1 OFFSET ?
+           ORDER BY last_seen_at ASC, ad_id DESC
+           LIMIT MAX(0, (SELECT count(*) FROM sitemap_ad_observations) - ?)
          )`,
       )
       .bind(SITEMAP_LISTING_MAX_IDS)
       .run()
   } catch (error) {
     logSitemapFailure('ad-prune', error)
-  }
-}
-
-async function pruneNoindexObservations(db: D1Database, now: number): Promise<void> {
-  try {
-    await db
-      .prepare(
-        `DELETE FROM sitemap_noindex_observations
-         WHERE path IN (
-           SELECT path FROM sitemap_noindex_observations WHERE expires_at <= ? LIMIT ?
-         )`,
-      )
-      .bind(now, SITEMAP_CLEANUP_LIMIT)
-      .run()
-  } catch (error) {
-    logSitemapFailure('noindex-prune', error)
   }
 }
 
@@ -155,7 +146,10 @@ export async function recordCanonicalAdObservation(
 
     if (outcome === 'seen') {
       // Coalesce frequent views without skipping removals.
-      if (row && row.last_seen_at > now - 300_000) return { changed: false, indexNow: null }
+      if (row && row.last_seen_at > now - REFRESH_INTERVAL_MS) {
+        await notifyChangedPath(env, null, options, now)
+        return { changed: false, indexNow: null }
+      }
       await db
         .prepare(
           `INSERT INTO sitemap_ad_observations (ad_id, first_seen_at, last_seen_at)
@@ -166,9 +160,9 @@ export async function recordCanonicalAdObservation(
                ELSE sitemap_ad_observations.first_seen_at
              END,
              last_seen_at = excluded.last_seen_at
-           WHERE excluded.last_seen_at > sitemap_ad_observations.last_seen_at`,
+           WHERE sitemap_ad_observations.last_seen_at <= ?`,
         )
-        .bind(id, now, now, cutoff)
+        .bind(id, now, now, cutoff, now - REFRESH_INTERVAL_MS)
         .run()
       changed = !activeBefore
     } else if (row !== null) {
@@ -183,9 +177,12 @@ export async function recordCanonicalAdObservation(
   if (changed && outcome === 'seen') {
     await pruneAdObservations(db, cutoff)
   }
-  const indexNow = changed
-    ? await notifyChangedPath(env, `/${locale}/ad/${id}`, options, now)
-    : null
+  const indexNow = await notifyChangedPath(
+    env,
+    changed ? `/${locale}/ad/${id}` : null,
+    options,
+    now,
+  )
   return { changed, indexNow }
 }
 
@@ -203,7 +200,7 @@ export async function loadSitemapAdIds(
       .prepare(
         `SELECT ad_id FROM sitemap_ad_observations
          WHERE last_seen_at >= ?
-         ORDER BY last_seen_at DESC, ad_id DESC
+         ORDER BY last_seen_at DESC, ad_id ASC
          LIMIT ?`,
       )
       .bind(now - SITEMAP_AD_TTL_MS, cap)
@@ -244,39 +241,33 @@ export async function recordNoindexObservation(
   let changed = false
 
   try {
+    // Only curated paths can enter this table. A previously sparse page must
+    // actually become indexable before returning to the sitemap.
     const row = await db
-      .prepare('SELECT expires_at FROM sitemap_noindex_observations WHERE path = ?')
+      .prepare('SELECT observed_at FROM sitemap_noindex_observations WHERE path = ?')
       .bind(path)
-      .first<{ expires_at: number }>()
-    const activeBefore =
-      row !== null &&
-      typeof row.expires_at === 'number' &&
-      Number.isFinite(row.expires_at) &&
-      row.expires_at > now
-
-    if (outcome === 'noindex') {
+      .first<{ observed_at: number }>()
+    if (outcome === 'noindex' && !row) {
       await db
         .prepare(
-          `INSERT INTO sitemap_noindex_observations (path, observed_at, expires_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(path) DO UPDATE SET
-             observed_at = excluded.observed_at,
-             expires_at = excluded.expires_at`,
+          'INSERT OR IGNORE INTO sitemap_noindex_observations (path, observed_at, expires_at) VALUES (?, ?, ?)',
         )
-        .bind(path, now, now + SITEMAP_NOINDEX_TTL_MS)
+        .bind(path, now, Number.MAX_SAFE_INTEGER)
         .run()
-      changed = !activeBefore
-    } else if (row !== null) {
-      await db.prepare('DELETE FROM sitemap_noindex_observations WHERE path = ?').bind(path).run()
-      changed = activeBefore
+      changed = true
+    } else if (outcome === 'index' && row && row.observed_at <= now) {
+      await db
+        .prepare('DELETE FROM sitemap_noindex_observations WHERE path = ? AND observed_at <= ?')
+        .bind(path, now)
+        .run()
+      changed = true
     }
   } catch (error) {
     logSitemapFailure('noindex', error)
     return { changed: false, indexNow: null }
   }
 
-  const indexNow = changed ? await notifyChangedPath(env, path, options, now) : null
-  if (outcome === 'noindex') await pruneNoindexObservations(db, now)
+  const indexNow = await notifyChangedPath(env, changed ? path : null, options, now)
   return { changed, indexNow }
 }
 

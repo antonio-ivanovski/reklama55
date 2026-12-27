@@ -15,6 +15,9 @@ import {
 import {
   INDEXNOW_COOLDOWN_MS,
   INDEXNOW_DEDUPE_MS,
+  INDEXNOW_PENDING_MAX,
+  INDEXNOW_PENDING_TTL_MS,
+  flushPendingIndexNow,
   handleIndexNowKeyFileRequest,
   isIndexNowKeyFilePath,
   notifyIndexNowChange,
@@ -37,10 +40,9 @@ import {
 
 const ORIGIN = 'https://reklama55.org'
 const KEY = 'indexnow-test-key-2026'
-const MIGRATION_SQL = readFileSync(
-  join(import.meta.dir, '..', 'migrations', '0005_sitemap_indexnow.sql'),
-  'utf8',
-)
+const MIGRATION_SQL = ['0005_sitemap_indexnow.sql', '0006_indexnow_pending.sql']
+  .map((file) => readFileSync(join(import.meta.dir, '..', 'migrations', file), 'utf8'))
+  .join('\n')
 const cleanups: Array<() => void> = []
 
 afterEach(() => {
@@ -236,6 +238,9 @@ describe('sitemap API with D1 observations', () => {
     const now = Date.now()
     await recordNoindexObservation(env, '/mk/c/vozila', 'noindex', { now })
     expect(await loadSuppressedSitemapPaths(env, now)).toContain('/mk/c/vozila')
+    expect(await loadSuppressedSitemapPaths(env, now + 2 * SITEMAP_AD_TTL_MS)).toContain(
+      '/mk/c/vozila',
+    )
 
     const pages = await apiApp.request('https://live.example/sitemap-pages.xml', undefined, env)
     const xml = await pages.text()
@@ -312,6 +317,7 @@ describe('canonical ad observations and IndexNow changes', () => {
       { ...notifyOptions, now: base + 2 * INDEXNOW_COOLDOWN_MS + 2_000 },
     )
     expect(unknownMissing).toEqual({ changed: false, indexNow: null })
+    expect(capture.calls.at(-1)?.body.urlList).toEqual([`${ORIGIN}/mk/ad/789`])
   })
 
   test('URL dedupe blocks replay of the same listing URL within the window', async () => {
@@ -378,6 +384,248 @@ describe('canonical ad observations and IndexNow changes', () => {
         '/mk/b/bmw',
       ),
     ).toBe(false)
+  })
+
+  test('drains throttled bursts FIFO in capped batches across later flushes', async () => {
+    const db = createTestDb()
+    const env = makeEnv(db, { INDEXNOW_KEY: KEY })
+    const base = Date.now()
+    const capture = captureIndexNowFetch()
+    const options = { canonicalOrigin: ORIGIN, fetchImpl: capture.fetchImpl }
+
+    expect(await notifyIndexNowChange(env, ['/mk/ad/1'], { ...options, now: base })).toBe(
+      'submitted',
+    )
+    const burstA = Array.from({ length: 11 }, (_, index) => `/mk/ad/${101 + index}`)
+    const burstB = Array.from({ length: 11 }, (_, index) => `/mk/ad/${112 + index}`)
+    expect(await notifyIndexNowChange(env, burstA, { ...options, now: base + 1_000 })).toBe(
+      'throttled',
+    )
+    expect(await notifyIndexNowChange(env, burstB, { ...options, now: base + 2_000 })).toBe(
+      'throttled',
+    )
+    expect(capture.calls).toHaveLength(1)
+    expect(
+      (await db.prepare('SELECT url FROM indexnow_pending').all<{ url: string }>()).results?.map(
+        (row) => row.url,
+      ),
+    ).toHaveLength(22)
+
+    const firstFlush = await flushPendingIndexNow(env, {
+      ...options,
+      now: base + INDEXNOW_COOLDOWN_MS + 1_000,
+    })
+    expect(firstFlush).toBe('submitted')
+    expect(capture.calls).toHaveLength(2)
+    expect(capture.calls[1]?.body.urlList).toEqual(
+      [...burstA, ...burstB.slice(0, 9)].map((path) => `${ORIGIN}${path}`),
+    )
+
+    const partial = await db
+      .prepare('SELECT url FROM indexnow_pending ORDER BY queued_at ASC, id ASC')
+      .all<{ url: string }>()
+    expect(partial.results?.map((row) => row.url)).toEqual(
+      burstB.slice(9).map((path) => `${ORIGIN}${path}`),
+    )
+
+    const secondFlush = await flushPendingIndexNow(env, {
+      ...options,
+      now: base + 2 * INDEXNOW_COOLDOWN_MS + 2_000,
+    })
+    expect(secondFlush).toBe('submitted')
+    expect(capture.calls).toHaveLength(3)
+    expect(capture.calls[2]?.body.urlList).toEqual(
+      burstB.slice(9).map((path) => `${ORIGIN}${path}`),
+    )
+    expect(
+      (await db.prepare('SELECT url FROM indexnow_pending').all<{ url: string }>()).results,
+    ).toHaveLength(0)
+
+    expect(
+      await flushPendingIndexNow(env, { ...options, now: base + 3 * INDEXNOW_COOLDOWN_MS + 3_000 }),
+    ).toBe('deduped')
+    expect(capture.calls).toHaveLength(3)
+  })
+
+  test('keeps failed pending URLs through cooldown and retries without dropping them', async () => {
+    const db = createTestDb()
+    const env = makeEnv(db, { INDEXNOW_KEY: KEY })
+    const base = Date.now()
+    const failing = captureIndexNowFetch(503)
+    const succeeding = captureIndexNowFetch()
+    const url = `${ORIGIN}/mk/ad/71`
+
+    expect(
+      await notifyIndexNowChange(env, ['/mk/ad/71'], {
+        canonicalOrigin: ORIGIN,
+        fetchImpl: failing.fetchImpl,
+        now: base,
+      }),
+    ).toBe('failed')
+    expect(failing.calls).toHaveLength(1)
+    expect(
+      (await db.prepare('SELECT url FROM indexnow_pending').all<{ url: string }>()).results,
+    ).toEqual([{ url }])
+
+    expect(
+      await flushPendingIndexNow(env, {
+        canonicalOrigin: ORIGIN,
+        fetchImpl: succeeding.fetchImpl,
+        now: base + 1_000,
+      }),
+    ).toBe('throttled')
+    expect(succeeding.calls).toHaveLength(0)
+
+    expect(
+      await flushPendingIndexNow(env, {
+        canonicalOrigin: ORIGIN,
+        fetchImpl: failing.fetchImpl,
+        now: base + INDEXNOW_COOLDOWN_MS + 1_000,
+      }),
+    ).toBe('failed')
+    expect(failing.calls).toHaveLength(2)
+    expect(
+      (await db.prepare('SELECT url FROM indexnow_pending').all<{ url: string }>()).results,
+    ).toEqual([{ url }])
+
+    expect(
+      await flushPendingIndexNow(env, {
+        canonicalOrigin: ORIGIN,
+        fetchImpl: succeeding.fetchImpl,
+        now: base + 2 * INDEXNOW_COOLDOWN_MS + 2_000,
+      }),
+    ).toBe('submitted')
+    expect(succeeding.calls).toHaveLength(1)
+    expect(succeeding.calls[0]?.body.urlList).toEqual([url])
+    expect(
+      (await db.prepare('SELECT url FROM indexnow_pending').all<{ url: string }>()).results,
+    ).toHaveLength(0)
+
+    expect(
+      await flushPendingIndexNow(env, {
+        canonicalOrigin: ORIGIN,
+        fetchImpl: succeeding.fetchImpl,
+        now: base + 3 * INDEXNOW_COOLDOWN_MS + 3_000,
+      }),
+    ).toBe('deduped')
+    expect(succeeding.calls).toHaveLength(1)
+  })
+
+  test('validates pending URLs, removes deduped/expired rows and never submits arbitrary hosts', async () => {
+    const db = createTestDb()
+    const env = makeEnv(db, { INDEXNOW_KEY: KEY })
+    const base = Date.now()
+    const capture = captureIndexNowFetch()
+    const options = { canonicalOrigin: ORIGIN, fetchImpl: capture.fetchImpl }
+
+    expect(await notifyIndexNowChange(env, ['/mk/ad/90'], { ...options, now: base })).toBe(
+      'submitted',
+    )
+    const seeded: Array<[string, number]> = [
+      [`${ORIGIN}/mk/ad/90`, base + 100],
+      ['https://evil.example/mk/ad/1', base + 200],
+      [`${ORIGIN}/mk/search?cat=1`, base + 300],
+      [`${ORIGIN}/mk/ad/91`, base + 400],
+      [`${ORIGIN}/mk/ad/92`, base - INDEXNOW_PENDING_TTL_MS - 1_000],
+    ]
+    for (const [url, queuedAt] of seeded) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- small fixed test seed
+      await db
+        .prepare('INSERT INTO indexnow_pending (url, queued_at) VALUES (?, ?)')
+        .bind(url, queuedAt)
+        .run()
+    }
+
+    expect(
+      await flushPendingIndexNow(env, {
+        ...options,
+        now: base + INDEXNOW_COOLDOWN_MS + 1_000,
+      }),
+    ).toBe('submitted')
+    expect(capture.calls).toHaveLength(2)
+    expect(capture.calls[1]?.body.urlList).toEqual([`${ORIGIN}/mk/ad/91`])
+    expect(
+      (await db.prepare('SELECT url FROM indexnow_pending').all<{ url: string }>()).results,
+    ).toHaveLength(0)
+    for (const call of capture.calls) {
+      for (const submittedUrl of call.body.urlList as string[]) {
+        expect(submittedUrl.startsWith(`${ORIGIN}/`)).toBe(true)
+      }
+    }
+
+    await db
+      .prepare('INSERT INTO indexnow_pending (url, queued_at) VALUES (?, ?)')
+      .bind(`${ORIGIN}/mk/ad/90`, base + INDEXNOW_COOLDOWN_MS + 2_000)
+      .run()
+    expect(
+      await flushPendingIndexNow(env, {
+        ...options,
+        now: base + 2 * INDEXNOW_COOLDOWN_MS + 2_000,
+      }),
+    ).toBe('deduped')
+    expect(capture.calls).toHaveLength(2)
+    expect(
+      (await db.prepare('SELECT url FROM indexnow_pending').all<{ url: string }>()).results,
+    ).toHaveLength(0)
+  })
+
+  test('bounds pending storage by keeping the newest entries within the cap', async () => {
+    const db = createTestDb()
+    const env = makeEnv(db, { INDEXNOW_KEY: KEY })
+    const base = Date.now()
+    const capture = captureIndexNowFetch()
+    const options = { canonicalOrigin: ORIGIN, fetchImpl: capture.fetchImpl }
+
+    expect(await notifyIndexNowChange(env, ['/mk/ad/1'], { ...options, now: base })).toBe(
+      'submitted',
+    )
+    for (let index = 0; index < INDEXNOW_PENDING_MAX + 10; index += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- bounded test seed
+      await db
+        .prepare('INSERT INTO indexnow_pending (url, queued_at) VALUES (?, ?)')
+        .bind(`${ORIGIN}/mk/ad/${1000 + index}`, base - 5_000 + index)
+        .run()
+    }
+
+    expect(
+      await notifyIndexNowChange(env, ['/mk/ad/9999'], { ...options, now: base + 1_000 }),
+    ).toBe('throttled')
+    const rows = (
+      await db
+        .prepare('SELECT url FROM indexnow_pending ORDER BY queued_at ASC, id ASC')
+        .all<{ url: string }>()
+    ).results?.map((row) => row.url)
+    expect(rows).toHaveLength(INDEXNOW_PENDING_MAX)
+    expect(rows).not.toContain(`${ORIGIN}/mk/ad/1000`)
+    expect(rows).toContain(`${ORIGIN}/mk/ad/9999`)
+  })
+
+  test('flush fails soft when disabled or unavailable without querying D1 when disabled', async () => {
+    const throwingDb = {
+      prepare() {
+        throw new Error('D1 should not be queried when IndexNow is disabled')
+      },
+    } as unknown as D1Database
+    const capture = captureIndexNowFetch()
+    expect(
+      await flushPendingIndexNow(makeEnv(throwingDb, { INDEXNOW_KEY: KEY }), {
+        canonicalOrigin: 'https://reklama55.example',
+        fetchImpl: capture.fetchImpl,
+      }),
+    ).toBe('disabled')
+    expect(
+      await flushPendingIndexNow(makeEnv(throwingDb), {
+        canonicalOrigin: ORIGIN,
+        fetchImpl: capture.fetchImpl,
+      }),
+    ).toBe('disabled')
+    expect(
+      await flushPendingIndexNow(makeEnv(undefined, { INDEXNOW_KEY: KEY }), {
+        canonicalOrigin: ORIGIN,
+        fetchImpl: capture.fetchImpl,
+      }),
+    ).toBe('unavailable')
+    expect(capture.calls).toHaveLength(0)
   })
 
   test('fails soft when IndexNow is unconfigured, invalid or the fetch fails', async () => {
