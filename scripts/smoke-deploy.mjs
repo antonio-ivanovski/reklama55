@@ -190,7 +190,12 @@ export const SMOKE_CHECKS = [
       expectStatus(response, 200)
       expectContentType(response, 'xml')
       const text = await response.text()
-      if (!text.includes('<urlset') || !text.includes('</urlset>')) {
+      const isUrlset = text.includes('<urlset') && text.includes('</urlset>')
+      const isSitemapIndex =
+        text.includes('<sitemapindex') &&
+        text.includes('</sitemapindex>') &&
+        text.includes('/sitemap-pages.xml</loc>')
+      if (!isUrlset && !isSitemapIndex) {
         throw new Error('unexpected sitemap.xml body')
       }
     },

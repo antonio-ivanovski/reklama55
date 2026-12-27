@@ -28,8 +28,10 @@ Entry points:
 | `GET /api/v1/*` | Read-only REST API (JSON) |
 | `GET /api/openapi.json`, `GET /openapi.json` | OpenAPI 3.1 document |
 | `GET /llms.txt` | Agent-oriented plain-text guide |
-| `GET /robots.txt` | Allows all paths, points to the sitemap |
-| `GET /sitemap.xml` | Bounded static XML sitemap with `mk`/`en` hreflang alternates (no upstream calls) |
+| `GET /robots.txt` | Points to the sitemap index and excludes internal routes |
+| `GET /sitemap.xml` | XML index of page and, when populated, recent listing sitemaps |
+| `GET /sitemap-pages.xml` | Curated bilingual page URLs, excluding observed noindex pairs |
+| `GET /sitemap-ads.xml` | Up to 2,000 recently observed public ad IDs in both locales |
 | `POST /mcp` | Stateless MCP Streamable HTTP endpoint (JSON-RPC 2.0) |
 | `POST /api/agent/chat` | Same-origin AI assistant chat stream (not part of the public API, CORS, OpenAPI or MCP; no-store, rate limited by `AGENT_RATE_LIMITER`) |
 
@@ -334,21 +336,19 @@ Missing or failed ads are skipped.
   JSON at both `/api/openapi.json` and `/openapi.json` and does not describe MCP or the account BFF.
 - `/llms.txt` is markdown-style plain text: key pages (including localized notice/attribution
   pages, category hub and price guides examples), a browse/guides section (category hub and brand
-  hub URL patterns, car price guides, clean-category-search canonicalization), REST endpoint list
+  hub URL patterns, local landing examples, model links, price methodology and search canonicalization), REST endpoint list
   under an unambiguous site-origin base URL, machine-readable links, the current deployment's
   callable MCP tool names (ten by default; opt-in changes when `MCP_ASK_ENABLED=true|1`),
   data/limits notes, attribution and disclaimer. The opt-in is described without listing a
   disabled tool as callable, and no secrets or env values are exposed.
-- `/robots.txt` allows all paths and advertises the sitemap.
-- `/sitemap.xml` is a bounded static XML sitemap (212 URLs currently, no upstream calls): per
-  locale (`mk`, `en`) home, search and agent pages; curated category hub and brand hub pages;
-  price guides index/entries; and key category search landings (`?cat=`). Noindex pages (`saved`,
-  `compare`, `account`, `post`, `notice`) and city URLs are intentionally excluded, and taxonomy
-  is never fetched for the sitemap. Clean curated category-only search URLs redirect 301 to their
-  category hubs; empty/invalid search landings and zero-listing hubs are `noindex, follow`.
-  Query-string requests (for example `/sitemap.xml?utm=1`) redirect 301 to `/sitemap.xml` on the
-  request origin. Every entry includes `hreflang` alternates for `mk`, `en`, and `x-default`; XML
-  special characters are escaped.
+- `/robots.txt` excludes `/api/`, `/mcp` and `/_serverFn/` and advertises `/sitemap.xml`.
+- The index always lists `/sitemap-pages.xml` (home, search, assistant, hubs, guides and curated
+  browse pages). Recently observed noindex hubs and guides are omitted in both languages.
+  `/sitemap-ads.xml` joins the index only when recent listing IDs exist. This is a sample of
+  public listing pages seen in the past 24 hours, not a catalog or proof of continued availability.
+  D1 failures fall back to static discovery. No sitemap request fetches upstream data.
+  All three endpoints redirect query strings to the clean request-origin URL (301). URL entries
+  provide `mk`, `en` and `x-default` alternates. Observation times are not modification dates.
 
 ## MCP endpoint (`/mcp`)
 

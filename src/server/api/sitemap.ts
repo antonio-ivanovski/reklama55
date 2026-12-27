@@ -1,5 +1,5 @@
 import { listBrandHubPairs } from '#/lib/brand-hubs'
-import { CURATED_CATEGORIES } from '#/lib/catalog'
+import { browseSitemapPairs } from '#/lib/browse'
 import { listCategoryHubPairs } from '#/lib/category-hubs'
 import { listPriceGuidePairs } from '#/lib/price-guides'
 
@@ -8,11 +8,22 @@ import { normalizeSiteOrigin } from './origin'
 
 const PAGE_SUFFIXES = ['', '/search', '/agent'] as const
 
-const KEY_SUBCATEGORY_IDS = [24, 158, 159, 559, 581, 582, 63, 1256] as const
+/** Hard cap for public ad ids rendered in `/sitemap-ads.xml`. */
+export const SITEMAP_LISTING_MAX_IDS = 2_000
 
-interface PathPair {
+export interface PathPair {
   mk: string
   en: string
+}
+
+export interface StaticSitemapOptions {
+  /** Canonical static paths observed as `noindex` recently; their whole pair is omitted. */
+  suppressedPaths?: ReadonlySet<string> | readonly string[]
+}
+
+export interface SitemapIndexOptions {
+  /** Include `/sitemap-ads.xml` only when the bounded listing observation set is non-empty. */
+  includeAds?: boolean
 }
 
 function escapeXml(value: string): string {
@@ -28,6 +39,86 @@ function absoluteUrl(origin: string, path: string): string {
   return escapeXml(`${origin}${path}`)
 }
 
+function collectStaticSitemapPairs(): PathPair[] {
+  const pairs: PathPair[] = []
+  const seen = new Set<string>()
+  const add = (candidate: PathPair): void => {
+    if (seen.has(candidate.mk) || seen.has(candidate.en)) return
+    seen.add(candidate.mk)
+    seen.add(candidate.en)
+    pairs.push({ mk: candidate.mk, en: candidate.en })
+  }
+
+  for (const suffix of PAGE_SUFFIXES) {
+    add({ mk: `/mk${suffix}`, en: `/en${suffix}` })
+  }
+  for (const hub of listCategoryHubPairs()) add(hub)
+  for (const hub of listBrandHubPairs()) add(hub)
+  for (const guide of listPriceGuidePairs()) add(guide)
+  for (const pair of browseSitemapPairs()) add(pair)
+  return pairs
+}
+
+// Deliberately static: deriving these pairs never triggers live upstream
+// taxonomy loads. The old key subcategory `?cat=` searches are gone: they are
+// redirected to category/browse landings by the route layer.
+const STATIC_SITEMAP_PAIRS: readonly PathPair[] = collectStaticSitemapPairs()
+const KNOWN_STATIC_SITEMAP_PATHS: ReadonlySet<string> = new Set(
+  STATIC_SITEMAP_PAIRS.flatMap((pair) => [pair.mk, pair.en]),
+)
+const NOINDEX_OBSERVABLE_PATH = /^\/(?:mk|en)\/(?:c|b|prices|browse)\/[^/?#]+$/
+
+/** All statically known sitemap pairs before noindex suppression and dedupe-safe. */
+export function listStaticSitemapPairs(options: StaticSitemapOptions = {}): PathPair[] {
+  const suppressed = options.suppressedPaths
+  if (!suppressed) return STATIC_SITEMAP_PAIRS.map((pair) => ({ ...pair }))
+  const suppressedSet = suppressed instanceof Set ? suppressed : new Set(suppressed)
+  return STATIC_SITEMAP_PAIRS.filter(
+    (pair) => !suppressedSet.has(pair.mk) && !suppressedSet.has(pair.en),
+  ).map((pair) => ({ ...pair }))
+}
+
+/** Whether a path is part of the static sitemap set. */
+export function isKnownStaticSitemapPath(pathname: string | null | undefined): boolean {
+  return typeof pathname === 'string' && KNOWN_STATIC_SITEMAP_PATHS.has(pathname)
+}
+
+/**
+ * Hubs, guides and browse landings can legitimately become `noindex` when
+ * empty/sparse. Home/search/agent and index pages are not observed for robots.
+ */
+export function isNoindexObservableSitemapPath(pathname: string | null | undefined): boolean {
+  return (
+    typeof pathname === 'string' &&
+    isKnownStaticSitemapPath(pathname) &&
+    NOINDEX_OBSERVABLE_PATH.test(pathname)
+  )
+}
+
+/** Validates/dedupes public numeric ad ids and hard-caps the listing sitemap. */
+export function normalizeSitemapAdIds(
+  adIds: readonly number[],
+  limit: number = SITEMAP_LISTING_MAX_IDS,
+): number[] {
+  const cap = Math.max(0, Math.min(SITEMAP_LISTING_MAX_IDS, Math.trunc(limit)))
+  const seen = new Set<number>()
+  const ids: number[] = []
+  for (const id of adIds) {
+    if (ids.length >= cap) break
+    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  return ids
+}
+
+function listingPairs(adIds: readonly number[]): PathPair[] {
+  return normalizeSitemapAdIds(adIds).map((id) => ({
+    mk: `/mk/ad/${id}`,
+    en: `/en/ad/${id}`,
+  }))
+}
+
 function renderUrlEntries(origin: string, pair: PathPair): string[] {
   const alternates = [
     `    <xhtml:link rel="alternate" hreflang="mk" href="${absoluteUrl(origin, pair.mk)}"/>`,
@@ -39,41 +130,57 @@ function renderUrlEntries(origin: string, pair: PathPair): string[] {
   )
 }
 
-export async function buildSitemapXml(origin: string = SITE_URL): Promise<string> {
-  const siteOrigin = normalizeSiteOrigin(origin)
-  const pairs: PathPair[] = []
-
-  for (const suffix of PAGE_SUFFIXES) {
-    pairs.push({ mk: `/mk${suffix}`, en: `/en${suffix}` })
-  }
-
-  for (const hub of listCategoryHubPairs()) {
-    pairs.push({ mk: hub.mk, en: hub.en })
-  }
-
-  for (const hub of listBrandHubPairs()) {
-    pairs.push({ mk: hub.mk, en: hub.en })
-  }
-
-  for (const guide of listPriceGuidePairs()) {
-    pairs.push({ mk: guide.mk, en: guide.en })
-  }
-
-  const categoryIds: number[] = KEY_SUBCATEGORY_IDS.filter(
-    (id) => !CURATED_CATEGORIES.some((category) => category.id === id),
-  )
-  for (const id of categoryIds) {
-    pairs.push({ mk: `/mk/search?cat=${id}`, en: `/en/search?cat=${id}` })
-  }
-
-  // Deliberately static: the sitemap never triggers live upstream taxonomy
-  // loads, so crawler requests cannot amplify upstream traffic or wait on
-  // upstream failures. Noindex pages such as /account stay excluded.
+function renderUrlset(origin: string, pairs: readonly PathPair[]): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
-    ...pairs.flatMap((pair) => renderUrlEntries(siteOrigin, pair)),
+    ...pairs.flatMap((pair) => renderUrlEntries(origin, pair)),
     '</urlset>',
+    '',
+  ].join('\n')
+}
+
+/**
+ * Static pages sitemap (also kept as `buildSitemapXml` for callers/tests).
+ * Never contains speculative `lastmod` values and never fetches upstream.
+ */
+export async function buildSitemapXml(
+  origin: string = SITE_URL,
+  options: StaticSitemapOptions = {},
+): Promise<string> {
+  const siteOrigin = normalizeSiteOrigin(origin)
+  return renderUrlset(siteOrigin, listStaticSitemapPairs(options))
+}
+
+/** Dynamic listing sitemap derived only from recent observed public ad ids. */
+export function buildListingSitemapXml(
+  origin: string = SITE_URL,
+  adIds: readonly number[] = [],
+): string {
+  const siteOrigin = normalizeSiteOrigin(origin)
+  return renderUrlset(siteOrigin, listingPairs(adIds))
+}
+
+/**
+ * Sitemap index for `/sitemap.xml`: static pages plus the optional listing
+ * child only when recent observed listings exist. No speculative `lastmod`.
+ */
+export function buildSitemapIndexXml(
+  origin: string = SITE_URL,
+  options: SitemapIndexOptions = {},
+): string {
+  const siteOrigin = normalizeSiteOrigin(origin)
+  const children = [`${siteOrigin}/sitemap-pages.xml`]
+  if (options.includeAds) children.push(`${siteOrigin}/sitemap-ads.xml`)
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...children.flatMap((child) => [
+      '  <sitemap>',
+      `    <loc>${escapeXml(child)}</loc>`,
+      '  </sitemap>',
+    ]),
+    '</sitemapindex>',
     '',
   ].join('\n')
 }

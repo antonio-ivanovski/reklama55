@@ -9,4 +9,10 @@ interface Env {
   AGENT_ENABLED?: string
   /** Optional server-only opt-in ("true" or "1") for public MCP ask_reklama55 delegation; off by default. */
   MCP_ASK_ENABLED?: string
+  /**
+   * Optional server-only IndexNow key (8-128 letters, digits or dashes). IndexNow
+   * stays disabled unless this is valid and SITE_URL is a verified public HTTPS
+   * production origin.
+   */
+  INDEXNOW_KEY?: string
 }

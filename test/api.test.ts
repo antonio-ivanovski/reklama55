@@ -251,6 +251,9 @@ describe('API discovery endpoints', () => {
     expect(text).toContain('/mk/c/vozila')
     expect(text).toContain('/mk/prices')
     expect(text).toContain('Category hubs')
+    expect(text).toContain('/mk/browse/skopje-stanovi')
+    expect(text).toContain('/en/prices/toyota-corolla')
+    expect(text).toContain('asking prices')
     expect(text).toContain(
       'MCP public tools: `search_ads`, `get_ad`, `get_ad_images`, `get_ads`, `compare_listings`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `similar_ads`',
     )
@@ -297,9 +300,27 @@ describe('API discovery endpoints', () => {
     expect(text).not.toContain('Disallow: /og')
   })
 
-  test('GET /sitemap.xml is bounded valid XML with locale alternates on the request origin', async () => {
+  test('GET /sitemap.xml is a sitemap index pointing at static pages and optional ads', async () => {
     stubOfflineFetch()
     const response = await apiApp.request('https://live.example/sitemap.xml')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toContain('application/xml')
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=600')
+    const xml = await response.text()
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
+    expect(xml).toContain('<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
+    expect(xml).toContain('<loc>https://live.example/sitemap-pages.xml</loc>')
+    expect(xml).not.toContain('/sitemap-ads.xml</loc>')
+    expect(xml).not.toContain('reklama55.example')
+    expect(xml).not.toContain('<lastmod>')
+    for (const loc of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+      expect(loc[1]?.startsWith('https://live.example/')).toBe(true)
+    }
+  })
+
+  test('GET /sitemap-pages.xml is bounded valid static XML with locale alternates', async () => {
+    stubOfflineFetch()
+    const response = await apiApp.request('https://live.example/sitemap-pages.xml')
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toContain('application/xml')
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=3600')
@@ -308,8 +329,12 @@ describe('API discovery endpoints', () => {
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
     expect(xml).toContain('https://live.example/mk</loc>')
     expect(xml).toContain('https://live.example/en</loc>')
-    expect(xml).toContain('https://live.example/mk/search?cat=24</loc>')
+    expect(xml).toContain('https://live.example/mk/browse</loc>')
+    expect(xml).toContain('https://live.example/en/browse/avtomobili</loc>')
     expect(xml).not.toContain('reklama55.example')
+    for (const removedId of [24, 158, 159, 559, 581, 582, 63]) {
+      expect(xml).not.toContain(`/search?cat=${removedId}</loc>`)
+    }
     for (const loc of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
       expect(loc[1]?.startsWith('https://live.example/')).toBe(true)
     }
@@ -319,6 +344,7 @@ describe('API discovery endpoints', () => {
     expect(xml).toContain('hreflang="mk"')
     expect(xml).toContain('hreflang="en"')
     expect(xml).toContain('hreflang="x-default"')
+    expect(xml).not.toContain('<lastmod>')
     expect(xml).not.toContain('https://live.example/mk/saved</loc>')
     expect(xml).not.toContain('https://live.example/mk/compare</loc>')
     expect(xml).not.toContain('https://live.example/mk/account</loc>')
@@ -327,8 +353,20 @@ describe('API discovery endpoints', () => {
     expect(xml).toContain('https://live.example/en/prices/bmw-118</loc>')
     const urlCount = xml.match(/<url>/g)?.length ?? 0
     expect(urlCount).toBeGreaterThan(30)
-    // Bounded static set: pages + category hubs + brand hubs + price guides + key searches (+ capped cities).
-    expect(urlCount).toBeLessThan(300)
+    // Bounded static set: pages + hubs + price guides + curated browse pages.
+    expect(urlCount).toBeLessThan(350)
+  })
+
+  test('GET /sitemap-ads.xml is an empty bounded urlset without observations', async () => {
+    stubOfflineFetch()
+    const response = await apiApp.request('https://live.example/sitemap-ads.xml')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toContain('application/xml')
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=600')
+    const xml = await response.text()
+    expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
+    expect(xml).not.toContain('<url>')
+    expect(xml).not.toContain('<lastmod>')
   })
 
   test('sitemap stays static and canonicalizes query strings without upstream calls', async () => {
@@ -342,18 +380,21 @@ describe('API discovery endpoints', () => {
     )
     globalThis.fetch = offline
 
-    const response = await apiApp.request('https://live.example/sitemap.xml')
-    expect(response.status).toBe(200)
-    const xml = await response.text()
+    const pages = await apiApp.request('https://live.example/sitemap-pages.xml')
+    expect(pages.status).toBe(200)
+    const xml = await pages.text()
     expect(xml).not.toContain('/mk/account')
     expect(xml).not.toContain('/en/account')
-    expect(xml).toContain('https://live.example/mk/search?cat=24</loc>')
+    expect(xml).not.toContain('/search?cat=24</loc>')
     expect(fetchCalls).toBe(0)
 
-    const redirect = await apiApp.request('https://live.example/sitemap.xml?utm=1')
-    expect(redirect.status).toBe(301)
-    expect(redirect.headers.get('Location')).toBe('https://live.example/sitemap.xml')
-    expect(await redirect.text()).toBe('')
+    for (const path of ['/sitemap.xml', '/sitemap-pages.xml', '/sitemap-ads.xml']) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- three bounded redirect checks
+      const redirect = await apiApp.request(`https://live.example${path}?utm=1`)
+      expect(redirect.status).toBe(301)
+      expect(redirect.headers.get('Location')).toBe(`https://live.example${path}`)
+      expect(await redirect.text()).toBe('')
+    }
     expect(fetchCalls).toBe(0)
   })
 

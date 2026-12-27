@@ -194,14 +194,14 @@ describe('category hub sitemap entries', () => {
     }
     expect(xml).not.toContain(`${SITE_URL}/mk/search?cat=1</loc>`)
     expect(xml).not.toContain(`${SITE_URL}/en/search?cat=157</loc>`)
-    expect(xml).toContain(`${SITE_URL}/mk/search?cat=24</loc>`)
+    expect(xml).not.toContain(`${SITE_URL}/mk/search?cat=24</loc>`)
     expect(xml).toContain('hreflang="mk"')
     expect(xml).toContain('hreflang="en"')
     expect(xml).toContain('hreflang="x-default"')
 
     const urlCount = xml.match(/<url>/g)?.length ?? 0
     expect(urlCount).toBeGreaterThan(30)
-    // Bounded static set: pages + category hubs + brand hubs + key searches (+ capped cities).
-    expect(urlCount).toBeLessThan(300)
+    // Bounded static set: pages + hubs + price guides + curated browse pages.
+    expect(urlCount).toBeLessThan(350)
   })
 })

@@ -2,6 +2,7 @@ import handler from '@tanstack/react-start/server-entry'
 
 import { apiApp } from './server/api/app'
 import { canonicalRedirectLocation } from './server/api/origin'
+import { handleIndexNowKeyFileRequest, isIndexNowKeyFilePath } from './server/indexnow.server'
 import { deliverAlerts } from './server/notifications/email.server'
 import { formatMonitorFailureLog, monitorAlerts } from './server/notifications/monitor.server'
 import { isOgPath } from './server/og/routes'
@@ -11,10 +12,19 @@ import {
   runWithRequestId,
   withTrustedRequestId,
 } from './server/security.server'
+import { observeSitemapResponse } from './server/sitemap/response-observer.server'
 
 export { Reklama5ProxyContainer } from './server/reklama5-proxy.server'
 
-const API_PATHS = new Set(['/openapi.json', '/llms.txt', '/robots.txt', '/sitemap.xml', '/mcp'])
+const API_PATHS = new Set([
+  '/openapi.json',
+  '/llms.txt',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/sitemap-pages.xml',
+  '/sitemap-ads.xml',
+  '/mcp',
+])
 const MAX_LOGGED_ERROR_CHARS = 300
 
 function isApiPath(pathname: string): boolean {
@@ -62,7 +72,8 @@ export default {
       )
     }
     const trustedRequest = withTrustedRequestId(request, requestId)
-    const isApi = isApiPath(url.pathname)
+    const isIndexNowKeyFile = isIndexNowKeyFilePath(url.pathname, env)
+    const isApi = isApiPath(url.pathname) || isIndexNowKeyFile
     const isOg = isOgPath(url.pathname)
 
     let response: Response
@@ -70,6 +81,10 @@ export default {
     try {
       response = await runWithRequestId(requestId, async () => {
         if (isOg) return handleOgRequest(trustedRequest, url, env)
+        if (isIndexNowKeyFile) {
+          const keyFileResponse = handleIndexNowKeyFileRequest(trustedRequest, url, env)
+          if (keyFileResponse) return keyFileResponse
+        }
         if (isApi) return apiApp.fetch(trustedRequest, env, ctx)
         return handler.fetch(trustedRequest)
       })
@@ -79,6 +94,22 @@ export default {
         MAX_LOGGED_ERROR_CHARS,
       )
       response = internalErrorResponse(isApi)
+    }
+
+    try {
+      const observation = runWithRequestId(requestId, () =>
+        observeSitemapResponse(trustedRequest, url, response, env),
+      )
+      response = observation.response
+      if (observation.task) ctx.waitUntil(observation.task)
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          message: 'sitemap observation scheduling failed',
+          requestId,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      )
     }
 
     if (response.status >= 500) {

@@ -253,6 +253,21 @@ Only the last observed price is kept for comparison. Notification payloads inclu
 specific change and selected public facts. Events and stale observations expire after 90 days;
 inactive alert accounts without active sessions are eligible for cleanup after 180 days.
 
+## Sitemap observations and optional IndexNow
+
+Only queryless public HTML GETs contribute to discovery. D1 stores numeric listing IDs and
+timestamps, not visitors, account state or listing contents. A confirmed 404 removes the ID.
+Recent observations expire logically after 24 hours and are pruned during traffic, not by a
+scheduled crawl. The listing sitemap is capped at 2,000 IDs. For allowlisted landing pages only,
+a streaming observer checks at most the first 64 KiB for robots directives. Both languages are
+suppressed while a noindex observation is current. Observation failures do not block the response.
+
+IndexNow is disabled by default. Its optional verification token is **public by design** at the
+matching root key file on the configured HTTPS origin. Never reuse an application secret.
+Submissions go only to the fixed IndexNow endpoint for generated public canonical URLs, never
+arbitrary user queries. D1 limits submissions to one per minute globally, with 24-hour URL
+deduplication. Delivery is best effort, not a guarantee of indexing.
+
 ## Response headers
 
 `src/server.ts` wraps every Worker response (Start HTML pages and Hono API responses alike) with

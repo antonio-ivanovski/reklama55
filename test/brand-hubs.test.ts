@@ -259,6 +259,6 @@ describe('brand hub sitemap entries', () => {
 
     const urlCount = xml.match(/<url>/g)?.length ?? 0
     expect(urlCount).toBeGreaterThan(BRAND_HUBS.length * 2)
-    expect(urlCount).toBeLessThan(300)
+    expect(urlCount).toBeLessThan(350)
   })
 })

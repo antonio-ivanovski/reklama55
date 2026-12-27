@@ -86,7 +86,7 @@ async function startMockSite(options: { failFirstMeta?: boolean; failSitemap?: b
       response
         .writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' })
         .end(
-          '<?xml version="1.0"?><urlset><url><loc>https://reklama55.example/mk</loc></url></urlset>',
+          '<?xml version="1.0"?><sitemapindex><sitemap><loc>https://reklama55.example/sitemap-pages.xml</loc></sitemap></sitemapindex>',
         )
       return
     }

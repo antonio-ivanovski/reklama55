@@ -4,6 +4,15 @@ Configure `VITE_SITE_URL`, the D1 database id and Worker secrets as described in
 [Development and configuration](./development.md#configuration) before deploying. For alert email
 delivery, see [Listing alerts](./listing-alerts.md).
 
+## Optional IndexNow
+
+Apply migration `0005_sitemap_indexnow.sql` with the other D1 migrations. Sitemaps work without
+IndexNow. To enable notifications, configure `VITE_SITE_URL` for the canonical HTTPS deployment
+and set `INDEXNOW_KEY` via `bunx wrangler secret put INDEXNOW_KEY` using a fresh, dedicated
+verification token (8–128 ASCII letters, digits or hyphens). Its `/<key>.txt` file is publicly
+readable as required by IndexNow. Remove the binding to disable submissions. This does not
+submit URLs to Google; keep `/sitemap.xml` registered in Search Console.
+
 ## CI/CD
 
 CI/CD lives in `.github/workflows/ci.yml`:

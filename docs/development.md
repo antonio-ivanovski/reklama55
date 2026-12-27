@@ -25,7 +25,7 @@ bun run build      # Vite production build + scripts/build-sw.mjs (injects preca
 bun run check:client-secrets  # scan dist/client for server secrets/internal upstream endpoints
 bun run preview    # preview the built Worker
 bun run smoke:deploy          # post-deploy smoke checks (SITE_URL=https://your-demo.example)
-bun run db:migrate:local   # apply D1 account-session migrations to local .wrangler state
+bun run db:migrate:local   # apply D1 session, alert and sitemap migrations locally
 ```
 
 ## Configuration
@@ -34,7 +34,9 @@ bun run db:migrate:local   # apply D1 account-session migrations to local .wrang
   canonical links, Open Graph/Twitter URLs, JSON-LD, OpenAPI `servers` and discovery output; without
   it local/dev builds use the reserved placeholder `https://reklama55.example`. Deploy builds are
   guarded by `scripts/check-site-url.mjs` and fail if the variable is missing or a placeholder;
-  `/sitemap.xml` and `/robots.txt` derive their origin from the incoming request host.
+  the sitemap index, both child sitemaps and `/robots.txt` use the incoming request origin.
+- **IndexNow:** leave `INDEXNOW_KEY` unset locally. See [deployment](./deployment.md#optional-indexnow)
+  for optional production verification and notifications.
 - **D1 database id:** `wrangler.jsonc` contains a placeholder `database_id`. For local deploys, fill
   in the id returned by `wrangler d1 create reklama55-accounts` without committing it. The deploy
   workflow injects the real id from the `CLOUDFLARE_D1_DATABASE_ID` secret into the generated

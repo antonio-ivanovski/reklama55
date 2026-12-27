@@ -30,6 +30,11 @@ import {
   splitPromoted,
 } from '#/server/services/search.server'
 import { findCategoryById, getTaxonomy } from '#/server/services/taxonomy.server'
+import {
+  hasRecentSitemapAds,
+  loadSitemapAdIds,
+  loadSuppressedSitemapPaths,
+} from '#/server/sitemap/observations.server'
 
 import { accountApp } from './account'
 import { apiErrorBody, handleApiError, jsonError } from './errors'
@@ -47,7 +52,7 @@ import {
 import { openapiDocument } from './openapi'
 import { requestOrigin } from './origin'
 import { buildRobotsTxt } from './robots'
-import { buildSitemapXml } from './sitemap'
+import { buildListingSitemapXml, buildSitemapIndexXml, buildSitemapXml } from './sitemap'
 
 export interface PublicSeller {
   id: Seller['id']
@@ -211,25 +216,61 @@ apiApp.get('/robots.txt', (c) =>
   }),
 )
 
-apiApp.get('/sitemap.xml', async (c) => {
-  const url = new URL(c.req.url)
-  if (url.search) {
-    return new Response(null, {
-      status: 301,
-      headers: {
-        Location: `${requestOrigin(c.req.url)}/sitemap.xml`,
-        'Cache-Control': 'public, max-age=3600',
-      },
-    })
-  }
-  try {
-    const xml = await buildSitemapXml(requestOrigin(c.req.url))
-    return c.body(xml, 200, {
-      'Content-Type': 'application/xml; charset=utf-8',
+function sitemapQueryRedirect(c: Context, targetPath: string): Response | null {
+  if (!new URL(c.req.url).search) return null
+  return new Response(null, {
+    status: 301,
+    headers: {
+      Location: `${requestOrigin(c.req.url)}${targetPath}`,
       'Cache-Control': 'public, max-age=3600',
+    },
+  })
+}
+
+const SITEMAP_XML_HEADERS = { 'Content-Type': 'application/xml; charset=utf-8' } as const
+
+apiApp.get('/sitemap.xml', async (c) => {
+  const redirect = sitemapQueryRedirect(c, '/sitemap.xml')
+  if (redirect) return redirect
+  try {
+    const includeAds = await hasRecentSitemapAds(c.env)
+    const xml = buildSitemapIndexXml(requestOrigin(c.req.url), { includeAds })
+    return c.body(xml, 200, {
+      ...SITEMAP_XML_HEADERS,
+      'Cache-Control': 'public, max-age=600',
     })
   } catch (error) {
     return handleApiError(c, error, '/sitemap.xml')
+  }
+})
+
+apiApp.get('/sitemap-pages.xml', async (c) => {
+  const redirect = sitemapQueryRedirect(c, '/sitemap-pages.xml')
+  if (redirect) return redirect
+  try {
+    const suppressedPaths = await loadSuppressedSitemapPaths(c.env)
+    const xml = await buildSitemapXml(requestOrigin(c.req.url), { suppressedPaths })
+    return c.body(xml, 200, {
+      ...SITEMAP_XML_HEADERS,
+      'Cache-Control': 'public, max-age=3600',
+    })
+  } catch (error) {
+    return handleApiError(c, error, '/sitemap-pages.xml')
+  }
+})
+
+apiApp.get('/sitemap-ads.xml', async (c) => {
+  const redirect = sitemapQueryRedirect(c, '/sitemap-ads.xml')
+  if (redirect) return redirect
+  try {
+    const adIds = await loadSitemapAdIds(c.env)
+    const xml = buildListingSitemapXml(requestOrigin(c.req.url), adIds)
+    return c.body(xml, 200, {
+      ...SITEMAP_XML_HEADERS,
+      'Cache-Control': 'public, max-age=600',
+    })
+  } catch (error) {
+    return handleApiError(c, error, '/sitemap-ads.xml')
   }
 })
 

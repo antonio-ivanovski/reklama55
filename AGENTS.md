@@ -221,8 +221,10 @@ crawl the catalog, poll private accounts, or build a price history.
   complete. Ads add `product:price:*`/availability only for fixed known prices.
   Indexable search landings are clean base/category/city searches; all filtered/sorted/paginated
   combinations stay `noindex, follow`. Sitemap/robots always use the request origin; deploy builds
-  require a public HTTPS `VITE_SITE_URL` via `scripts/check-site-url.mjs`. `buildSitemapXml` is
-  static (no upstream taxonomy/city URLs), excludes noindex pages (including `/{locale}/notice`),
+  require a public HTTPS `VITE_SITE_URL` via `scripts/check-site-url.mjs`. `/sitemap.xml` indexes
+  `/sitemap-pages.xml` (curated including local browse pages, omit known noindex pairs) and,
+  when populated, `/sitemap-ads.xml` (bounded recent public ad IDs from D1, no catalog crawl).
+  Sitemaps never fetch upstream. IndexNow notifications require opt-in `INDEXNOW_KEY`,
   and `/sitemap.xml?query` redirects 301 to `/sitemap.xml`. The notice page is `noindex, follow`
   and linked from the footer.
 - **Testing:** minimal `bun test` + RTL tests for happy paths and regressions. No Playwright, no
