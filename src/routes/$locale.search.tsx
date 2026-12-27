@@ -128,10 +128,12 @@ function SearchRoute() {
   const categoryPath = categoryBreadcrumb(data.taxonomy.categories, data.state.cat ?? null)
   const currentUrl = searchPageUrl(locale, data.state)
   const cleanState = discoveryBrowseState(data.state)
-  const discoveryPagination =
-    cleanState && data.result.nextCursor !== null ? (
-      <DiscoveryPagination locale={locale} state={cleanState} hasNext />
-    ) : undefined
+  const renderFirstContinuation =
+    cleanState && data.result.nextCursor !== null
+      ? (onLoadMore: () => void) => (
+          <DiscoveryPagination locale={locale} state={cleanState} hasNext onLoadMore={onLoadMore} />
+        )
+      : undefined
   const breadcrumbItems: BreadcrumbItem[] = [
     { name: t(locale, 'nav.home'), path: `/${locale}` },
     { name: t(locale, 'nav.search'), path: `/${locale}/search` },
@@ -157,7 +159,7 @@ function SearchRoute() {
         filterSchema={data.filterSchema}
         urlView={search.view === 'grid' ? 'grid' : undefined}
         fullStream={search.mode === 'all'}
-        discoveryPagination={discoveryPagination}
+        renderFirstContinuation={renderFirstContinuation}
       />
     </>
   )

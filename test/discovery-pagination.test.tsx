@@ -73,6 +73,24 @@ describe('discovery pagination helpers', () => {
 })
 
 describe('DiscoveryPagination', () => {
+  test('enhances the crawlable link with inline Load more', () => {
+    let clicks = 0
+    render(
+      <DiscoveryPagination
+        locale="en"
+        state={{ cat: 24 }}
+        hasNext
+        onLoadMore={() => {
+          clicks += 1
+        }}
+      />,
+    )
+    const link = screen.getByRole('link', { name: 'Load more' })
+    expect(link.getAttribute('href')).toBe('/en/results/2?cat=24')
+    link.click()
+    expect(clicks).toBe(1)
+  })
+
   test('renders a crawlable next link to page 2 for clean discovery results', () => {
     const { rerender } = render(
       <DiscoveryPagination locale="en" state={{ cat: 24, city: 1 }} hasNext />,

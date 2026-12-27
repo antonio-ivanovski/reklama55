@@ -90,6 +90,7 @@ interface SearchPageProps {
   fullStream?: boolean
   /** Optional SSR discovery pagination rendered below the stream controls. */
   discoveryPagination?: ReactNode
+  renderFirstContinuation?: (onLoadMore: () => void) => ReactNode
   /** Test/integration seam; production uses the load-more server function. */
   loadMore?: (input: LoadMoreInput) => Promise<LoadMoreSearchResponse>
   /** Test/integration seam; production uses the hidden-segment server function. */
@@ -139,6 +140,7 @@ export function SearchPage({
   staticPage = false,
   fullStream = false,
   discoveryPagination,
+  renderFirstContinuation,
   loadMore,
   loadHidden,
 }: SearchPageProps) {
@@ -693,23 +695,32 @@ export function SearchPage({
                         {t(locale, 'search.loadMoreError')}
                       </p>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => {
+                    {renderFirstContinuation &&
+                    activeStream.entries.length === result.timeline.length &&
+                    !activeStream.loadingMore &&
+                    !activeStream.loadMoreError ? (
+                      renderFirstContinuation(() => {
                         void handleLoadMore()
-                      }}
-                      disabled={activeStream.loadingMore}
-                      className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-colors disabled:cursor-wait disabled:opacity-70"
-                    >
-                      {activeStream.loadingMore && (
-                        <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-                      )}
-                      {activeStream.loadingMore
-                        ? t(locale, 'search.loadingMore')
-                        : activeStream.loadMoreError
-                          ? t(locale, 'common.retry')
-                          : t(locale, 'search.loadMore')}
-                    </button>
+                      })
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleLoadMore()
+                        }}
+                        disabled={activeStream.loadingMore}
+                        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-colors disabled:cursor-wait disabled:opacity-70"
+                      >
+                        {activeStream.loadingMore && (
+                          <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                        )}
+                        {activeStream.loadingMore
+                          ? t(locale, 'search.loadingMore')
+                          : activeStream.loadMoreError
+                            ? t(locale, 'common.retry')
+                            : t(locale, 'search.loadMore')}
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -724,10 +735,9 @@ export function SearchPage({
                     {t(locale, 'search.windowCapped')}
                   </p>
                 )}
-                {discoveryPagination &&
-                  (staticPage || activeStream.entries.length === result.timeline.length) && (
-                    <div className="flex justify-center pt-1">{discoveryPagination}</div>
-                  )}
+                {discoveryPagination && (
+                  <div className="flex justify-center pt-1">{discoveryPagination}</div>
+                )}
                 <div className="flex justify-center">{assistantLink}</div>
               </div>
             )}

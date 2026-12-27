@@ -10,12 +10,14 @@ import {
   type DiscoveryResultsPage,
 } from '#/lib/discovery-pagination'
 import type { Locale } from '#/lib/domain'
+import { t } from '#/lib/i18n'
 import type { SearchUrlState } from '#/lib/search-params'
 
 export interface DiscoveryPaginationProps {
   locale: Locale
   state: SearchUrlState
   hasNext: boolean
+  onLoadMore?: () => void
 }
 
 export interface DiscoveryResultsPaginationProps {
@@ -43,11 +45,39 @@ const LINK_CLASS =
   'border-line bg-surface text-ink hover:border-ink hover:bg-canvas focus-visible:outline-ink inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2'
 
 /** First-page SSR next link for clean discovery listings (page 2 only). */
-export function DiscoveryPagination({ locale, state, hasNext }: DiscoveryPaginationProps) {
+export function DiscoveryPagination({
+  locale,
+  state,
+  hasNext,
+  onLoadMore,
+}: DiscoveryPaginationProps) {
   const clean = discoveryBrowseState(state)
   if (!clean || !hasNext) return null
   const copy = paginationCopy(locale)
   const href = discoveryResultsPath(locale, 2, clean)
+  if (onLoadMore) {
+    return (
+      <a
+        href={href}
+        rel="next"
+        className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-colors"
+        onClick={(event) => {
+          if (
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return
+          event.preventDefault()
+          onLoadMore()
+        }}
+      >
+        {t(locale, 'search.loadMore')}
+      </a>
+    )
+  }
   return (
     <nav aria-label={copy.navLabel} className="flex items-center justify-center gap-2">
       <a href={href} rel="next" className={LINK_CLASS}>
