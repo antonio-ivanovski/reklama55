@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -11,32 +11,12 @@ import {
 } from '@tanstack/react-router'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { ResultCard } from '#/features/search/ResultCard'
 import { ResultRow } from '#/features/search/ResultRow'
 import type { AdSummary, Locale } from '#/lib/domain'
 import { ensureLocalStoreHydrated, resetLocalStoreForTests } from '#/lib/local-store'
-
-let panelMounts = 0
-let panelContent: (props: { adId: number; locale: Locale }) => ReactNode = ({ adId }) => (
-  <div>Similar panel for {adId}</div>
-)
-
-function MockSimilarPanel({ adId, locale }: { adId: number; locale: Locale }) {
-  useEffect(() => {
-    panelMounts += 1
-  }, [])
-  return <>{panelContent({ adId, locale })}</>
-}
-
-void mock.module('#/features/ads/SimilarPanel', () => ({
-  SimilarPanel: MockSimilarPanel,
-}))
-
-afterAll(() => {
-  mock.restore()
-})
 
 function makeAd(overrides: Partial<AdSummary> = {}): AdSummary {
   return {
@@ -82,6 +62,15 @@ async function renderAt(path: string, element: ReactNode) {
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   })
   queryClient.setQueryData(['account', 'session'], { authenticated: false, user: null })
+  // Seed the deferred similar query so opening the real panel never fetches.
+  for (const adId of [501, 502, 503, 504, 999]) {
+    queryClient.setQueryData(['ad-similar', adId, 'auto', null], {
+      items: adId === 504 ? [makeAd({ id: 999, title: 'Nested card' })] : [],
+      choices: [],
+      selected: [],
+      search: null,
+    })
+  }
   const rootRoute = createRootRoute({ component: () => <Outlet /> })
   const localeRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -135,8 +124,6 @@ async function openOverflow(
 }
 
 beforeEach(() => {
-  panelMounts = 0
-  panelContent = ({ adId }) => <div>Similar panel for {adId}</div>
   installMatchMedia(false)
   window.localStorage.clear()
 })
@@ -157,8 +144,7 @@ describe('Similar results action', () => {
       <ResultRow ad={makeAd({ id: 501 })} locale="en" />,
     )
 
-    expect(screen.queryByText('Similar panel for 501')).toBeNull()
-    expect(panelMounts).toBe(0)
+    expect(screen.queryByRole('heading', { name: 'Similar listings' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
     const more = await openOverflow(user, 'en')
     const trigger = screen.getByRole('button', { name: 'Similar' })
@@ -167,23 +153,25 @@ describe('Similar results action', () => {
 
     installMatchMedia(true)
     await user.click(trigger)
-    expect(await screen.findByText('Similar panel for 501')).toBeTruthy()
+    const panelHeading = await screen.findByRole('heading', { name: 'Similar listings' })
     await waitFor(() => {
       expect(more.getAttribute('aria-expanded')).toBe('false')
       expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
     })
     expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
-    const region = screen.getByRole('region', { name: 'Similar listings' })
-    expect(within(region).getByText('Similar panel for 501')).toBeTruthy()
-    expect(panelMounts).toBe(1)
+    const close = screen.getByRole('button', { name: 'Close similar listings' })
+    const region = close.closest('section')
+    if (!region) throw new Error('Expected similar results region')
+    expect(region.contains(panelHeading)).toBe(true)
+    expect(within(region).getByText('No similar listings match this choice.')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/en/search')
     expect(router.state.location.searchStr).toBe('?q=bmw&cat=24')
 
-    const close = within(region).getByRole('button', { name: 'Close similar listings' })
     close.focus()
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('region', { name: 'Similar listings' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Similar listings' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Close similar listings' })).toBeNull()
     await waitFor(() => {
       expect(document.activeElement).toBe(more)
     })
@@ -202,13 +190,13 @@ describe('Similar results action', () => {
     expect(trigger.className).toContain('cursor-pointer')
     await user.click(trigger)
     const dialog = await screen.findByRole('dialog', { name: 'Слични огласи' })
-    expect(within(dialog).getByText('Similar panel for 502')).toBeTruthy()
+    expect(within(dialog).getByRole('heading', { name: 'Слични огласи' })).toBeTruthy()
+    expect(within(dialog).getByText('Нема слични огласи за овој избор.')).toBeTruthy()
     await waitFor(() => {
       expect(more.getAttribute('aria-expanded')).toBe('false')
       expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
     })
-    expect(panelMounts).toBe(1)
-    expect(screen.queryByRole('region', { name: 'Слични огласи' })).toBeNull()
+    expect(screen.getAllByRole('heading', { name: 'Слични огласи' })).toHaveLength(1)
     expect(router.state.location.searchStr).toBe('?cat=24')
 
     const close = within(dialog).getByRole('button', { name: 'Затвори слични огласи' })
@@ -237,12 +225,12 @@ describe('Similar results action', () => {
     const more = await openOverflow(user, 'en')
     await user.click(screen.getByRole('button', { name: 'Similar' }))
     const dialog = await screen.findByRole('dialog', { name: 'Similar listings' })
-    expect(within(dialog).getByText('Similar panel for 503')).toBeTruthy()
+    expect(within(dialog).getByRole('heading', { name: 'Similar listings' })).toBeTruthy()
+    expect(within(dialog).getByText('No similar listings match this choice.')).toBeTruthy()
     await waitFor(() => {
       expect(more.getAttribute('aria-expanded')).toBe('false')
       expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
     })
-    expect(panelMounts).toBe(1)
     await user.click(within(dialog).getByRole('button', { name: 'Close similar listings' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Similar listings' })).toBeNull()
@@ -252,32 +240,24 @@ describe('Similar results action', () => {
     })
     searchView.view.unmount()
 
-    panelMounts = 0
     await renderAt('/en/search?view=grid', <ResultCard ad={ad} locale="en" />)
     expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
     const plainMore = await openOverflow(user, 'en')
     expect(screen.queryByRole('button', { name: 'Similar' })).toBeNull()
     expect(plainMore.getAttribute('aria-expanded')).toBe('true')
-    expect(panelMounts).toBe(0)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   test('plain ResultCard inside an open similar panel does not offer Similar again', async () => {
     installMatchMedia(true)
     const user = userEvent.setup()
-    panelContent = ({ adId }) => (
-      <div>
-        <span>Similar panel for {adId}</span>
-        <ResultCard ad={makeAd({ id: 999, title: 'Nested card' })} locale="en" />
-      </div>
-    )
     await renderAt('/en/search', <ResultRow ad={makeAd({ id: 504 })} locale="en" />)
 
     const more = await openOverflow(user, 'en')
     expect(screen.getAllByRole('button', { name: 'Similar' })).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Similar' }))
-    expect(await screen.findByText('Similar panel for 504')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Similar listings' })).toBeTruthy()
     expect(screen.getByText('Nested card')).toBeTruthy()
-    expect(panelMounts).toBe(1)
     await waitFor(() => {
       expect(more.getAttribute('aria-expanded')).toBe('false')
       expect(document.querySelector('[data-listing-actions-open]')).toBeNull()
