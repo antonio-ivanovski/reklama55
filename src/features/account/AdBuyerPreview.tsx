@@ -16,6 +16,7 @@ import {
 } from '#/lib/ad-form'
 import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
 import { cn } from '#/lib/cn'
+import type { DescriptionContact } from '#/lib/description-text'
 import type { AdSpec, Locale, Price, Taxonomy } from '#/lib/domain'
 import { t } from '#/lib/i18n'
 import { imageSetFromUrl } from '#/lib/images'
@@ -140,6 +141,8 @@ export interface AdBuyerPreviewProps {
   headfile: string | null
   schema: AdFormSchema | null
   compact?: boolean
+  /** Seller contact used as a fallback for Viber/WhatsApp/mail mentions. */
+  contact?: DescriptionContact
 }
 
 export function AdBuyerPreview({
@@ -151,6 +154,7 @@ export function AdBuyerPreview({
   headfile,
   schema,
   compact = false,
+  contact,
 }: AdBuyerPreviewProps) {
   const copy = copyFor(locale)
   const categoryPath = categoryBreadcrumb(taxonomy.categories, categoryId)
@@ -291,6 +295,7 @@ export function AdBuyerPreview({
           <div className="border-line border-t pt-2.5">
             <RichDescription
               text={description || copy.descriptionEmpty}
+              contact={contact}
               className={cn(
                 'text-xs leading-relaxed break-words whitespace-pre-line',
                 description ? 'text-ink/80 line-clamp-3' : 'text-muted font-semibold',
@@ -409,6 +414,7 @@ export function AdBuyerPreview({
             {description ? (
               <RichDescription
                 text={description}
+                contact={contact}
                 className="text-ink/85 mt-3 text-sm leading-relaxed break-words whitespace-pre-line sm:text-[15px] sm:leading-[1.75]"
               />
             ) : (

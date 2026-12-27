@@ -52,15 +52,28 @@ describe('segmentDescription', () => {
     ])
   })
 
-  test('does not misclassify prices, dates, times, emails or url digits', () => {
+  test('detects email addresses as mailto links without double-linking URL parts', () => {
+    expect(segmentDescription('Пиши на prodazba@example.com.')).toEqual([
+      { kind: 'text', text: 'Пиши на ' },
+      { kind: 'email', text: 'prodazba@example.com', href: 'mailto:prodazba@example.com' },
+      { kind: 'text', text: '.' },
+    ])
+    expect(segmentDescription('https://example.com/mail@example.com')).toEqual([
+      {
+        kind: 'url',
+        text: 'https://example.com/mail@example.com',
+        href: 'https://example.com/mail@example.com',
+      },
+    ])
+  })
+
+  test('does not misclassify prices, dates, times or url digits', () => {
     expect(
-      segmentDescription(
-        'Цена 120.000 денари, година 2024, работно 08:00 до 17:00, 02.03.2024, 070123456@example.com',
-      ),
+      segmentDescription('Цена 120.000 денари, година 2024, работно 08:00 до 17:00, 02.03.2024'),
     ).toEqual([
       {
         kind: 'text',
-        text: 'Цена 120.000 денари, година 2024, работно 08:00 до 17:00, 02.03.2024, 070123456@example.com',
+        text: 'Цена 120.000 денари, година 2024, работно 08:00 до 17:00, 02.03.2024',
       },
     ])
 
@@ -70,6 +83,150 @@ describe('segmentDescription', () => {
         text: 'https://example.com/070123456',
         href: 'https://example.com/070123456',
       },
+    ])
+  })
+
+  test('uses close nearby contacts for Viber, WhatsApp and mail before the ad fallback', () => {
+    const segments = segmentDescription(
+      'Viber: 070 111 222, WhatsApp +389 70 333 444, mail: shop@example.com',
+      { phone: '+389 70 000 000', email: 'fallback@example.com' },
+    )
+    expect(segments.filter((segment) => segment.kind === 'channel')).toEqual([
+      {
+        kind: 'channel',
+        channel: 'viber',
+        text: 'Viber',
+        href: 'viber://chat?number=%2B38970111222',
+      },
+      {
+        kind: 'channel',
+        channel: 'whatsapp',
+        text: 'WhatsApp',
+        href: 'https://wa.me/38970333444',
+      },
+      {
+        kind: 'channel',
+        channel: 'mail',
+        text: 'mail',
+        href: 'mailto:shop@example.com',
+      },
+    ])
+  })
+
+  test('falls back to the ad phone/email when no contact is close to a channel mention', () => {
+    const segments = segmentDescription('Контакт преку Viber, WhatsApp или mail.', {
+      phone: '+389 70 000 000',
+      email: 'fallback@example.com',
+    })
+    expect(segments.filter((segment) => segment.kind === 'channel')).toEqual([
+      {
+        kind: 'channel',
+        channel: 'viber',
+        text: 'Viber',
+        href: 'viber://chat?number=%2B38970000000',
+      },
+      {
+        kind: 'channel',
+        channel: 'whatsapp',
+        text: 'WhatsApp',
+        href: 'https://wa.me/38970000000',
+      },
+      {
+        kind: 'channel',
+        channel: 'mail',
+        text: 'mail',
+        href: 'mailto:fallback@example.com',
+      },
+    ])
+  })
+
+  test('shares a nearby contact across grouped channel mentions and reads it either side', () => {
+    const fallback = { phone: '+389 70 000 000', email: 'fallback@example.com' }
+    expect(
+      segmentDescription('Viber/WhatsApp: 070 123 456, mail: shop@example.com.', fallback)
+        .filter((segment) => segment.kind === 'channel')
+        .map((segment) => segment.href),
+    ).toEqual([
+      'viber://chat?number=%2B38970123456',
+      'https://wa.me/38970123456',
+      'mailto:shop@example.com',
+    ])
+    expect(
+      segmentDescription('070 123 456 (Viber)', fallback)
+        .filter((segment) => segment.kind === 'channel')
+        .map((segment) => segment.href),
+    ).toEqual(['viber://chat?number=%2B38970123456'])
+  })
+
+  test('keeps separate numbers attached to channels on separate or adjacent lines', () => {
+    const fallback = { phone: '+389 70 000 000', email: 'fallback@example.com' }
+    expect(
+      segmentDescription('Viber: 070 111 222\nWhatsApp: 070 333 444', fallback)
+        .filter((segment) => segment.kind === 'channel')
+        .map((segment) => segment.href),
+    ).toEqual(['viber://chat?number=%2B38970111222', 'https://wa.me/38970333444'])
+    expect(
+      segmentDescription('Viber: 070 111 222\nWhatsApp', fallback)
+        .filter((segment) => segment.kind === 'channel')
+        .map((segment) => segment.href),
+    ).toEqual(['viber://chat?number=%2B38970111222', 'https://wa.me/38970000000'])
+  })
+
+  test('does not let a bare channel steal a number owned by another nearby channel', () => {
+    const fallback = { phone: '+389 70 000 000', email: 'fallback@example.com' }
+    const segments = segmentDescription(
+      'Viber: нема. WhatsApp 070 333 444\n\nmail и Viber',
+      fallback,
+    )
+    expect(segments.filter((segment) => segment.kind === 'channel')).toEqual([
+      {
+        kind: 'channel',
+        channel: 'viber',
+        text: 'Viber',
+        href: 'viber://chat?number=%2B38970000000',
+      },
+      {
+        kind: 'channel',
+        channel: 'whatsapp',
+        text: 'WhatsApp',
+        href: 'https://wa.me/38970333444',
+      },
+      {
+        kind: 'channel',
+        channel: 'mail',
+        text: 'mail',
+        href: 'mailto:fallback@example.com',
+      },
+      {
+        kind: 'channel',
+        channel: 'viber',
+        text: 'Viber',
+        href: 'viber://chat?number=%2B38970000000',
+      },
+    ])
+  })
+
+  test('leaves channel mentions as text when no contact is available', () => {
+    const segments = segmentDescription('Viber: нема. WhatsApp 070 333 444')
+    expect(segments).toEqual([
+      { kind: 'text', text: 'Viber: нема. ' },
+      {
+        kind: 'channel',
+        channel: 'whatsapp',
+        text: 'WhatsApp',
+        href: 'https://wa.me/38970333444',
+      },
+      { kind: 'text', text: ' ' },
+      { kind: 'phone', text: '070 333 444', href: 'tel:+38970333444' },
+    ])
+  })
+
+  test('ignores channel words inside URLs, emails and longer words', () => {
+    expect(segmentDescription('https://viber.com/mail mail@example.com mailbox viberly')).toEqual([
+      { kind: 'url', text: 'https://viber.com/mail', href: 'https://viber.com/mail' },
+      { kind: 'text', text: ' ' },
+      { kind: 'email', text: 'mail@example.com', href: 'mailto:mail@example.com' },
+      { kind: 'text', text: ' mailbox viberly' },
     ])
   })
 })
@@ -91,5 +248,28 @@ describe('RichDescription', () => {
     expect(container.querySelector('b')).toBeNull()
     expect(container.textContent).toContain('<b>Оглас</b>')
     expect(container.textContent).toContain('\n')
+  })
+
+  test('renders channel links with nearby override and seller fallback', () => {
+    render(
+      <RichDescription
+        text={'Viber: 070 111 222. WhatsApp и mail. shop@example.com'}
+        contact={{ phone: '+389 70 000 000', email: 'fallback@example.com' }}
+      />,
+    )
+
+    expect(screen.getByRole('link', { name: 'Viber' }).getAttribute('href')).toBe(
+      'viber://chat?number=%2B38970111222',
+    )
+    const whatsapp = screen.getByRole('link', { name: 'WhatsApp' })
+    expect(whatsapp.getAttribute('href')).toBe('https://wa.me/38970000000')
+    expect(whatsapp.getAttribute('target')).toBe('_blank')
+    expect(whatsapp.getAttribute('rel')).toBe('nofollow ugc noopener noreferrer')
+    expect(screen.getByRole('link', { name: 'mail' }).getAttribute('href')).toBe(
+      'mailto:shop@example.com',
+    )
+    expect(screen.getByRole('link', { name: 'shop@example.com' }).getAttribute('href')).toBe(
+      'mailto:shop@example.com',
+    )
   })
 })

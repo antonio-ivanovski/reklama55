@@ -10,6 +10,7 @@ import {
   type AdFormSchema,
   type AdFormValues,
 } from '#/lib/ad-form'
+import type { DescriptionContact } from '#/lib/description-text'
 import type { Locale, Taxonomy } from '#/lib/domain'
 
 const taxonomy: Taxonomy = {
@@ -79,6 +80,7 @@ function renderPreview({
   headfile = 'two.jpg',
   previewSchema = schema,
   compact = false,
+  contact,
 }: {
   locale?: Locale
   values?: AdFormValues
@@ -87,6 +89,7 @@ function renderPreview({
   headfile?: string | null
   previewSchema?: AdFormSchema | null
   compact?: boolean
+  contact?: DescriptionContact
 } = {}) {
   return render(
     <AdBuyerPreview
@@ -98,6 +101,7 @@ function renderPreview({
       headfile={headfile}
       schema={previewSchema}
       compact={compact}
+      contact={contact}
     />,
   )
 }
@@ -181,5 +185,24 @@ describe('AdBuyerPreview', () => {
     expect(screen.queryByText(/undefined|null/)).toBeNull()
     expect(screen.queryAllByRole('link')).toHaveLength(0)
     expect(screen.queryByRole('button', { name: /Publish|Edit|Delete/i })).toBeNull()
+  })
+
+  test('links Viber, WhatsApp and mail in the preview with nearby override and profile fallback', () => {
+    renderPreview({
+      values: makeValues({
+        adDescription: 'Viber/WhatsApp: 070 111 222, mail.',
+      }),
+      contact: { phone: '+389 70 000 000', email: 'me@example.com' },
+    })
+
+    expect(screen.getByRole('link', { name: 'Viber' }).getAttribute('href')).toBe(
+      'viber://chat?number=%2B38970111222',
+    )
+    expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe(
+      'https://wa.me/38970111222',
+    )
+    expect(screen.getByRole('link', { name: 'mail' }).getAttribute('href')).toBe(
+      'mailto:me@example.com',
+    )
   })
 })

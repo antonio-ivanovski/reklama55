@@ -368,6 +368,25 @@ describe('AdPage three-card detail layout', () => {
     expect(stickyEmail).toBeTruthy()
     expect(stickyEmail?.getAttribute('href')).toBe('mailto:seller@example.com')
   })
+
+  test('links description channels to nearby contacts with seller fallback', async () => {
+    const base = makeAd()
+    await renderAdPage({
+      ...base,
+      description: 'Viber: 070 111 222. WhatsApp и mail.',
+      seller: { ...base.seller!, phone: '+389 70 000 000', email: 'seller@example.com' },
+    })
+
+    expect(screen.getByRole('link', { name: 'Viber' }).getAttribute('href')).toBe(
+      'viber://chat?number=%2B38970111222',
+    )
+    expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe(
+      'https://wa.me/38970000000',
+    )
+    expect(screen.getByRole('link', { name: 'mail' }).getAttribute('href')).toBe(
+      'mailto:seller@example.com',
+    )
+  })
 })
 
 afterEach(() => {

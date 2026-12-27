@@ -1378,6 +1378,7 @@ function AdWizard({
               images={images}
               headfile={headfile}
               schema={schema}
+              contact={{ phone: user?.phone, email: user?.email }}
             />
           </div>
 
@@ -2265,6 +2266,7 @@ function AdWizard({
               images={images}
               headfile={headfile}
               schema={schema}
+              contact={{ phone: user?.phone, email: user?.email }}
               compact
             />
           </aside>

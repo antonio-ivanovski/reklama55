@@ -352,6 +352,7 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
                       </h2>
                       <RichDescription
                         text={ad.description}
+                        contact={{ phone: ad.seller?.phone, email: ad.seller?.email }}
                         className="text-ink/85 mt-3 text-[15px] leading-[1.7] wrap-anywhere whitespace-pre-line"
                       />
                     </div>

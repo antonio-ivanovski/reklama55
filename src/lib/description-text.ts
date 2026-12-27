@@ -1,11 +1,41 @@
-import { phoneToE164 } from './seller-contact'
+import { mailtoHref, phoneToE164, viberHref, whatsappHref } from './seller-contact'
+
+export type DescriptionChannel = 'viber' | 'whatsapp' | 'mail'
+
+export interface DescriptionContact {
+  phone?: string | null
+  email?: string | null
+}
 
 export type DescriptionSegment =
   | { kind: 'text'; text: string }
   | { kind: 'url'; text: string; href: string }
   | { kind: 'phone'; text: string; href: string }
+  | { kind: 'email'; text: string; href: string }
+  | { kind: 'channel'; channel: DescriptionChannel; text: string; href: string }
 
 const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/giu
+const EMAIL_PATTERN =
+  /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}]{2,}/giu
+
+const CHANNEL_PATTERNS: ReadonlyArray<{
+  channel: DescriptionChannel
+  pattern: RegExp
+}> = [
+  {
+    channel: 'viber',
+    pattern: /(?<![\p{L}\p{N}_])(?:viber|вајбер)(?![\p{L}\p{N}_])(?!\s*:\/\/)/giu,
+  },
+  {
+    channel: 'whatsapp',
+    pattern: /(?<![\p{L}\p{N}_])(?:(?:whats|wats)[ \t-]?app|ватсап|вотсап)(?![\p{L}\p{N}_])/giu,
+  },
+  {
+    channel: 'mail',
+    pattern:
+      /(?<![\p{L}\p{N}_])(?:e[ \t-]?mail|mail|ме[ји]л|e[ \t-]?(?:пошта|po[sš]ta))(?![\p{L}\p{N}_])/giu,
+  },
+]
 
 // Horizontal separators people use inside handwritten phone numbers. Newlines
 // are intentionally excluded so separate lines never merge into one number.
@@ -109,22 +139,173 @@ function validHttpUrl(raw: string): string | null {
   }
 }
 
+interface TextRange {
+  start: number
+  end: number
+}
+
+interface ContactCandidate {
+  index: number
+  end: number
+  value: string
+}
+
+interface ChannelMention {
+  index: number
+  end: number
+  channel: DescriptionChannel
+  text: string
+}
+
 interface TextMatch {
   index: number
   end: number
   segment: DescriptionSegment
 }
 
+// How far a channel word can be from a contact number/address and still use it
+// instead of the listing's own seller contact fallback.
+const MAX_CONTACT_PROXIMITY = 48
+const PARAGRAPH_BREAK = /\n[^\S\n]*\n/u
+// Adjacent channel words grouped like "Viber/WhatsApp" share one contact.
+const CHANNEL_CONNECTOR =
+  /^(?:[\s,;/\\&+|·•\-–—()]|(?<![\p{L}\p{N}])(?:и|или|and|or|i|ili)(?![\p{L}\p{N}]))*$/iu
+
+function overlapsAny(ranges: ReadonlyArray<TextRange>, start: number, end: number): boolean {
+  return ranges.some((range) => start < range.end && end > range.start)
+}
+
+function channelHref(
+  channel: DescriptionChannel,
+  phoneOrEmail: string | null | undefined,
+): string | null {
+  if (channel === 'viber') return viberHref(phoneOrEmail)
+  if (channel === 'whatsapp') return whatsappHref(phoneOrEmail)
+  return mailtoHref(phoneOrEmail)
+}
+
+function isConnectorGap(value: string): boolean {
+  return CHANNEL_CONNECTOR.test(value)
+}
+
+/** True when two channel words belong to the same compact "Viber/WhatsApp" group. */
+function channelsShareGroup(
+  input: string,
+  left: ChannelMention,
+  right: ChannelMention,
+  mentions: ReadonlyArray<ChannelMention>,
+): boolean {
+  const start = Math.min(left.index, right.index)
+  const end = Math.max(left.end, right.end)
+  const chain = mentions
+    .filter((mention) => mention.index >= start && mention.end <= end)
+    .toSorted((a, b) => a.index - b.index)
+  if (!chain.includes(left) || !chain.includes(right)) return false
+  for (let index = 0; index < chain.length - 1; index += 1) {
+    const current = chain[index]
+    const next = chain[index + 1]
+    if (!current || !next) return false
+    if (!isConnectorGap(input.slice(current.end, next.index))) return false
+  }
+  return true
+}
+
+function significantGapLength(value: string): number {
+  let count = 0
+  for (const char of value) {
+    if (/[\p{L}\p{N}]/u.test(char)) count += 1
+  }
+  return count
+}
+
 /**
- * Splits sanitized listing description text into plain text, http(s) links and
- * phone numbers. Output is plain data so the UI can render safe anchors without
- * injecting third-party HTML.
+ * A contact belongs to the channel mention closest to it in meaningful
+ * characters (spaces, punctuation and line breaks do not outweigh words).
+ * Prefer a label before the contact when distances tie, and only allow
+ * connector-joined channel groups (like "Viber/WhatsApp 070...") to share it.
+ * This keeps a number attached to Viber from being stolen by a later bare
+ * WhatsApp on the next line.
  */
-export function segmentDescription(input: string): DescriptionSegment[] {
+function mentionCanUseCandidate(
+  input: string,
+  mention: ChannelMention,
+  candidate: ContactCandidate,
+  mentions: ReadonlyArray<ChannelMention>,
+): boolean {
+  let owner: ChannelMention | null = null
+  let ownerScore = Number.POSITIVE_INFINITY
+  for (const other of mentions) {
+    let gapText: string
+    let afterCandidate: boolean
+    if (candidate.end <= other.index) {
+      gapText = input.slice(candidate.end, other.index)
+      afterCandidate = true
+    } else if (other.end <= candidate.index) {
+      gapText = input.slice(other.end, candidate.index)
+      afterCandidate = false
+    } else {
+      continue
+    }
+    const score = significantGapLength(gapText) * 10 + (afterCandidate ? 1 : 0)
+    if (score < ownerScore) {
+      owner = other
+      ownerScore = score
+    }
+  }
+  if (!owner) return false
+  if (owner === mention) return true
+  return channelsShareGroup(input, owner, mention, mentions)
+}
+
+function findNearbyCandidate(
+  input: string,
+  mention: ChannelMention,
+  candidates: ReadonlyArray<ContactCandidate>,
+  mentions: ReadonlyArray<ChannelMention>,
+): ContactCandidate | null {
+  let best: ContactCandidate | null = null
+  let bestScore = Number.POSITIVE_INFINITY
+  for (const candidate of candidates) {
+    if (candidate.end <= mention.index) {
+      const gapText = input.slice(candidate.end, mention.index)
+      if (gapText.length > MAX_CONTACT_PROXIMITY || PARAGRAPH_BREAK.test(gapText)) continue
+      if (!mentionCanUseCandidate(input, mention, candidate, mentions)) continue
+      const score = gapText.length * 2 + 1
+      if (score < bestScore) {
+        best = candidate
+        bestScore = score
+      }
+    } else if (candidate.index >= mention.end) {
+      const gapText = input.slice(mention.end, candidate.index)
+      if (gapText.length > MAX_CONTACT_PROXIMITY || PARAGRAPH_BREAK.test(gapText)) continue
+      if (!mentionCanUseCandidate(input, mention, candidate, mentions)) continue
+      const score = gapText.length * 2
+      if (score < bestScore) {
+        best = candidate
+        bestScore = score
+      }
+    }
+  }
+  return best
+}
+
+/**
+ * Splits sanitized listing description text into plain text, http(s) links,
+ * phone numbers, email addresses and Viber/WhatsApp/mail channel mentions.
+ * Nearby numbers/emails override the supplied listing phone/email fallback.
+ * Output is plain data so the UI can render safe anchors without injecting
+ * third-party HTML.
+ */
+export function segmentDescription(
+  input: string,
+  contact?: DescriptionContact,
+): DescriptionSegment[] {
   if (!input) return []
 
   const matches: TextMatch[] = []
-  const urlRanges: Array<{ start: number; end: number }> = []
+  const urlRanges: TextRange[] = []
+  const emailRanges: TextRange[] = []
+  const phoneRanges: TextRange[] = []
 
   for (const match of input.matchAll(URL_PATTERN)) {
     const raw = match[0]
@@ -140,19 +321,78 @@ export function segmentDescription(input: string): DescriptionSegment[] {
     urlRanges.push({ start: index, end: index + trimmed.length })
   }
 
+  const emailCandidates: ContactCandidate[] = []
+  for (const match of input.matchAll(EMAIL_PATTERN)) {
+    const raw = match[0]
+    const index = match.index ?? 0
+    const end = index + raw.length
+    if (overlapsAny(urlRanges, index, end)) continue
+    const href = mailtoHref(raw)
+    if (!href) continue
+    matches.push({
+      index,
+      end,
+      segment: { kind: 'email', text: raw, href },
+    })
+    emailRanges.push({ start: index, end })
+    emailCandidates.push({ index, end, value: raw })
+  }
+
+  const phoneCandidates: ContactCandidate[] = []
   for (const match of input.matchAll(PHONE_PATTERN)) {
     const raw = match[0]
     const matchIndex = match.index ?? 0
     const trimmed = trimPhoneCandidate(raw)
     const index = matchIndex + trimmed.startOffset
     const end = index + trimmed.text.length
-    if (urlRanges.some((range) => index < range.end && end > range.start)) continue
+    if (overlapsAny(urlRanges, index, end) || overlapsAny(emailRanges, index, end)) continue
     const phone = phoneToE164(trimmed.text)
     if (!phone) continue
     matches.push({
       index,
       end,
       segment: { kind: 'phone', text: trimmed.text, href: `tel:${phone}` },
+    })
+    phoneRanges.push({ start: index, end })
+    phoneCandidates.push({ index, end, value: phone })
+  }
+
+  const channelMentions: ChannelMention[] = []
+  for (const { channel, pattern } of CHANNEL_PATTERNS) {
+    for (const match of input.matchAll(pattern)) {
+      const raw = match[0]
+      const index = match.index ?? 0
+      const end = index + raw.length
+      if (
+        overlapsAny(urlRanges, index, end) ||
+        overlapsAny(emailRanges, index, end) ||
+        overlapsAny(phoneRanges, index, end) ||
+        channelMentions.some((existing) => index < existing.end && end > existing.index)
+      ) {
+        continue
+      }
+      channelMentions.push({ index, end, channel, text: raw })
+    }
+  }
+  channelMentions.sort((a, b) => a.index - b.index)
+  // Keep the list in display order for stable nearby-channel grouping.
+
+  for (const mention of channelMentions) {
+    const candidates = mention.channel === 'mail' ? emailCandidates : phoneCandidates
+    const nearby = findNearbyCandidate(input, mention, candidates, channelMentions)
+    const fallback = mention.channel === 'mail' ? contact?.email : contact?.phone
+    const value = nearby?.value ?? fallback
+    const href = channelHref(mention.channel, value)
+    if (!href) continue
+    matches.push({
+      index: mention.index,
+      end: mention.end,
+      segment: {
+        kind: 'channel',
+        channel: mention.channel,
+        text: mention.text,
+        href,
+      },
     })
   }
 
