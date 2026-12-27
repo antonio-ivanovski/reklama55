@@ -1,19 +1,21 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { JsonLd } from '#/components/JsonLd'
 import { RouteErrorPanel } from '#/components/StatePanels'
 import { SearchPage } from '#/features/search/SearchPage'
 import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
+import { curatedCategoryHubSlugForSearch } from '#/lib/category-hubs'
 import type { Locale } from '#/lib/domain'
 import { isLocale, t } from '#/lib/i18n'
 import { searchCardForState } from '#/lib/og-card'
-import { buildPageHead } from '#/lib/page-head'
+import { buildFallbackPageHead, buildPageHead } from '#/lib/page-head'
 import { buildSearchSummary, summaryAdsFrom } from '#/lib/page-summary'
 import { parseSearchUrl, type SearchUrlState } from '#/lib/search-params'
 import { visibleTimelineAds } from '#/lib/search-timeline'
 import {
   breadcrumbJsonLd,
-  isIndexableSearchState,
+  categoryLandingPath,
+  isIndexableSearchLanding,
   searchAlternateUrls,
   searchItemListJsonLd,
   searchPageUrl,
@@ -24,19 +26,33 @@ import { getSearchPageViewData } from '#/server/public.functions'
 export const Route = createFileRoute('/$locale/search')({
   validateSearch: (search: Record<string, unknown>): SearchUrlState => parseSearchUrl(search),
   loaderDeps: ({ search }) => parseSearchUrl({ ...search, view: undefined }),
-  loader: ({ deps }) => getSearchPageViewData({ data: deps }),
+  loader: ({ deps, params }) => {
+    const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
+    const hubSlug = curatedCategoryHubSlugForSearch(deps)
+    if (hubSlug) {
+      throw redirect({
+        to: '/$locale/c/$slug',
+        params: { locale, slug: hubSlug },
+        statusCode: 301,
+      })
+    }
+    return getSearchPageViewData({ data: deps })
+  },
   preload: false,
   head: ({ loaderData, params }) => {
     const locale: Locale = isLocale(params.locale) ? params.locale : 'mk'
-    const state: SearchUrlState = loaderData?.state ?? {}
+    if (!loaderData) {
+      return buildFallbackPageHead({ locale, urlPath: `/${locale}/search` })
+    }
+    const state: SearchUrlState = loaderData.state
     const summary = buildSearchSummary(locale, {
       state,
-      taxonomy: loaderData?.taxonomy,
-      filterSchema: loaderData?.filterSchema,
-      total: loaderData?.result.total,
-      ads: loaderData ? summaryAdsFrom(visibleTimelineAds(loaderData.result.timeline), 3) : [],
+      taxonomy: loaderData.taxonomy,
+      filterSchema: loaderData.filterSchema,
+      total: loaderData.result.total,
+      ads: summaryAdsFrom(visibleTimelineAds(loaderData.result.timeline), 3),
     })
-    const indexable = isIndexableSearchState(state)
+    const indexable = isIndexableSearchLanding(state, loaderData.result.total)
     const canonical = searchPageUrl(locale, state)
     return buildPageHead({
       locale,
@@ -67,7 +83,8 @@ function SearchRoute() {
     { name: t(locale, 'nav.search'), path: `/${locale}/search` },
     ...categoryPath.map((category, index) => ({
       name: categoryOptionLabel(locale, category),
-      path: index === categoryPath.length - 1 ? currentUrl : `/${locale}/search?cat=${category.id}`,
+      path:
+        index === categoryPath.length - 1 ? currentUrl : categoryLandingPath(locale, category.id),
     })),
   ]
   return (

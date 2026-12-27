@@ -248,6 +248,9 @@ describe('API discovery endpoints', () => {
     expect(text).toContain('/openapi.json')
     expect(text).toContain('/mk/notice')
     expect(text).toContain('/en/notice')
+    expect(text).toContain('/mk/c/vozila')
+    expect(text).toContain('/mk/prices')
+    expect(text).toContain('Category hubs')
     expect(text).toContain(
       'MCP public tools: `search_ads`, `get_ad`, `get_ad_images`, `get_ads`, `compare_listings`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `similar_ads`',
     )

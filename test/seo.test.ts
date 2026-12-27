@@ -12,7 +12,9 @@ import {
   adJsonLd,
   breadcrumbJsonLd,
   canonicalLinks,
+  categoryLandingPath,
   dedupeAdsById,
+  isIndexableSearchLanding,
   isIndexableSearchState,
   localizedAlternateUrls,
   ogLocale,
@@ -199,6 +201,17 @@ describe('search URLs', () => {
     expect(isIndexableSearchState({ sort: 'price_asc' })).toBe(false)
     expect(isIndexableSearchState({ cat: 24, city: 1 })).toBe(false)
     expect(isIndexableSearchState({ cat: 24, view: 'grid' })).toBe(true)
+
+    expect(isIndexableSearchLanding({ cat: 24 }, 12)).toBe(true)
+    expect(isIndexableSearchLanding({ cat: 24 }, 0)).toBe(false)
+    expect(isIndexableSearchLanding({ cat: 24 }, null)).toBe(false)
+    expect(isIndexableSearchLanding({ q: 'bmw' }, 12)).toBe(false)
+  })
+
+  test('category landing paths prefer curated hubs only for top-level categories', () => {
+    expect(categoryLandingPath('mk', 1)).toBe('/mk/c/vozila')
+    expect(categoryLandingPath('en', 157)).toBe('/en/c/nedviznini')
+    expect(categoryLandingPath('mk', 24)).toBe('/mk/search?cat=24')
   })
 })
 
@@ -524,6 +537,13 @@ describe('structured data builders', () => {
       { '@type': 'ListItem', position: 2, name: 'Огласи', item: `${SITE_URL}/mk/search` },
       { '@type': 'ListItem', position: 3, name: 'BMW 320d', item: `${SITE_URL}/mk/ad/42` },
     ])
+    const curated = adBreadcrumbJsonLd('en', makeAd({ categoryId: 1 }))
+    expect(curated.itemListElement).toContainEqual({
+      '@type': 'ListItem',
+      position: 3,
+      name: 'Cars',
+      item: `${SITE_URL}/en/c/vozila`,
+    })
   })
 })
 

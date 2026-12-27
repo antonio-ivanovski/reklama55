@@ -24,6 +24,7 @@ import { openAssistant } from '#/features/agent/agent-launcher'
 import { SearchAgentTools } from '#/features/agent/SearchAgentTools'
 import { SavedSearchStrip } from '#/features/saved/SavedSearchStrip'
 import { categoryBreadcrumb, categoryOptionLabel } from '#/lib/categories'
+import { getCategoryHubSlug } from '#/lib/category-hubs'
 import type {
   AdSummary,
   Locale,
@@ -477,6 +478,19 @@ export function SearchPage({
             </Link>
             {breadcrumb.map((item, index) => {
               const isLast = index === breadcrumb.length - 1
+              const hubSlug = getCategoryHubSlug(item.id)
+              const label = categoryOptionLabel(locale, item)
+              const content = (
+                <>
+                  <CategoryVisual
+                    categoryId={item.id}
+                    title={item.title}
+                    size="2xs"
+                    className="shrink-0"
+                  />
+                  {isLast ? <span className="truncate">{label}</span> : label}
+                </>
+              )
               return (
                 <span key={item.id} className="inline-flex items-center gap-1.5">
                   <ChevronRight aria-hidden="true" className="text-ink/25 size-3.5 shrink-0" />
@@ -485,14 +499,16 @@ export function SearchPage({
                       aria-current="page"
                       className="text-ink inline-flex min-w-0 items-center gap-1.5"
                     >
-                      <CategoryVisual
-                        categoryId={item.id}
-                        title={item.title}
-                        size="2xs"
-                        className="shrink-0"
-                      />
-                      <span className="truncate">{categoryOptionLabel(locale, item)}</span>
+                      {content}
                     </span>
+                  ) : hubSlug ? (
+                    <Link
+                      to="/$locale/c/$slug"
+                      params={{ locale, slug: hubSlug }}
+                      className="hover:text-cobalt inline-flex items-center gap-1.5"
+                    >
+                      {content}
+                    </Link>
                   ) : (
                     <Link
                       to="/$locale/search"
@@ -500,13 +516,7 @@ export function SearchPage({
                       search={categoryState(item.id)}
                       className="hover:text-cobalt inline-flex items-center gap-1.5"
                     >
-                      <CategoryVisual
-                        categoryId={item.id}
-                        title={item.title}
-                        size="2xs"
-                        className="shrink-0"
-                      />
-                      {categoryOptionLabel(locale, item)}
+                      {content}
                     </Link>
                   )}
                 </span>

@@ -51,8 +51,15 @@ async function renderWithRouter(element: ReactNode, initialEntry = '/mk') {
     path: '/search',
     component: () => <div>search</div>,
   })
+  const hubRoute = createRoute({
+    getParentRoute: () => localeRoute,
+    path: '/c/$slug',
+    component: () => <div>category hub</div>,
+  })
   const router = createRouter({
-    routeTree: rootRoute.addChildren([localeRoute.addChildren([indexRoute, searchRoute])]),
+    routeTree: rootRoute.addChildren([
+      localeRoute.addChildren([indexRoute, searchRoute, hubRoute]),
+    ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
   await router.load()
@@ -67,7 +74,7 @@ describe('AllCategoriesGrid', () => {
     expect(screen.getAllByRole('link')).toHaveLength(5)
 
     const vehicles = screen.getByRole('link', { name: 'Моторни возила — сите огласи' })
-    expect(vehicles.getAttribute('href')).toBe('/mk/search?cat=1')
+    expect(vehicles.getAttribute('href')).toBe('/mk/c/vozila')
     expect(vehicles.querySelector('img')?.getAttribute('src')).toBe(
       '/illustrations/categories/vehicles.svg',
     )
@@ -75,7 +82,7 @@ describe('AllCategoriesGrid', () => {
     expect(within(vehicles).queryByRole('list')).toBeNull()
 
     const phones = screen.getByRole('link', { name: 'Мобилни телефони — сите огласи' })
-    expect(phones.getAttribute('href')).toBe('/mk/search?cat=558')
+    expect(phones.getAttribute('href')).toBe('/mk/c/telefoni')
     expect(screen.getByRole('link', { name: 'Дом и градина — сите огласи' })).toBeTruthy()
 
     const toggle = screen.getByRole('button', { name: 'Сите категории' })
@@ -105,10 +112,10 @@ describe('AllCategoriesGrid', () => {
     expect(screen.getAllByRole('link')).toHaveLength(18)
 
     const fashion = screen.getByRole('link', { name: 'Мода и облека — сите огласи' })
-    expect(fashion.getAttribute('href')).toBe('/mk/search?cat=396')
+    expect(fashion.getAttribute('href')).toBe('/mk/c/moda')
     expect(
       screen.getByRole('link', { name: 'Хоби и животни — сите огласи' }).getAttribute('href'),
-    ).toBe('/mk/search?cat=1032')
+    ).toBe('/mk/c/hobi')
     expect(screen.getByRole('link', { name: 'Книги — сите огласи' }).getAttribute('href')).toBe(
       '/mk/search?cat=987',
     )
@@ -135,10 +142,10 @@ describe('AllCategoriesGrid', () => {
 
     expect(screen.getAllByRole('link')).toHaveLength(5)
     expect(screen.getByRole('link', { name: 'Vehicles — all listings' }).getAttribute('href')).toBe(
-      '/en/search?cat=1',
+      '/en/c/vozila',
     )
     expect(screen.getByRole('link', { name: 'Phones — all listings' }).getAttribute('href')).toBe(
-      '/en/search?cat=558',
+      '/en/c/telefoni',
     )
 
     const toggle = screen.getByRole('button', { name: 'All categories' })
@@ -148,7 +155,7 @@ describe('AllCategoriesGrid', () => {
     )
     expect(
       screen.getByRole('link', { name: 'Hobbies & Pets — all listings' }).getAttribute('href'),
-    ).toBe('/en/search?cat=1032')
+    ).toBe('/en/c/hobi')
     expect(screen.getByRole('button', { name: 'Show fewer' })).toBeTruthy()
   })
 })

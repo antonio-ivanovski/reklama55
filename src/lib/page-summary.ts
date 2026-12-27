@@ -12,8 +12,14 @@ import type {
 import { describeActiveFilters, type FilterSchema } from './filters'
 import { formatNumber, formatPrice } from './format'
 import { t } from './i18n'
-import { activeListingsPhrase, cleanSummaryText, resultCountPhrase } from './page-copy'
+import {
+  activeListingsPhrase,
+  categoryLandingDescription,
+  cleanSummaryText,
+  resultCountPhrase,
+} from './page-copy'
 import { extractFilters, type SearchUrlState } from './search-params'
+import { isIndexableSearchState } from './seo'
 import { stripHtml, toExcerpt } from './text'
 
 const PREVIEW_LIMIT = 3
@@ -314,9 +320,30 @@ export function buildSearchSummary(locale: Locale, input: SearchSummaryInput): P
     details.push(labels.sortPriceAsc)
   }
 
-  const description = appendPunctuation(
-    [...(total !== null ? [countPhrase] : []), ...details].join(' · '),
-  )
+  let description: string
+  if (isIndexableSearchState(state) && total !== null && total > 0) {
+    if (!query && !cityLabel && categoryLabel) {
+      description = categoryLandingDescription(locale, categoryLabel, total)
+    } else if (!query && !categoryLabel && cityLabel) {
+      description =
+        locale === 'mk'
+          ? `${activeListingsPhrase(locale, total)} во ${cityLabel} на reklama55: најнови понуди, цени и локации во сите категории.`
+          : `${activeListingsPhrase(locale, total)} in ${cityLabel} on reklama55: the latest offers, prices and locations across all categories.`
+    } else if (!query && !categoryLabel && !cityLabel) {
+      description =
+        locale === 'mk'
+          ? `Пребарај ${activeListingsPhrase(locale, total)} низ Македонија на reklama55: возила, недвижности, техника и повеќе со цени и локации.`
+          : `Browse ${activeListingsPhrase(locale, total)} across North Macedonia on reklama55: vehicles, property, tech and more with prices and locations.`
+    } else {
+      description = appendPunctuation(
+        [...(total !== null ? [countPhrase] : []), ...details].join(' · '),
+      )
+    }
+  } else {
+    description = appendPunctuation(
+      [...(total !== null ? [countPhrase] : []), ...details].join(' · '),
+    )
+  }
 
   const scope = [categoryLabel, cityLabel].filter(Boolean).join(' · ')
   const altLead = query

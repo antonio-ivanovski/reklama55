@@ -1,3 +1,5 @@
+import { CURATED_CATEGORIES } from '#/lib/catalog'
+
 import { mcpToolNamesForEnv, type McpEnv } from './mcp'
 import { API_ENDPOINTS, MCP_SUPPORTED_PROTOCOL_VERSIONS, SITE_URL } from './meta'
 
@@ -10,11 +12,16 @@ const ASK_OPT_IN_NOTE =
 export function buildLlmsTxt(env?: McpEnv): string {
   const mcpToolNames = mcpToolNamesForEnv(env)
   const askEnabled = mcpToolNames.includes('ask_reklama55')
+  const categorySlugs = CURATED_CATEGORIES.map((category) => category.slug).join(', ')
   const pages = [
     { path: '/mk', label: 'Home (Macedonian)' },
     { path: '/en', label: 'Home (English)' },
     { path: '/mk/search', label: 'Search' },
     { path: '/en/search', label: 'Search (English)' },
+    { path: '/mk/c/vozila', label: 'Vehicles category hub (Macedonian)' },
+    { path: '/en/c/vozila', label: 'Vehicles category hub (English)' },
+    { path: '/mk/prices', label: 'Car price guides index (Macedonian)' },
+    { path: '/en/prices', label: 'Car price guides index (English)' },
     { path: '/mk/saved', label: 'Saved ads, searches and collections (local-first)' },
     { path: '/mk/compare', label: 'Compare up to 4 listings' },
     { path: '/mk/account', label: 'Account' },
@@ -37,6 +44,13 @@ export function buildLlmsTxt(env?: McpEnv): string {
     '## Key pages',
     '',
     ...pages.map((page) => `- [${page.label}](${SITE_URL}${page.path})`),
+    '',
+    '## Browse & guides',
+    '',
+    `- Category hubs: \`${SITE_URL}/{mk|en}/c/{slug}\` — curated top-level categories: ${categorySlugs}.`,
+    `- Brand hubs: \`${SITE_URL}/{mk|en}/b/{brand}\` — brand/model landing pages (for example \`${SITE_URL}/mk/b/bmw\`, \`${SITE_URL}/mk/b/apple-iphone\`); the full list is in \`${SITE_URL}/sitemap.xml\`.`,
+    `- Car price guides: \`${SITE_URL}/{mk|en}/prices\` and \`${SITE_URL}/{mk|en}/prices/{model-slug}\` — estimated price ranges by year band from comparable active listings, with sample sizes and links to filtered listings (not an official valuation).`,
+    '- Clean category-only searches are canonicalized to category hubs when a hub exists; keyword, filtered, priced, sorted and combined category+city searches stay `noindex, follow`.',
     '',
     '## API',
     '',

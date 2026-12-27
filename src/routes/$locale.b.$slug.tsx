@@ -62,6 +62,7 @@ export const Route = createFileRoute('/$locale/b/$slug')({
       total: result?.total,
       ads: result ? summaryAdsFrom(visibleSearchAds(result), 3) : [],
     })
+    const indexable = typeof result?.total === 'number' && result.total > 0
     return buildPageHead({
       locale,
       title: summary.title,
@@ -70,6 +71,7 @@ export const Route = createFileRoute('/$locale/b/$slug')({
       path: `/b/${seed.slug}`,
       card: { kind: 'brand', slug: seed.slug },
       imageAlt: summary.imageAlt,
+      robots: indexable ? 'index' : 'noindex-follow',
     })
   },
   component: BrandHubRoute,

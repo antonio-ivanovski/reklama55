@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { apiApp } from '#/server/api/app'
+import { canonicalRedirectLocation } from '#/server/api/origin'
 import { clearMemoryCache } from '#/server/cache.server'
 import { formatMonitorFailureLog, safeErrorFields } from '#/server/notifications/monitor.server'
 import {
@@ -64,6 +65,27 @@ function makeMutationRequest(url: string, body: string): Request {
   request.headers.set('x-r5-csrf', '1')
   return request
 }
+
+describe('canonical production redirects', () => {
+  test('upgrades HTTP and strips trailing slashes while preserving queries', () => {
+    expect(canonicalRedirectLocation(new URL('http://reklama55.antonio.mk/mk?x=1'))).toBe(
+      'https://reklama55.antonio.mk/mk?x=1',
+    )
+    expect(canonicalRedirectLocation(new URL('https://reklama55.antonio.mk/mk/'))).toBe(
+      'https://reklama55.antonio.mk/mk',
+    )
+    expect(canonicalRedirectLocation(new URL('https://reklama55.antonio.mk/mk///?a=1&b=2'))).toBe(
+      'https://reklama55.antonio.mk/mk?a=1&b=2',
+    )
+  })
+
+  test('leaves canonical URLs and local development hosts untouched', () => {
+    expect(canonicalRedirectLocation(new URL('https://reklama55.antonio.mk/mk'))).toBeNull()
+    expect(canonicalRedirectLocation(new URL('https://reklama55.antonio.mk/'))).toBeNull()
+    expect(canonicalRedirectLocation(new URL('http://localhost:3000/mk/'))).toBeNull()
+    expect(canonicalRedirectLocation(new URL('http://127.0.0.1:8787/mk'))).toBeNull()
+  })
+})
 
 describe('trusted request id propagation', () => {
   test('overwrites client tracing headers while preserving request method, body and other headers', async () => {

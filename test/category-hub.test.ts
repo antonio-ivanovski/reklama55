@@ -7,6 +7,7 @@ import {
   categoryHubJsonLd,
   categoryHubPath,
   categoryHubTitle,
+  curatedCategoryHubSlugForSearch,
   getCategoryHubSlug,
   listCategoryHubPairs,
   listCategoryHubPaths,
@@ -66,6 +67,18 @@ describe('category hub helpers', () => {
     expect(resolveCategoryHub('  VOZILA  ')?.slug).toBe('vozila')
     expect(resolveCategoryHub('nepostoi')).toBeNull()
     expect(resolveCategoryHub('')).toBeNull()
+  })
+
+  test('clean curated category-only searches redirect to their hub', () => {
+    expect(curatedCategoryHubSlugForSearch({ cat: 1 })).toBe('vozila')
+    expect(curatedCategoryHubSlugForSearch({ cat: 157, view: 'grid' })).toBe('nedviznini')
+    expect(curatedCategoryHubSlugForSearch({ cat: 1, sort: 'newest' })).toBe('vozila')
+    expect(curatedCategoryHubSlugForSearch({ cat: 24 })).toBeNull()
+    expect(curatedCategoryHubSlugForSearch({ cat: 1, q: 'bmw' })).toBeNull()
+    expect(curatedCategoryHubSlugForSearch({ cat: 1, city: 1 })).toBeNull()
+    expect(curatedCategoryHubSlugForSearch({ cat: 1, f31: '84' })).toBeNull()
+    expect(curatedCategoryHubSlugForSearch({ cat: 1, sort: 'price_asc' })).toBeNull()
+    expect(curatedCategoryHubSlugForSearch({})).toBeNull()
   })
 
   test('lists both locales for every curated category', () => {

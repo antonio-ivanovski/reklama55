@@ -23,3 +23,23 @@ export function activeListingsWord(locale: Locale, total: number): string {
 export function activeListingsPhrase(locale: Locale, total: number): string {
   return `${formatNumber(total, locale)} ${activeListingsWord(locale, total)}`
 }
+
+/** Shared meta description for curated hubs and clean category-only search landings. */
+export function categoryLandingDescription(
+  locale: Locale,
+  categoryLabel: string,
+  total?: number | null,
+): string {
+  const title = categoryLabel.trim()
+  const hasCount = typeof total === 'number' && Number.isFinite(total) && total > 0
+  if (locale === 'mk') {
+    const intro = hasCount
+      ? `${activeListingsPhrase(locale, total)} во категоријата ${title} на reklama55`
+      : `Активни огласи во категоријата ${title} на reklama55`
+    return `${intro}: најнови понуди, цени и локации низ Македонија.`
+  }
+  const intro = hasCount
+    ? `${activeListingsPhrase(locale, total)} in ${title} on reklama55`
+    : `Browse active ${title} listings on reklama55`
+  return `${intro}: the latest offers, prices and locations across North Macedonia.`
+}

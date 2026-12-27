@@ -30,6 +30,7 @@ import { AdAgentTools } from '#/features/agent/AdAgentTools'
 import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
 import { categoryOptionLabel } from '#/lib/categories'
+import { getCategoryHubSlug } from '#/lib/category-hubs'
 import { cn } from '#/lib/cn'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdDetail, AdSummary, Category, Locale } from '#/lib/domain'
@@ -124,37 +125,47 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
               <ArrowLeft aria-hidden="true" className="size-4" />
               {t(locale, 'ad.backToSearch')}
             </Link>
-            {categoryCrumbs.map((crumb) => (
-              <Fragment key={crumb.key}>
-                <ChevronRight aria-hidden="true" className="text-ink/25 size-3.5 shrink-0" />
-                {crumb.categoryId != null ? (
-                  <Link
-                    to="/$locale/search"
-                    params={{ locale }}
-                    search={{ cat: crumb.categoryId }}
-                    className="text-ink hover:text-cobalt inline-flex min-w-0 items-center gap-1.5 transition-colors"
-                  >
-                    <CategoryVisual
-                      categoryId={crumb.categoryId}
-                      title={crumb.title}
-                      size="2xs"
-                      className="shrink-0"
-                    />
-                    <span className="truncate">{crumb.label}</span>
-                  </Link>
-                ) : (
-                  <span className="inline-flex min-w-0 items-center gap-1.5">
-                    <CategoryVisual
-                      categoryId={crumb.categoryId}
-                      title={crumb.title}
-                      size="2xs"
-                      className="shrink-0"
-                    />
-                    <span className="truncate">{crumb.label}</span>
-                  </span>
-                )}
-              </Fragment>
-            ))}
+            {categoryCrumbs.map((crumb) => {
+              const hubSlug = crumb.categoryId != null ? getCategoryHubSlug(crumb.categoryId) : null
+              const crumbClass =
+                'text-ink hover:text-cobalt inline-flex min-w-0 items-center gap-1.5 transition-colors'
+              const content = (
+                <>
+                  <CategoryVisual
+                    categoryId={crumb.categoryId}
+                    title={crumb.title}
+                    size="2xs"
+                    className="shrink-0"
+                  />
+                  <span className="truncate">{crumb.label}</span>
+                </>
+              )
+              return (
+                <Fragment key={crumb.key}>
+                  <ChevronRight aria-hidden="true" className="text-ink/25 size-3.5 shrink-0" />
+                  {crumb.categoryId == null ? (
+                    <span className="inline-flex min-w-0 items-center gap-1.5">{content}</span>
+                  ) : hubSlug ? (
+                    <Link
+                      to="/$locale/c/$slug"
+                      params={{ locale, slug: hubSlug }}
+                      className={crumbClass}
+                    >
+                      {content}
+                    </Link>
+                  ) : (
+                    <Link
+                      to="/$locale/search"
+                      params={{ locale }}
+                      search={{ cat: crumb.categoryId }}
+                      className={crumbClass}
+                    >
+                      {content}
+                    </Link>
+                  )}
+                </Fragment>
+              )
+            })}
           </nav>
 
           <header className="mb-5 sm:mb-6">

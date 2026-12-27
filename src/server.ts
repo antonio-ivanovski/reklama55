@@ -1,6 +1,7 @@
 import handler from '@tanstack/react-start/server-entry'
 
 import { apiApp } from './server/api/app'
+import { canonicalRedirectLocation } from './server/api/origin'
 import { deliverAlerts } from './server/notifications/email.server'
 import { formatMonitorFailureLog, monitorAlerts } from './server/notifications/monitor.server'
 import { isOgPath } from './server/og/routes'
@@ -53,6 +54,13 @@ export default {
     const startedAt = performance.now()
     const url = new URL(request.url)
     const requestId = crypto.randomUUID()
+    const redirectLocation = canonicalRedirectLocation(url)
+    if (redirectLocation) {
+      return finalizeWorkerResponse(
+        new Response(null, { status: 301, headers: { Location: redirectLocation } }),
+        { requestUrl: redirectLocation, requestId },
+      )
+    }
     const trustedRequest = withTrustedRequestId(request, requestId)
     const isApi = isApiPath(url.pathname)
     const isOg = isOgPath(url.pathname)

@@ -8,12 +8,15 @@ import {
 import type { Locale } from './domain'
 import { formatNumber } from './format'
 import { localeTag, t } from './i18n'
-import { activeListingsPhrase, resultCountPhrase } from './page-copy'
+import { categoryLandingDescription, resultCountPhrase } from './page-copy'
 import { cardListings, type PageSummary, type SummaryAd } from './page-summary'
+import type { SearchUrlState } from './search-params'
 import {
   SITE_URL,
   absoluteUrl,
   breadcrumbJsonLd,
+  isIndexableSearchState,
+  normalizeCanonicalSearch,
   searchItemListJsonLd,
   visibleSearchAds,
   type BreadcrumbItem,
@@ -58,6 +61,19 @@ export function resolveCategoryHub(slug: string | null | undefined): CuratedCate
 }
 
 /**
+ * Curated hub slug for a clean, indexable category-only search URL
+ * (`/mk/search?cat=1` → `vozila`). Filtered, query, city, priced or sorted
+ * searches keep using the search page.
+ */
+export function curatedCategoryHubSlugForSearch(state: SearchUrlState = {}): string | null {
+  if (!isIndexableSearchState(state)) return null
+  const canonical = normalizeCanonicalSearch(state)
+  const keys = Object.keys(canonical)
+  if (keys.length !== 1 || keys[0] !== 'cat' || typeof canonical.cat !== 'number') return null
+  return getCategoryHubSlug(canonical.cat)
+}
+
+/**
  * Every locale variant of every curated hub, in catalogue order. Used by the
  * sitemap and tests so hub URLs stay in sync with `CURATED_CATEGORIES`.
  */
@@ -92,18 +108,7 @@ export function categoryHubDescription(
   category: CuratedCategory,
   total?: number | null,
 ): string {
-  const title = curatedCategoryTitle(category, locale)
-  const hasCount = typeof total === 'number' && Number.isFinite(total)
-  if (locale === 'mk') {
-    const intro = hasCount
-      ? `${activeListingsPhrase(locale, total)} во категоријата ${title} на reklama55`
-      : `Активни огласи во категоријата ${title} на reklama55`
-    return `${intro}: најнови понуди, цени и локации низ Македонија.`
-  }
-  const intro = hasCount
-    ? `${activeListingsPhrase(locale, total)} in ${title} on reklama55`
-    : `Browse active ${title} listings on reklama55`
-  return `${intro}: the latest offers, prices and locations across North Macedonia.`
+  return categoryLandingDescription(locale, curatedCategoryTitle(category, locale), total)
 }
 
 export interface CategoryHubSummaryInput {

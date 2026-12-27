@@ -1,3 +1,4 @@
+import { getCuratedCategory } from './catalog'
 import type { AdDetail, AdSummary, CurrencyCode, Locale } from './domain'
 import { t } from './i18n'
 import {
@@ -218,6 +219,28 @@ export function isIndexableSearchState(state: SearchUrlState = {}): boolean {
   return true
 }
 
+/**
+ * A search landing is indexable only when the state is clean and the page has
+ * live results; empty or invalid category searches stay noindex/follow.
+ */
+export function isIndexableSearchLanding(
+  state: SearchUrlState = {},
+  total?: number | null,
+): boolean {
+  return (
+    isIndexableSearchState(state) &&
+    typeof total === 'number' &&
+    Number.isFinite(total) &&
+    total > 0
+  )
+}
+
+/** Public landing path for a category id: curated hub when one exists, else search. */
+export function categoryLandingPath(locale: Locale, categoryId: number): string {
+  const curated = getCuratedCategory(categoryId)
+  return curated ? `/${locale}/c/${curated.slug}` : `/${locale}/search?cat=${categoryId}`
+}
+
 export function searchPageUrl(locale: Locale, state: SearchUrlState = {}): string {
   const query = buildSearchQueryString(normalizeCanonicalSearch(state))
   return absoluteUrl(`/${locale}/search${query}`)
@@ -394,7 +417,7 @@ export function adBreadcrumbJsonLd(locale: Locale, ad: AdDetail): JsonLdNode {
   if (categoryName) {
     items.push({
       name: categoryName,
-      path: ad.categoryId ? `/${locale}/search?cat=${ad.categoryId}` : `/${locale}/search`,
+      path: ad.categoryId ? categoryLandingPath(locale, ad.categoryId) : `/${locale}/search`,
     })
   }
   items.push({ name: ad.title, path: `/${locale}/ad/${ad.id}` })

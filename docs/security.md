@@ -273,6 +273,11 @@ adds `X-Request-Id`. Hono also sets `X-Content-Type-Options: nosniff` on API res
 | `X-Content-Type-Options` | `nosniff` | Same |
 | `X-Request-Id` | Per-request id (incoming value ignored) | Same |
 
+In production the Worker also canonicalizes the request URL before routing: plain `http://` requests
+are 301-redirected to `https://`, duplicate trailing slashes on paths are stripped with a 301
+(`/mk/` → `/mk`), and `/` redirects 301 to `/mk`. Loopback/dev hosts (`localhost`, `127.0.0.1`,
+`::1`) skip the scheme/path redirect so local Vite/workerd keeps working.
+
 ### CSP rationale and limitations
 
 - `script-src` and `style-src` still allow `'unsafe-inline'` for TanStack Start hydration, JSON-LD

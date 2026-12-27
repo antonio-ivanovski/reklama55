@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import {
   Bookmark,
   Bot,
+  ChartLine,
   Compass,
   Database,
   FileText,
@@ -97,6 +98,12 @@ export function SiteFooter({ locale }: { locale: Locale }) {
                   {t(locale, 'nav.account')}
                 </Link>
               </li>
+              <li>
+                <Link to="/$locale/prices" params={{ locale }} className={footerLinkClass}>
+                  <ChartLine aria-hidden="true" className="text-muted size-4 shrink-0" />
+                  {mk ? 'Ценовни водичи' : 'Price guides'}
+                </Link>
+              </li>
             </ul>
           </nav>
 
@@ -108,9 +115,8 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             <ul className="flex flex-col gap-2">
               <li>
                 <Link
-                  to="/$locale/search"
-                  params={{ locale }}
-                  search={{ cat: 1 }}
+                  to="/$locale/c/$slug"
+                  params={{ locale, slug: 'vozila' }}
                   className={footerLinkClass}
                 >
                   <CategoryVisual
@@ -124,9 +130,8 @@ export function SiteFooter({ locale }: { locale: Locale }) {
               </li>
               <li>
                 <Link
-                  to="/$locale/search"
-                  params={{ locale }}
-                  search={{ cat: 157 }}
+                  to="/$locale/c/$slug"
+                  params={{ locale, slug: 'nedviznini' }}
                   className={footerLinkClass}
                 >
                   <CategoryVisual
@@ -140,9 +145,8 @@ export function SiteFooter({ locale }: { locale: Locale }) {
               </li>
               <li>
                 <Link
-                  to="/$locale/search"
-                  params={{ locale }}
-                  search={{ cat: 558 }}
+                  to="/$locale/c/$slug"
+                  params={{ locale, slug: 'telefoni' }}
                   className={footerLinkClass}
                 >
                   <CategoryVisual

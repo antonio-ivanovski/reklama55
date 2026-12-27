@@ -167,8 +167,19 @@ describe('search summary', () => {
       ads: [],
     })
     expect(base.title).toBe('Огласи — 5 резултати | reklama55')
-    expect(base.description).toContain('Категорија: Сите категории')
-    expect(base.description).toContain('Локација: Цела Македонија')
+    expect(base.description).toContain('5 активни огласи')
+    expect(base.description).toContain('низ Македонија')
+    expect(base.description).toContain('reklama55')
+    const categoryLanding = buildSearchSummary('mk', {
+      state: { cat: 24 },
+      taxonomy: TAXONOMY,
+      filterSchema: FILTER_SCHEMA,
+      total: 42,
+      ads: [],
+    })
+    expect(categoryLanding.description).toBe(
+      '42 активни огласи во категоријата Автомобили на reklama55: најнови понуди, цени и локации низ Македонија.',
+    )
     const unknown = buildSearchSummary('en', {
       state: { cat: 24, f31: '84' },
       taxonomy: TAXONOMY,

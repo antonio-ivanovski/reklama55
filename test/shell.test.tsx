@@ -45,6 +45,8 @@ function buildShellRouter(initialEntry: string) {
       localeRoute.addChildren([
         page('/', 'home'),
         page('/search', 'search'),
+        page('/c/$slug', 'category-hub'),
+        page('/prices', 'prices'),
         page('/saved', 'saved'),
         page('/compare', 'compare'),
         page('/agent', 'agent'),
@@ -315,6 +317,7 @@ describe('SiteFooter', () => {
       ['Спореди', '/mk/compare'],
       ['Асистент', '/mk/agent'],
       ['Профил', '/mk/account'],
+      ['Ценовни водичи', '/mk/prices'],
     ]
     for (const [name, href] of expectedQuickLinks) {
       const link = within(footer).getByRole('link', { name })
@@ -326,17 +329,17 @@ describe('SiteFooter', () => {
       within(footer)
         .getByRole('link', { name: /Моторни возила/ })
         .getAttribute('href'),
-    ).toBe('/mk/search?cat=1')
+    ).toBe('/mk/c/vozila')
     expect(
       within(footer)
         .getByRole('link', { name: /Недвижности/ })
         .getAttribute('href'),
-    ).toBe('/mk/search?cat=157')
+    ).toBe('/mk/c/nedviznini')
     expect(
       within(footer)
         .getByRole('link', { name: /Мобилни телефони/ })
         .getAttribute('href'),
-    ).toBe('/mk/search?cat=558')
+    ).toBe('/mk/c/telefoni')
     expect(within(footer).getByRole('link', { name: 'Македонски' }).getAttribute('href')).toBe(
       '/mk',
     )
