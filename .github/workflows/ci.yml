@@ -73,8 +73,17 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Deploy to Cloudflare Workers
-        run: bunx wrangler deploy --config dist/server/wrangler.json
+        run: |
+          args=()
+          if [[ -n "$INDEXNOW_KEY" ]]; then
+            file=$(mktemp --suffix=.json "$RUNNER_TEMP/indexnow.XXXXXX")
+            trap 'rm -f "$file"' EXIT
+            bun -e 'process.stdout.write(JSON.stringify({ INDEXNOW_KEY: process.env.INDEXNOW_KEY }))' > "$file"
+            args+=(--secrets-file "$file")
+          fi
+          bunx wrangler deploy --config dist/server/wrangler.json "${args[@]}"
         env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Post-deploy smoke check

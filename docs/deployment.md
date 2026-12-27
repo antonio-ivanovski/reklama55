@@ -8,9 +8,12 @@ delivery, see [Listing alerts](./listing-alerts.md).
 
 Apply `0005_sitemap_indexnow.sql` and `0006_indexnow_pending.sql` with the other D1 migrations. Sitemaps work without
 IndexNow. To enable notifications, configure `VITE_SITE_URL` for the canonical HTTPS deployment
-and set `INDEXNOW_KEY` via `bunx wrangler secret put INDEXNOW_KEY` using a fresh, dedicated
+and set the `production` GitHub environment secret `INDEXNOW_KEY` before deploying
+(`openssl rand -hex 16 | gh secret set INDEXNOW_KEY --env production`). For manual deployments
+use `bunx wrangler secret put INDEXNOW_KEY`. Use a fresh, dedicated
 verification token (8–128 ASCII letters, digits or hyphens). Its `/<key>.txt` file is publicly
-readable as required by IndexNow. Remove the binding to disable submissions. This does not
+readable as required by IndexNow. To disable submissions, remove both the GitHub secret and
+the Worker binding; Wrangler preserves omitted secrets. This does not
 submit URLs to Google; keep `/sitemap.xml` registered in Search Console.
 
 ## CI/CD
