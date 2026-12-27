@@ -45,6 +45,8 @@ function buildShellRouter(initialEntry: string) {
       localeRoute.addChildren([
         page('/', 'home'),
         page('/search', 'search'),
+        page('/browse', 'browse'),
+        page('/browse/$slug', 'browse-landing'),
         page('/c/$slug', 'category-hub'),
         page('/prices', 'prices'),
         page('/saved', 'saved'),
@@ -313,6 +315,7 @@ describe('SiteFooter', () => {
     const footer = screen.getByRole('contentinfo')
     const expectedQuickLinks: [string, string][] = [
       ['Огласи', '/mk/search'],
+      ['Разгледај', '/mk/browse'],
       ['Зачувани', '/mk/saved'],
       ['Спореди', '/mk/compare'],
       ['Асистент', '/mk/agent'],

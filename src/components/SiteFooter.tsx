@@ -65,6 +65,12 @@ export function SiteFooter({ locale }: { locale: Locale }) {
                 </Link>
               </li>
               <li>
+                <Link to="/$locale/browse" params={{ locale }} className={footerLinkClass}>
+                  <LayoutGrid aria-hidden="true" className="text-muted size-4 shrink-0" />
+                  {t(locale, 'category.browse')}
+                </Link>
+              </li>
+              <li>
                 <Link
                   to="/$locale/saved"
                   params={{ locale }}

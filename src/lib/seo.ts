@@ -4,7 +4,7 @@ import {
   resolvePropertyAccommodationType,
   type AdSpecAttributes,
 } from './ad-spec-attributes'
-import { getCuratedCategory } from './catalog'
+import { browseCategorySlug, getCuratedCategory } from './catalog'
 import type { AdDetail, AdSummary, CurrencyCode, Locale } from './domain'
 import { t } from './i18n'
 import {
@@ -244,7 +244,9 @@ export function isIndexableSearchLanding(
 /** Public landing path for a category id: curated hub when one exists, else search. */
 export function categoryLandingPath(locale: Locale, categoryId: number): string {
   const curated = getCuratedCategory(categoryId)
-  return curated ? `/${locale}/c/${curated.slug}` : `/${locale}/search?cat=${categoryId}`
+  if (curated) return `/${locale}/c/${curated.slug}`
+  const slug = browseCategorySlug(categoryId)
+  return slug ? `/${locale}/browse/${slug}` : `/${locale}/search?cat=${categoryId}`
 }
 
 export function searchPageUrl(locale: Locale, state: SearchUrlState = {}): string {

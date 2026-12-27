@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
+import { DISCOVERY_RESULTS_MIN_PAGE, DISCOVERY_RESULTS_MAX_PAGE } from '#/lib/discovery-pagination'
 import {
   FILTER_KEY_PATTERN,
   FILTER_VALUE_PATTERN,
@@ -16,6 +17,7 @@ import {
   getSimilarAdsForIdData,
   loadAdPageData,
 } from './services/ads.server'
+import { loadDiscoveryResultsPageData } from './services/discovery-results.server'
 import { getFilterSchema } from './services/filters.server'
 import { getHomeData } from './services/home.server'
 import {
@@ -51,6 +53,17 @@ export const getSearchPageViewData = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => loadSearchPageViewData(data))
 
 const searchStateRecordSchema = z.record(z.string(), z.unknown())
+
+const discoveryResultsInputSchema = z.object({
+  state: searchStateRecordSchema,
+  page: z.number().int().min(DISCOVERY_RESULTS_MIN_PAGE).max(DISCOVERY_RESULTS_MAX_PAGE),
+})
+
+export const getDiscoveryResultsPageData = createServerFn({ method: 'GET' })
+  .validator((data: unknown) => discoveryResultsInputSchema.parse(data))
+  .handler(async ({ data }) =>
+    loadDiscoveryResultsPageData({ state: parseSearchUrl(data.state), page: data.page }),
+  )
 
 const loadMoreSearchInputSchema = z.object({
   state: searchStateRecordSchema,

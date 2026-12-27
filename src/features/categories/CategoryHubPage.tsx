@@ -31,7 +31,7 @@ import type { Category, Locale, SearchHubResult, Taxonomy } from '#/lib/domain'
 import { formatNumber } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import type { SearchUrlState } from '#/lib/search-params'
-import { visibleSearchAds } from '#/lib/seo'
+import { categoryLandingPath, visibleSearchAds } from '#/lib/seo'
 
 interface CategoryHubPageProps {
   locale: Locale
@@ -139,7 +139,7 @@ export function CategoryHubPage({
                 <Link
                   to="/$locale/search"
                   params={{ locale }}
-                  search={state}
+                  search={{ ...state, mode: 'all' }}
                   className="bg-cobalt text-surface hover:bg-cobalt-deep inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold transition-colors"
                 >
                   <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
@@ -222,7 +222,7 @@ export function CategoryHubPage({
               <Link
                 to="/$locale/search"
                 params={{ locale }}
-                search={state}
+                search={{ ...state, mode: 'all' }}
                 className="text-ink hover:text-cobalt inline-flex shrink-0 items-center gap-1.5 text-sm font-bold transition-colors"
               >
                 {locale === 'mk' ? 'Види ги сите' : 'See all'}
@@ -242,7 +242,7 @@ export function CategoryHubPage({
                 <Link
                   to="/$locale/search"
                   params={{ locale }}
-                  search={state}
+                  search={{ ...state, mode: 'all' }}
                   className="border-line bg-surface text-ink hover:bg-canvas inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-extrabold transition-colors"
                 >
                   {locale === 'mk'
@@ -362,10 +362,8 @@ function SubcategoryCard({ locale, child }: { locale: Locale; child: Category })
   const presentation = categoryIconFor(child.id, child.title)
   return (
     <li className="min-w-0">
-      <Link
-        to="/$locale/search"
-        params={{ locale }}
-        search={{ cat: child.id }}
+      <a
+        href={categoryLandingPath(locale, child.id)}
         title={label}
         className="group border-line bg-surface text-ink hover:border-line hover:shadow-card focus-visible:outline-ink flex h-full min-h-18 min-w-0 items-center gap-3 rounded-xl border p-2 pr-3.5 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2"
       >
@@ -383,7 +381,7 @@ function SubcategoryCard({ locale, child }: { locale: Locale; child: Category })
           aria-hidden="true"
           className="text-muted group-hover:text-cobalt size-4 shrink-0 transition-[color,transform] duration-200 group-hover:translate-x-0.5"
         />
-      </Link>
+      </a>
     </li>
   )
 }

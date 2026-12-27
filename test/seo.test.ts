@@ -211,7 +211,7 @@ describe('search URLs', () => {
   test('category landing paths prefer curated hubs only for top-level categories', () => {
     expect(categoryLandingPath('mk', 1)).toBe('/mk/c/vozila')
     expect(categoryLandingPath('en', 157)).toBe('/en/c/nedviznini')
-    expect(categoryLandingPath('mk', 24)).toBe('/mk/search?cat=24')
+    expect(categoryLandingPath('mk', 24)).toBe('/mk/browse/avtomobili')
   })
 })
 
@@ -696,7 +696,7 @@ describe('structured data builders', () => {
         '@type': 'ListItem',
         position: 3,
         name: 'Cars',
-        item: `${SITE_URL}/en/search?cat=24`,
+        item: `${SITE_URL}/en/browse/avtomobili`,
       },
       { '@type': 'ListItem', position: 4, name: 'BMW 320d', item: `${SITE_URL}/en/ad/42` },
     ])

@@ -384,7 +384,7 @@ describe('AdPage three-card detail layout', () => {
       within(related)
         .getByRole('link', { name: /^Автомобили/ })
         .getAttribute('href'),
-    ).toBe('/mk/search?cat=24')
+    ).toBe('/mk/browse/avtomobili')
     expect(
       within(related)
         .getByRole('link', { name: /BMW.*Сите активни огласи/ })

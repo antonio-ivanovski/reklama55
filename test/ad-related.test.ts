@@ -61,7 +61,7 @@ describe('buildAdRelatedLinks', () => {
       ]),
     })
     expect(links[0]).toMatchObject({
-      href: '/en/search?cat=24',
+      href: '/en/browse/avtomobili',
       label: 'Cars',
     })
     expect(links[1]).toMatchObject({

@@ -1,5 +1,20 @@
 export type CategoryTone = 'butter' | 'sky' | 'mint' | 'peach' | 'lilac'
 
+export const BROWSE_CATEGORY_SLUGS = {
+  24: 'avtomobili',
+  158: 'kuki-vili',
+  159: 'stanovi',
+  559: 'mobilni-telefoni',
+  581: 'desktop-kompjuteri',
+  582: 'laptopi',
+  63: 'gumi',
+} as const
+
+export function browseCategorySlug(id: number): string | undefined {
+  const slugs: Readonly<Partial<Record<number, string>>> = BROWSE_CATEGORY_SLUGS
+  return slugs[id]
+}
+
 export type CategoryIconName =
   | 'car'
   | 'building'

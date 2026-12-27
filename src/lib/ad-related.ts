@@ -12,7 +12,7 @@ import {
   priceGuidePath,
   type PriceGuideSeed,
 } from './price-guides'
-import { buildSearchQueryString } from './search-params'
+import { categoryLandingPath } from './seo'
 
 export type AdRelatedLinkKind = 'category' | 'brand' | 'guide' | 'guides'
 
@@ -99,9 +99,7 @@ export function buildAdRelatedLinks(
       ad.categoryName?.trim() ??
       ad.categoryText?.trim() ??
       t(locale, 'nav.search')
-    const href = curated
-      ? `/${locale}/c/${curated.slug}`
-      : `/${locale}/search${buildSearchQueryString({ cat: categoryId })}`
+    const href = categoryLandingPath(locale, categoryId)
     push({
       key: 'category',
       kind: 'category',

@@ -85,6 +85,11 @@ interface SearchPageProps {
   filterSchema: FilterSchema
   enrichments?: Record<string, RowEnrichment>
   urlView?: 'grid'
+  /** Renders a fixed SSR batch (crawlable continuation page) without Load more. */
+  staticPage?: boolean
+  fullStream?: boolean
+  /** Optional SSR discovery pagination rendered below the stream controls. */
+  discoveryPagination?: ReactNode
   /** Test/integration seam; production uses the load-more server function. */
   loadMore?: (input: LoadMoreInput) => Promise<LoadMoreSearchResponse>
   /** Test/integration seam; production uses the hidden-segment server function. */
@@ -131,6 +136,9 @@ export function SearchPage({
   filterSchema,
   enrichments = EMPTY_ENRICHMENTS,
   urlView,
+  staticPage = false,
+  fullStream = false,
+  discoveryPagination,
   loadMore,
   loadHidden,
 }: SearchPageProps) {
@@ -182,7 +190,7 @@ export function SearchPage({
       : createStreamState(criteriaKey, result)
 
   useEffect(() => {
-    if (urlView === 'grid') return
+    if (staticPage || urlView === 'grid') return
     if (readStoredView() === 'grid') {
       void navigate({
         to: '/$locale/search',
@@ -191,7 +199,7 @@ export function SearchPage({
         replace: true,
       })
     }
-  }, [locale, navigate, urlView])
+  }, [locale, navigate, staticPage, urlView])
 
   const appendBatchFromController = useCallback(
     async (batch: SearchPageResult): Promise<void> => {
@@ -288,7 +296,11 @@ export function SearchPage({
     void navigate({
       to: '/$locale/search',
       params: { locale },
-      search: { ...linkState, view: next === 'grid' ? 'grid' : undefined },
+      search: {
+        ...linkState,
+        mode: fullStream ? 'all' : undefined,
+        view: next === 'grid' ? 'grid' : undefined,
+      },
     })
   }
 
@@ -667,7 +679,7 @@ export function SearchPage({
                   </p>
                 )}
 
-                {activeStream.nextCursor !== null && (
+                {!staticPage && activeStream.nextCursor !== null && (
                   <div className="flex flex-col items-center gap-2 pt-1">
                     {activeStream.loadMoreError && (
                       <p role="alert" className="text-sm font-semibold text-red-700">
@@ -694,17 +706,21 @@ export function SearchPage({
                   </div>
                 )}
 
-                {activeStream.nextCursor === null && (
+                {!staticPage && activeStream.nextCursor === null && (
                   <output className="text-muted block text-center text-xs font-semibold">
                     {t(locale, 'search.allLoaded')}
                   </output>
                 )}
 
-                {activeStream.windowCapped && (
+                {!staticPage && activeStream.windowCapped && (
                   <p className="text-muted/80 text-center text-xs font-semibold">
                     {t(locale, 'search.windowCapped')}
                   </p>
                 )}
+                {discoveryPagination &&
+                  (staticPage || activeStream.entries.length === result.timeline.length) && (
+                    <div className="flex justify-center pt-1">{discoveryPagination}</div>
+                  )}
                 <div className="flex justify-center">{assistantLink}</div>
               </div>
             )}

@@ -14,6 +14,7 @@ import { Route as LocaleRouteImport } from './routes/$locale'
 import { Route as LocaleIndexRouteImport } from './routes/$locale.index'
 import { Route as LocaleAccountRouteImport } from './routes/$locale.account'
 import { Route as LocaleAgentRouteImport } from './routes/$locale.agent'
+import { Route as LocaleBrowseRouteImport } from './routes/$locale.browse'
 import { Route as LocaleCompareRouteImport } from './routes/$locale.compare'
 import { Route as LocaleNoticeRouteImport } from './routes/$locale.notice'
 import { Route as LocalePostRouteImport } from './routes/$locale.post'
@@ -24,9 +25,11 @@ import { Route as LocaleAdAdIdRouteImport } from './routes/$locale.ad.$adId'
 import { Route as LocaleAgentThreadIdRouteImport } from './routes/$locale.agent_.$threadId'
 import { Route as LocaleAgentPlaygroundRouteImport } from './routes/$locale.agent_.playground'
 import { Route as LocaleBSlugRouteImport } from './routes/$locale.b.$slug'
+import { Route as LocaleBrowseSlugRouteImport } from './routes/$locale.browse_.$slug'
 import { Route as LocaleCSlugRouteImport } from './routes/$locale.c.$slug'
 import { Route as LocalePostAdIdRouteImport } from './routes/$locale.post_.$adId'
 import { Route as LocalePricesSlugRouteImport } from './routes/$locale.prices_.$slug'
+import { Route as LocaleResultsPageRouteImport } from './routes/$locale.results.$page'
 import { Route as LocaleSellerSellerIdRouteImport } from './routes/$locale.seller.$sellerId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -52,6 +55,11 @@ const LocaleAccountRoute = LocaleAccountRouteImport.update({
 const LocaleAgentRoute = LocaleAgentRouteImport.update({
   id: '/agent',
   path: '/agent',
+  getParentRoute: () => LocaleRoute,
+} as any)
+const LocaleBrowseRoute = LocaleBrowseRouteImport.update({
+  id: '/browse',
+  path: '/browse',
   getParentRoute: () => LocaleRoute,
 } as any)
 const LocaleCompareRoute = LocaleCompareRouteImport.update({
@@ -104,6 +112,11 @@ const LocaleBSlugRoute = LocaleBSlugRouteImport.update({
   path: '/b/$slug',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocaleBrowseSlugRoute = LocaleBrowseSlugRouteImport.update({
+  id: '/browse_/$slug',
+  path: '/browse/$slug',
+  getParentRoute: () => LocaleRoute,
+} as any)
 const LocaleCSlugRoute = LocaleCSlugRouteImport.update({
   id: '/c/$slug',
   path: '/c/$slug',
@@ -119,6 +132,11 @@ const LocalePricesSlugRoute = LocalePricesSlugRouteImport.update({
   path: '/prices/$slug',
   getParentRoute: () => LocaleRoute,
 } as any)
+const LocaleResultsPageRoute = LocaleResultsPageRouteImport.update({
+  id: '/results/$page',
+  path: '/results/$page',
+  getParentRoute: () => LocaleRoute,
+} as any)
 const LocaleSellerSellerIdRoute = LocaleSellerSellerIdRouteImport.update({
   id: '/seller/$sellerId',
   path: '/seller/$sellerId',
@@ -130,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/$locale': typeof LocaleRouteWithChildren
   '/$locale/account': typeof LocaleAccountRoute
   '/$locale/agent': typeof LocaleAgentRoute
+  '/$locale/browse': typeof LocaleBrowseRoute
   '/$locale/compare': typeof LocaleCompareRoute
   '/$locale/notice': typeof LocaleNoticeRoute
   '/$locale/post': typeof LocalePostRoute
@@ -141,15 +160,18 @@ export interface FileRoutesByFullPath {
   '/$locale/agent/$threadId': typeof LocaleAgentThreadIdRoute
   '/$locale/agent/playground': typeof LocaleAgentPlaygroundRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
+  '/$locale/browse/$slug': typeof LocaleBrowseSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post/$adId': typeof LocalePostAdIdRoute
   '/$locale/prices/$slug': typeof LocalePricesSlugRoute
+  '/$locale/results/$page': typeof LocaleResultsPageRoute
   '/$locale/seller/$sellerId': typeof LocaleSellerSellerIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$locale/account': typeof LocaleAccountRoute
   '/$locale/agent': typeof LocaleAgentRoute
+  '/$locale/browse': typeof LocaleBrowseRoute
   '/$locale/compare': typeof LocaleCompareRoute
   '/$locale/notice': typeof LocaleNoticeRoute
   '/$locale/post': typeof LocalePostRoute
@@ -161,9 +183,11 @@ export interface FileRoutesByTo {
   '/$locale/agent/$threadId': typeof LocaleAgentThreadIdRoute
   '/$locale/agent/playground': typeof LocaleAgentPlaygroundRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
+  '/$locale/browse/$slug': typeof LocaleBrowseSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post/$adId': typeof LocalePostAdIdRoute
   '/$locale/prices/$slug': typeof LocalePricesSlugRoute
+  '/$locale/results/$page': typeof LocaleResultsPageRoute
   '/$locale/seller/$sellerId': typeof LocaleSellerSellerIdRoute
 }
 export interface FileRoutesById {
@@ -172,6 +196,7 @@ export interface FileRoutesById {
   '/$locale': typeof LocaleRouteWithChildren
   '/$locale/account': typeof LocaleAccountRoute
   '/$locale/agent': typeof LocaleAgentRoute
+  '/$locale/browse': typeof LocaleBrowseRoute
   '/$locale/compare': typeof LocaleCompareRoute
   '/$locale/notice': typeof LocaleNoticeRoute
   '/$locale/post': typeof LocalePostRoute
@@ -183,9 +208,11 @@ export interface FileRoutesById {
   '/$locale/agent_/$threadId': typeof LocaleAgentThreadIdRoute
   '/$locale/agent_/playground': typeof LocaleAgentPlaygroundRoute
   '/$locale/b/$slug': typeof LocaleBSlugRoute
+  '/$locale/browse_/$slug': typeof LocaleBrowseSlugRoute
   '/$locale/c/$slug': typeof LocaleCSlugRoute
   '/$locale/post_/$adId': typeof LocalePostAdIdRoute
   '/$locale/prices_/$slug': typeof LocalePricesSlugRoute
+  '/$locale/results/$page': typeof LocaleResultsPageRoute
   '/$locale/seller/$sellerId': typeof LocaleSellerSellerIdRoute
 }
 export interface FileRouteTypes {
@@ -195,6 +222,7 @@ export interface FileRouteTypes {
     | '/$locale'
     | '/$locale/account'
     | '/$locale/agent'
+    | '/$locale/browse'
     | '/$locale/compare'
     | '/$locale/notice'
     | '/$locale/post'
@@ -206,15 +234,18 @@ export interface FileRouteTypes {
     | '/$locale/agent/$threadId'
     | '/$locale/agent/playground'
     | '/$locale/b/$slug'
+    | '/$locale/browse/$slug'
     | '/$locale/c/$slug'
     | '/$locale/post/$adId'
     | '/$locale/prices/$slug'
+    | '/$locale/results/$page'
     | '/$locale/seller/$sellerId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$locale/account'
     | '/$locale/agent'
+    | '/$locale/browse'
     | '/$locale/compare'
     | '/$locale/notice'
     | '/$locale/post'
@@ -226,9 +257,11 @@ export interface FileRouteTypes {
     | '/$locale/agent/$threadId'
     | '/$locale/agent/playground'
     | '/$locale/b/$slug'
+    | '/$locale/browse/$slug'
     | '/$locale/c/$slug'
     | '/$locale/post/$adId'
     | '/$locale/prices/$slug'
+    | '/$locale/results/$page'
     | '/$locale/seller/$sellerId'
   id:
     | '__root__'
@@ -236,6 +269,7 @@ export interface FileRouteTypes {
     | '/$locale'
     | '/$locale/account'
     | '/$locale/agent'
+    | '/$locale/browse'
     | '/$locale/compare'
     | '/$locale/notice'
     | '/$locale/post'
@@ -247,9 +281,11 @@ export interface FileRouteTypes {
     | '/$locale/agent_/$threadId'
     | '/$locale/agent_/playground'
     | '/$locale/b/$slug'
+    | '/$locale/browse_/$slug'
     | '/$locale/c/$slug'
     | '/$locale/post_/$adId'
     | '/$locale/prices_/$slug'
+    | '/$locale/results/$page'
     | '/$locale/seller/$sellerId'
   fileRoutesById: FileRoutesById
 }
@@ -293,6 +329,13 @@ declare module '@tanstack/react-router' {
       path: '/agent'
       fullPath: '/$locale/agent'
       preLoaderRoute: typeof LocaleAgentRouteImport
+      parentRoute: typeof LocaleRoute
+    }
+    '/$locale/browse': {
+      id: '/$locale/browse'
+      path: '/browse'
+      fullPath: '/$locale/browse'
+      preLoaderRoute: typeof LocaleBrowseRouteImport
       parentRoute: typeof LocaleRoute
     }
     '/$locale/compare': {
@@ -365,6 +408,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocaleBSlugRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/browse_/$slug': {
+      id: '/$locale/browse_/$slug'
+      path: '/browse/$slug'
+      fullPath: '/$locale/browse/$slug'
+      preLoaderRoute: typeof LocaleBrowseSlugRouteImport
+      parentRoute: typeof LocaleRoute
+    }
     '/$locale/c/$slug': {
       id: '/$locale/c/$slug'
       path: '/c/$slug'
@@ -386,6 +436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LocalePricesSlugRouteImport
       parentRoute: typeof LocaleRoute
     }
+    '/$locale/results/$page': {
+      id: '/$locale/results/$page'
+      path: '/results/$page'
+      fullPath: '/$locale/results/$page'
+      preLoaderRoute: typeof LocaleResultsPageRouteImport
+      parentRoute: typeof LocaleRoute
+    }
     '/$locale/seller/$sellerId': {
       id: '/$locale/seller/$sellerId'
       path: '/seller/$sellerId'
@@ -399,6 +456,7 @@ declare module '@tanstack/react-router' {
 interface LocaleRouteChildren {
   LocaleAccountRoute: typeof LocaleAccountRoute
   LocaleAgentRoute: typeof LocaleAgentRoute
+  LocaleBrowseRoute: typeof LocaleBrowseRoute
   LocaleCompareRoute: typeof LocaleCompareRoute
   LocaleNoticeRoute: typeof LocaleNoticeRoute
   LocalePostRoute: typeof LocalePostRoute
@@ -410,15 +468,18 @@ interface LocaleRouteChildren {
   LocaleAgentThreadIdRoute: typeof LocaleAgentThreadIdRoute
   LocaleAgentPlaygroundRoute: typeof LocaleAgentPlaygroundRoute
   LocaleBSlugRoute: typeof LocaleBSlugRoute
+  LocaleBrowseSlugRoute: typeof LocaleBrowseSlugRoute
   LocaleCSlugRoute: typeof LocaleCSlugRoute
   LocalePostAdIdRoute: typeof LocalePostAdIdRoute
   LocalePricesSlugRoute: typeof LocalePricesSlugRoute
+  LocaleResultsPageRoute: typeof LocaleResultsPageRoute
   LocaleSellerSellerIdRoute: typeof LocaleSellerSellerIdRoute
 }
 
 const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleAccountRoute: LocaleAccountRoute,
   LocaleAgentRoute: LocaleAgentRoute,
+  LocaleBrowseRoute: LocaleBrowseRoute,
   LocaleCompareRoute: LocaleCompareRoute,
   LocaleNoticeRoute: LocaleNoticeRoute,
   LocalePostRoute: LocalePostRoute,
@@ -430,9 +491,11 @@ const LocaleRouteChildren: LocaleRouteChildren = {
   LocaleAgentThreadIdRoute: LocaleAgentThreadIdRoute,
   LocaleAgentPlaygroundRoute: LocaleAgentPlaygroundRoute,
   LocaleBSlugRoute: LocaleBSlugRoute,
+  LocaleBrowseSlugRoute: LocaleBrowseSlugRoute,
   LocaleCSlugRoute: LocaleCSlugRoute,
   LocalePostAdIdRoute: LocalePostAdIdRoute,
   LocalePricesSlugRoute: LocalePricesSlugRoute,
+  LocaleResultsPageRoute: LocaleResultsPageRoute,
   LocaleSellerSellerIdRoute: LocaleSellerSellerIdRoute,
 }
 

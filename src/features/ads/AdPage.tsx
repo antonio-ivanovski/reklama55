@@ -35,7 +35,6 @@ import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
 import { buildAdRelatedLinks, type AdRelatedLink } from '#/lib/ad-related'
 import { categoryOptionLabel } from '#/lib/categories'
-import { getCategoryHubSlug } from '#/lib/category-hubs'
 import { cn } from '#/lib/cn'
 import { formatPriceInCurrency, useDisplayCurrency } from '#/lib/currency'
 import type { AdDetail, AdSummary, Category, Locale } from '#/lib/domain'
@@ -43,6 +42,7 @@ import { formatDateTime } from '#/lib/format'
 import { t } from '#/lib/i18n'
 import { formatPricePerSqm, listingPricePerSqm } from '#/lib/listing-facts'
 import { mailtoHref, telHref } from '#/lib/seller-contact'
+import { categoryLandingPath } from '#/lib/seo'
 
 import { RecentlyViewedTracker } from './RecentlyViewedTracker'
 import { SimilarMatchProvider, SimilarPanel } from './SimilarPanel'
@@ -132,7 +132,6 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
               {t(locale, 'ad.backToSearch')}
             </Link>
             {categoryCrumbs.map((crumb) => {
-              const hubSlug = crumb.categoryId != null ? getCategoryHubSlug(crumb.categoryId) : null
               const crumbClass =
                 'text-ink hover:text-cobalt inline-flex min-w-0 items-center gap-1.5 transition-colors'
               const content = (
@@ -151,23 +150,10 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
                   <ChevronRight aria-hidden="true" className="text-ink/25 size-3.5 shrink-0" />
                   {crumb.categoryId == null ? (
                     <span className="inline-flex min-w-0 items-center gap-1.5">{content}</span>
-                  ) : hubSlug ? (
-                    <Link
-                      to="/$locale/c/$slug"
-                      params={{ locale, slug: hubSlug }}
-                      className={crumbClass}
-                    >
-                      {content}
-                    </Link>
                   ) : (
-                    <Link
-                      to="/$locale/search"
-                      params={{ locale }}
-                      search={{ cat: crumb.categoryId }}
-                      className={crumbClass}
-                    >
+                    <a href={categoryLandingPath(locale, crumb.categoryId)} className={crumbClass}>
                       {content}
-                    </Link>
+                    </a>
                   )}
                 </Fragment>
               )
