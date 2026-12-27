@@ -241,9 +241,12 @@ describe('RichDescription', () => {
     expect(url.getAttribute('href')).toBe('https://example.com/a')
     expect(url.getAttribute('target')).toBe('_blank')
     expect(url.getAttribute('rel')).toBe('nofollow ugc noopener noreferrer')
+    expect(url.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
 
     const phone = screen.getByRole('link', { name: '070 123 456' })
     expect(phone.getAttribute('href')).toBe('tel:+38970123456')
+    expect(phone.className).toContain('bg-skyblock/20')
+    expect(phone.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
 
     expect(container.querySelector('b')).toBeNull()
     expect(container.textContent).toContain('<b>Оглас</b>')
@@ -258,18 +261,22 @@ describe('RichDescription', () => {
       />,
     )
 
-    expect(screen.getByRole('link', { name: 'Viber' }).getAttribute('href')).toBe(
-      'viber://chat?number=%2B38970111222',
-    )
+    const viber = screen.getByRole('link', { name: 'Viber' })
+    expect(viber.getAttribute('href')).toBe('viber://chat?number=%2B38970111222')
+    expect(viber.className).toContain('bg-lilacblock/35')
+    expect(viber.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
     const whatsapp = screen.getByRole('link', { name: 'WhatsApp' })
     expect(whatsapp.getAttribute('href')).toBe('https://wa.me/38970000000')
     expect(whatsapp.getAttribute('target')).toBe('_blank')
     expect(whatsapp.getAttribute('rel')).toBe('nofollow ugc noopener noreferrer')
-    expect(screen.getByRole('link', { name: 'mail' }).getAttribute('href')).toBe(
-      'mailto:shop@example.com',
-    )
-    expect(screen.getByRole('link', { name: 'shop@example.com' }).getAttribute('href')).toBe(
-      'mailto:shop@example.com',
-    )
+    expect(whatsapp.className).toContain('bg-mintblock/35')
+    expect(whatsapp.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    const mail = screen.getByRole('link', { name: 'mail' })
+    expect(mail.getAttribute('href')).toBe('mailto:shop@example.com')
+    expect(mail.className).toContain('bg-peachblock/25')
+    const email = screen.getByRole('link', { name: 'shop@example.com' })
+    expect(email.getAttribute('href')).toBe('mailto:shop@example.com')
+    expect(email.className).toContain('bg-peachblock/25')
+    expect(email.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
   })
 })

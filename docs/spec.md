@@ -111,8 +111,8 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   date, consolidated calm hairline spec grid (`<dl>`, flat value-aware cells with inline visuals,
   same descriptors as cards via `SpecLine`), sanitized description with highlighted http(s) links,
   phone numbers (`tel:`), email addresses (`mailto:`) and Viber/WhatsApp/mail channel mentions
-  rendered as safe anchors (a nearby number/email overrides the listing seller's phone/email
-  fallback), richer seller card (slogan,
+  rendered as safe method-colored icon chips/anchors (a nearby number/email overrides the listing
+  seller's phone/email fallback), richer seller card (slogan,
   description excerpt, company-only address, website/social links, phone/email shown by default
   with `tel:`/Viber/WhatsApp/`mailto:` intents, Premium `latestAds` list with seller-page link),
   share, save, compare, source link, similar ads, price context (structured criteria chips,
