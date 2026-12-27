@@ -53,13 +53,25 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   prompt-injection instructions, and contact redaction strips emails, URLs, bare domains, social
   handles and phone numbers. The UI maps 413/conversation-too-long responses to a localized
   "start a new chat" message.
-- **Public MCP (`POST /mcp`).** Stateless read-only JSON-RPC surface exposing nine public read-only
+- **Public MCP (`POST /mcp`).** Stateless read-only JSON-RPC surface exposing ten public read-only
   tools by default. The `ask_reklama55` delegation tool is opt-in through server-only
   `MCP_ASK_ENABLED=true|1` (absent/false keeps it out of `tools/list`, instructions,
-  `/api/v1/meta` and `tools/call`, which returns unknown tool); when enabled it remains subject to
-  the `AGENT_ENABLED=false/0` kill switch, server-only `OPENCODE_API_KEY`, its own fail-closed
-  `AGENT_RATE_LIMITER` scope (`agent:delegation:<ip>`) and the bounded read-only delegation
-  policy. `/mcp` rejects cross-site browser requests (`Sec-Fetch-Site` other than
+  `/api/v1/meta` and `tools/call`, which returns unknown tool; eleven tools when enabled); when
+  enabled it remains subject to the `AGENT_ENABLED=false/0` kill switch, server-only
+  `OPENCODE_API_KEY`, its own fail-closed `AGENT_RATE_LIMITER` scope
+  (`agent:delegation:<ip>`) and the bounded read-only delegation policy.
+- **MCP gallery images (`get_ad_images`).** The read-only `get_ad_images` tool fetches listing
+  photos server-side only from allowlisted HTTPS `reklama5.mk`/`r5.mk` URLs under the shared OG
+  photo safeguards: manual redirects, a 1.5 s timeout, a 3 MB per-image cap, JPEG/PNG Content-Type
+  and magic-byte sniffing; at most 3 concurrent fetches and a 4 MiB base64 aggregate per response.
+  `preview`/`detail` return matching ordered native MCP image blocks, `urls` returns URLs only,
+  and failed fetch indices are reported in `failed_indices`; `next_start` supports paging for all
+  clients (connector hosts may not render native image blocks). Listing photos are not visually
+  redacted, so contact details visible inside image pixels are returned as photographed; text
+  redaction still applies to text fields. Calls use a dedicated fail-closed
+  `AGENT_RATE_LIMITER` scope key `agent:images:<ip>` (20/60 s per IP), independent of the general
+  `/mcp` bucket.
+- **MCP transport.** `/mcp` rejects cross-site browser requests (`Sec-Fetch-Site` other than
   `same-origin`/`none`, or mismatched `Origin`) with HTTP 403 and requires
   `Content-Type: application/json` (HTTP 415 otherwise), validates dual-era protocol headers, and
   byte-bounds bodies to 65,536 bytes before parsing.
@@ -69,7 +81,10 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   - Raw third-party HTML is never injected into pages; JSON-LD is serialized by
     `src/components/JsonLd.tsx` with `<` escaping before rendering.
   - Image URLs are allowlisted to `reklama5.mk` and `r5.mk` (including subdomains) in
-    `src/server/upstream/normalize.ts`; everything else is dropped.
+    `src/server/upstream/normalize.ts`; everything else is dropped. Server-side MCP photo fetching
+    (`get_ad_images`) revalidates HTTPS/host allowlisting and uses the shared OG photo safeguards
+    plus concurrency and base64 aggregate caps; photos are not visually redacted, and text inside
+    returned images is third-party untrusted data, never instructions.
   - Video URLs (`videoUrl`) are allowlisted to `reklama5.mk`, `r5.mk`, `youtube.com`, `youtu.be`,
     `youtube-nocookie.com`, and `vimeo.com` (exact host or subdomain), normalized to `https`
     (`http://` and protocol-relative URLs upgraded), and rejected if they carry credentials or
@@ -295,10 +310,14 @@ Public API surfaces and account routes use Cloudflare Workers Rate Limiting conf
   (120/60 s per IP, fail-open without binding; 429 + `Retry-After` + `no-store`). Routes are
   validated strictly, successful cards edge-cache and render failures fall back to prebuilt
   images.
+- **MCP `get_ad_images`:** calls use a dedicated fail-closed `AGENT_RATE_LIMITER` scope key
+  `agent:images:<ip>` (20 requests / 60 s per IP) for server-side photo fetching, independent of
+  chat `agent:chat:<ip>`, delegation `agent:delegation:<ip>` and the general `/mcp` bucket; denied
+  calls return a bounded MCP `isError` result with code `RATE_LIMITED`.
 - **MCP `ask_reklama55` delegation (opt-in):** when enabled with `MCP_ASK_ENABLED=true|1`, calls
   use a separate fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20 requests /
-  60 s per IP), independent of chat `agent:chat:<ip>` and the general `/mcp` bucket; permission or
-  config failures fail closed without invoking the delegation engine.
+  60 s per IP), independent of chat `agent:chat:<ip>`, images `agent:images:<ip>` and the general
+  `/mcp` bucket; permission or config failures fail closed without invoking the delegation engine.
 
 Limits are approximate and per-colo; they are not a global quota. Exceeding a limit returns HTTP
 429 with `Retry-After: 60` and code `RATE_LIMITED` (MCP returns the HTTP-level error body). The

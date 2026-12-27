@@ -371,22 +371,35 @@ Client-only live panel inside the normal shell (SSR-safe shell so it is readable
   enrichments) with Zod validation + rate limiting; OpenAPI 3.1 generated at `/api/openapi.json`.
   Public API responses never expose seller phone/email/website or account/write endpoints; the
   account BFF is same-origin only and excluded from OpenAPI/MCP. See `docs/api.md`.
-- **Read-only `/mcp`:** server-side remote MCP companion exposing nine default public read-only
-  tools (`search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`,
-  `list_categories`, `list_cities`, `get_price_context`, `similar_ads`). `ask_reklama55` research
-  delegation is opt-in and disabled by default: it is absent from `tools/list`, instructions and
-  `/api/v1/meta`, and `tools/call` returns JSON-RPC unknown-tool unless server-only
-  `MCP_ASK_ENABLED=true|1` is set; when enabled it is controlled read-only delegation with its own
-  fail-closed rate-limit bucket, still disabled by `AGENT_ENABLED=false/0`, and requires server
-  `OPENCODE_API_KEY`. It supports dual-era protocol negotiation (`2025-03-26` through
-  `2025-11-25`, plus modern `2026-07-28` discovery/header validation), `server/discover`,
-  `outputSchema` with matching `structuredContent`, byte-bounded requests (65,536 bytes),
-  `Content-Type: application/json` required (HTTP 415 otherwise), cross-site browser requests
-  rejected with HTTP 403, and strict public validation. Redaction happens before clipping; errors
-  use structured `{ error, code, retryable }`; outputs obey the ≤1,500-character budget with
-  explicit truncation/continuation metadata. No account tools, writes, seller contact details or
-  recursive delegation. It is not a replacement for in-page WebMCP tools: page tools operate the
-  visible UI/local store; `/mcp` cannot touch local saved/compare or UI state.
+- **Read-only `/mcp`:** server-side remote MCP companion exposing ten default public read-only
+  tools (`search_ads`, `get_ad`, `get_ad_images`, `get_ads`, `compare_listings`,
+  `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `similar_ads`).
+  `ask_reklama55` research delegation is opt-in and disabled by default: it is absent from
+  `tools/list`, instructions and `/api/v1/meta`, and `tools/call` returns JSON-RPC unknown-tool
+  unless server-only `MCP_ASK_ENABLED=true|1` is set (eleven tools when enabled); when enabled it
+  is controlled read-only delegation with its own fail-closed rate-limit bucket, still disabled by
+  `AGENT_ENABLED=false/0`, and requires server `OPENCODE_API_KEY`. `get_ad` adds `image_count` and
+  `gallery_available`, while `search_ads` and `similar_ads` include `image_count`. `get_ad_images`
+  returns numbered image URLs (`mode`: `preview` default, medium previews, default/cap 6;
+  `detail`, big images, default/cap 3; `urls`, big URLs only, default/cap 12) with `start`/`limit`
+  or unique positive 1-based `indices` (up to the mode cap), `failed_indices` and `next_start`; `preview`/`detail` append matching ordered
+  native MCP image blocks (`urls` returns none). All clients can page with `next_start`; connector
+  hosts may not render native image blocks and can use `urls` mode. Photos are fetched only from
+  allowlisted HTTPS Reklama5/r5 URLs under shared OG safeguards (manual redirects, 1.5 s timeout,
+  3 MB per-image cap, JPEG/PNG header and magic-byte checks), at most 3 concurrent fetches, 4 MiB
+  base64 aggregate per response; images are not visually redacted. `get_ad_images` uses a
+  dedicated fail-closed `AGENT_RATE_LIMITER` scope `agent:images:<ip>` (20/60 s per IP). It
+  supports dual-era protocol negotiation (`2025-03-26` through `2025-11-25`, plus modern
+  `2026-07-28` discovery/header validation), `server/discover`, `outputSchema` with matching
+  `structuredContent`, byte-bounded requests (65,536 bytes), `Content-Type: application/json`
+  required (HTTP 415 otherwise), cross-site browser requests rejected with HTTP 403, and strict
+  public validation. Redaction happens before clipping; errors use structured
+  `{ error, code, retryable }`. Text outputs default to ≤1,500 characters; `detail: "expanded"`
+  raises the budget to 3,000 for `search_ads` and 6,000 for `get_ad`/`get_ads`/`compare_listings`,
+  and `get_ad_images` metadata is ≤3,000 characters, all with explicit truncation/continuation
+  metadata. No account tools, writes, seller-contact text fields or recursive delegation. It is
+  not a replacement for in-page WebMCP tools: page tools operate the visible UI/local store;
+  `/mcp` cannot touch local saved/compare or UI state.
 - **Security/performance:** rate limits on API/MCP; no upstream token or secret exposure; sanitized
   third-party text everywhere; account tools never cross-origin; `/agent` displays only public tool
   metadata.

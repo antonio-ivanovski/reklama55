@@ -113,7 +113,8 @@ crawl the catalog, poll private accounts, or build a price history.
   `login`/`register`/`password`/`upload`/`draft`/`write`, fail-closed on binding errors; logout exempt from limiter
   but CSRF-checked). The AI chat endpoint uses `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed on
   binding errors) and `OPENCODE_API_KEY` (server-only env secret; OpenCode Go provider with session
-  routing). Rerun `bun run cf-typegen` after `wrangler.jsonc` binding changes; apply D1
+  routing); MCP `get_ad_images` uses its dedicated fail-closed `agent:images:<ip>` scope and opt-in
+  `ask_reklama55` uses `agent:delegation:<ip>`. Rerun `bun run cf-typegen` after `wrangler.jsonc` binding changes; apply D1
   migrations locally with `bun run db:migrate:local`.
 - **Types/lint:** strict TypeScript checked by `tsrs`; Oxlint type-aware; Oxfmt handles
   formatting/imports/Tailwind classes. Do not disable rules broadly; use narrow justified
@@ -167,14 +168,23 @@ crawl the catalog, poll private accounts, or build a price history.
 - **Public API/MCP:** Hono surfaces live in `src/server/api/app.ts` (`/api/v1/*`,
   `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only
   `/mcp`). `/api/v1/account/*` (`src/server/api/account.ts`) is a same-origin BFF for the web app:
-  excluded from wildcard CORS/public bucket/OpenAPI/MCP, never cached. `/mcp` exposes the default
-  nine read-only tools and rejects cross-site browser requests (403) and non-JSON `Content-Type`
-  (415). `ask_reklama55` delegation is opt-in via server-only `MCP_ASK_ENABLED=true|1` (default
-  off; `AGENT_ENABLED=false/0` still disables it, requires `OPENCODE_API_KEY`, and uses its own
-  fail-closed `AGENT_RATE_LIMITER` scope); `/api/v1/meta` `mcpTools` and `/llms.txt` must reflect
-  only the callable tools for the deployment. Unknown numeric REST `cat`/`catId` return 404
-  `CATEGORY_NOT_FOUND`. Never expose PII/seller contact, account data, or writes in public API or
-  `/mcp`. Update `docs/api.md` + `src/server/api/openapi.ts` when public endpoints/shapes change.
+  excluded from wildcard CORS/public bucket/OpenAPI/MCP, never cached. `/mcp` exposes ten default
+  read-only tools, including `get_ad_images` after `get_ad` (1-based paging, `preview`/`detail`/
+  `urls` modes, numbered URLs plus matching ordered native image blocks except `urls`; shared OG
+  photo safeguards, 3 concurrent, 4 MiB base64 aggregate, no visual redaction, dedicated
+  fail-closed `AGENT_RATE_LIMITER` `agent:images:<ip>` scope; all clients can page, connector hosts
+  may not render image blocks), and rejects cross-site browser requests (403) and non-JSON
+  `Content-Type` (415). MCP `get_ad` adds `image_count`/`gallery_available`; `search_ads` and
+  `similar_ads` include `image_count`. Text budgets: 1500 default, `detail: "expanded"` 3000 for
+  `search_ads` and 6000 for `get_ad`/`get_ads`/`compare_listings`, `get_ad_images` metadata 3000.
+  `ask_reklama55` delegation is opt-in via server-only `MCP_ASK_ENABLED=true|1` (default off;
+  eleven tools when enabled; `AGENT_ENABLED=false/0` still disables it, requires
+  `OPENCODE_API_KEY`, and uses its own fail-closed `AGENT_RATE_LIMITER` scope); `/api/v1/meta`
+  `mcpTools` and `/llms.txt` must reflect only the callable tools for the deployment. No WebMCP
+  changes for MCP gallery images. Unknown numeric REST `cat`/`catId` return 404
+  `CATEGORY_NOT_FOUND`. Never expose PII/seller contact text, account data, or writes in public
+  API or `/mcp`. Update `docs/api.md` + `src/server/api/openapi.ts` when public endpoints/shapes
+  change.
 - **Local store:** all client persistence goes through `src/lib/local-store.ts` (IndexedDB +
   localStorage fallback, `STORAGE_VERSION = 3` `__localStore` envelope with per-key stamps and
   bounded tombstones, newest-durable-candidate recovery, per-key cross-tab merging, queued writes

@@ -46,7 +46,9 @@ bun run db:migrate:local   # apply D1 account-session migrations to local .wrang
   `wrangler secret put` for production and put local values in ignored `.dev.vars` (see
   `.dev.vars.example`); never commit them. Set `AGENT_ENABLED=false` to disable chat. Public MCP
   `ask_reklama55` delegation is off by default and requires server-only `MCP_ASK_ENABLED=true` (or
-  `1`) in addition to `OPENCODE_API_KEY`; the default MCP surface exposes nine read-only tools.
+  `1`) in addition to `OPENCODE_API_KEY`; the default MCP surface exposes ten read-only tools
+  (including `get_ad_images`, whose server-side photo fetching uses `AGENT_RATE_LIMITER` under a
+  dedicated fail-closed `agent:images:<ip>` scope).
 
 Alert email delivery uses the additional `ALERT_FROM` and `ALERT_SITE_URL` secrets described in
 [Listing alerts](./listing-alerts.md).

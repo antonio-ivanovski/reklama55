@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs'
 import type { FilterControl, FilterSchema } from '#/lib/filters'
 import { decodeSearchCursor } from '#/lib/search-stream'
 import { SITE_URL } from '#/lib/seo'
-import { buildMcpFilterControls, buildMcpFilterOptions, handleMcpPost } from '#/server/api/mcp'
+import {
+  buildMcpFilterControls,
+  buildMcpFilterOptions,
+  handleMcpPost,
+  type McpEnv,
+} from '#/server/api/mcp'
 import { clearMemoryCache } from '#/server/cache.server'
 
 const originalFetch = globalThis.fetch
@@ -20,6 +25,7 @@ interface DetailFixture {
   specs: Array<{ title: string; value: string }>
   sellerName: string
   image: string
+  images?: string[]
 }
 
 interface SearchRowFixture {
@@ -27,6 +33,8 @@ interface SearchRowFixture {
   title: string
   price?: string
   currency?: string
+  images?: string[]
+  mainImage?: string
 }
 
 let detailFixture: DetailFixture
@@ -35,6 +43,8 @@ let searchRows: SearchRowFixture[]
 let searchTotal: number | null
 let searchTotalPages: number
 let searchCalls: number
+let imageRequests: string[]
+let imageHandler: ((url: string) => Response) | null
 
 function defaultDetailFixture(): DetailFixture {
   return {
@@ -57,6 +67,12 @@ function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
     headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function binaryResponse(bytes: number[] | Uint8Array, contentType = 'image/jpeg'): Response {
+  return new Response(new Uint8Array(bytes), {
+    headers: { 'Content-Type': contentType },
   })
 }
 
@@ -162,6 +178,8 @@ function stubUpstream(): void {
         if (!url.includes('/apiWeb/GetAdById/42')) {
           return jsonResponse({ status: false, errorCode: 404, message: 'not found' })
         }
+        const detailImages =
+          detailFixture.images ?? (detailFixture.image ? [detailFixture.image] : [])
         return jsonResponse({
           status: true,
           values: [
@@ -176,8 +194,8 @@ function stubUpstream(): void {
               fullCategoryName: detailFixture.category,
               description: detailFixture.description,
               mainImage: detailFixture.image,
-              largeImageList: [detailFixture.image],
-              smallImageList: [detailFixture.image],
+              largeImageList: detailImages,
+              smallImageList: detailImages,
               adProperties: detailFixture.specs.map((spec, index) => ({
                 propertyId: index + 1,
                 title: spec.title,
@@ -212,8 +230,8 @@ function stubUpstream(): void {
             title: row.title,
             price: row.price ?? '8500',
             currency: row.currency ?? '€',
-            mainImage: 'https://reklama5.mk/photos/big/car.jpg',
-            images: [],
+            mainImage: row.mainImage ?? 'https://reklama5.mk/photos/big/car.jpg',
+            images: row.images ?? [],
             date: '15.12.2026',
             createdDate: '2026-12-15T10:00:00',
             categoryId: 24,
@@ -221,6 +239,11 @@ function stubUpstream(): void {
             subTitle: '2015 • 190.000 km',
           })),
         })
+      }
+      if (url.includes('/photos/')) {
+        imageRequests.push(url)
+        if (imageHandler) return imageHandler(url)
+        return binaryResponse([0xff, 0xd8, 0xff, 0xe0], 'image/jpeg')
       }
       return jsonResponse({ status: false, errorCode: 404, message: 'not found' }, 404)
     },
@@ -230,21 +253,48 @@ function stubUpstream(): void {
 
 interface RpcResponse {
   result?: {
-    content?: Array<{ type: string; text: string }>
+    content?: McpContentBlock[]
     structuredContent?: Record<string, unknown>
     isError?: boolean
   }
   error?: { code: number; message: string }
 }
 
+interface CallMcpOptions {
+  env?: McpEnv
+  headers?: Record<string, string>
+}
+
+interface McpContentBlock {
+  type: string
+  text?: string
+  data?: string
+  mimeType?: string
+}
+
+function expectedTextBudget(name: string, args: Record<string, unknown>): number {
+  if (name === 'get_ad_images') return 3000
+  if (args.detail === 'expanded') {
+    if (name === 'search_ads') return 3000
+    if (name === 'get_ad' || name === 'get_ads' || name === 'compare_listings') return 6000
+  }
+  return 1500
+}
+
 async function callMcpTool(
   name: string,
   args: Record<string, unknown>,
-): Promise<{ text: string; payload: Record<string, unknown>; isError: boolean }> {
+  options: CallMcpOptions = {},
+): Promise<{
+  text: string
+  payload: Record<string, unknown>
+  isError: boolean
+  content: McpContentBlock[]
+}> {
   const response = await handleMcpPost(
     new Request('https://reklama55.test/mcp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...options.headers },
       body: JSON.stringify({
         jsonrpc: '2.0',
         id: 1,
@@ -252,12 +302,14 @@ async function callMcpTool(
         params: { name, arguments: args },
       }),
     }),
+    options.env,
   )
   expect(response.status).toBe(200)
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test helper reads MCP JSON-RPC response body
   const body = (await response.json()) as RpcResponse
-  const text = body.result?.content?.[0]?.text ?? ''
-  expect(text.length).toBeLessThanOrEqual(1500)
+  const content = body.result?.content ?? []
+  const text = content[0]?.text ?? ''
+  expect(text.length).toBeLessThanOrEqual(expectedTextBudget(name, args))
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test helper reads JSON text produced by the MCP tool
   const payload = JSON.parse(text) as Record<string, unknown>
   if (body.result?.isError) {
@@ -265,7 +317,7 @@ async function callMcpTool(
   } else {
     expect(body.result?.structuredContent).toEqual(payload)
   }
-  return { text, payload, isError: body.result?.isError === true }
+  return { text, payload, isError: body.result?.isError === true, content }
 }
 
 function payloadItemIds(payload: Record<string, unknown>): number[] {
@@ -281,6 +333,8 @@ beforeEach(() => {
   searchTotal = null
   searchTotalPages = 1
   searchCalls = 0
+  imageRequests = []
+  imageHandler = null
   searchRows = [
     { id: 42, title: 'Source 070 123 456 seller@example.com' },
     { id: 43, title: 'Golf 070 123 456 https://evil.example/golf' },
@@ -821,5 +875,344 @@ describe('MCP search window cursors and filter validation', () => {
       filters: { f31: '84', f32: '10' },
     })
     expect(price.text).not.toContain('seller@example.com')
+  })
+})
+
+function galleryImageUrls(count: number): string[] {
+  return Array.from(
+    { length: count },
+    (_, index) => `https://reklama5.mk/photos/big/gallery-${index + 1}.jpg`,
+  )
+}
+
+function imageBlocks(content: McpContentBlock[]): McpContentBlock[] {
+  return content.filter((block) => block.type === 'image')
+}
+
+describe('MCP ad image gallery and detail budgets', () => {
+  test('exposes image_count and gallery_available on get_ad and image_count on search/similar', async () => {
+    const carImages = [1, 2, 3].map((index) => `https://reklama5.mk/photos/big/car42-${index}.jpg`)
+    detailFixture = { ...defaultDetailFixture(), images: carImages }
+    searchRows = [
+      { id: 42, title: 'Source listing', images: carImages },
+      { id: 43, title: 'Golf listing', images: carImages.slice(0, 2) },
+      { id: 44, title: 'Audi listing', images: [], mainImage: '' },
+    ]
+
+    const ad = await callMcpTool('get_ad', { id: 42 })
+    expect(ad.isError).toBe(false)
+    expect(ad.payload.image_count).toBe(3)
+    expect(ad.payload.gallery_available).toBe(true)
+    expect(ad.payload.image).toBe(carImages[0])
+
+    const search = await callMcpTool('search_ads', { query: 'gallery' })
+    expect(search.isError).toBe(false)
+    const searchItems = search.payload.items as Array<Record<string, unknown>>
+    expect(searchItems.map((item) => [Number(item.id), item.image_count])).toEqual([
+      [42, 3],
+      [43, 2],
+      [44, 0],
+    ])
+
+    const similar = await callMcpTool('similar_ads', { id: 42, limit: 6 })
+    expect(similar.isError).toBe(false)
+    const similarItems = similar.payload.items as Array<Record<string, unknown>>
+    expect(similarItems.map((item) => [Number(item.id), item.image_count])).toEqual([
+      [43, 2],
+      [44, 0],
+    ])
+
+    clearMemoryCache()
+    detailFixture = { ...defaultDetailFixture(), title: 'No photos', image: '', images: [] }
+    const empty = await callMcpTool('get_ad', { id: 42 })
+    expect(empty.isError).toBe(false)
+    expect(empty.payload.image_count).toBe(0)
+    expect(empty.payload.gallery_available).toBe(false)
+    expect('image' in empty.payload).toBe(false)
+  })
+
+  test('pages get_ad_images numbers by mode and returns matching ordered image blocks', async () => {
+    const images = galleryImageUrls(15)
+    detailFixture = { ...defaultDetailFixture(), images }
+    imageHandler = () => binaryResponse([0xff, 0xd8, 0xff, 0xe0, 0x01], 'image/jpeg')
+
+    const preview = await callMcpTool('get_ad_images', { id: 42 })
+    expect(preview.isError).toBe(false)
+    expect(preview.payload).toEqual({
+      id: 42,
+      mode: 'preview',
+      total_images: 15,
+      images: images.slice(0, 6).map((url, index) => ({ index: index + 1, url })),
+      failed_indices: [],
+      next_start: 7,
+    })
+    expect(preview.content).toHaveLength(7)
+    expect(preview.content[0]?.type).toBe('text')
+    expect(imageBlocks(preview.content)).toHaveLength(6)
+    expect(imageRequests).toHaveLength(6)
+    expect(imageRequests.every((url) => url.includes('/photos/medium/'))).toBe(true)
+    const lastPage = await callMcpTool('get_ad_images', { id: 42, start: 13 })
+    expect(lastPage.isError).toBe(false)
+    expect(lastPage.payload.images).toEqual(
+      images.slice(12).map((url, index) => ({ index: index + 13, url })),
+    )
+    expect(lastPage.payload.next_start).toBeNull()
+    expect(imageBlocks(lastPage.content)).toHaveLength(3)
+
+    imageRequests = []
+    const urls = await callMcpTool('get_ad_images', { id: 42, mode: 'urls' })
+    expect(urls.isError).toBe(false)
+    expect(urls.payload).toEqual({
+      id: 42,
+      mode: 'urls',
+      total_images: 15,
+      images: images.slice(0, 12).map((url, index) => ({ index: index + 1, url })),
+      failed_indices: [],
+      next_start: 13,
+    })
+    expect(urls.content).toHaveLength(1)
+    expect(imageRequests).toEqual([])
+  })
+
+  test('preserves image order and bytes across partial failures and targeted detail requests', async () => {
+    const images = galleryImageUrls(3)
+    detailFixture = { ...defaultDetailFixture(), images }
+    const jpeg = [0xff, 0xd8, 0xff, 0xe0, 1]
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 2]
+    imageHandler = (url) => {
+      if (url === images[0]) return binaryResponse(jpeg)
+      if (url === images[2]) return binaryResponse(png, 'image/png')
+      return new Response('missing', { status: 404 })
+    }
+    const result = await callMcpTool('get_ad_images', {
+      id: 42,
+      mode: 'detail',
+      indices: [3, 2, 1],
+    })
+    expect(result.payload.images).toEqual([
+      { index: 3, url: images[2] },
+      { index: 1, url: images[0] },
+    ])
+    expect(result.payload.failed_indices).toEqual([2])
+    expect(result.payload.next_start).toBeNull()
+    expect(imageBlocks(result.content)).toEqual([
+      { type: 'image', mimeType: 'image/png', data: Buffer.from(png).toString('base64') },
+      { type: 'image', mimeType: 'image/jpeg', data: Buffer.from(jpeg).toString('base64') },
+    ])
+  })
+
+  test('rejects invalid gallery arguments before fetching images', async () => {
+    detailFixture = { ...defaultDetailFixture(), images: galleryImageUrls(4) }
+    const invalidCases: Array<Record<string, unknown>> = [
+      {},
+      { id: 42, mode: 'full' },
+      { id: 42, start: 0 },
+      { id: 42, limit: 7 },
+      { id: 42, mode: 'detail', limit: 4 },
+      { id: 42, indices: [1, 1] },
+      { id: 42, indices: [5] },
+      { id: 42, indices: [1], start: 1 },
+      { id: 42, indices: [1], limit: 1 },
+      { id: 42, extra: true },
+      { id: 42, mode: null },
+    ]
+    for (const args of invalidCases) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- sequential assertions keep failure attribution clear
+      const result = await callMcpTool('get_ad_images', args)
+      expect(result.isError).toBe(true)
+      expect(result.payload.code).toBe('INVALID_ARGUMENTS')
+    }
+    expect(imageRequests).toEqual([])
+    const missing = await callMcpTool('get_ad_images', { id: 999 })
+    expect(missing.isError).toBe(true)
+    expect(missing.payload.code).toBe('NOT_FOUND')
+    expect(imageRequests).toEqual([])
+  })
+
+  test('uses a dedicated fail-closed images scope on AGENT_RATE_LIMITER', async () => {
+    detailFixture = { ...defaultDetailFixture(), images: galleryImageUrls(2) }
+    const keys: string[] = []
+    const blockedEnv: McpEnv = {
+      AGENT_RATE_LIMITER: {
+        limit: async ({ key }) => {
+          keys.push(key)
+          return { success: false }
+        },
+      },
+    }
+    const blocked = await callMcpTool(
+      'get_ad_images',
+      { id: 42 },
+      { env: blockedEnv, headers: { 'cf-connecting-ip': '203.0.113.7' } },
+    )
+    expect(blocked.isError).toBe(true)
+    expect(blocked.payload).toMatchObject({ code: 'RATE_LIMITED', retryable: true })
+    expect(keys).toEqual(['agent:images:203.0.113.7'])
+    expect(imageRequests).toEqual([])
+
+    const failingEnv: McpEnv = {
+      AGENT_RATE_LIMITER: {
+        limit: async () => {
+          throw new Error('limiter unavailable')
+        },
+      },
+    }
+    const failed = await callMcpTool(
+      'get_ad_images',
+      { id: 42, mode: 'urls', indices: [1] },
+      { env: failingEnv, headers: { 'cf-connecting-ip': '203.0.113.8' } },
+    )
+    expect(failed.isError).toBe(true)
+    expect(failed.payload).toMatchObject({ code: 'RATE_LIMITED', retryable: true })
+  })
+
+  test('bounds get_ad_images metadata to 3000 characters and url-only output carries no blocks', async () => {
+    const longImages = Array.from(
+      { length: 12 },
+      (_, index) =>
+        `https://reklama5.mk/photos/big/${String(index + 1).padStart(2, '0')}-${'p'.repeat(150)}.jpg`,
+    )
+    detailFixture = { ...defaultDetailFixture(), images: longImages }
+    const urls = await callMcpTool('get_ad_images', { id: 42, mode: 'urls' })
+    expect(urls.isError).toBe(false)
+    expect((urls.payload.images as Array<Record<string, unknown>>).length).toBe(12)
+    expect(urls.content).toHaveLength(1)
+    expect(urls.text.length).toBeGreaterThan(1500)
+    expect(urls.text.length).toBeLessThanOrEqual(3000)
+    expect(imageRequests).toEqual([])
+  })
+
+  test('caps aggregate base64 image payloads at 4 MiB and marks dropped indices', async () => {
+    const images = galleryImageUrls(2)
+    detailFixture = { ...defaultDetailFixture(), images }
+    const largeBytes = new Uint8Array(1_600_000)
+    largeBytes.set([0xff, 0xd8, 0xff, 0xe0])
+    imageHandler = () => binaryResponse(largeBytes, 'image/jpeg')
+    const result = await callMcpTool('get_ad_images', { id: 42, mode: 'detail', indices: [1, 2] })
+    expect(result.isError).toBe(false)
+    expect(result.payload.images).toEqual([{ index: 1, url: images[0] }])
+    expect(result.payload.failed_indices).toEqual([2])
+    expect(result.payload.next_start).toBeNull()
+    const blocks = imageBlocks(result.content)
+    expect(blocks).toHaveLength(1)
+    const [block] = blocks
+    if (!block) throw new Error('expected one image block')
+    expect(Buffer.from(block.data ?? '', 'base64').byteLength).toBe(1_600_000)
+    expect((block.data ?? '').length).toBeLessThanOrEqual(4 * 1024 * 1024)
+  })
+
+  test('raises search_ads budget to 3000 for detail expanded while compact stays 1500', async () => {
+    searchRows = Array.from({ length: 8 }, (_, index) => ({
+      id: 200 + index,
+      title: `Long listing title ${'detail budget '.repeat(10)}${index}`,
+    }))
+    const compact = await callMcpTool('search_ads', { query: 'budget' })
+    expect(compact.isError).toBe(false)
+    const compactIds = payloadItemIds(compact.payload)
+    expect(compactIds.length).toBeGreaterThan(0)
+    expect(compactIds.length).toBeLessThan(8)
+    expect(compact.text.length).toBeLessThanOrEqual(1500)
+    expect(compact.payload.truncated).toBe(true)
+
+    const exactCompact = await callMcpTool('search_ads', { query: 'budget', detail: 'compact' })
+    expect(exactCompact.isError).toBe(false)
+    expect(exactCompact.text).toBe(compact.text)
+
+    const expanded = await callMcpTool('search_ads', { query: 'budget', detail: 'expanded' })
+    expect(expanded.isError).toBe(false)
+    const expandedIds = payloadItemIds(expanded.payload)
+    expect(expandedIds.length).toBeGreaterThan(compactIds.length)
+    expect(expandedIds.length).toBeLessThanOrEqual(8)
+    expect(expandedIds.slice(0, compactIds.length)).toEqual(compactIds)
+    expect(expanded.text.length).toBeGreaterThan(1500)
+    expect(expanded.text.length).toBeLessThanOrEqual(3000)
+  })
+
+  test('get_ad detail expanded raises specs, excerpt and budget up to 6000', async () => {
+    const longDescription = 'Clean car with full service history. '.repeat(15).trim()
+    detailFixture = {
+      ...defaultDetailFixture(),
+      title: 'Passat',
+      location: 'Skopje',
+      category: 'Cars',
+      description: longDescription,
+      sellerName: 'Seller',
+      specs: Array.from({ length: 18 }, (_, index) => ({
+        title: `Spec ${index} ${'L'.repeat(60)}`.slice(0, 50),
+        value: `Value ${index} ${'V'.repeat(80)}`.slice(0, 60),
+      })),
+    }
+    const compact = await callMcpTool('get_ad', { id: 42 })
+    expect(compact.isError).toBe(false)
+    expect(compact.text.length).toBeLessThanOrEqual(1500)
+    expect(compact.payload.truncated).toBe(true)
+    expect((compact.payload.specs as unknown[]).length).toBeLessThan(12)
+    expect(String(compact.payload.description_excerpt).length).toBeLessThanOrEqual(300)
+
+    const expanded = await callMcpTool('get_ad', { id: 42, detail: 'expanded' })
+    expect(expanded.isError).toBe(false)
+    expect(expanded.text.length).toBeGreaterThan(1500)
+    expect(expanded.text.length).toBeLessThanOrEqual(6000)
+    expect(expanded.payload.truncated).toBe(false)
+    expect((expanded.payload.specs as unknown[]).length).toBe(18)
+    expect(String(expanded.payload.description_excerpt)).toBe(longDescription)
+  })
+
+  test('get_ads and compare_listings allow larger evidence budgets with detail expanded', async () => {
+    detailFixture = {
+      ...defaultDetailFixture(),
+      title: 'Passat',
+      location: 'Skopje',
+      category: 'Cars',
+      description: 'Clean',
+      sellerName: 'Seller',
+      specs: Array.from({ length: 10 }, (_, index) => ({
+        title: `Fact ${index} ${'L'.repeat(60)}`.slice(0, 48),
+        value: `Value ${index} ${'V'.repeat(120)}`.slice(0, 100),
+      })),
+    }
+    const compactAds = await callMcpTool('get_ads', { ids: [42, 99] })
+    expect(compactAds.isError).toBe(false)
+    expect(compactAds.text.length).toBeLessThanOrEqual(1500)
+    expect(compactAds.payload.truncated).toBe(true)
+    const compactItems = compactAds.payload.items as Array<Record<string, unknown>>
+    const firstCompactItem = compactItems[0]
+    const compactFacts =
+      firstCompactItem && Array.isArray(firstCompactItem.facts) ? firstCompactItem.facts.length : 0
+    expect(compactFacts).toBeLessThan(10)
+
+    const expandedAds = await callMcpTool('get_ads', { ids: [42, 99], detail: 'expanded' })
+    expect(expandedAds.isError).toBe(false)
+    expect(expandedAds.text.length).toBeGreaterThan(1500)
+    expect(expandedAds.text.length).toBeLessThanOrEqual(6000)
+    expect(expandedAds.payload.truncated).not.toBe(true)
+    const expandedItems = expandedAds.payload.items as Array<Record<string, unknown>>
+    const firstExpandedItem = expandedItems[0]
+    if (!firstExpandedItem || !Array.isArray(firstExpandedItem.facts)) {
+      throw new Error('expected expanded facts')
+    }
+    expect(firstExpandedItem.facts.length).toBe(10)
+    expect(expandedItems[1]?.status).toBe('not_found')
+
+    const compactCompare = await callMcpTool('compare_listings', { ids: [42, 99] })
+    expect(compactCompare.isError).toBe(false)
+    expect(compactCompare.text.length).toBeLessThanOrEqual(1500)
+    expect(compactCompare.payload.truncated).toBe(true)
+
+    const expandedCompare = await callMcpTool('compare_listings', {
+      ids: [42, 99],
+      detail: 'expanded',
+    })
+    expect(expandedCompare.isError).toBe(false)
+    expect(expandedCompare.text.length).toBeGreaterThan(1500)
+    expect(expandedCompare.text.length).toBeLessThanOrEqual(6000)
+    expect(expandedCompare.payload.truncated).not.toBe(true)
+    expect((expandedCompare.payload.differences as unknown[]).length).toBe(10)
+  })
+
+  test('rejects unknown detail values on budgeted tools', async () => {
+    detailFixture = { ...defaultDetailFixture() }
+    const result = await callMcpTool('get_ad', { id: 42, detail: 'full' })
+    expect(result.payload.code).toBe('INVALID_ARGUMENTS')
   })
 })

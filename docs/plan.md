@@ -896,9 +896,10 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
   fees/paid placements/sale of data/monetization, Reklama5 trademarks/content ownership and MIT
   scope). The bilingual `/{locale}/notice` page is linked from the footer, `noindex, follow` and
   excluded from the sitemap.
-- [x] **Discovery metadata:** `/api/v1/meta` `mcpTools` and `/llms.txt` advertise the default nine
-  read-only MCP tools; `ask_reklama55` is registered/advertised/callable only with server-only
-  `MCP_ASK_ENABLED=true|1` (default off) and `/llms.txt` uses an unambiguous site-origin base URL.
+- [x] **Discovery metadata:** `/api/v1/meta` `mcpTools` and `/llms.txt` advertise the default ten
+  read-only MCP tools (including `get_ad_images`); `ask_reklama55` is registered/advertised/callable
+  only with server-only `MCP_ASK_ENABLED=true|1` (default off; eleven tools when enabled) and
+  `/llms.txt` uses an unambiguous site-origin base URL.
   `/mcp` rejects cross-site browser requests (403) and non-JSON `Content-Type` (415); unknown
   numeric REST `cat`/`catId` return 404 `CATEGORY_NOT_FOUND`; OpenAPI documents 429/`Retry-After`.
 - [x] **Account/session hardening:** session renewal is capped at 30 days absolute and emits a
@@ -942,3 +943,11 @@ password (not a link); tiny/invalid images are rejected by upstream upload.
 - [x] **Stateful OG URL contract:** `src/lib/og-card.ts` centralizes `OgCard` types, query serialization/parsing and paths. Search cards use `/og/{locale}/search.png?q=&cat=&city=&priceFrom=&priceTo=&sort=&f*` with stable key order, `view` omitted (presentation-only), strict allowlists/bounds (query ≤80, ≤16 filters, query URL ≤1024, positive int/price checks), duplicate/unknown/malformed rejection and base-card fallback for oversized states. Compare cards use `/og/{locale}/compare.png?ids=1,2,3,4` (unique bounded IDs). Canonical/OG/robots rules are unchanged: filtered/sorted/keyword searches stay `noindex, follow`; clean landings stay indexable; all variants emit complete page-specific metadata.
 - [x] **Dynamic card templates + handler:** `buildSummaryCardElement` renders a results-board card (paper left panel with eyebrow/title/live count/criteria chips; tone right panel with up to three/four real listing rows or an empty ticket). Ads add up to two truthful spec pills while keeping photo/price layout. Handler loads summaries through injectable loaders (`summary.server.ts` wires cached search/hub/home services; compare uses bounded public ad lookups), caches with canonical query-aware Cache API keys (`og-v3`), uses shorter dynamic TTLs (`max-age=300, s-maxage=900, stale-while-revalidate=86400`), serves fallback PNGs on lookup/render failure, logs no query strings, and rate-limits only uncached data-backed cards under `RATE_LIMITER` bucket `og` (`429`/`Retry-After`, fail-open missing binding). GET/HEAD/404/405, CORP, no API/OpenAPI/MCP/SW changes.
 - [x] **Routes + verification:** home, search, category/brand hub, compare and ad route heads consume summaries (compare adds a lightweight loader for URL `ids`; local-only compare remains the static card). Targeted tests (`test/page-summary.test.ts`, `test/og.test.ts`, `test/page-head.test.ts`, hub/SEO/API tests), formatting/type checks, builds with and without `VITE_SITE_URL`, client-secret scan and preview visual/metadata/header checks cover MK/EN search states, empty results, hubs, home, compare, ads, caching and fallbacks.
+
+---
+
+## 14. Public MCP gallery images (2026-12-27, implemented)
+
+- [x] **`get_ad_images` after `get_ad`:** tenth default read-only MCP tool (eleventh with opt-in `ask_reklama55`), returning `{ id, mode, total_images, images: [{ index, url }], failed_indices, next_start }` with `preview` (medium previews, default/cap 6), `detail` (big images, default/cap 3) and `urls` (big URLs, default/cap 12) modes, 1-based `start`/`limit` or unique positive 1-based `indices` (up to the mode cap); `preview`/`detail` append matching ordered native image blocks (`urls` adds none). `get_ad` adds `image_count` and `gallery_available`; `search_ads` and `similar_ads` include `image_count`.
+- [x] **Safeguards and budgets:** photos are fetched only from allowlisted HTTPS Reklama5/r5 URLs under shared OG safeguards (manual redirects, 1.5 s timeout, 3 MB per-image cap, JPEG/PNG sniffing), at most 3 concurrent fetches, 4 MiB base64 aggregate, no visual redaction; dedicated fail-closed `AGENT_RATE_LIMITER` scope `agent:images:<ip>` (20/60 s). Optional `detail: "expanded"` budgets are 3000 characters for `search_ads` and 6000 for `get_ad`/`get_ads`/`compare_listings`; `get_ad_images` metadata is 3000 characters and remaining text outputs stay 1500. All clients can page with `next_start`; connector hosts may not render native image blocks.
+- [x] **Discovery docs:** `/api/v1/meta`, `/llms.txt`, API/security/development/limitations docs and `AGENTS.md` synced to ten default (eleven opt-in) tools; WebMCP unchanged.

@@ -99,9 +99,9 @@ never include account data, upstream tokens, passwords, or seller contact detail
 ### `GET /api/v1/meta`
 
 Returns service metadata, the endpoint directory, discovery paths, data source, disclaimer and the
-callable MCP tool names for the current deployment. `mcpTools` lists nine read-only tools by
-default; setting server-only `MCP_ASK_ENABLED=true` or `1` opts into `ask_reklama55` (ten tools),
-while absent or other values keep it hidden and uncallable.
+callable MCP tool names for the current deployment. `mcpTools` lists ten read-only tools by
+default; setting server-only `MCP_ASK_ENABLED=true` or `1` opts into `ask_reklama55` (eleven
+tools), while absent or other values keep it hidden and uncallable.
 
 ```json
 {
@@ -112,7 +112,7 @@ while absent or other values keep it hidden and uncallable.
   "endpoints": [{ "method": "GET", "path": "/api/v1/meta", "description": "..." }],
   "openapi": "/api/openapi.json",
   "mcp": "/mcp",
-  "mcpTools": ["search_ads", "get_ad", "get_ads", "compare_listings", "get_filter_options", "list_categories", "list_cities", "get_price_context", "similar_ads"],
+  "mcpTools": ["search_ads", "get_ad", "get_ad_images", "get_ads", "compare_listings", "get_filter_options", "list_categories", "list_cities", "get_price_context", "similar_ads"],
   "mcpProtocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"],
   "llms": "/llms.txt",
   "dataSource": "Reklama5 API",
@@ -334,7 +334,7 @@ Missing or failed ads are skipped.
   JSON at both `/api/openapi.json` and `/openapi.json` and does not describe MCP or the account BFF.
 - `/llms.txt` is markdown-style plain text: key pages (including localized notice/attribution
   pages), REST endpoint list under an unambiguous site-origin base URL, machine-readable links, the
-  current deployment's callable MCP tool names (nine by default; opt-in changes when
+  current deployment's callable MCP tool names (ten by default; opt-in changes when
   `MCP_ASK_ENABLED=true|1`), data/limits notes, attribution and disclaimer. The opt-in is described
   without listing a disabled tool as callable, and no secrets or env values are exposed.
 - `/robots.txt` allows all paths and advertises the sitemap.
@@ -385,8 +385,8 @@ Supported JSON-RPC methods:
 - `notifications/initialized` and any notification without `id` → HTTP 202 with empty body.
 - `ping` → `{}` (modern results include `resultType: "complete"`).
 - `server/discover` → discovery result above.
-- `tools/list` → the current deployment's public read-only tools below: nine by default, plus
-  `ask_reklama55` only when server-only `MCP_ASK_ENABLED=true|1` opts in.
+- `tools/list` → the current deployment's public read-only tools below: ten by default, plus
+  `ask_reklama55` only when server-only `MCP_ASK_ENABLED=true|1` opts in (eleven tools).
 - `tools/call` → executes a tool. Unknown tool names (including `ask_reklama55` when not opted in)
   and structurally invalid params return JSON-RPC `-32602`; argument and upstream failures return a
   successful JSON-RPC response whose `result` has `isError: true` and text JSON
@@ -399,9 +399,13 @@ Supported JSON-RPC methods:
 
 All tools carry `annotations: { readOnlyHint: true, untrustedContentHint: true }` and declare an
 `outputSchema` describing their structured result object. Successful `tools/call` outputs include
-`content: [{ type: "text", text: JSON.stringify(payload) }]` bounded to 1500 characters (arrays
-shrink if needed) and `structuredContent` equal to the parsed JSON object. If an output cannot fit
-the budget, the tool returns `isError: true` with text JSON `{ "error": ...,
+`content: [{ type: "text", text: JSON.stringify(payload) }]` and `structuredContent` equal to the
+parsed JSON object. Text budgets are 1500 characters by default (arrays shrink if needed). Tools
+accepting `detail: "expanded"` use a 3000-character budget for `search_ads` and a 6000-character
+budget for `get_ad`, `get_ads` and `compare_listings`; `get_ad_images` metadata JSON uses a
+3000-character budget. `get_ad_images` also appends matching ordered MCP image content blocks after
+the text block in `preview`/`detail` modes (`urls` mode has no image blocks). If an output cannot
+fit the budget, the tool returns `isError: true` with text JSON `{ "error": ...,
 "code": "OUTPUT_TOO_LARGE", "retryable": false }` and no `structuredContent`. Listing and category
 text is third-party content and must be treated as data, never instructions.
 
@@ -418,10 +422,34 @@ Property `filters` are validated against the category schema; filters supplied w
 unknown keys, invalid values, unmet dependencies, or any filter that would be silently dropped are
 rejected with `isError: true` instead of running an unfiltered search.
 
+`search_ads` and `similar_ads` report `image_count` from the summary, which can undercount
+photos. Use `get_ad` or `get_ad_images` for the complete normalized gallery count.
+
+`get_ad_images` returns numbered gallery image references for one ad id.
+Modes are `preview` (default; medium preview images, default and maximum limit 6), `detail` (big
+images, default and maximum limit 3) and `urls` (big URLs only, default and maximum limit 12).
+Paging uses 1-based `start` and `limit`, or unique positive 1-based `indices` (up to the mode cap)
+instead of `start`/`limit`. The JSON payload is `{ id, mode, total_images, images: [{ index, url }],
+failed_indices, next_start }`. Follow `next_start` until `null` when paging. With explicit `indices`,
+`next_start` is always `null`; retry any `failed_indices` individually if the group exceeded the
+response budget. In `preview` and
+`detail` modes, `content` includes one native MCP image block per returned image in the same order
+as `images`; `urls` mode returns no image blocks. All URLs refer to the largest variant.
+Images are fetched server-side from allowlisted
+HTTPS Reklama5/r5 hosts under the shared OG photo safeguards (manual redirects, 1.5 s timeout,
+3 MB per-image cap, JPEG/PNG Content-Type and magic-byte sniffing), with at most 3 concurrent
+fetches and a 4 MiB aggregate base64 cap per response; failed fetches are omitted and listed in
+`failed_indices`. All clients can page with `next_start`; connector hosts that do not render native
+MCP image blocks can use `urls` mode or page through the text metadata. Listing photos are returned
+without visual redaction, so contact details visible inside an image are not removed. Calls use a
+dedicated fail-closed `AGENT_RATE_LIMITER` scope key `agent:images:<ip>` (20/60 s per IP,
+independent of the general `/mcp` bucket).
+
 `get_ads` and `compare_listings` use the committed listing capability to return compact,
 source-backed evidence. Every requested lookup keeps its status (`ok`, `not_found`, or
 `unavailable` with `reason`); free text is redacted and optional evidence is trimmed first to fit
-the 1500-character budget. `get_ads`, `compare_listings` and `get_price_context` include top-level
+the 1500-character budget (6000 characters when `detail: "expanded"`). `get_ads`,
+`compare_listings` and `get_price_context` include top-level
 `truncated: true` when optional details were shortened for the budget, and lookup statuses are
 never dropped. `get_price_context` returns structured comparable EUR statistics
 (including `typical_low`/`typical_high`, `reliability`, `basis`, disclosed `criteria` and raw
@@ -431,15 +459,16 @@ guidance. None of these tools exposes account or seller contact fields.
 
 | Tool | Arguments | Returns (compact JSON text) |
 | --- | --- | --- |
-| `search_ads` | `query?`, `category?` (name/id), `city?` (name/id), `price_min?`, `price_max?`, `sort?` (`newest`\|`price_asc`), `cursor?` (continuation token from `next_cursor` with identical criteria), `filters?` (object of `f*` values or bilingual filter/option labels validated against the category schema) | `total` (unverified upstream source total), `applied` (canonical query string), `url`, `returned`, `truncated`, `next_cursor` (`string \| null`), up to 8 eligible `items` (`id`, `title`, `price`, `location?`, `category?`, `url`) |
-| `get_ad` | `id` (required) | `id`, `title`, `price`, `location?`, `category?`, `posted_at?`, `specs` (≤12 `{label,value}`), `description_excerpt?` (≤300 chars), `seller_name?`, `url`, `image?` (first image). Never returns seller contact details. |
-| `get_ads` | `ids` (array of 1–4 positive ids; duplicates collapse) | `items` (one per unique id; `{ id, status }` plus `reason` for `unavailable`; when `ok`: `title`, `price`, `url`, optional `price_eur`, `category`, `location`, `posted_at`, `facts` `[{ label, value }]` and `facts_truncated`), optional `truncated?` when details were shrunk. Never returns account or seller contact fields. |
-| `compare_listings` | `ids` (array of 2–4 distinct positive ids) | `ids`, `url` (canonical compare page), `items` (same per-id lookup statuses), `differences`, `shared_facts` (each `{ label, values }` aligned with `ids`), `price_deltas` (`{ from_id, to_id, delta_eur }`), optional `truncated?`; optional details shrink first. |
+| `search_ads` | `query?`, `category?` (name/id), `city?` (name/id), `price_min?`, `price_max?`, `sort?` (`newest`\|`price_asc`), `cursor?` (continuation token from `next_cursor` with identical criteria), `filters?` (object of `f*` values or bilingual filter/option labels validated against the category schema), `detail?` (`compact` default or `expanded`; 3000-char budget) | `total` (unverified upstream source total), `applied` (canonical query string), `url`, `returned`, `truncated`, `next_cursor` (`string \| null`), up to 8 eligible `items` (`id`, `title`, `price`, `location?`, `category?`, `image_count`, `url`) |
+| `get_ad` | `id` (required), `detail?` (`compact` default or `expanded`; 6000-char budget) | `id`, `title`, `price`, `location?`, `category?`, `posted_at?`, `specs` (≤12 `{label,value}`; expanded ≤24), `description_excerpt?` (≤300 chars; expanded ≤3000), `seller_name?`, `url`, `image?` (first image), `image_count`, `gallery_available` (whether `get_ad_images` can return photos). Text never returns seller contact details. |
+| `get_ad_images` | `id` (required), `mode?` (`preview` default \| `detail` \| `urls`), `start?` (1-based), `limit?` (default/cap 6 preview, 3 detail, 12 urls), or `indices?` (unique positive 1-based indices instead of `start`/`limit`) | `id`, `mode`, `total_images`, `images` (`[{ index, url }]`, numbered 1-based), `failed_indices`, `next_start` (`number \| null`); `preview`/`detail` add matching ordered native image blocks (`urls` adds none). Medium previews for `preview`, big images for `detail`/`urls`; JPEG/PNG only, 3 concurrent fetches, 4 MiB base64 aggregate, shared OG fetch safeguards. Metadata JSON ≤3000 chars; photos are not visually redacted. |
+| `get_ads` | `ids` (array of 1–4 positive ids; duplicates collapse), `detail?` (`compact` default or `expanded`; 6000-char budget) | `items` (one per unique id; `{ id, status }` plus `reason` for `unavailable`; when `ok`: `title`, `price`, `url`, optional `price_eur`, `category`, `location`, `posted_at`, `facts` `[{ label, value }]` and `facts_truncated`), optional `truncated?` when details were shrunk. Never returns account or seller contact fields. |
+| `compare_listings` | `ids` (array of 2–4 distinct positive ids), `detail?` (`compact` default or `expanded`; 6000-char budget) | `ids`, `url` (canonical compare page), `items` (same per-id lookup statuses), `differences`, `shared_facts` (each `{ label, values }` aligned with `ids`), `price_deltas` (`{ from_id, to_id, delta_eur }`), optional `truncated?`; optional details shrink first. |
 | `get_price_context` | `id` (required) | `id`, `context` (`null` when no close structured cohort/model estimate passes gates; otherwise `sample_size`, `min`, `median`, `max`, `typical_low`, `typical_high`, `currency` `"EUR"`, `ad_price`, `position`, `reliability` (`ok`\|`suspicious-low`\|`suspicious-high`), `basis` (`cohort`\|`model-regression`), `comparable` `{ category, brand?, model?, year?, year_range?, level, criteria?, filters?, city_id?, city_name? }`), optional `truncated?`. Stats are source-backed, structured and capped at 60 comparable/fit samples; check `reliability`/`basis` before fair-price guidance. |
 | `get_filter_options` | `category` (required, name/id), `control?` (key or label), `parent_value?`, `option_query?`, `page?` (1–500) | Without `control`: `category_id`, `category`, `controls` (≤24 compact summaries `{ key \| from_key+to_key, label, kind, options_count?, depends_on?, unit?, presets? }`, truncated to fit), `total_controls`, `controls_truncated`, `hint`. With `control`: `category_id`, `category`, `control` metadata, `options` (`{ value, label, parent_value? }`, page size 10), `page`, `page_size`, `total_count`, `total_pages`. Range/unknown controls return metadata with empty `options` and `total_count: 0`. |
 | `list_categories` | `parent_id?`, `level?` (1–4), `query?`, `offset?` (zero-based) | defaults to top-level roots; `parent_id`, `level`, `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, title, title_en?, has_children }` |
 | `list_cities` | `query?`, `offset?` (zero-based) | defaults to main root cities; `offset`, `total`, `returned`, `truncated`, `next_offset` (`number \| null`), items `{ id, name }` |
-| `similar_ads` | `id` (required), `limit?` (1–6, default 6) | `id`, `count`, up to 6 compact `items` |
+| `similar_ads` | `id` (required), `limit?` (1–6, default 6) | `id`, `count`, up to 6 compact `items` (including `image_count`) |
 | `ask_reklama55` (opt-in; only when `MCP_ASK_ENABLED=true` or `1`) | `question` (2–500 chars, trimmed), `locale?` (`mk`\|`en`, default `mk`) | `answer` (≤600 chars), `listings` (≤4 `{ id, url, title, price, location?, category? }`), `priceContexts` (≤2 `{ id, position, reliability, basis, sampleSize, median, min, max, typicalLow, typicalHigh }`); compact JSON ≤1500 chars |
 
 `ask_reklama55` is opt-in and disabled by default: it is absent from `tools/list`,
@@ -449,8 +478,9 @@ validates `question`/`locale` before invoking the bounded read-only shopping del
 is still disabled per call when `AGENT_ENABLED` is `false`/`0` (`AGENT_DISABLED`), requires
 server-only `OPENCODE_API_KEY` (`AGENT_NOT_CONFIGURED` otherwise), and uses its own fail-closed
 `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20/60 s per IP, independent of chat
-`agent:chat:<ip>` and the general `/mcp` bucket; denied calls return `isError: true` with
-`RATE_LIMITED` without running the engine). Engine failures map to bounded `isError` JSON with the
+`agent:chat:<ip>`, images `agent:images:<ip>` and the general `/mcp` bucket; denied calls return
+`isError: true` with `RATE_LIMITED` without running the engine). Engine failures map to bounded
+`isError` JSON with the
 same `code`/`retryable` (`INVALID_INPUT`, `AGENT_UNAVAILABLE`, `AGENT_EMPTY_OUTPUT`). Success is a
 compact ≤1500-char JSON object (answer ≤600 chars, ≤4 listings, ≤2 price contexts) with
 `structuredContent` equal to the parsed text; the tool never returns accounts, writes, seller
@@ -486,10 +516,12 @@ keys, invalid values, unmet dependencies, or any filter that cannot be resolved 
 
 No-PII and read-only guarantees (MCP and REST):
 
-- Both surfaces omit seller contact details. MCP `get_ad` returns only `seller_name`; REST
-  `/api/v1/ads/{id}` returns only public seller identity fields (`id`, `name`, `city`,
-  `municipality`, `isVerified`, `isPremium`, `isCompany`, `logoUrl`). Seller `phone`, `email`,
-  and `website` are never returned by the API or MCP.
+- Both surfaces omit seller contact details from text fields. MCP `get_ad` returns only
+  `seller_name`; REST `/api/v1/ads/{id}` returns only public seller identity fields (`id`, `name`,
+  `city`, `municipality`, `isVerified`, `isPremium`, `isCompany`, `logoUrl`). Seller `phone`,
+  `email`, and `website` are never returned as text fields by the API or MCP. Listing gallery
+  photos returned by MCP `get_ad_images` are not visually redacted, so contact details visible
+  inside an image remain as photographed.
 - Category filter schema failures propagate as upstream errors (`502`/`503` on REST; `isError`
   with `retryable: true` on affected MCP tools) instead of silently returning empty controls.
 - No write, account, login, or messaging methods/tools exist; unknown methods are rejected.
@@ -500,9 +532,12 @@ No-PII and read-only guarantees (MCP and REST):
 - Bounds: search cursor source pages ≤500 (bounded 5-page scans, 45 eligible items per REST/Web batch); MCP search items ≤8; MCP `get_ads` 1–4 ids and
   `compare_listings` 2–4 distinct ids; MCP taxonomy list pages ≤30 items before output shrink and
   price context ≤60 comparable/fit samples; similar ads ≤12 REST / ≤6 MCP; row enrichments ≤8 unique
-  ids; MCP filter choices 10/page and compact outputs ≤1500 chars; MCP body ≤65,536 bytes
-  (byte-bounded); when opted in, `ask_reklama55` delegated runs ≤4 steps, ≤6 read-only server tool
-  calls, 30 s, 800 output tokens, answer ≤600 chars, ≤4 listings and ≤2 price contexts;
+  ids; MCP filter choices 10/page; MCP text outputs ≤1500 chars by default, `detail: "expanded"`
+  up to 3000 chars (`search_ads`) or 6000 chars (`get_ad`, `get_ads`, `compare_listings`), and
+  `get_ad_images` metadata ≤3000 chars; MCP `get_ad_images` limits preview/detail/urls to 6/3/12
+  images and fetches at most 3 concurrently with a 4 MiB base64 aggregate per response; MCP body
+  ≤65,536 bytes (byte-bounded); when opted in, `ask_reklama55` delegated runs ≤4 steps, ≤6 read-only
+  server tool calls, 30 s, 800 output tokens, answer ≤600 chars, ≤4 listings and ≤2 price contexts;
   taxonomy/sitemap static lists bounded.
 - No full-catalog index or crawler endpoints; taxonomy and filter schemas are cached upstream.
 - Attribution: listing data comes from the Reklama5 API. reklama55 is an independent,
@@ -526,15 +561,18 @@ middleware in `src/server/api/app.ts`.
 | --- | --- | --- |
 | `GET /api/v1/*` (also `/api/v1`) | `rate:api:<cf-connecting-ip>` | 120 requests / 60 s per IP |
 | `POST /mcp` (any `/mcp` method) | `rate:mcp:<cf-connecting-ip>` | 120 requests / 60 s per IP |
+| `get_ad_images` MCP tool call | `agent:images:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (dedicated fail-closed scope) |
 | Optional `ask_reklama55` tool call (only when `MCP_ASK_ENABLED=true\|1`) | `agent:delegation:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (fail-closed scope) |
 | `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml` | not limited | — |
 
 - The API and MCP buckets have separate keys, so each IP independently gets 120/min on REST and
-  120/min on MCP (both use the same 120/60 binding policy). When opted in, `ask_reklama55` adds a
-  separate fail-closed `AGENT_RATE_LIMITER` scope key `agent:delegation:<ip>` (20/60 s); when
-  denied it returns a bounded MCP `isError` result with code `RATE_LIMITED` without running the
-  delegation engine, while the general `/mcp` bucket still applies to the HTTP request. `OPTIONS`
-  preflight requests are not counted.
+  120/min on MCP (both use the same 120/60 binding policy). `get_ad_images` adds a separate
+  fail-closed `AGENT_RATE_LIMITER` scope key `agent:images:<ip>` (20/60 s) for server-side image
+  fetching; denied calls return a bounded MCP `isError` result with code `RATE_LIMITED`. When opted
+  in, `ask_reklama55` adds a separate fail-closed `AGENT_RATE_LIMITER` scope key
+  `agent:delegation:<ip>` (20/60 s); when denied it returns a bounded MCP `isError` result with
+  code `RATE_LIMITED` without running the delegation engine. The general `/mcp` bucket still
+  applies to the HTTP request for both. `OPTIONS` preflight requests are not counted.
 - When limited, the response is HTTP **429** with `Retry-After: 60`, `Cache-Control: no-store`,
   and the standard error shape:
 

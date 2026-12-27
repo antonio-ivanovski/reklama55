@@ -207,7 +207,7 @@ describe('API discovery endpoints', () => {
     expect((endpoint?.description ?? '').length).toBeGreaterThan(0)
     expect(body.mcpTools).not.toContain('ask_reklama55')
     expect(body.mcpTools).toEqual([...MCP_TOOL_NAMES])
-    expect(body.mcpTools).toHaveLength(9)
+    expect(body.mcpTools).toHaveLength(10)
     expect(body.mcpProtocolVersions).toContain('2026-07-28')
     expect(body.mcpProtocolVersions).toContain('2025-03-26')
   })
@@ -221,7 +221,7 @@ describe('API discovery endpoints', () => {
     const body = await readJson<{ mcpTools: string[] }>(response)
     expect(body.mcpTools).toContain('ask_reklama55')
     expect(body.mcpTools).toEqual([...MCP_TOOL_NAMES, ...MCP_OPT_IN_TOOL_NAMES])
-    expect(body.mcpTools).toHaveLength(10)
+    expect(body.mcpTools).toHaveLength(11)
   })
 
   test('CORS preflight on public API paths', async () => {
@@ -249,7 +249,7 @@ describe('API discovery endpoints', () => {
     expect(text).toContain('/mk/notice')
     expect(text).toContain('/en/notice')
     expect(text).toContain(
-      'MCP public tools: `search_ads`, `get_ad`, `get_ads`, `compare_listings`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `similar_ads`',
+      'MCP public tools: `search_ads`, `get_ad`, `get_ad_images`, `get_ads`, `compare_listings`, `get_filter_options`, `list_categories`, `list_cities`, `get_price_context`, `similar_ads`',
     )
     expect(text).not.toContain('ask_reklama55')
     expect(text).toContain('MCP_ASK_ENABLED=true')
@@ -269,7 +269,7 @@ describe('API discovery endpoints', () => {
     const text = await response.text()
     expect(text).toContain('`ask_reklama55`')
     expect(text).toContain('MCP `ask_reklama55` is opt-in and enabled on this deployment')
-    expect(text).not.toContain('Default MCP exposes the nine read-only tools listed above.')
+    expect(text).not.toContain('Default MCP exposes the ten read-only tools listed above.')
   })
 
   test('GET /robots.txt disallows internals and uses the request origin for the sitemap', async () => {
@@ -406,6 +406,7 @@ describe('MCP endpoint', () => {
     expect(names).toEqual([
       'search_ads',
       'get_ad',
+      'get_ad_images',
       'get_ads',
       'compare_listings',
       'get_filter_options',
@@ -454,7 +455,7 @@ describe('MCP endpoint', () => {
       (tool) => tool.name,
     )
     expect(enabledNames).toContain('ask_reklama55')
-    expect(enabledNames).toHaveLength(10)
+    expect(enabledNames).toHaveLength(11)
 
     const enabledInit = await postMcp(
       {
@@ -654,7 +655,7 @@ describe('MCP endpoint', () => {
     )
     const modernToolsResult = (await readJson<RpcResponse>(modernTools)).result
     expect(modernToolsResult?.resultType).toBe('complete')
-    expect(modernToolsResult?.tools?.length).toBe(9)
+    expect(modernToolsResult?.tools?.length).toBe(10)
     expect(modernToolsResult?.ttlMs).toBeGreaterThan(0)
     expect(modernToolsResult?.cacheScope).toBe('public')
 
@@ -749,6 +750,7 @@ describe('MCP endpoint', () => {
       'category',
       'city',
       'cursor',
+      'detail',
       'filters',
       'price_max',
       'price_min',
