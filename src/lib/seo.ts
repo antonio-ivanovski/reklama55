@@ -1,3 +1,9 @@
+import {
+  extractAdBrandModel,
+  extractAdSpecAttributes,
+  resolvePropertyAccommodationType,
+  type AdSpecAttributes,
+} from './ad-spec-attributes'
 import { getCuratedCategory } from './catalog'
 import type { AdDetail, AdSummary, CurrencyCode, Locale } from './domain'
 import { t } from './i18n'
@@ -339,23 +345,102 @@ function listingType(ad: AdDetail, rootId: number | undefined) {
 }
 
 function listingBrand(ad: AdDetail): string | undefined {
-  for (const spec of ad.specs) {
-    if (!/^(?:марка|бренд|brand|make)\s*:?$/iu.test(spec.label.trim())) continue
-    const value = spec.value.trim()
-    if (
-      /\p{L}/u.test(value) &&
-      !/^(?:other|unknown|unbranded|n\/a|друго|други|останато|останати|непознато|без бренд)$/iu.test(
-        value,
-      )
-    )
-      return value
+  return extractAdBrandModel(ad.specs).brand
+}
+
+function quantitativeValue(value: number, unitCode: string): JsonLdNode {
+  return { '@type': 'QuantitativeValue', value, unitCode }
+}
+
+function productSpecFields(attributes: AdSpecAttributes, isCar: boolean): JsonLdNode {
+  return {
+    ...(attributes.model ? { model: attributes.model } : {}),
+    ...(attributes.color ? { color: attributes.color } : {}),
+    ...(!isCar && attributes.material ? { material: attributes.material } : {}),
+    ...(attributes.weightKg !== undefined
+      ? { weight: quantitativeValue(attributes.weightKg, 'KGM') }
+      : {}),
+    ...(!isCar && attributes.extraProductProperties.length > 0
+      ? {
+          additionalProperty: attributes.extraProductProperties.map((property) => ({
+            '@type': 'PropertyValue',
+            name: property.name,
+            value: property.value,
+          })),
+        }
+      : {}),
   }
-  return undefined
+}
+
+function carSpecFields(attributes: AdSpecAttributes): JsonLdNode {
+  const engine: JsonLdNode = {
+    '@type': 'EngineSpecification',
+    ...(attributes.engineDisplacement
+      ? {
+          engineDisplacement: quantitativeValue(
+            attributes.engineDisplacement.value,
+            attributes.engineDisplacement.unitCode,
+          ),
+        }
+      : {}),
+    ...(attributes.enginePower
+      ? {
+          enginePower: quantitativeValue(
+            attributes.enginePower.value,
+            attributes.enginePower.unitCode,
+          ),
+        }
+      : {}),
+  }
+  const hasEngine = Object.keys(engine).length > 1
+  return {
+    ...(attributes.year !== undefined ? { vehicleModelDate: String(attributes.year) } : {}),
+    ...(attributes.mileageKm !== undefined
+      ? { mileageFromOdometer: quantitativeValue(attributes.mileageKm, 'KMT') }
+      : {}),
+    ...(attributes.bodyType ? { bodyType: attributes.bodyType } : {}),
+    ...(attributes.fuelType ? { fuelType: attributes.fuelType } : {}),
+    ...(attributes.transmission ? { vehicleTransmission: attributes.transmission } : {}),
+    ...(attributes.driveWheelConfiguration
+      ? { driveWheelConfiguration: attributes.driveWheelConfiguration }
+      : {}),
+    ...(attributes.doors !== undefined ? { numberOfDoors: attributes.doors } : {}),
+    ...(attributes.seats !== undefined ? { seatingCapacity: attributes.seats } : {}),
+    ...(attributes.emissionStandard ? { meetsEmissionStandard: attributes.emissionStandard } : {}),
+    ...(hasEngine ? { vehicleEngine: engine } : {}),
+  }
+}
+
+function realEstateSpecFields(ad: AdDetail, attributes: AdSpecAttributes): JsonLdNode {
+  const fields: JsonLdNode = {}
+  if (ad.publishedAt && !Number.isNaN(Date.parse(ad.publishedAt))) {
+    fields.datePosted = ad.publishedAt
+  }
+  const accommodationType = resolvePropertyAccommodationType(ad.categoryId, attributes)
+  if (!accommodationType) return fields
+  const about: JsonLdNode = { '@type': accommodationType }
+  if (attributes.areaSqm !== undefined) {
+    about.floorSize = quantitativeValue(attributes.areaSqm, 'MTK')
+  }
+  if (attributes.rooms !== undefined) about.numberOfRooms = attributes.rooms
+  if (attributes.bathrooms !== undefined) {
+    about.numberOfBathroomsTotal = attributes.bathrooms
+  }
+  if (attributes.floorLevel) about.floorLevel = attributes.floorLevel
+  if (attributes.year !== undefined) about.yearBuilt = attributes.year
+  const cityName = ad.cityName?.trim()
+  if (cityName) {
+    about.address = { '@type': 'PostalAddress', addressLocality: cityName }
+  }
+  if (Object.keys(about).length > 1) fields.about = about
+  return fields
 }
 
 /**
  * Listing node for an ad page. `Product` needs a photo and a fixed price; Google
  * rejects products without an image, so other goods stay a plain `WebPage`.
+ * Reliable spec-backed fields are added only when present in the listing;
+ * offers are never fabricated and real-estate listings never emit an Offer.
  */
 export function adJsonLd(locale: Locale, ad: AdDetail, rootId: number | undefined): JsonLdNode {
   const url = absoluteUrl(`/${locale}/ad/${ad.id}`)
@@ -371,6 +456,15 @@ export function adJsonLd(locale: Locale, ad: AdDetail, rootId: number | undefine
     description,
     url,
     ...(images.length ? { image: images } : {}),
+  }
+  const attributes = extractAdSpecAttributes(ad)
+  if (type === 'RealEstateListing') {
+    return {
+      ...common,
+      '@type': 'RealEstateListing',
+      '@id': `${url}#listing`,
+      ...realEstateSpecFields(ad, attributes),
+    }
   }
   const currency = schemaCurrency(ad.price.currency)
   const { amount, kind } = ad.price
@@ -388,11 +482,14 @@ export function adJsonLd(locale: Locale, ad: AdDetail, rootId: number | undefine
   const brand = listingBrand(ad)
   const seller = ad.seller
   const sellerName = seller?.name.trim()
+  const isCar = ad.categoryId === 24
   return {
     ...common,
-    '@type': ad.categoryId === 24 ? ['Product', 'Car'] : 'Product',
+    '@type': isCar ? ['Product', 'Car'] : 'Product',
     '@id': `${url}#product`,
     ...(brand ? { brand: { '@type': 'Brand', name: brand } } : {}),
+    ...productSpecFields(attributes, isCar),
+    ...(isCar ? carSpecFields(attributes) : {}),
     offers: {
       '@type': 'Offer',
       '@id': `${url}#offer`,

@@ -7,6 +7,7 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  TriangleAlert,
 } from 'lucide-react'
 
 import { BrandLogo } from '#/components/BrandLogo'
@@ -17,6 +18,12 @@ import { t } from '#/lib/i18n'
 import {
   PRICE_GUIDES,
   priceGuideIndexHeading,
+  priceGuideLimitations,
+  priceGuideLimitationsIntro,
+  priceGuideLimitationsTitle,
+  priceGuideMethodologyIntro,
+  priceGuideMethodologySteps,
+  priceGuideMethodologyTitle,
   priceGuidePath,
   priceGuideSummary,
 } from '#/lib/price-guides'
@@ -171,6 +178,49 @@ export function PriceGuideIndexPage({ locale }: { locale: Locale }) {
             ? 'Секој водич ги групира активните огласи за моделот по годишни групи и прикажува медијана и типичен опсег само кога има најмалку 4 слични огласи со фиксна цена. Цените се статистички проценки од активни огласи, не официјална проценка на вредноста. Податоците доаѓаат од Reklama5; reklama55 е независен, некомерцијален експеримент со благодарност до тимот на Reklama5.'
             : 'Each guide groups active listings for the model by year band and shows a median and typical range only when at least 4 comparable listings with a fixed price are available. Prices are statistical estimates from active listings, not an official valuation. Data comes from Reklama5; reklama55 is an independent, non-commercial experiment with thanks to the Reklama5 team.'}
         </p>
+
+        <div className="border-line mt-6 border-t pt-5">
+          <h3 className="text-ink text-base font-extrabold tracking-[-0.02em]">
+            {priceGuideMethodologyTitle(locale)}
+          </h3>
+          <p className="text-muted mt-2 max-w-[68ch] text-sm leading-relaxed">
+            {priceGuideMethodologyIntro(locale)}
+          </p>
+          <ol className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {priceGuideMethodologySteps(locale).map((step, index) => (
+              <li key={step.title} className="border-line bg-canvas rounded-xl border p-4">
+                <p className="text-ink text-sm font-extrabold">
+                  {index + 1}. {step.title}
+                </p>
+                <p className="text-muted mt-1.5 text-[13px] leading-relaxed">{step.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="border-line mt-6 border-t pt-5">
+          <h3 className="text-ink flex items-center gap-2 text-base font-extrabold tracking-[-0.02em]">
+            <TriangleAlert aria-hidden="true" className="text-signal size-4 shrink-0" />
+            {priceGuideLimitationsTitle(locale)}
+          </h3>
+          <p className="text-muted mt-2 max-w-[68ch] text-sm leading-relaxed">
+            {priceGuideLimitationsIntro(locale)}
+          </p>
+          <ul className="mt-3 flex flex-col gap-2">
+            {priceGuideLimitations(locale).map((limitation) => (
+              <li
+                key={limitation}
+                className="text-ink/85 flex items-start gap-2 text-[13px] leading-relaxed"
+              >
+                <span
+                  aria-hidden="true"
+                  className="bg-signal mt-1.5 size-1.5 shrink-0 rounded-full"
+                />
+                <span>{limitation}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
     </div>
   )

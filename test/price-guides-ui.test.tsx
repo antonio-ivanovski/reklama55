@@ -201,6 +201,50 @@ describe('PriceGuidePage', () => {
     expect(links.some((link) => link.getAttribute('href') === '/en/prices')).toBe(true)
   })
 
+  test('renders bilingual model guidance, related guide links, methodology and limitations', async () => {
+    installNoopIntersectionObserver()
+    const seed = seedOf('bmw-118')
+    const enView = await renderInRouter(
+      <PriceGuidePage locale="en" seed={seed} data={availableData()} />,
+      'en',
+    )
+    expect(screen.getByRole('heading', { level: 2, name: 'BMW 118: what to know' })).toBeTruthy()
+    expect(screen.getByText(/The BMW 118 is a premium compact/)).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'What to check when buying' }),
+    ).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'How it compares' })).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Similar models to compare' }),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Audi A4/ }).getAttribute('href')).toBe(
+      '/en/prices/audi-a4',
+    )
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'How these estimates are calculated' }),
+    ).toBeTruthy()
+    expect(screen.getByText(/Only active fixed-price listings for the model are used/)).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'Limitations' })).toBeTruthy()
+    expect(
+      screen.getByText(/asking prices on active listings, not completed sale prices/),
+    ).toBeTruthy()
+    enView.unmount()
+
+    await renderInRouter(<PriceGuidePage locale="mk" seed={seed} data={availableData()} />, 'mk')
+    expect(screen.getByRole('heading', { level: 2, name: 'Што да знаете за BMW 118' })).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Слични модели за споредба' }),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Audi A4/ }).getAttribute('href')).toBe(
+      '/mk/prices/audi-a4',
+    )
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Како се пресметуваат проценките' }),
+    ).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'Ограничувања' })).toBeTruthy()
+    expect(screen.getByText(/Се земаат само активни огласи со фиксна цена/)).toBeTruthy()
+  })
+
   test('renders calm truthful empty and unavailable states', async () => {
     const seed = seedOf('bmw-118')
     const emptyView = await renderInRouter(
@@ -283,6 +327,12 @@ describe('PriceGuideIndexPage', () => {
     expect(screen.queryByText(/Source total/)).toBeNull()
     expect(screen.queryByText(/Typical low/)).toBeNull()
     expect(screen.getByText(/not an official valuation/i)).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'How these estimates are calculated' }),
+    ).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'Limitations' })).toBeTruthy()
+    expect(screen.getByText(/Volkswagen Passat: estimated prices/)).toBeTruthy()
+    expect(screen.getByText(/Toyota Corolla: estimated prices/)).toBeTruthy()
   })
 
   test('localizes the index heading in Macedonian', () => {

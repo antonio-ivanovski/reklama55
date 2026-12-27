@@ -13,13 +13,17 @@ The pages never emit Offer, Product or aggregate valuation markup for the estima
 ## Static registry (`src/lib/price-guides.ts`, client-safe)
 
 - `PRICE_GUIDES` is a curated, static list of `PriceGuideSeed` entries (currently BMW 118, VW Golf,
-  Audi A4, Renault Clio, Skoda Octavia, Opel Astra). Brand names, values and category 24 / control
+  Audi A4, Renault Clio, Skoda Octavia, Opel Astra, VW Passat, VW Polo, Skoda Fabia, Toyota Corolla
+  and Hyundai Tucson). Brand names, values and category 24 / control
   `f31` / model control `f32` are derived from the live-verified car seeds in `BRAND_HUBS`.
 - Model option ids are **never** hardcoded. Each seed lists `modelLabels` aliases (tried in order,
   case/diacritic/punctuation-insensitive); the service resolves the actual upstream model option
   label from the category filter schema, parented to the seed brand value.
 - `resolvePriceGuide(slug)` only resolves curated slugs (case-insensitive, trimmed); arbitrary slugs
   return `null`, so unknown paths never trigger upstream work.
+- `priceGuideEditorial` supplies model-specific comparison notes, inspection tips and related
+  guides in both languages. The guide and index explain sampling and limitations. Listing pages
+  link to relevant categories, brands and car guides from existing specs without extra requests.
 - `PRICE_GUIDE_YEAR_BANDS` defines at most four bounded static bands (`2021–2026`, `2016–2020`,
   `2011–2015`, `2006–2010`) used with the schema year range control.
 - Helpers provide localized paths (`priceGuidePath`, `priceGuideIndexPath`), title/description/

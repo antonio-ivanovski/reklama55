@@ -369,6 +369,51 @@ describe('AdPage three-card detail layout', () => {
     expect(stickyEmail?.getAttribute('href')).toBe('mailto:seller@example.com')
   })
 
+  test('renders crawlable related links for category, brand and matching price guide', async () => {
+    await renderAdPage(
+      makeAd({
+        specs: [
+          { propertyId: 31, label: 'Марка', value: 'BMW' },
+          { propertyId: 32, label: 'Модел', value: '118' },
+        ],
+      }),
+    )
+
+    const related = closestSection(screen.getByRole('heading', { name: 'Истражи слично' }))
+    expect(
+      within(related)
+        .getByRole('link', { name: /^Автомобили/ })
+        .getAttribute('href'),
+    ).toBe('/mk/search?cat=24')
+    expect(
+      within(related)
+        .getByRole('link', { name: /BMW.*Сите активни огласи/ })
+        .getAttribute('href'),
+    ).toBe('/mk/b/bmw')
+    expect(
+      within(related)
+        .getByRole('link', { name: /^Цени за BMW 118 по години/ })
+        .getAttribute('href'),
+    ).toBe('/mk/prices/bmw-118')
+    expect(
+      within(related)
+        .getByRole('link', { name: /^Цени за автомобили по модел и години/ })
+        .getAttribute('href'),
+    ).toBe('/mk/prices')
+  })
+
+  test('omits brand and guide related links when the listing has no identity specs', async () => {
+    await renderAdPage(makeAd())
+
+    const related = closestSection(screen.getByRole('heading', { name: 'Истражи слично' }))
+    const links = within(related).getAllByRole('link')
+    expect(links.some((link) => (link.getAttribute('href') ?? '').startsWith('/mk/b/'))).toBe(false)
+    expect(links.some((link) => (link.getAttribute('href') ?? '').startsWith('/mk/prices/'))).toBe(
+      false,
+    )
+    expect(links.some((link) => link.getAttribute('href') === '/mk/prices')).toBe(true)
+  })
+
   test('links description channels to nearby contacts with seller fallback', async () => {
     const base = makeAd()
     await renderAdPage({

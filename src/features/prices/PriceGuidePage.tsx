@@ -1,6 +1,8 @@
 import {
   ArrowRight,
+  BookOpen,
   ChartNoAxesColumnIncreasing,
+  Check,
   ChevronRight,
   Clock,
   Database,
@@ -11,6 +13,7 @@ import {
   Search,
   SlidersHorizontal,
   Tag,
+  TriangleAlert,
 } from 'lucide-react'
 
 import { BrandLogo } from '#/components/BrandLogo'
@@ -25,10 +28,24 @@ import { t } from '#/lib/i18n'
 import type { ComparableCriterion } from '#/lib/price-context'
 import {
   priceGuideBreadcrumbItems,
+  priceGuideBuyingHeading,
   priceGuideCategoryTitle,
+  priceGuideComparisonHeading,
+  priceGuideEditorial,
   priceGuideHeading,
   priceGuideIndexHeading,
   priceGuideIndexPath,
+  priceGuideLimitations,
+  priceGuideLimitationsIntro,
+  priceGuideLimitationsTitle,
+  priceGuideMethodologyIntro,
+  priceGuideMethodologySteps,
+  priceGuideMethodologyTitle,
+  priceGuideModelGuideHeading,
+  priceGuidePath,
+  priceGuideRelatedHeading,
+  priceGuideRelatedIntro,
+  priceGuideSummary,
   priceGuideYearBandLabel,
   type PriceGuideData,
   type PriceGuideSeed,
@@ -103,6 +120,7 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
   const category = getCuratedCategoryBySlug(seed.categoryHubSlug)
   const categoryTitle = priceGuideCategoryTitle(seed, locale)
   const breadcrumb = priceGuideBreadcrumbItems(locale, seed)
+  const editorial = priceGuideEditorial(locale, seed)
   const categoryHref = `/${locale}/c/${seed.categoryHubSlug}`
   const brandHref = `/${locale}/b/${seed.brandHubSlug}`
   const indexHref = priceGuideIndexPath(locale)
@@ -538,6 +556,105 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
               )}
             </section>
 
+            {(editorial.overview || editorial.buyingTips.length > 0 || editorial.comparison) && (
+              <section aria-labelledby="price-guide-model" className="mt-12 sm:mt-14">
+                <div className="rounded-card border-line bg-surface border p-6 sm:p-8">
+                  <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
+                    <BookOpen aria-hidden="true" className="size-3.5 shrink-0" />
+                    {mk ? `Модел ${label}` : `${label} model guide`}
+                  </p>
+                  <h2
+                    id="price-guide-model"
+                    className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl"
+                  >
+                    {priceGuideModelGuideHeading(locale, seed)}
+                  </h2>
+                  {editorial.overview && (
+                    <p className="text-muted mt-3 max-w-[72ch] text-[15px] leading-relaxed">
+                      {editorial.overview}
+                    </p>
+                  )}
+                  {editorial.buyingTips.length > 0 && (
+                    <div className="mt-6">
+                      <h3 className="text-ink text-base font-extrabold tracking-[-0.02em]">
+                        {priceGuideBuyingHeading(locale)}
+                      </h3>
+                      <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        {editorial.buyingTips.map((tip) => (
+                          <li
+                            key={tip}
+                            className="text-ink/85 flex items-start gap-2.5 text-sm leading-relaxed"
+                          >
+                            <span className="border-line bg-canvas text-cobalt mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border">
+                              <Check aria-hidden="true" className="size-3" />
+                            </span>
+                            <span>{tip}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {editorial.comparison && (
+                    <div className="border-line mt-6 border-t pt-5">
+                      <h3 className="text-ink text-base font-extrabold tracking-[-0.02em]">
+                        {priceGuideComparisonHeading(locale)}
+                      </h3>
+                      <p className="text-muted mt-2 max-w-[72ch] text-sm leading-relaxed">
+                        {editorial.comparison}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {editorial.relatedSeeds.length > 0 && (
+              <section aria-labelledby="price-guide-related" className="mt-12 sm:mt-14">
+                <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
+                  <LayoutGrid aria-hidden="true" className="size-3.5 shrink-0" />
+                  {mk ? 'Поврзани водичи' : 'Related guides'}
+                </p>
+                <h2
+                  id="price-guide-related"
+                  className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl"
+                >
+                  {priceGuideRelatedHeading(locale)}
+                </h2>
+                <p className="text-muted mt-2 max-w-[68ch] text-sm leading-relaxed">
+                  {priceGuideRelatedIntro(locale)}
+                </p>
+                <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {editorial.relatedSeeds.map((related) => (
+                    <li key={related.slug} className="min-w-0">
+                      <a
+                        href={priceGuidePath(locale, related.slug)}
+                        className="group border-line bg-surface hover:border-ink hover:shadow-card rounded-card flex h-full flex-col border p-4 transition-[border-color,box-shadow]"
+                      >
+                        <span className="flex items-center gap-3">
+                          <span className="border-line bg-canvas text-ink grid size-10 shrink-0 place-items-center rounded-xl border">
+                            <BrandLogo name={related.brandName} size="sm" />
+                          </span>
+                          <span className="text-ink text-sm font-extrabold tracking-[-0.01em]">
+                            {related.brandName} {related.modelName}
+                          </span>
+                        </span>
+                        <span className="text-muted mt-2 flex-1 text-xs leading-relaxed font-semibold">
+                          {priceGuideSummary(locale, related)}
+                        </span>
+                        <span className="text-cobalt mt-3 inline-flex items-center gap-1.5 text-xs font-bold">
+                          {mk ? 'Отвори водич' : 'Open guide'}
+                          <ArrowRight
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5"
+                          />
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <section className="border-line bg-surface rounded-card mt-12 border p-6 sm:p-7">
               <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
                 <Info aria-hidden="true" className="size-3.5 shrink-0" />
@@ -553,6 +670,50 @@ export function PriceGuidePage({ locale, seed, data }: PriceGuidePageProps) {
                   ? `Проценетите опсези се статистички проценки од активни огласи за ${label} и не се официјална проценка на вредноста. Податоците доѓаат од Reklama5; reklama55 е независен, некомерцијален експеримент со благодарност до тимот на Reklama5 и не е поврзан, спонзориран или одобрен од Reklama5.`
                   : `The estimated ranges are statistical estimates from active ${label} listings and are not an official valuation. Data comes from Reklama5; reklama55 is an independent, non-commercial experiment with thanks to the Reklama5 team and is not affiliated with, sponsored by, or endorsed by Reklama5.`}
               </p>
+
+              <div className="border-line mt-6 border-t pt-5">
+                <h3 className="text-ink text-base font-extrabold tracking-[-0.02em]">
+                  {priceGuideMethodologyTitle(locale)}
+                </h3>
+                <p className="text-muted mt-2 max-w-[72ch] text-sm leading-relaxed">
+                  {priceGuideMethodologyIntro(locale)}
+                </p>
+                <ol className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {priceGuideMethodologySteps(locale).map((step, index) => (
+                    <li key={step.title} className="border-line bg-canvas rounded-xl border p-4">
+                      <p className="text-ink text-sm font-extrabold">
+                        {index + 1}. {step.title}
+                      </p>
+                      <p className="text-muted mt-1.5 text-[13px] leading-relaxed">{step.body}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="border-line mt-6 border-t pt-5">
+                <h3 className="text-ink flex items-center gap-2 text-base font-extrabold tracking-[-0.02em]">
+                  <TriangleAlert aria-hidden="true" className="text-signal size-4 shrink-0" />
+                  {priceGuideLimitationsTitle(locale)}
+                </h3>
+                <p className="text-muted mt-2 max-w-[72ch] text-sm leading-relaxed">
+                  {priceGuideLimitationsIntro(locale)}
+                </p>
+                <ul className="mt-3 flex flex-col gap-2">
+                  {priceGuideLimitations(locale).map((limitation) => (
+                    <li
+                      key={limitation}
+                      className="text-ink/85 flex items-start gap-2 text-[13px] leading-relaxed"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="bg-signal mt-1.5 size-1.5 shrink-0 rounded-full"
+                      />
+                      <span>{limitation}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
               <div className="mt-5 flex flex-wrap gap-2">
                 <a
                   href={searchHref}

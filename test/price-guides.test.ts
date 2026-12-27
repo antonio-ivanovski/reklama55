@@ -3,14 +3,18 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { resolveBrandHub } from '#/lib/brand-hubs'
 import type { AdSummary } from '#/lib/domain'
 import {
+  PRICE_GUIDE_EDITORIAL,
   PRICE_GUIDES,
   PRICE_GUIDE_MAX_YEAR_BANDS,
   PRICE_GUIDE_YEAR_BANDS,
   findPriceGuideForComparable,
   listPriceGuidePairs,
   priceGuideBreadcrumbItems,
+  priceGuideBuyingHeading,
   priceGuideCategoryTitle,
+  priceGuideComparisonHeading,
   priceGuideDescription,
+  priceGuideEditorial,
   priceGuideHeading,
   priceGuideIndexBreadcrumbItems,
   priceGuideIndexDescription,
@@ -19,7 +23,16 @@ import {
   priceGuideIndexPath,
   priceGuideIndexTitle,
   priceGuideJsonLd,
+  priceGuideLimitations,
+  priceGuideLimitationsIntro,
+  priceGuideLimitationsTitle,
+  priceGuideMethodologyIntro,
+  priceGuideMethodologySteps,
+  priceGuideMethodologyTitle,
+  priceGuideModelGuideHeading,
   priceGuidePath,
+  priceGuideRelatedHeading,
+  priceGuideRelatedIntro,
   priceGuideSummary,
   priceGuideTitle,
   priceGuideYearBandLabel,
@@ -79,12 +92,31 @@ function guide(slug: string) {
 }
 
 describe('price guide registry', () => {
-  test('has a small curated set with unique slugs and verified car brand values', () => {
-    expect(PRICE_GUIDES.length).toBeGreaterThanOrEqual(4)
-    expect(PRICE_GUIDES.length).toBeLessThanOrEqual(6)
+  test('has a curated set with unique slugs and verified car brand values', () => {
+    expect(PRICE_GUIDES.length).toBeGreaterThanOrEqual(8)
+    expect(PRICE_GUIDES.length).toBeLessThanOrEqual(12)
     const slugs = new Set(PRICE_GUIDES.map((seed) => seed.slug))
     expect(slugs.size).toBe(PRICE_GUIDES.length)
-    expect(slugs.has('bmw-118')).toBe(true)
+    for (const slug of [
+      'bmw-118',
+      'vw-golf',
+      'audi-a4',
+      'renault-clio',
+      'skoda-octavia',
+      'opel-astra',
+      'vw-passat',
+      'vw-polo',
+      'skoda-fabia',
+      'toyota-corolla',
+      'hyundai-tucson',
+    ]) {
+      expect(slugs.has(slug)).toBe(true)
+    }
+    expect(resolvePriceGuide('vw-passat')?.brandValue).toBe('134')
+    expect(resolvePriceGuide('vw-polo')?.modelLabels).toEqual(['Polo'])
+    expect(resolvePriceGuide('skoda-fabia')?.brandValue).toBe('128')
+    expect(resolvePriceGuide('toyota-corolla')?.brandValue).toBe('133')
+    expect(resolvePriceGuide('hyundai-tucson')?.brandValue).toBe('98')
 
     for (const seed of PRICE_GUIDES) {
       expect(seed.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
@@ -180,6 +212,81 @@ describe('price guide registry', () => {
   })
 })
 
+describe('price guide editorial content and methodology', () => {
+  test('every curated seed has complete bilingual guidance and valid related guides', () => {
+    const slugs = new Set(PRICE_GUIDES.map((seed) => seed.slug))
+    for (const seed of PRICE_GUIDES) {
+      const editorial = PRICE_GUIDE_EDITORIAL[seed.slug]
+      expect(editorial).toBeDefined()
+      if (!editorial) continue
+      for (const locale of ['mk', 'en'] as const) {
+        expect(editorial.summary[locale].trim().length).toBeGreaterThan(20)
+        expect(editorial.overview[locale].trim().length).toBeGreaterThan(40)
+        expect(editorial.comparison[locale].trim().length).toBeGreaterThan(40)
+        expect(editorial.buyingTips[locale].length).toBeGreaterThanOrEqual(3)
+        for (const tip of editorial.buyingTips[locale]) {
+          expect(tip.trim().length).toBeGreaterThan(20)
+        }
+        expect(priceGuideSummary(locale, seed)).toContain(`${seed.brandName} ${seed.modelName}`)
+      }
+      expect(editorial.relatedSlugs.length).toBeGreaterThan(0)
+      expect(new Set(editorial.relatedSlugs).size).toBe(editorial.relatedSlugs.length)
+      for (const slug of editorial.relatedSlugs) {
+        expect(slugs.has(slug)).toBe(true)
+        expect(slug).not.toBe(seed.slug)
+      }
+    }
+  })
+
+  test('resolves localized editorial copy and related seeds for a guide', () => {
+    const bmw = guide('bmw-118')
+    const en = priceGuideEditorial('en', bmw)
+    expect(en.overview).toContain('BMW 118')
+    expect(en.buyingTips.length).toBeGreaterThanOrEqual(3)
+    expect(en.comparison).toContain('Audi A4')
+    expect(en.relatedSeeds.map((seed) => seed.slug)).toEqual([
+      'audi-a4',
+      'vw-golf',
+      'vw-passat',
+      'opel-astra',
+    ])
+    const mk = priceGuideEditorial('mk', bmw)
+    expect(mk.overview).toContain('BMW 118')
+    expect(mk.relatedSeeds.length).toBe(4)
+    expect(priceGuideModelGuideHeading('mk', bmw)).toBe('Што да знаете за BMW 118')
+    expect(priceGuideModelGuideHeading('en', bmw)).toBe('BMW 118: what to know')
+    expect(priceGuideBuyingHeading('mk')).toBe('Што да проверите при купување')
+    expect(priceGuideComparisonHeading('en')).toBe('How it compares')
+    expect(priceGuideRelatedHeading('mk')).toBe('Слични модели за споредба')
+    expect(priceGuideRelatedIntro('en')).toContain('Compare estimated prices')
+  })
+
+  test('provides bilingual methodology and limitations copy', () => {
+    for (const locale of ['mk', 'en'] as const) {
+      expect(priceGuideMethodologyTitle(locale).trim().length).toBeGreaterThan(10)
+      expect(priceGuideMethodologyIntro(locale).trim().length).toBeGreaterThan(30)
+      const steps = priceGuideMethodologySteps(locale)
+      expect(steps.length).toBeGreaterThanOrEqual(4)
+      for (const step of steps) {
+        expect(step.title.trim().length).toBeGreaterThan(5)
+        expect(step.body.trim().length).toBeGreaterThan(30)
+      }
+      expect(priceGuideLimitationsTitle(locale).trim().length).toBeGreaterThan(5)
+      expect(priceGuideLimitationsIntro(locale).trim().length).toBeGreaterThan(30)
+      const limitations = priceGuideLimitations(locale)
+      expect(limitations.length).toBeGreaterThanOrEqual(4)
+      for (const limitation of limitations) {
+        expect(limitation.trim().length).toBeGreaterThan(30)
+      }
+    }
+    expect(priceGuideMethodologySteps('en').map((step) => step.title)).toContain(
+      'Minimum sample and year bands',
+    )
+    expect(priceGuideLimitations('en').join(' ')).toContain('not affiliated')
+    expect(priceGuideLimitations('mk').join(' ')).toContain('не е поврзан')
+  })
+})
+
 describe('findPriceGuideForComparable', () => {
   test('matches confident normalized brand and model aliases', () => {
     expect(findPriceGuideForComparable({ brand: 'BMW', model: '118' })?.slug).toBe('bmw-118')
@@ -192,6 +299,19 @@ describe('findPriceGuideForComparable', () => {
     expect(findPriceGuideForComparable({ brand: 'Renault', model: 'Clio' })?.slug).toBe(
       'renault-clio',
     )
+    expect(findPriceGuideForComparable({ brand: 'VW Volkswagen', model: 'Passat' })?.slug).toBe(
+      'vw-passat',
+    )
+    expect(findPriceGuideForComparable({ brand: 'Skoda', model: 'Fabia' })?.slug).toBe(
+      'skoda-fabia',
+    )
+    expect(findPriceGuideForComparable({ brand: 'Toyota', model: 'Corolla' })?.slug).toBe(
+      'toyota-corolla',
+    )
+    expect(findPriceGuideForComparable({ brand: 'Hyundai', model: 'Tucson' })?.slug).toBe(
+      'hyundai-tucson',
+    )
+    expect(findPriceGuideForComparable({ brand: 'BMW', model: '320' })).toBeNull()
   })
 
   test('returns null for missing, unknown or ambiguous comparable fields', () => {

@@ -1,13 +1,16 @@
 import { Link } from '@tanstack/react-router'
 import {
   ArrowLeft,
+  ArrowRight,
   Building2,
   CalendarDays,
+  ChartNoAxesColumnIncreasing,
   ChevronRight,
   Clapperboard,
   Ellipsis,
   ExternalLink,
   FileText,
+  LayoutGrid,
   ListChecks,
   Mail,
   MapPin,
@@ -19,6 +22,7 @@ import { Fragment, useCallback, useId, useState, type ReactNode } from 'react'
 
 import { CompareButton, SaveButton, ShareButton, adDetailToSummary } from '#/components/AdActions'
 import { AdGallery } from '#/components/AdGallery'
+import { BrandLogo } from '#/components/BrandLogo'
 import { CategoryVisual } from '#/components/CategoryVisual'
 import { CompareTray } from '#/components/CompareTray'
 import { PriceContextCard } from '#/components/PriceContextCard'
@@ -29,6 +33,7 @@ import { AdPriceAlertControl } from '#/features/account/AlertControls'
 import { AdAgentTools } from '#/features/agent/AdAgentTools'
 import { ResultCard } from '#/features/search/ResultCard'
 import { RowEnrichmentProvider } from '#/features/search/row-enrichment-provider'
+import { buildAdRelatedLinks, type AdRelatedLink } from '#/lib/ad-related'
 import { categoryOptionLabel } from '#/lib/categories'
 import { getCategoryHubSlug } from '#/lib/category-hubs'
 import { cn } from '#/lib/cn'
@@ -84,6 +89,7 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
   )
   const sellerPhoneHref = telHref(ad.seller?.phone)
   const sellerEmailHref = mailtoHref(ad.seller?.email)
+  const relatedLinks = buildAdRelatedLinks(locale, ad, categoryPath)
   const categoryCrumbs: Array<{
     key: string
     categoryId: number | null
@@ -413,6 +419,8 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
             </aside>
           </div>
 
+          <AdRelatedLinks locale={locale} links={relatedLinks} />
+
           {similar !== undefined ? (
             similar.length > 0 && (
               <section className="mt-16 sm:mt-20">
@@ -446,5 +454,59 @@ export function AdPage({ locale, ad, similar, categoryPath = EMPTY_CATEGORY_PATH
         </div>
       </SimilarProviderBoundary>
     </RowEnrichmentProvider>
+  )
+}
+
+function AdRelatedLinks({ locale, links }: { locale: Locale; links: AdRelatedLink[] }) {
+  const headingId = useId()
+  if (links.length === 0) return null
+  const mk = locale === 'mk'
+  return (
+    <section aria-labelledby={headingId} className="mt-12 sm:mt-14">
+      <p className="text-cobalt inline-flex items-center gap-2 text-xs font-bold">
+        <Sparkles aria-hidden="true" className="size-3.5 shrink-0" />
+        {mk ? 'Повеќе на reklama55' : 'More on reklama55'}
+      </p>
+      <h2
+        id={headingId}
+        className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.04em] sm:text-2xl"
+      >
+        {mk ? 'Истражи слично' : 'Explore related'}
+      </h2>
+      <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {links.map((link) => (
+          <li key={link.key} className="min-w-0">
+            <a
+              href={link.href}
+              className="group border-line bg-surface hover:border-ink hover:shadow-card rounded-card flex h-full items-start gap-3 border p-4 transition-[border-color,box-shadow]"
+            >
+              <span className="border-line bg-canvas text-ink grid size-10 shrink-0 place-items-center rounded-xl border">
+                {link.kind === 'category' && link.categoryId != null ? (
+                  <CategoryVisual categoryId={link.categoryId} title={link.label} size="sm" />
+                ) : link.kind === 'brand' ? (
+                  <BrandLogo name={link.brandName ?? link.label} size="sm" />
+                ) : link.kind === 'guide' ? (
+                  <ChartNoAxesColumnIncreasing aria-hidden="true" className="size-5 shrink-0" />
+                ) : (
+                  <LayoutGrid aria-hidden="true" className="size-5 shrink-0" />
+                )}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="text-ink block text-sm leading-snug font-extrabold tracking-[-0.01em]">
+                  {link.label}
+                </span>
+                <span className="text-muted mt-1 block text-xs leading-relaxed font-semibold">
+                  {link.hint}
+                </span>
+              </span>
+              <ArrowRight
+                aria-hidden="true"
+                className="text-muted group-hover:text-cobalt mt-1 size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+              />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

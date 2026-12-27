@@ -515,6 +515,178 @@ describe('structured data builders', () => {
     }
   })
 
+  test('adJsonLd enriches Car with reliable spec-backed vehicle fields', () => {
+    const car = makeAd({
+      specs: [
+        { propertyId: 31, label: 'Марка', value: 'BMW' },
+        { propertyId: 32, label: 'Модел', value: '320' },
+        { propertyId: 33, label: 'Година', value: '2018' },
+        { propertyId: 36, label: 'Километри', value: '120.000 km' },
+        { propertyId: 35, label: 'Гориво', value: 'Дизел' },
+        { propertyId: 37, label: 'Менувач', value: 'Автоматски' },
+        { propertyId: 38, label: 'Каросерија', value: 'Седан' },
+        { propertyId: 34, label: 'Боја', value: 'Црна' },
+        { propertyId: 31, label: 'Погон', value: 'Заден погон' },
+        { propertyId: 32, label: 'Врати', value: '4' },
+        { propertyId: 33, label: 'Седишта', value: '5' },
+        { propertyId: 34, label: 'Емисија', value: 'Еуро 6' },
+        { propertyId: 35, label: 'Волумен на мотор', value: '1995 cm3' },
+        { propertyId: 36, label: 'Моќност', value: '140 kW' },
+        { propertyId: 37, label: 'Тежина', value: '1500 kg' },
+      ],
+    })
+    const ld = adJsonLd('en', car, 1)
+    expect(ld).toMatchObject({
+      '@type': ['Product', 'Car'],
+      brand: { '@type': 'Brand', name: 'BMW' },
+      model: '320',
+      vehicleModelDate: '2018',
+      mileageFromOdometer: { '@type': 'QuantitativeValue', value: 120000, unitCode: 'KMT' },
+      bodyType: 'Седан',
+      fuelType: 'Дизел',
+      vehicleTransmission: 'Автоматски',
+      driveWheelConfiguration: 'RearWheelDriveConfiguration',
+      numberOfDoors: 4,
+      seatingCapacity: 5,
+      meetsEmissionStandard: 'Еуро 6',
+      color: 'Црна',
+      weight: { '@type': 'QuantitativeValue', value: 1500, unitCode: 'KGM' },
+      vehicleEngine: {
+        '@type': 'EngineSpecification',
+        engineDisplacement: { '@type': 'QuantitativeValue', value: 1995, unitCode: 'CMQ' },
+        enginePower: { '@type': 'QuantitativeValue', value: 140, unitCode: 'KWT' },
+      },
+      offers: { price: 4500, priceCurrency: 'EUR' },
+    })
+    expect(ld.material).toBeUndefined()
+    expect(ld.additionalProperty).toBeUndefined()
+  })
+
+  test('adJsonLd enriches products from reliable specs and maps extra properties', () => {
+    const phone = makeAd({
+      categoryId: 559,
+      title: 'Samsung Galaxy S23',
+      specs: [
+        { propertyId: 39, label: 'Производител', value: 'Samsung' },
+        { propertyId: 40, label: 'Модел', value: 'Galaxy S23' },
+        { propertyId: 41, label: 'Боја', value: 'Црна' },
+        { propertyId: 42, label: 'Материјал', value: 'Стакло' },
+        { propertyId: 43, label: 'Меморија', value: '256 GB' },
+        { propertyId: 44, label: 'Состојба', value: 'Користен' },
+      ],
+    })
+    const ld = adJsonLd('en', phone, 558)
+    expect(ld).toMatchObject({
+      '@type': 'Product',
+      brand: { '@type': 'Brand', name: 'Samsung' },
+      model: 'Galaxy S23',
+      color: 'Црна',
+      material: 'Стакло',
+      additionalProperty: [
+        { '@type': 'PropertyValue', name: 'Меморија', value: '256 GB' },
+        { '@type': 'PropertyValue', name: 'Состојба', value: 'Користен' },
+      ],
+      offers: { price: 4500, priceCurrency: 'EUR' },
+    })
+    expect(ld.vehicleEngine).toBeUndefined()
+  })
+
+  test('adJsonLd enriches RealEstateListing with truthful accommodation details and no Offer', () => {
+    const apartment = makeAd({
+      categoryId: 159,
+      price: { kind: 'negotiable', amount: null, currency: 'EUR', previousAmount: null },
+      images: [],
+      imageUrl: null,
+      specs: [
+        { propertyId: 10029, label: 'Тип на стан', value: 'Стан' },
+        { propertyId: 42, label: 'Површина', value: '78 m²' },
+        { propertyId: 10017, label: 'Соби', value: '3 соби' },
+        { propertyId: 43, label: 'Бањи', value: '2' },
+        { propertyId: 44, label: 'Спрат', value: '4' },
+        { propertyId: 33, label: 'Година', value: '2012' },
+      ],
+    })
+    const ld = adJsonLd('mk', apartment, 157)
+    expect(ld['@type']).toBe('RealEstateListing')
+    expect(ld['@id']).toBe(`${SITE_URL}/mk/ad/42#listing`)
+    expect(ld.datePosted).toBe('2026-01-01T00:00:00.000Z')
+    expect(ld.about).toEqual({
+      '@type': 'Apartment',
+      floorSize: { '@type': 'QuantitativeValue', value: 78, unitCode: 'MTK' },
+      numberOfRooms: 3,
+      numberOfBathroomsTotal: 2,
+      floorLevel: '4',
+      yearBuilt: 2012,
+      address: { '@type': 'PostalAddress', addressLocality: 'Skopje' },
+    })
+    expect(ld.offers).toBeUndefined()
+    expect(JSON.stringify(ld)).not.toContain('"price"')
+
+    const house = adJsonLd(
+      'mk',
+      makeAd({
+        categoryId: 158,
+        specs: [{ propertyId: 42, label: 'Квадратура', value: '120 m²' }],
+      }),
+      157,
+    )
+    expect(house.about).toMatchObject({
+      '@type': 'House',
+      floorSize: { '@type': 'QuantitativeValue', value: 120, unitCode: 'MTK' },
+    })
+
+    const overridden = adJsonLd(
+      'mk',
+      makeAd({
+        categoryId: 159,
+        specs: [{ propertyId: 10029, label: 'Тип на стан', value: 'Куќа' }],
+      }),
+      157,
+    )
+    expect(overridden.about).toMatchObject({ '@type': 'House' })
+
+    const land = adJsonLd(
+      'mk',
+      makeAd({ categoryId: 173, specs: [{ propertyId: 42, label: 'Површина', value: '500 m²' }] }),
+      157,
+    )
+    expect(land['@type']).toBe('RealEstateListing')
+    expect(land.about).toBeUndefined()
+    expect(land.datePosted).toBe('2026-01-01T00:00:00.000Z')
+  })
+
+  test('adJsonLd ignores placeholder or ambiguous specs instead of inventing values', () => {
+    const ad = makeAd({
+      specs: [
+        { propertyId: 31, label: 'Марка', value: 'Other' },
+        { propertyId: 32, label: 'Модел', value: 'Друг модел' },
+        { propertyId: 33, label: 'Моќност', value: '150' },
+        { propertyId: 34, label: 'Волумен на мотор', value: 'многу' },
+        { propertyId: 35, label: 'Тежина', value: 'heavy' },
+        { propertyId: 36, label: 'Погон', value: '4x4' },
+      ],
+    })
+    const ld = adJsonLd('en', ad, 1)
+    expect(ld.brand).toBeUndefined()
+    expect(ld.model).toBeUndefined()
+    expect(ld.driveWheelConfiguration).toBe('FourWheelDriveConfiguration')
+    expect(ld).not.toHaveProperty('vehicleEngine')
+    expect(ld).not.toHaveProperty('weight')
+    expect(ld).not.toHaveProperty('additionalProperty')
+
+    const noPhoto = adJsonLd(
+      'en',
+      makeAd({
+        images: [],
+        imageUrl: null,
+        specs: [{ propertyId: 33, label: 'Година', value: '2018' }],
+      }),
+      1,
+    )
+    expect(noPhoto['@type']).toBe('WebPage')
+    expect(noPhoto).not.toHaveProperty('vehicleModelDate')
+  })
+
   test('adBreadcrumbJsonLd links home, listings, category and ad', () => {
     const ld = adBreadcrumbJsonLd('en', makeAd())
     expect(ld.itemListElement).toEqual([
