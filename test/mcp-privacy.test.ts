@@ -931,6 +931,15 @@ describe('MCP ad image gallery and detail budgets', () => {
     expect('image' in empty.payload).toBe(false)
   })
 
+  test('skips unusable cover URLs without renumbering the gallery', async () => {
+    const url = 'https://reklama5.mk/photos/big/car.jpg'
+    detailFixture.images = ['https://reklama5.mk/unrelated/file.jpg', url]
+    const ad = await callMcpTool('get_ad', { id: 42 })
+    expect(ad.payload).toMatchObject({ image: url, image_count: 2, gallery_available: true })
+    const page = await callMcpTool('get_ad_images', { id: 42, mode: 'urls' })
+    expect(page.payload).toMatchObject({ images: [{ index: 2, url }], failed_indices: [1] })
+  })
+
   test('pages get_ad_images numbers by mode and returns matching ordered image blocks', async () => {
     const images = galleryImageUrls(15)
     detailFixture = { ...defaultDetailFixture(), images }
