@@ -1,4 +1,5 @@
 import { CURATED_CATEGORIES } from '#/lib/catalog'
+import { PRICE_GUIDES } from '#/lib/price-guides'
 
 import { mcpToolNamesForEnv, type McpEnv } from './mcp'
 import { API_ENDPOINTS, MCP_SUPPORTED_PROTOCOL_VERSIONS, SITE_URL } from './meta'
@@ -18,6 +19,8 @@ export function buildLlmsTxt(env?: McpEnv): string {
     { path: '/en', label: 'Home (English)' },
     { path: '/mk/search', label: 'Search' },
     { path: '/en/search', label: 'Search (English)' },
+    { path: '/mk/browse', label: 'Categories, cities and brands (Macedonian)' },
+    { path: '/en/browse', label: 'Categories, cities and brands (English)' },
     { path: '/mk/c/vozila', label: 'Vehicles category hub (Macedonian)' },
     { path: '/en/c/vozila', label: 'Vehicles category hub (English)' },
     { path: '/mk/prices', label: 'Car price guides index (Macedonian)' },
@@ -50,7 +53,16 @@ export function buildLlmsTxt(env?: McpEnv): string {
     `- Category hubs: \`${SITE_URL}/{mk|en}/c/{slug}\` — curated top-level categories: ${categorySlugs}.`,
     `- Brand hubs: \`${SITE_URL}/{mk|en}/b/{brand}\` — brand/model landing pages (for example \`${SITE_URL}/mk/b/bmw\`, \`${SITE_URL}/mk/b/apple-iphone\`); the full list is in \`${SITE_URL}/sitemap.xml\`.`,
     `- Car price guides: \`${SITE_URL}/{mk|en}/prices\` and \`${SITE_URL}/{mk|en}/prices/{model-slug}\` — estimated price ranges by year band from comparable active listings, with sample sizes and links to filtered listings (not an official valuation).`,
-    '- Clean category-only searches are canonicalized to category hubs when a hub exists; keyword, filtered, priced, sorted and combined category+city searches stay `noindex, follow`.',
+    `- Local listings: [Skopje](${SITE_URL}/en/browse/skopje), [cars in Bitola](${SITE_URL}/en/browse/bitola-avtomobili), [apartments in Skopje](${SITE_URL}/mk/browse/skopje-stanovi). Use the browse index for supported combinations.`,
+    '- Clean curated searches redirect to their category, city or local category page. Keyword, priced, non-default sorted, other filtered and uncurated combined searches are not intended for indexing.',
+    '',
+    '## Using price guides',
+    '',
+    '- Cite the relevant guide and year band. Report the sample size and currency, and distinguish asking prices from completed sales. The typical range is the middle half of retained prices after outlier removal; at least four comparable prices are required. Do not infer a trend from these snapshots.',
+    ...PRICE_GUIDES.map(
+      ({ brandName, modelName, slug }) =>
+        `- ${brandName} ${modelName}: [MK](${SITE_URL}/mk/prices/${slug}) · [EN](${SITE_URL}/en/prices/${slug})`,
+    ),
     '',
     '## API',
     '',
