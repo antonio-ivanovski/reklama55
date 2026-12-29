@@ -111,6 +111,13 @@ export interface AccountMessagesData {
   counts: AccountMessageCounts
 }
 
+export interface AccountAdRecrawlState {
+  requestedAt: number
+  pending: boolean
+  /** True while the latest request is inside the shared cooldown window. */
+  cooldown: boolean
+}
+
 export interface AccountAd {
   id: number
   title: string
@@ -125,7 +132,21 @@ export interface AccountAd {
   showPriceDropIcon: boolean
   showMessageIcon: boolean
   showStatisticIcon: boolean
+  /** Latest owner-requested recrawl state, merged by the account BFF. */
+  recrawl?: AccountAdRecrawlState
 }
+
+export type AccountRecrawlIndexNowOutcome = 'submitted' | 'deduped' | 'queued' | 'unavailable'
+
+export interface AccountRecrawlResult {
+  ok: true
+  adId: number
+  requestedAt: number
+  indexNow: AccountRecrawlIndexNowOutcome
+}
+
+/** Client/server shared cooldown between recrawl requests for the same ad. */
+export const ACCOUNT_RECRAWL_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface AccountAdStats {
   total: string
@@ -311,7 +332,24 @@ export function accountErrorMessage(code: string, locale: Locale): string {
         ? 'Reklama5 не го потврди објавувањето. Провери во „Мои огласи“ пред да пробаш повторно за да не го објавиш огласот двапати.'
         : 'Reklama5 didn’t confirm publication. Check My ads before trying again to avoid posting twice.'
     case 'AD_NOT_FOUND':
+    case 'RECRAWL_NOT_FOUND':
       return mk ? 'Огласот не постои или е избришан.' : 'The listing was not found or was deleted.'
+    case 'RECRAWL_ALREADY_OPEN':
+      return mk
+        ? 'Огласот веќе е во редот за прегледување.'
+        : 'This listing is already in the review queue.'
+    case 'RECRAWL_COOLDOWN':
+      return mk
+        ? 'Овој оглас е побарано скоро. Пробај повторно подоцна.'
+        : 'This listing was requested recently. Try again later.'
+    case 'RECRAWL_LIMIT_REACHED':
+      return mk
+        ? 'Премногу огласи од оваа сметка чекаат преглед.'
+        : 'Too many listings from this account are waiting for review.'
+    case 'RECRAWL_QUEUE_FULL':
+      return mk
+        ? 'Редот за прегледување е полн. Пробај повторно подоцна.'
+        : 'The review queue is full. Try again later.'
     case 'FORM_NOT_FOUND':
       return mk
         ? 'Оваа категорија не поддржува објавување преку формата.'

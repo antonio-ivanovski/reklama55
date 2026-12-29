@@ -53,7 +53,14 @@ export function getRequestId(request?: Request): string {
 }
 
 export type RateLimitBucket = 'api' | 'mcp' | 'account' | 'og'
-export type AuthRateLimitScope = 'login' | 'register' | 'password' | 'upload' | 'draft' | 'write'
+export type AuthRateLimitScope =
+  | 'login'
+  | 'register'
+  | 'password'
+  | 'upload'
+  | 'draft'
+  | 'recrawl'
+  | 'write'
 export type AgentRateLimitScope = 'chat' | 'delegation' | 'draft' | 'images'
 
 export interface RateLimitBinding {

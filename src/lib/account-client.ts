@@ -3,6 +3,7 @@ import type {
   AccountFavoritesData,
   AccountMessageCounts,
   AccountMessagesData,
+  AccountRecrawlResult,
   AccountSavedSearchesData,
   AccountSessionState,
   AccountUser,
@@ -302,6 +303,10 @@ export function updateAdRequest(
 
 export function deleteAdRequest(adId: number): Promise<{ ok: true; adId: number }> {
   return accountFetch<{ ok: true; adId: number }>(`/ads/${adId}`, { method: 'DELETE' })
+}
+
+export function requestAdRecrawlRequest(adId: number): Promise<AccountRecrawlResult> {
+  return accountFetch<AccountRecrawlResult>(`/ads/${adId}/recrawl`, { method: 'POST' })
 }
 
 export function uploadAdImageRequest(file: File): Promise<{ name: string; previewUrl: string }> {

@@ -446,6 +446,33 @@ describe('account dashboard polish', () => {
     expect(await screen.findByText('post-page')).toBeTruthy()
   })
 
+  test('MyAdsPanel requests a recrawl for an owned listing and shows the pending result', async () => {
+    let posted = 0
+    const requestedAt = Date.UTC(2026, 11, 29, 10)
+    mockFetch((call) => {
+      if (call.url === '/api/v1/account/ads?page=1') return jsonResponse(adsData)
+      if (call.url === '/api/v1/account/ads/501/recrawl' && call.method === 'POST') {
+        posted += 1
+        return jsonResponse({ ok: true, adId: 501, requestedAt, indexNow: 'submitted' })
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404)
+    })
+    const user = userEvent.setup()
+    await renderWithRouter(<MyAdsPanel locale="en" />)
+    expect(await screen.findByText('BMW 320d')).toBeTruthy()
+    expect(screen.getByText(/does not guarantee indexing/)).toBeTruthy()
+
+    const buttons = screen.getAllByRole('button', { name: 'Request recrawl' })
+    expect(buttons).toHaveLength(1)
+    await user.click(buttons[0]!)
+    expect(posted).toBe(1)
+    expect(
+      await screen.findByText(/submitted to Bing and other IndexNow search engines/),
+    ).toBeTruthy()
+    expect(screen.getByText(/^Requested/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Request recrawl' })).toBeNull()
+  })
+
   test('blocks dirty profile SPA navigation once and allows it after confirmation', async () => {
     const user = userEvent.setup()
     mockFetch((call) => {

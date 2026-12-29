@@ -62,6 +62,11 @@ export type AccountServiceErrorCode =
   | 'RESEND_FAILED'
   | 'VALIDATION_ERROR'
   | 'AD_NOT_FOUND'
+  | 'RECRAWL_NOT_FOUND'
+  | 'RECRAWL_ALREADY_OPEN'
+  | 'RECRAWL_COOLDOWN'
+  | 'RECRAWL_LIMIT_REACHED'
+  | 'RECRAWL_QUEUE_FULL'
   | 'AD_REJECTED'
   | 'AD_VERIFICATION_REQUIRED'
   | 'AD_UNCONFIRMED'
@@ -80,6 +85,7 @@ export type AccountServiceErrorCode =
   | 'AGENT_DISABLED'
   | 'AGENT_NOT_CONFIGURED'
   | 'AGENT_UNAVAILABLE'
+  | 'ACCOUNTS_UNAVAILABLE'
 
 export class AccountServiceError extends Error {
   readonly code: AccountServiceErrorCode

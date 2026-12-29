@@ -183,7 +183,7 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
   `X-Content-Type-Options: nosniff`.
 - **Rate limiting:** authenticated/write routes use the dedicated `AUTH_RATE_LIMITER` binding
   (12 requests / 60 s per IP per scope key): scopes `login`, `register`, `password`
-  (forgot/resend/change), `upload`, `draft`, and `write` (other mutations). Account `GET` routes use the public
+  (forgot/resend/change), `upload`, `draft`, `recrawl`, and `write` (other mutations). Account `GET` routes use the public
   `RATE_LIMITER` binding under the `account` bucket (120/60 s). `AUTH_RATE_LIMITER` binding errors
   fail closed (503 `ACCOUNTS_UNAVAILABLE`) rather than allowing unlimited sign-in attempts; a
   missing binding in local dev/tests allows requests. Logout is exempt from the auth limiter so
@@ -271,6 +271,21 @@ observations, in batches of up to 20. The queue keeps at most 200 canonical URLs
 seven days, with opportunistic cleanup and no scheduled work. Delivery is best effort, not
 a guarantee of indexing.
 
+Authenticated owners can request a recrawl for a live ad they own (`POST
+/api/v1/account/ads/:id/recrawl`). Ownership is checked upstream with the session token and
+liveness through the cached public ad lookup; missing and non-owned ads share the same 404.
+Requests are capped at one open row per listing and account (partial unique index), a 7-day
+per-listing/account cooldown, 5 open rows per account and 50 globally; My Ads state reads filter
+to the session's own rows. The bounded `ad_recrawl_requests` table stores numeric ad and account
+ids, timestamps and the IndexNow outcome only — never listing content, emails, tokens or request
+headers. Open rows expire after 30 days and completed rows are retained for 30 days; total
+retained rows are capped at 5,000 hourly by trimming completed rows (pending rows are never
+evicted by the cap). Cleanup runs in the scheduled Worker handler. The request submits both
+language ad URLs through the existing IndexNow path (allowlist, cooldown, dedupe, retry queue)
+and never writes `sitemap_ad_observations`, so it cannot reorder the listing sitemap or evict
+other ads. The same row is the operator's manual Google Search Console review queue; no
+automated Google submission exists, and the UI says so. Queue reads for My Ads fail soft.
+
 ## Response headers
 
 `src/server.ts` wraps every Worker response (Start HTML pages and Hono API responses alike) with
@@ -324,7 +339,7 @@ Public API surfaces and account routes use Cloudflare Workers Rate Limiting conf
   buckets use separate keys, so each IP gets independent limits.
 - **Account GET routes:** bucket `account`, 120 requests / 60 s per IP.
 - **Auth/write routes:** dedicated `AUTH_RATE_LIMITER`, 12 requests / 60 s per IP per scope key
-  (`login`, `register`, `password`, `upload`, `draft`, `write`), with fail-closed binding errors on auth/write
+  (`login`, `register`, `password`, `upload`, `draft`, `recrawl`, `write`), with fail-closed binding errors on auth/write
   mutations. Logout is exempt but CSRF-checked.
 - **AI assistant chat:** dedicated `AGENT_RATE_LIMITER`, 20 requests / 60 s per IP, fail-closed on
   binding errors so a limiter outage cannot become uncapped model spending. Public `/og/*` PNG

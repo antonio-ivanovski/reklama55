@@ -12,6 +12,7 @@ import {
   runWithRequestId,
   withTrustedRequestId,
 } from './server/security.server'
+import { cleanupRecrawlRequests } from './server/services/recrawl.server'
 import { observeSitemapResponse } from './server/sitemap/response-observer.server'
 
 export { Reklama5ProxyContainer } from './server/reklama5-proxy.server'
@@ -59,6 +60,7 @@ export default {
       console.error(formatMonitorFailureLog(now, error))
     }
     await deliverAlerts(env)
+    await cleanupRecrawlRequests(env, now)
   },
   async fetch(request, env, ctx) {
     const startedAt = performance.now()

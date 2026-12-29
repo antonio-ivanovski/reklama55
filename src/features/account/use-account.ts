@@ -21,6 +21,7 @@ import {
   registerAccountRequest,
   removeAlertRequest,
   replyToMessageRequest,
+  requestAdRecrawlRequest,
   requestPasswordResetRequest,
   resendVerificationRequest,
   subscribeAlertRequest,
@@ -308,6 +309,16 @@ export function useDeleteAdMutation() {
     mutationFn: (adId: number) => deleteAdRequest(adId),
     onSuccess: (_data, adId) => {
       queryClient.removeQueries({ queryKey: accountKeys.adEdit(adId) })
+      void queryClient.invalidateQueries({ queryKey: accountKeys.adsRoot })
+    },
+  })
+}
+
+export function useRequestAdRecrawlMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (adId: number) => requestAdRecrawlRequest(adId),
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: accountKeys.adsRoot })
     },
   })

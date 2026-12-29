@@ -80,6 +80,7 @@ import {
   subscribeAlert,
   updateAlertPreferences,
 } from '#/server/services/notifications.server'
+import { loadAdRecrawlStates, requestAdRecrawl } from '#/server/services/recrawl.server'
 import { UpstreamError } from '#/server/upstream/client.server'
 
 export type AccountAppEnv = {
@@ -275,6 +276,11 @@ const ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
   RESEND_FAILED: 'The verification email could not be sent.',
   VALIDATION_ERROR: 'Check the highlighted fields.',
   AD_NOT_FOUND: 'The listing was not found or was deleted.',
+  RECRAWL_NOT_FOUND: 'The listing was not found or was deleted.',
+  RECRAWL_ALREADY_OPEN: 'This listing is already in the review queue.',
+  RECRAWL_COOLDOWN: 'This listing was requested recently. Try again later.',
+  RECRAWL_LIMIT_REACHED: 'Too many listings from this account are waiting for review.',
+  RECRAWL_QUEUE_FULL: 'The review queue is full. Try again later.',
   AD_REJECTED: 'The listing could not be saved.',
   AD_VERIFICATION_REQUIRED: 'Check profile verification on Reklama5 before posting.',
   AD_UNCONFIRMED: 'Publication was not confirmed. Check My ads before retrying.',
@@ -293,6 +299,7 @@ const ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
   AGENT_DISABLED: 'The assistant is disabled right now.',
   AGENT_NOT_CONFIGURED: 'The assistant is not configured.',
   AGENT_UNAVAILABLE: 'The assistant is temporarily unavailable. Try again.',
+  ACCOUNTS_UNAVAILABLE: 'Accounts are not available right now.',
 }
 
 async function parseJsonBody<T>(c: Context<AccountAppEnv>, schema: z.ZodType<T>): Promise<T> {
@@ -444,6 +451,7 @@ async function requireAccountSession(c: Context<AccountAppEnv>): Promise<Account
 function rateLimitBucketForMutation(path: string): AuthRateLimitScope {
   if (path === '/uploads') return 'upload'
   if (path === '/ads/draft') return 'draft'
+  if (/^\/ads\/[1-9]\d{0,9}\/recrawl$/.test(path)) return 'recrawl'
   if (path === '/login') return 'login'
   if (path === '/register') return 'register'
   if (path === '/forgot-password' || path === '/resend-verification' || path === '/password') {
@@ -753,7 +761,31 @@ accountApp.get(
     const pageRaw = c.req.query('page')
     const page = pageRaw === undefined ? 1 : (parsePositiveId(pageRaw) ?? 1)
     const data: AccountAdsData = await fetchMyAds(session.token, page)
-    return jsonResponse(data, 200)
+    const states = await loadAdRecrawlStates(
+      c.env,
+      data.items.map((item) => item.id),
+      session.userId,
+    )
+    const items = data.items.map((item) => {
+      const recrawl = states[item.id]
+      return recrawl ? { ...item, recrawl } : item
+    })
+    return jsonResponse({ ...data, items }, 200)
+  }),
+)
+
+accountApp.post(
+  '/ads/:id/recrawl',
+  accountHandler(async (c) => {
+    const session = await requireAccountSession(c)
+    const adId = parsePositiveId(c.req.param('id'))
+    if (adId == null) throw new AccountServiceError('VALIDATION_ERROR', 400, false)
+    const result = await requestAdRecrawl(
+      c.env,
+      { token: session.token, userId: session.userId },
+      adId,
+    )
+    return jsonResponse(result, 200)
   }),
 )
 

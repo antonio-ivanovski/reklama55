@@ -98,6 +98,16 @@ body cap and 7 MB streaming multipart upload cap, `AUTH_RATE_LIMITER` fails clos
 the cookie, and password change revokes other sessions for the same user. Public REST/MCP responses
 never include account data, upstream tokens, passwords, or seller contact details.
 
+Listing owners can request a recrawl for a live listing they own with
+`POST /api/v1/account/ads/:id/recrawl`. The BFF verifies ownership and liveness upstream, enforces
+one open request per listing per account, a 7-day per-listing/account cooldown, at most 5 open
+requests per account and 50 globally, then submits both canonical language URLs through the
+optional IndexNow path and records a row for manual Google Search Console review.
+`GET /api/v1/account/ads?page=` includes the account's latest recrawl state
+(`requestedAt`, `pending`, `cooldown`) per item. The route is authenticated,
+same-origin only, uses the dedicated `AUTH_RATE_LIMITER` scope `recrawl`, and returns no-store
+responses; it is not part of the public API, OpenAPI, MCP or WebMCP.
+
 ### `GET /api/v1/meta`
 
 Returns service metadata, the endpoint directory, discovery paths, data source, disclaimer and the
