@@ -48,6 +48,7 @@ function makePageData(overrides: Partial<SellerProfilePageData> = {}): SellerPro
     ads: [makeSellerAd(101, 'Gumi 195/50/15'), makeSellerAd(102, 'Gumi 205/55/16')],
     totalAds: 30,
     nextOffset: 2,
+    indexable: false,
     ...overrides,
   }
 }

@@ -130,6 +130,8 @@ export interface SellerProfilePageData {
   ads: SellerAdPreview[]
   totalAds: number
   nextOffset: number | null
+  /** True only while the seller is opted into profile-level discovery. */
+  indexable: boolean
 }
 
 export interface SellerAdsPageData {

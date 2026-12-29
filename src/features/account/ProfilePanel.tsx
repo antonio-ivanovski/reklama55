@@ -33,6 +33,7 @@ import {
   accountTextareaClass,
 } from './AccountUi'
 import { profileFormFromUser, profileFormsEqual, type ProfileFormValues } from './profile-form'
+import { SellerIndexingSection } from './SellerIndexingSection'
 import {
   useChangePasswordMutation,
   useResendVerificationMutation,
@@ -720,6 +721,8 @@ export function ProfilePanel({
           </div>
         </form>
       </section>
+
+      <SellerIndexingSection locale={locale} />
 
       <section className="border-line bg-surface shadow-card rounded-card border p-4 sm:p-6">
         <div className="flex items-center gap-3">

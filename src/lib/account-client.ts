@@ -3,8 +3,8 @@ import type {
   AccountFavoritesData,
   AccountMessageCounts,
   AccountMessagesData,
-  AccountRecrawlResult,
   AccountSavedSearchesData,
+  AccountSellerIndexingResponse,
   AccountSessionState,
   AccountUser,
 } from './account'
@@ -115,6 +115,7 @@ export const accountKeys = {
     ] as const,
   adsRoot: ['account', 'ads'] as const,
   ads: (page: number) => ['account', 'ads', page] as const,
+  profileIndexing: ['account', 'profile-indexing'] as const,
   adForm: (categoryId: number) => ['account', 'ads', 'form', categoryId] as const,
   adEdit: (adId: number) => ['account', 'ads', adId, 'edit'] as const,
   upload: ['account', 'upload'] as const,
@@ -271,6 +272,19 @@ export function fetchMyAdsRequest(page = 1): Promise<AccountAdsData> {
   return accountFetch<AccountAdsData>(`/ads?page=${page}`)
 }
 
+export function fetchProfileIndexingRequest(): Promise<AccountSellerIndexingResponse> {
+  return accountFetch<AccountSellerIndexingResponse>('/profile/indexing')
+}
+
+export function setProfileIndexingRequest(
+  enabled: boolean,
+): Promise<AccountSellerIndexingResponse> {
+  return accountFetch<AccountSellerIndexingResponse>('/profile/indexing', {
+    method: 'POST',
+    body: { enabled },
+  })
+}
+
 export function fetchAdFormRequest(categoryId: number): Promise<{ schema: AdFormSchema }> {
   return accountFetch<{ schema: AdFormSchema }>(`/ads/form?catId=${categoryId}`)
 }
@@ -303,10 +317,6 @@ export function updateAdRequest(
 
 export function deleteAdRequest(adId: number): Promise<{ ok: true; adId: number }> {
   return accountFetch<{ ok: true; adId: number }>(`/ads/${adId}`, { method: 'DELETE' })
-}
-
-export function requestAdRecrawlRequest(adId: number): Promise<AccountRecrawlResult> {
-  return accountFetch<AccountRecrawlResult>(`/ads/${adId}/recrawl`, { method: 'POST' })
 }
 
 export function uploadAdImageRequest(file: File): Promise<{ name: string; previewUrl: string }> {

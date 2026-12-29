@@ -446,33 +446,6 @@ describe('account dashboard polish', () => {
     expect(await screen.findByText('post-page')).toBeTruthy()
   })
 
-  test('MyAdsPanel requests a recrawl for an owned listing and shows the pending result', async () => {
-    let posted = 0
-    const requestedAt = Date.UTC(2026, 11, 29, 10)
-    mockFetch((call) => {
-      if (call.url === '/api/v1/account/ads?page=1') return jsonResponse(adsData)
-      if (call.url === '/api/v1/account/ads/501/recrawl' && call.method === 'POST') {
-        posted += 1
-        return jsonResponse({ ok: true, adId: 501, requestedAt, indexNow: 'submitted' })
-      }
-      return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404)
-    })
-    const user = userEvent.setup()
-    await renderWithRouter(<MyAdsPanel locale="en" />)
-    expect(await screen.findByText('BMW 320d')).toBeTruthy()
-    expect(screen.getByText(/does not guarantee indexing/)).toBeTruthy()
-
-    const buttons = screen.getAllByRole('button', { name: 'Request recrawl' })
-    expect(buttons).toHaveLength(1)
-    await user.click(buttons[0]!)
-    expect(posted).toBe(1)
-    expect(
-      await screen.findByText(/submitted to Bing and other IndexNow search engines/),
-    ).toBeTruthy()
-    expect(screen.getByText(/^Requested/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Request recrawl' })).toBeNull()
-  })
-
   test('blocks dirty profile SPA navigation once and allows it after confirmation', async () => {
     const user = userEvent.setup()
     mockFetch((call) => {
@@ -559,6 +532,83 @@ describe('account dashboard polish', () => {
 
     await user.click(screen.getByRole('button', { name: /BMW 320d/ }))
     expect(screen.getByLabelText<HTMLTextAreaElement>('Твоја порака').value).toBe('')
+  })
+
+  test('profile indexing switch saves through the account BFF and shows refreshed state', async () => {
+    let enabled = false
+    const state = () => ({
+      indexing: {
+        available: true,
+        enabled,
+        sellerId: 1174968,
+        adsCount: 429,
+        lastSyncedAt: enabled ? Date.UTC(2026, 11, 29, 10) : null,
+      },
+    })
+    mockFetch((call) => {
+      if (call.url === '/api/v1/account/profile/indexing' && call.method === 'GET') {
+        return jsonResponse(state())
+      }
+      if (call.url === '/api/v1/account/profile/indexing' && call.method === 'POST') {
+        const body = readJsonBody(call.body)
+        enabled = body.enabled === true
+        return jsonResponse(state())
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404)
+    })
+    const user = userEvent.setup()
+    await renderLiveAccountRouter({ initialTab: 'profile' })
+
+    const toggle = await screen.findByRole('switch', { name: /Вклучи го профилот/ })
+    expect(toggle).toBeInstanceOf(HTMLInputElement)
+    if (!(toggle instanceof HTMLInputElement)) return
+    expect(toggle.checked).toBe(false)
+    await user.click(toggle)
+    expect(await screen.findByText(/Профилот е додаден во sitemap/)).toBeTruthy()
+    expect(await screen.findByRole('switch', { name: /Вклучи го профилот/ })).toBe(toggle)
+    expect(toggle.checked).toBe(true)
+    expect(screen.getByText(/Вклучено · 429 огласи/)).toBeTruthy()
+  })
+
+  test('profile indexing can be switched off when the public profile is unavailable', async () => {
+    let enabled = true
+    const state = () => ({
+      indexing: {
+        available: false,
+        enabled,
+        sellerId: null,
+        adsCount: 0,
+        lastSyncedAt: Date.UTC(2026, 11, 29, 10),
+      },
+    })
+    const calls: Array<{ url: string; method: string; body: string | null }> = []
+    mockFetch((call) => {
+      calls.push(call)
+      if (call.url === '/api/v1/account/profile/indexing' && call.method === 'GET') {
+        return jsonResponse(state())
+      }
+      if (call.url === '/api/v1/account/profile/indexing' && call.method === 'POST') {
+        const body = readJsonBody(call.body)
+        enabled = body.enabled === true
+        return jsonResponse(state())
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404)
+    })
+    const user = userEvent.setup()
+    await renderLiveAccountRouter({ initialTab: 'profile' })
+
+    const toggle = await screen.findByRole('switch', { name: /Вклучи го профилот/ })
+    expect(toggle).toBeInstanceOf(HTMLInputElement)
+    if (!(toggle instanceof HTMLInputElement)) return
+    expect(toggle.checked).toBe(true)
+    expect(toggle.disabled).toBe(false)
+    expect(screen.getByText(/повеќе не е достапен/)).toBeTruthy()
+    await user.click(toggle)
+    expect(await screen.findByText(/Профилот е отстранет од sitemap/)).toBeTruthy()
+    expect(enabled).toBe(false)
+    expect(toggle.checked).toBe(false)
+    const post = calls.find((call) => call.method === 'POST')
+    expect(readJsonBody(post?.body ?? null)).toEqual({ enabled: false })
   })
 
   test('discard guard defaults to allowing navigation without a confirm implementation', () => {

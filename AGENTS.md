@@ -46,7 +46,8 @@ run `bun run smoke:deploy` against `SITE_URL` (bounded retries; `/api/v1/meta`, 
 only. Local dev/preview need no Docker (`dev.enable_containers: false` in `wrangler.jsonc`).
 
 Use Bun for all package operations. Do not add Playwright or browser E2E suites. Scheduled work is
-limited to bounded opt-in listing and saved-search alerts, delivery and related cleanup. Never
+limited to bounded opt-in listing and saved-search alerts, delivery and related cleanup, plus the
+bounded opt-in refresh of public seller-profile snapshots for profile-level discovery. Never
 crawl the catalog, poll private accounts, or build a price history.
 
 ## Architecture map
@@ -55,7 +56,7 @@ crawl the catalog, poll private accounts, or build a price history.
 - `src/components/` — design-system and feature components (`SiteHeader`/`SiteFooter` shell, `ListingRow`, `AdCard`, `RowGallery`, `GalleryCarousel`, `AdThumbnail`, `SpecTiles`/`SpecGrid`/`SpecIdentityLine`, `SpecPills`, `AdStamps`, `FilterForm`/`FilterSheet`, `BrowseRail`, `CategoryVisual`/`CategoryVisualTile`, `SubjectVisual`, `BrandLogo`, `AllCategoriesGrid`, `CurrencyToggle`, `PriceContextCard`, `FilterIcon`, `BrandMark`, `AdActions`, `CompareTray`, `SaveSearchButton`, `PwaControls`, `JsonLd`).
 - `src/features/` — client feature logic: `ads`, `search` (including `ResultCard`, `row-enrichment-provider`), `home`, `saved`, `compare`, `account` (auth panel, dashboard tabs for my ads/saved/messages/profile, PostAdPage wizard + AdFormSelect, AccountSavedSync/saved-actions/sync, hooks), `agent` (AI chat page/components, WebMCP playground, tool mount components, `agent/tools/*`).
 - `src/lib/` — shared pure TypeScript: domain types/schemas, formatting, i18n, query parsing, URL/SEO helpers (`seo.ts`, `page-head.ts` metadata/OG/Twitter builder, `page-summary.ts` page-specific metadata/card models, `og-card.ts` OG URL contract, `page-copy.ts` count/copy helpers), `filters.ts`, `spec-presentation.ts`, `spec-visuals.ts`, `listing-facts.ts`, `capabilities.ts`, `local-store.ts` + `use-local-store.ts`, account types/validation (`account.ts`), dynamic ad form schema/validation/mapping/drafts (`ad-form.ts`), saved sync helpers (`account-sync.ts`), typed same-origin account client (`account-client.ts`), safe sign-in return paths (`account-return.ts`), visual registries (`category-visuals.ts` + generated `category-icon-map.ts`, `subject-icons.ts`, `filter-heroes.ts`, `brand-hubs.ts`, `category-hubs.ts`), and `agent/` (`define-tool.ts`, `format.ts`, `use-agent-tool.ts`, `webmcp-env.ts`).
-- `src/server/` — server-only Reklama5 client (`callUpstreamJson`, `uploadUpstreamImage`), raw/normalized account schemas, services (`ads`, `filters`, `search`, `home`, `taxonomy`, `price-context`, `account.server.ts`, `account-session.server.ts`, `recrawl.server.ts` for owner-initiated recrawl requests and the manual Search Console queue), `agent/` (`chat.server.ts` streaming chat endpoint, `tools.server.ts` AI SDK tools, `prompt.server.ts`), `og/` (Satori + resvg WASM Open Graph card routes with strict state/query parsing, dynamic summary templates/cards, live summary loaders in `summary.server.ts`, cached templates with rate-limited cache-miss generation, static font subsets, safe photo fetch, fallbacks), `account-crypto.server.ts` (AES-GCM token encryption, session ids/hashes, `__Host-r5_session` cookie, CSRF origin/header guard), `api/` Hono app (public `/api/v1/*`, OpenAPI, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only `/mcp`, same-origin `/api/v1/account/*` BFF in `api/account.ts`, and same-origin `/api/agent/chat`), `security.server.ts`, `taxonomy-loader.ts`, and the `Reklama5ProxyContainer` Durable Object. D1 schema lives in `migrations/`. Never import server modules from client code.
+- `src/server/` — server-only Reklama5 client (`callUpstreamJson`, `uploadUpstreamImage`), raw/normalized account schemas, services (`ads`, `filters`, `search`, `home`, `taxonomy`, `price-context`, `account.server.ts`, `account-session.server.ts`, `seller-discovery.server.ts` for profile-level discovery opt-in, snapshots, sitemap and scheduled refresh), `agent/` (`chat.server.ts` streaming chat endpoint, `tools.server.ts` AI SDK tools, `prompt.server.ts`), `og/` (Satori + resvg WASM Open Graph card routes with strict state/query parsing, dynamic summary templates/cards, live summary loaders in `summary.server.ts`, cached templates with rate-limited cache-miss generation, static font subsets, safe photo fetch, fallbacks), `account-crypto.server.ts` (AES-GCM token encryption, session ids/hashes, `__Host-r5_session` cookie, CSRF origin/header guard), `api/` Hono app (public `/api/v1/*`, OpenAPI, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, read-only `/mcp`, same-origin `/api/v1/account/*` BFF in `api/account.ts`, and same-origin `/api/agent/chat`), `security.server.ts`, `taxonomy-loader.ts`, and the `Reklama5ProxyContainer` Durable Object. D1 schema lives in `migrations/`. Never import server modules from client code.
 - `src/server.ts` — custom Worker entry: routes `/og/*` to the OG image handler, API/discovery/MCP paths to Hono, pages to Start, wraps responses with security headers + `X-Request-Id`, structured 500 logs, exports Durable Object.
 - `public/` — `manifest.webmanifest`, PNG/SVG app icons in `icons/`, 382 custom category illustrations in `illustrations/categories/`, 99 subject glyphs in `illustrations/subjects/`, 9 redesigned car body silhouettes in `illustrations/body-types/`, 83 monochrome brand marks in `logos/brands/`, `og/` prebuilt fallback cards, `offline.html`, `sw.template.js`; `scripts/build-sw.mjs` generates `dist/client/sw.js`; `scripts/build-og-fallbacks.ts` regenerates `src/server/og/fallbacks/` and `public/og/` fallbacks.
 - `scripts/` — `build-sw.mjs` (precache list + build-revision injection), `check-site-url.mjs` (deploy origin guard), `check-client-secrets.mjs` (`dist/client` secret/internal-endpoint scan without echoing matches), `smoke-deploy.mjs` (bounded post-deploy checks), `build-og-fallbacks.ts` (OG fallback regeneration), `agent-bench.ts`.
@@ -110,7 +111,7 @@ crawl the catalog, poll private accounts, or build a price history.
   limiting uses `RATE_LIMITER` (120/60s per IP, buckets `api`/`mcp`/`account`, plus `og` for
   cache-miss data-backed OG cards; fail-open without binding); auth/write mutations use
   `AUTH_RATE_LIMITER` (12/60s per IP per scope
-  `login`/`register`/`password`/`upload`/`draft`/`recrawl`/`write`, fail-closed on binding errors; logout exempt from limiter
+  `login`/`register`/`password`/`upload`/`draft`/`write`, fail-closed on binding errors; logout exempt from limiter
   but CSRF-checked). The AI chat endpoint uses `AGENT_RATE_LIMITER` (20/60s per IP, fail-closed on
   binding errors) and `OPENCODE_API_KEY` (server-only env secret; OpenCode Go provider with session
   routing); MCP `get_ad_images` uses its dedicated fail-closed `agent:images:<ip>` scope and opt-in
@@ -222,15 +223,17 @@ crawl the catalog, poll private accounts, or build a price history.
   Indexable search landings are clean base/category/city searches; all filtered/sorted/paginated
   combinations stay `noindex, follow`. Sitemap/robots always use the request origin; deploy builds
   require a public HTTPS `VITE_SITE_URL` via `scripts/check-site-url.mjs`. `/sitemap.xml` indexes
-  `/sitemap-pages.xml` (curated including local browse pages, omit known noindex pairs) and,
-  when populated, `/sitemap-ads.xml` (bounded recent public ad IDs from D1, no catalog crawl).
-  Sitemaps never fetch upstream. IndexNow notifications require opt-in `INDEXNOW_KEY`,
-  and `/sitemap.xml?query` redirects 301 to `/sitemap.xml`. Signed-in owners may request a recrawl of
-  a live listing they own (`POST /api/v1/account/ads/:id/recrawl`): it submits both language URLs
-  through IndexNow and records a bounded row for manual Google Search Console review, never writes
-  sitemap observations and makes no seller-specific exception; Google has no automated indexing
-  request path. See [deployment](./docs/deployment.md#manual-search-console-review-queue). The notice page is `noindex, follow`
-  and linked from the footer.
+  `/sitemap-pages.xml` (curated including local browse pages, omit known noindex pairs), the
+  optional `/sitemap-sellers.xml` (opt-in seller profiles plus their bounded public ad snapshots
+  from D1) and, when populated, `/sitemap-ads.xml` (bounded recent public ad IDs from D1, no
+  catalog crawl). Sitemaps never fetch upstream. Seller profiles stay `noindex, follow` unless
+  the signed-in owner enables **Profile indexing** in Account → Profile; enabling requires a
+  public Premium profile, snapshots are refreshed by the bounded scheduled handler from public
+  profile data only, and new URLs are notified through IndexNow best-effort. There is no
+  automated Google indexing guarantee and no per-ad recrawl control. Sitemaps/IndexNow never
+  expose account tokens or private account data. IndexNow notifications require opt-in
+  `INDEXNOW_KEY`, and `/sitemap.xml?query` redirects 301 to `/sitemap.xml`. The notice page is
+  `noindex, follow` and linked from the footer.
 - **Testing:** minimal `bun test` + RTL tests for happy paths and regressions. No Playwright, no
   exhaustive test matrices. Verify with `bun run check`, relevant `bun test`, and `bun run build`
   before finishing.
@@ -266,9 +269,9 @@ crawl the catalog, poll private accounts, or build a price history.
   additions, ownership detach on guest/logout/expiry/account switch, local write-through rollback,
   SavedPage status/retry), messages
   inbox/reply/read/delete, my ads + posting wizard (`/post`,
-  `/post/$adId`) with dynamic schema/upload/draft/preview/edit/delete, owner-initiated recrawl
-  requests with manual Search Console queue + scheduled cleanup, profile edit + password
-  change (revoking other sessions for the same user). Account deletion/premium payments link to
+  `/post/$adId`) with dynamic schema/upload/draft/preview/edit/delete, profile edit + password
+  change (revoking other sessions for the same user), and profile-level discovery opt-in with
+  bounded D1 snapshots + scheduled refresh. Account deletion/premium payments link to
   official Reklama5. Account/write actions are not exposed via public API/MCP/WebMCP tools.
 - **Deferred/not implemented:** WebMCP eval run in CI (requires external evaluation setup),
   historical price tracking, Web Push alerts, payments/premium

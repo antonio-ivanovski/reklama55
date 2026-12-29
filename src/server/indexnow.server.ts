@@ -16,6 +16,7 @@ export const INDEXNOW_PENDING_MAX = 200
 export const INDEXNOW_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 const AD_PATH_PATTERN = /^\/(?:mk|en)\/ad\/[1-9]\d{0,9}$/
+const SELLER_PATH_PATTERN = /^\/(?:mk|en)\/seller\/[1-9]\d{0,9}$/
 const RESERVED_HOST_SUFFIXES = ['.example', '.example.com', '.localhost', '.invalid', '.test']
 const RESERVED_HOSTS = new Set(['example.com', 'localhost', '127.0.0.1', '::1', '[::1]'])
 
@@ -121,7 +122,7 @@ export function resolveIndexNowConfig(
 export function isIndexNowPathAllowed(path: string | null | undefined): boolean {
   if (typeof path !== 'string' || path.length === 0 || path.length > 300) return false
   if (!path.startsWith('/') || path.startsWith('//')) return false
-  if (AD_PATH_PATTERN.test(path)) return true
+  if (AD_PATH_PATTERN.test(path) || SELLER_PATH_PATTERN.test(path)) return true
   return isKnownStaticSitemapPath(path)
 }
 

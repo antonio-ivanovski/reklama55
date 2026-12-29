@@ -51,7 +51,7 @@ export const Route = createFileRoute('/$locale/seller/$sellerId')({
       imageAlt: summary.imageAlt,
       path: `/seller/${loaderData.profile.id}`,
       card: { kind: 'seller', id: loaderData.profile.id },
-      robots: 'noindex-follow',
+      ...(loaderData.indexable ? {} : { robots: 'noindex-follow' as const }),
     })
   },
   component: SellerRoute,

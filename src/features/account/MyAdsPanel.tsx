@@ -10,14 +10,13 @@ import {
   MessageSquare,
   Pencil,
   RefreshCw,
-  Send,
   Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
 
 import { AdDiscountBadge, AdPriceTag } from '#/components/AdStamps'
 import { AdThumbnail } from '#/components/gallery/AdThumbnail'
-import type { AccountAd, AccountRecrawlIndexNowOutcome } from '#/lib/account'
+import type { AccountAd } from '#/lib/account'
 import { accountErrorMessage } from '#/lib/account'
 import { accountErrorCode } from '#/lib/account-client'
 import { sanitizeAdFormComposerDraft } from '#/lib/ad-form'
@@ -28,7 +27,7 @@ import { useLocalDisplayCurrency, useLocalStore } from '#/lib/use-local-store'
 
 import { AccountPanelEmpty, AccountPanelError, AccountPanelLoading } from './AccountPanelStates'
 import { FormBanner, accountDangerButtonClass, accountSecondaryButtonClass } from './AccountUi'
-import { useDeleteAdMutation, useMyAdsQuery, useRequestAdRecrawlMutation } from './use-account'
+import { useDeleteAdMutation, useMyAdsQuery } from './use-account'
 
 function accountAdPrice(ad: AccountAd): Price {
   const currency: Price['currency'] =
@@ -43,67 +42,19 @@ function accountAdPrice(ad: AccountAd): Price {
   return { kind: 'fixed', amount: ad.price, currency, previousAmount }
 }
 
-const RECRAWL_RESULT_MESSAGES: Record<AccountRecrawlIndexNowOutcome, { mk: string; en: string }> = {
-  submitted: {
-    mk: 'Огласот е поднесен до Bing и другите IndexNow пребарувачи и е додаден во редот за рачен преглед во Google Search Console.',
-    en: 'The listing was submitted to Bing and other IndexNow search engines and added to the Google Search Console manual review queue.',
-  },
-  deduped: {
-    mk: 'Огласот неодамна е поднесен до пребарувачите и е додаден во редот за рачен преглед во Google Search Console.',
-    en: 'The listing was submitted to search engines recently and was added to the Google Search Console manual review queue.',
-  },
-  queued: {
-    mk: 'Поднесувањето до пребарувачите е закажано за повторен обид. Огласот е додаден во редот за рачен преглед во Google Search Console.',
-    en: 'Search-engine submission is queued for retry. The listing was added to the Google Search Console manual review queue.',
-  },
-  unavailable: {
-    mk: 'Огласот е додаден во редот за рачен преглед во Google Search Console. Автоматското поднесување до пребарувачите моментално не е достапно.',
-    en: 'The listing was added to the Google Search Console manual review queue. Automatic search-engine submission is currently unavailable.',
-  },
-}
-
-function recrawlResultMessage(outcome: AccountRecrawlIndexNowOutcome, mk: boolean): string {
-  const message = RECRAWL_RESULT_MESSAGES[outcome]
-  return mk ? message.mk : message.en
-}
-
-function recrawlDateLabel(requestedAt: number, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale === 'mk' ? 'mk-MK' : 'en-GB', {
-    day: 'numeric',
-    month: 'short',
-  }).format(new Date(requestedAt))
-}
-
 export function MyAdsPanel({ locale }: { locale: Locale }) {
   const mk = locale === 'mk'
   const [page, setPage] = useState(1)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
-  const [requestedSince, setRequestedSince] = useState<Record<number, number>>({})
   const query = useMyAdsQuery(page, true)
   const deleteMutation = useDeleteAdMutation()
-  const recrawlMutation = useRequestAdRecrawlMutation()
   const store = useLocalStore()
   const displayCurrency = useLocalDisplayCurrency()
   const draft = sanitizeAdFormComposerDraft(store.drafts[`post-ad:${locale}`])
 
   const data = query.data
-
-  function handleRecrawl(adId: number) {
-    if (recrawlMutation.isPending) return
-    setActionError('')
-    setNotice('')
-    recrawlMutation.mutate(adId, {
-      onSuccess: (result) => {
-        setRequestedSince((previous) => ({ ...previous, [adId]: result.requestedAt }))
-        setNotice(recrawlResultMessage(result.indexNow, mk))
-      },
-      onError: (error) => {
-        setActionError(accountErrorMessage(accountErrorCode(error), locale))
-      },
-    })
-  }
 
   function handleDelete(adId: number) {
     if (deleteMutation.isPending) return
@@ -158,12 +109,6 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
           {mk ? 'Освежи' : 'Refresh'}
         </button>
       </div>
-
-      <p className="text-muted text-[11.5px] leading-relaxed font-semibold">
-        {mk
-          ? '„Побарај повторно индексирање“ го поднесува огласот до Bing и другите IndexNow пребарувачи и го додава во редот за рачен преглед во Google Search Console. Не гарантира индексирање.'
-          : '“Request recrawl” submits the listing to Bing and other IndexNow search engines and adds it to the manual Google Search Console review queue. It does not guarantee indexing.'}
-      </p>
 
       {notice && <FormBanner tone="success">{notice}</FormBanner>}
       {actionError && <FormBanner tone="error">{actionError}</FormBanner>}
@@ -256,15 +201,6 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
         <ul className="flex flex-col gap-3">
           {items.map((ad) => {
             const price = accountAdPrice(ad)
-            const localRequestedAt = requestedSince[ad.id]
-            const recrawl =
-              ad.recrawl ??
-              (localRequestedAt !== undefined
-                ? { requestedAt: localRequestedAt, pending: true, cooldown: true }
-                : undefined)
-            const recrawlPending = recrawl?.pending === true
-            const recrawlCooling = !recrawlPending && recrawl?.cooldown === true
-            const recrawlBusy = recrawlMutation.isPending && recrawlMutation.variables === ad.id
             return (
               <li
                 key={ad.id}
@@ -368,44 +304,6 @@ export function MyAdsPanel({ locale }: { locale: Locale }) {
                         <Pencil aria-hidden="true" className="size-3.5" />
                         {mk ? 'Уреди' : 'Edit'}
                       </Link>
-                      {!ad.isApproved && !recrawl ? null : recrawlPending || recrawlCooling ? (
-                        <span
-                          className={cn(
-                            accountSecondaryButtonClass,
-                            'h-10 cursor-default px-3.5 text-xs opacity-75',
-                          )}
-                        >
-                          <Send aria-hidden="true" className="size-3.5" />
-                          {mk ? 'Побарано' : 'Requested'}
-                          {recrawl && (
-                            <span className="text-muted font-semibold">
-                              {' · '}
-                              {recrawlDateLabel(recrawl.requestedAt, locale)}
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleRecrawl(ad.id)
-                          }}
-                          disabled={recrawlMutation.isPending}
-                          className={cn(
-                            accountSecondaryButtonClass,
-                            'h-10 px-3.5 text-xs disabled:opacity-60',
-                          )}
-                        >
-                          <Send aria-hidden="true" className="size-3.5" />
-                          {recrawlBusy
-                            ? mk
-                              ? 'Се бара…'
-                              : 'Requesting…'
-                            : mk
-                              ? 'Побарај повторно индексирање'
-                              : 'Request recrawl'}
-                        </button>
-                      )}
                       {confirmDeleteId === ad.id ? (
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="text-muted text-xs font-bold">

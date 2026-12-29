@@ -29,6 +29,10 @@ import {
   searchStream,
   splitPromoted,
 } from '#/server/services/search.server'
+import {
+  hasSellerSitemapEntries,
+  loadSellerSitemapGroups,
+} from '#/server/services/seller-discovery.server'
 import { findCategoryById, getTaxonomy } from '#/server/services/taxonomy.server'
 import {
   hasRecentSitemapAds,
@@ -52,7 +56,12 @@ import {
 import { openapiDocument } from './openapi'
 import { requestOrigin } from './origin'
 import { buildRobotsTxt } from './robots'
-import { buildListingSitemapXml, buildSitemapIndexXml, buildSitemapXml } from './sitemap'
+import {
+  buildListingSitemapXml,
+  buildSellerSitemapXml,
+  buildSitemapIndexXml,
+  buildSitemapXml,
+} from './sitemap'
 
 export interface PublicSeller {
   id: Seller['id']
@@ -233,8 +242,11 @@ apiApp.get('/sitemap.xml', async (c) => {
   const redirect = sitemapQueryRedirect(c, '/sitemap.xml')
   if (redirect) return redirect
   try {
-    const includeAds = await hasRecentSitemapAds(c.env)
-    const xml = buildSitemapIndexXml(requestOrigin(c.req.url), { includeAds })
+    const [includeAds, includeSellers] = await Promise.all([
+      hasRecentSitemapAds(c.env),
+      hasSellerSitemapEntries(c.env),
+    ])
+    const xml = buildSitemapIndexXml(requestOrigin(c.req.url), { includeAds, includeSellers })
     return c.body(xml, 200, {
       ...SITEMAP_XML_HEADERS,
       'Cache-Control': 'public, max-age=600',
@@ -271,6 +283,21 @@ apiApp.get('/sitemap-ads.xml', async (c) => {
     })
   } catch (error) {
     return handleApiError(c, error, '/sitemap-ads.xml')
+  }
+})
+
+apiApp.get('/sitemap-sellers.xml', async (c) => {
+  const redirect = sitemapQueryRedirect(c, '/sitemap-sellers.xml')
+  if (redirect) return redirect
+  try {
+    const groups = await loadSellerSitemapGroups(c.env)
+    const xml = buildSellerSitemapXml(requestOrigin(c.req.url), groups)
+    return c.body(xml, 200, {
+      ...SITEMAP_XML_HEADERS,
+      'Cache-Control': 'public, max-age=600',
+    })
+  } catch (error) {
+    return handleApiError(c, error, '/sitemap-sellers.xml')
   }
 })
 

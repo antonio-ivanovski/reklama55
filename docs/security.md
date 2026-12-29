@@ -134,9 +134,11 @@ or endorsed by Reklama5. See [`NOTICE.md`](../NOTICE.md) for attribution and tha
   only when the seller flag is set, and `mailto:`) while keeping contact values and links out of
   public API/MCP/agent tool payloads and metadata/OG cards. Company-only street addresses and
   validated https website/social profile links are rendered as explicit external links. Seller
-  profile pages exist only for Premium sellers with public ads, are `noindex, follow`, cached
-  briefly and paginated, carry no JSON-LD/contact fields in metadata or OG cards, and are not
-  exposed through public API/MCP/agent surfaces or the sitemap.
+  profile pages exist only for Premium sellers with public ads, are cached briefly and paginated,
+  carry no JSON-LD/contact fields in metadata or OG cards, and are not exposed through public
+  API/MCP/agent surfaces. They stay `noindex, follow` unless the owner opts into profile-level
+  discovery from Account → Profile; opted-in profiles join the seller sitemap and become
+  indexable (see below).
 - **Fail closed on filter schema errors.** `getFilterSchema`
   (`src/server/services/filters.server.ts`) returns and caches an empty schema only when the
   upstream explicitly reports a category without filters or the category id is invalid/absent.
@@ -183,7 +185,7 @@ Public API, OpenAPI, `/mcp` and WebMCP page tools do not expose account or write
   `X-Content-Type-Options: nosniff`.
 - **Rate limiting:** authenticated/write routes use the dedicated `AUTH_RATE_LIMITER` binding
   (12 requests / 60 s per IP per scope key): scopes `login`, `register`, `password`
-  (forgot/resend/change), `upload`, `draft`, `recrawl`, and `write` (other mutations). Account `GET` routes use the public
+  (forgot/resend/change), `upload`, `draft`, and `write` (other mutations). Account `GET` routes use the public
   `RATE_LIMITER` binding under the `account` bucket (120/60 s). `AUTH_RATE_LIMITER` binding errors
   fail closed (503 `ACCOUNTS_UNAVAILABLE`) rather than allowing unlimited sign-in attempts; a
   missing binding in local dev/tests allows requests. Logout is exempt from the auth limiter so
@@ -271,20 +273,30 @@ observations, in batches of up to 20. The queue keeps at most 200 canonical URLs
 seven days, with opportunistic cleanup and no scheduled work. Delivery is best effort, not
 a guarantee of indexing.
 
-Authenticated owners can request a recrawl for a live ad they own (`POST
-/api/v1/account/ads/:id/recrawl`). Ownership is checked upstream with the session token and
-liveness through the cached public ad lookup; missing and non-owned ads share the same 404.
-Requests are capped at one open row per listing and account (partial unique index), a 7-day
-per-listing/account cooldown, 5 open rows per account and 50 globally; My Ads state reads filter
-to the session's own rows. The bounded `ad_recrawl_requests` table stores numeric ad and account
-ids, timestamps and the IndexNow outcome only — never listing content, emails, tokens or request
-headers. Open rows expire after 30 days and completed rows are retained for 30 days; total
-retained rows are capped at 5,000 hourly by trimming completed rows (pending rows are never
-evicted by the cap). Cleanup runs in the scheduled Worker handler. The request submits both
-language ad URLs through the existing IndexNow path (allowlist, cooldown, dedupe, retry queue)
-and never writes `sitemap_ad_observations`, so it cannot reorder the listing sitemap or evict
-other ads. The same row is the operator's manual Google Search Console review queue; no
-automated Google submission exists, and the UI says so. Queue reads for My Ads fail soft.
+### Profile-level seller discovery
+
+Signed-in owners can enable **Profile indexing** for their own public Premium seller profile
+through `GET`/`POST /api/v1/account/profile/indexing` (same-origin BFF, CSRF-protected, default
+`write` auth scope, `no-store`). Only a verified account session may change the setting; the
+seller id is the session's user id. Enabling requires a public profile with active listings
+(`GetPremiumUserInfo`), is capped at 100 profiles globally, and immediately stores a bounded
+snapshot of at most 1,000 public ad ids (numeric ids and timestamps only — no listing content,
+tokens, emails or contact details). Disabling deletes the profile row and its snapshot.
+
+The scheduled Worker refreshes at most two due profiles per five-minute run (oldest attempt
+first, due after 12 hours) using public seller-profile data only; it never polls private account
+data or the catalog. A refresh replaces the snapshot atomically, records `attempted_at`/`synced_at`
+and the ad count, and submits the profile plus up to 18 new ad URLs to the existing IndexNow path
+(allowlist now includes canonical `/mk|en/seller/{id}` paths; global cooldown, dedupe and pending
+retry queue unchanged). Snapshots older than seven days are omitted from `/sitemap-sellers.xml`.
+The profile page is indexable only while its row exists; otherwise it returns `noindex, follow`.
+The public profile page already shows the seller's public contact details; opting in makes that
+page indexable, but contact values stay out of metadata/OG cards and public API/MCP surfaces. The
+seller sitemap splits its 10,000 ad-URL budget evenly across fresh profiles (up to 1,000 each)
+and always includes every fresh profile pair. A seller whose profile is no longer publicly
+available keeps the setting visible so they can turn it off. No search engine—including
+Google—is guaranteed to index the profile or its ads, and there is no automated Google submission
+path.
 
 ## Response headers
 
@@ -339,7 +351,7 @@ Public API surfaces and account routes use Cloudflare Workers Rate Limiting conf
   buckets use separate keys, so each IP gets independent limits.
 - **Account GET routes:** bucket `account`, 120 requests / 60 s per IP.
 - **Auth/write routes:** dedicated `AUTH_RATE_LIMITER`, 12 requests / 60 s per IP per scope key
-  (`login`, `register`, `password`, `upload`, `draft`, `recrawl`, `write`), with fail-closed binding errors on auth/write
+  (`login`, `register`, `password`, `upload`, `draft`, `write`), with fail-closed binding errors on auth/write
   mutations. Logout is exempt but CSRF-checked.
 - **AI assistant chat:** dedicated `AGENT_RATE_LIMITER`, 20 requests / 60 s per IP, fail-closed on
   binding errors so a limiter outage cannot become uncapped model spending. Public `/og/*` PNG

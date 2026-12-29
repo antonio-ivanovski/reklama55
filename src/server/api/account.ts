@@ -80,7 +80,10 @@ import {
   subscribeAlert,
   updateAlertPreferences,
 } from '#/server/services/notifications.server'
-import { loadAdRecrawlStates, requestAdRecrawl } from '#/server/services/recrawl.server'
+import {
+  getAccountSellerIndexingState,
+  setAccountSellerIndexingState,
+} from '#/server/services/seller-discovery.server'
 import { UpstreamError } from '#/server/upstream/client.server'
 
 export type AccountAppEnv = {
@@ -276,11 +279,6 @@ const ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
   RESEND_FAILED: 'The verification email could not be sent.',
   VALIDATION_ERROR: 'Check the highlighted fields.',
   AD_NOT_FOUND: 'The listing was not found or was deleted.',
-  RECRAWL_NOT_FOUND: 'The listing was not found or was deleted.',
-  RECRAWL_ALREADY_OPEN: 'This listing is already in the review queue.',
-  RECRAWL_COOLDOWN: 'This listing was requested recently. Try again later.',
-  RECRAWL_LIMIT_REACHED: 'Too many listings from this account are waiting for review.',
-  RECRAWL_QUEUE_FULL: 'The review queue is full. Try again later.',
   AD_REJECTED: 'The listing could not be saved.',
   AD_VERIFICATION_REQUIRED: 'Check profile verification on Reklama5 before posting.',
   AD_UNCONFIRMED: 'Publication was not confirmed. Check My ads before retrying.',
@@ -299,6 +297,8 @@ const ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
   AGENT_DISABLED: 'The assistant is disabled right now.',
   AGENT_NOT_CONFIGURED: 'The assistant is not configured.',
   AGENT_UNAVAILABLE: 'The assistant is temporarily unavailable. Try again.',
+  SELLER_INDEXING_UNAVAILABLE: 'A public seller profile with active listings is required.',
+  SELLER_INDEXING_LIMIT_REACHED: 'Profile indexing is full right now. Try again later.',
   ACCOUNTS_UNAVAILABLE: 'Accounts are not available right now.',
 }
 
@@ -451,7 +451,6 @@ async function requireAccountSession(c: Context<AccountAppEnv>): Promise<Account
 function rateLimitBucketForMutation(path: string): AuthRateLimitScope {
   if (path === '/uploads') return 'upload'
   if (path === '/ads/draft') return 'draft'
-  if (/^\/ads\/[1-9]\d{0,9}\/recrawl$/.test(path)) return 'recrawl'
   if (path === '/login') return 'login'
   if (path === '/register') return 'register'
   if (path === '/forgot-password' || path === '/resend-verification' || path === '/password') {
@@ -598,6 +597,27 @@ accountApp.post(
       await deleteAccountSessionByHash(c.env, session.idHash).catch(() => undefined)
     }
     return jsonResponse({ ok: true }, 200, buildClearedSessionCookie())
+  }),
+)
+
+const profileIndexingBodySchema = z.object({ enabled: z.boolean() })
+
+accountApp.get(
+  '/profile/indexing',
+  accountHandler(async (c) => {
+    const session = await requireAccountSession(c)
+    const indexing = await getAccountSellerIndexingState(c.env, session.userId)
+    return jsonResponse({ indexing }, 200)
+  }),
+)
+
+accountApp.post(
+  '/profile/indexing',
+  accountHandler(async (c) => {
+    const session = await requireAccountSession(c)
+    const body = await parseJsonBody(c, profileIndexingBodySchema)
+    const indexing = await setAccountSellerIndexingState(c.env, session.userId, body.enabled)
+    return jsonResponse({ indexing }, 200)
   }),
 )
 
@@ -761,31 +781,7 @@ accountApp.get(
     const pageRaw = c.req.query('page')
     const page = pageRaw === undefined ? 1 : (parsePositiveId(pageRaw) ?? 1)
     const data: AccountAdsData = await fetchMyAds(session.token, page)
-    const states = await loadAdRecrawlStates(
-      c.env,
-      data.items.map((item) => item.id),
-      session.userId,
-    )
-    const items = data.items.map((item) => {
-      const recrawl = states[item.id]
-      return recrawl ? { ...item, recrawl } : item
-    })
-    return jsonResponse({ ...data, items }, 200)
-  }),
-)
-
-accountApp.post(
-  '/ads/:id/recrawl',
-  accountHandler(async (c) => {
-    const session = await requireAccountSession(c)
-    const adId = parsePositiveId(c.req.param('id'))
-    if (adId == null) throw new AccountServiceError('VALIDATION_ERROR', 400, false)
-    const result = await requestAdRecrawl(
-      c.env,
-      { token: session.token, userId: session.userId },
-      adId,
-    )
-    return jsonResponse(result, 200)
+    return jsonResponse(data, 200)
   }),
 )
 

@@ -24,7 +24,17 @@ export interface StaticSitemapOptions {
 export interface SitemapIndexOptions {
   /** Include `/sitemap-ads.xml` only when the bounded listing observation set is non-empty. */
   includeAds?: boolean
+  /** Include `/sitemap-sellers.xml` only when opted-in seller snapshots exist. */
+  includeSellers?: boolean
 }
+
+export interface SellerSitemapGroup {
+  sellerId: number
+  adIds: number[]
+}
+
+/** Hard cap for ad URLs rendered in `/sitemap-sellers.xml`. */
+export const SITEMAP_SELLER_MAX_AD_IDS = 10_000
 
 function escapeXml(value: string): string {
   return value
@@ -162,8 +172,40 @@ export function buildListingSitemapXml(
 }
 
 /**
- * Sitemap index for `/sitemap.xml`: static pages plus the optional listing
- * child only when recent observed listings exist. No speculative `lastmod`.
+ * Opted-in seller sitemap: each seller profile pair plus all public ad URLs in
+ * its bounded snapshot. Only D1 snapshots are rendered; no upstream lookup.
+ */
+export function buildSellerSitemapXml(
+  origin: string = SITE_URL,
+  groups: readonly SellerSitemapGroup[] = [],
+): string {
+  const siteOrigin = normalizeSiteOrigin(origin)
+  const pairs: PathPair[] = []
+  const seenSellers = new Set<number>()
+  const seenAds = new Set<number>()
+  let adCount = 0
+  for (const group of groups) {
+    if (!Number.isSafeInteger(group.sellerId) || group.sellerId <= 0) continue
+    if (seenSellers.has(group.sellerId)) continue
+    seenSellers.add(group.sellerId)
+    pairs.push({
+      mk: `/mk/seller/${group.sellerId}`,
+      en: `/en/seller/${group.sellerId}`,
+    })
+    for (const adId of group.adIds) {
+      if (adCount >= SITEMAP_SELLER_MAX_AD_IDS) break
+      if (!Number.isSafeInteger(adId) || adId <= 0 || seenAds.has(adId)) continue
+      seenAds.add(adId)
+      adCount += 1
+      pairs.push({ mk: `/mk/ad/${adId}`, en: `/en/ad/${adId}` })
+    }
+  }
+  return renderUrlset(siteOrigin, pairs)
+}
+
+/**
+ * Sitemap index for `/sitemap.xml`: static pages plus optional seller and
+ * listing children when populated. No speculative `lastmod`.
  */
 export function buildSitemapIndexXml(
   origin: string = SITE_URL,
@@ -171,6 +213,7 @@ export function buildSitemapIndexXml(
 ): string {
   const siteOrigin = normalizeSiteOrigin(origin)
   const children = [`${siteOrigin}/sitemap-pages.xml`]
+  if (options.includeSellers) children.push(`${siteOrigin}/sitemap-sellers.xml`)
   if (options.includeAds) children.push(`${siteOrigin}/sitemap-ads.xml`)
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

@@ -34,7 +34,7 @@ bun run db:migrate:local   # apply D1 session, alert and sitemap migrations loca
   canonical links, Open Graph/Twitter URLs, JSON-LD, OpenAPI `servers` and discovery output; without
   it local/dev builds use the reserved placeholder `https://reklama55.example`. Deploy builds are
   guarded by `scripts/check-site-url.mjs` and fail if the variable is missing or a placeholder;
-  the sitemap index, both child sitemaps and `/robots.txt` use the incoming request origin.
+  the sitemap index, its child sitemaps and `/robots.txt` use the incoming request origin.
 - **IndexNow:** leave `INDEXNOW_KEY` unset locally. See [deployment](./deployment.md#optional-indexnow)
   for optional production verification and notifications.
 - **D1 database id:** `wrangler.jsonc` contains a placeholder `database_id`. For local deploys, fill

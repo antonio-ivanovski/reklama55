@@ -26,6 +26,7 @@ import {
   loadSearchPageData,
   loadSearchPageViewData,
 } from './services/search.server'
+import { isSellerProfileIndexable } from './services/seller-discovery.server'
 import { loadSellerProfileAdsPage, loadSellerProfilePageData } from './services/sellers.server'
 import { getTaxonomy } from './services/taxonomy.server'
 
@@ -174,7 +175,13 @@ const sellerPageInput = z.object({
 /** Seller profile page loader (Premium sellers with at least one active ad). */
 export const getSellerProfilePageData = createServerFn({ method: 'GET' })
   .validator((data: unknown) => sellerPageInput.parse(data))
-  .handler(async ({ data }) => loadSellerProfilePageData(data.id))
+  .handler(async ({ data }) => {
+    const [page, indexable] = await Promise.all([
+      loadSellerProfilePageData(data.id),
+      isSellerProfileIndexable(data.id),
+    ])
+    return page ? { ...page, indexable } : null
+  })
 
 const sellerAdsPageInput = sellerPageInput.extend({
   offset: z.coerce.number().int().min(0).max(100_000),

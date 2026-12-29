@@ -64,7 +64,9 @@ export async function getSellerProfile(id: number): Promise<SellerProfile | null
 }
 
 /** SSR page payload: profile summary plus the first page of seller ads. */
-export async function loadSellerProfilePageData(id: number): Promise<SellerProfilePageData | null> {
+export async function loadSellerProfilePageData(
+  id: number,
+): Promise<Omit<SellerProfilePageData, 'indexable'> | null> {
   const profile = await getSellerProfile(id)
   if (!profile || profile.ads.length === 0) return null
   const ads = profile.ads.slice(0, SELLER_PAGE_SIZE)

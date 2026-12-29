@@ -14,6 +14,7 @@ import {
   fetchMessagesRequest,
   fetchMyAdsRequest,
   fetchNotificationsRequest,
+  fetchProfileIndexingRequest,
   loginAccountRequest,
   logoutAccountRequest,
   markAlertsReadRequest,
@@ -21,9 +22,9 @@ import {
   registerAccountRequest,
   removeAlertRequest,
   replyToMessageRequest,
-  requestAdRecrawlRequest,
   requestPasswordResetRequest,
   resendVerificationRequest,
+  setProfileIndexingRequest,
   subscribeAlertRequest,
   updateAdRequest,
   updateAlertPreferencesRequest,
@@ -120,6 +121,7 @@ export function useLogoutMutation() {
       queryClient.removeQueries({ queryKey: accountKeys.messages })
       queryClient.removeQueries({ queryKey: accountKeys.notificationsRoot })
       queryClient.removeQueries({ queryKey: accountKeys.adsRoot })
+      queryClient.removeQueries({ queryKey: accountKeys.profileIndexing })
       detachAccountSavedState()
       setActiveSavedSyncAccount(null)
     },
@@ -314,12 +316,21 @@ export function useDeleteAdMutation() {
   })
 }
 
-export function useRequestAdRecrawlMutation() {
+export function useProfileIndexingQuery(enabled = true) {
+  const isClient = useIsClient()
+  return useQuery({
+    queryKey: accountKeys.profileIndexing,
+    queryFn: fetchProfileIndexingRequest,
+    enabled: isClient && enabled,
+  })
+}
+
+export function useSetProfileIndexingMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (adId: number) => requestAdRecrawlRequest(adId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: accountKeys.adsRoot })
+    mutationFn: (enabled: boolean) => setProfileIndexingRequest(enabled),
+    onSuccess: (data) => {
+      queryClient.setQueryData(accountKeys.profileIndexing, data)
     },
   })
 }

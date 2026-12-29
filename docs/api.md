@@ -29,9 +29,10 @@ Entry points:
 | `GET /api/openapi.json`, `GET /openapi.json` | OpenAPI 3.1 document |
 | `GET /llms.txt` | Agent-oriented plain-text guide |
 | `GET /robots.txt` | Points to the sitemap index and excludes internal routes |
-| `GET /sitemap.xml` | XML index of page and, when populated, recent listing sitemaps |
+| `GET /sitemap.xml` | XML index of page and, when populated, seller and recent listing sitemaps |
 | `GET /sitemap-pages.xml` | Curated bilingual page URLs, excluding observed noindex pairs |
 | `GET /sitemap-ads.xml` | Up to 2,000 recently observed public ad IDs in both locales |
+| `GET /sitemap-sellers.xml` | Opt-in seller profile URLs plus their bounded public ad snapshots |
 | `POST /mcp` | Stateless MCP Streamable HTTP endpoint (JSON-RPC 2.0) |
 | `POST /api/agent/chat` | Same-origin AI assistant chat stream (not part of the public API, CORS, OpenAPI or MCP; no-store, rate limited by `AGENT_RATE_LIMITER`) |
 
@@ -46,7 +47,7 @@ Entry points:
   server logs.
 - `Access-Control-Allow-Origin: *` is set on public `/api/v1/*` (excluding `/api/v1/account/*`),
   `/openapi.json`, `/api/openapi.json`, and `/llms.txt` (including `OPTIONS` preflight returning
-  204). `/mcp`, `/api/v1/account/*` (same-origin BFF), `/robots.txt`, `/sitemap.xml`, `/sitemap-pages.xml` and `/sitemap-ads.xml` do not
+  204). `/mcp`, `/api/v1/account/*` (same-origin BFF), `/robots.txt`, `/sitemap.xml`, `/sitemap-pages.xml`, `/sitemap-ads.xml` and `/sitemap-sellers.xml` do not
   send CORS headers.
 - `Cache-Control: public, max-age=...` is modest per endpoint (taxonomy/filters 3600s, search 60s,
   ads/enrichments 120s, price context 600s, meta 300s, OpenAPI/discovery docs 3600s).
@@ -98,15 +99,13 @@ body cap and 7 MB streaming multipart upload cap, `AUTH_RATE_LIMITER` fails clos
 the cookie, and password change revokes other sessions for the same user. Public REST/MCP responses
 never include account data, upstream tokens, passwords, or seller contact details.
 
-Listing owners can request a recrawl for a live listing they own with
-`POST /api/v1/account/ads/:id/recrawl`. The BFF verifies ownership and liveness upstream, enforces
-one open request per listing per account, a 7-day per-listing/account cooldown, at most 5 open
-requests per account and 50 globally, then submits both canonical language URLs through the
-optional IndexNow path and records a row for manual Google Search Console review.
-`GET /api/v1/account/ads?page=` includes the account's latest recrawl state
-(`requestedAt`, `pending`, `cooldown`) per item. The route is authenticated,
-same-origin only, uses the dedicated `AUTH_RATE_LIMITER` scope `recrawl`, and returns no-store
-responses; it is not part of the public API, OpenAPI, MCP or WebMCP.
+`GET /api/v1/account/profile/indexing` returns the signed-in account's profile-level discovery
+state (`available`, `enabled`, `sellerId`, `adsCount`, `lastSyncedAt`); `POST` with `{ "enabled":
+true|false }` toggles it after upstream verification of a public Premium profile. Enabling records
+a bounded snapshot of the profile's public ad ids for `/sitemap-sellers.xml` and scheduled
+refresh; it requires a public profile with active listings and is subject to a global profile
+cap. Neither endpoint is part of the public API, OpenAPI, MCP or WebMCP; both are authenticated,
+same-origin, CSRF-protected and `no-store`.
 
 ### `GET /api/v1/meta`
 
@@ -354,10 +353,12 @@ Missing or failed ads are skipped.
 - `/robots.txt` excludes `/api/`, `/mcp` and `/_serverFn/` and advertises `/sitemap.xml`.
 - The index always lists `/sitemap-pages.xml` (home, search, assistant, hubs, guides and curated
   browse pages). Known noindex hubs, browse landings and guides are omitted in both languages until observed indexable again.
-  `/sitemap-ads.xml` joins the index only when recent listing IDs exist. This is a sample of
+  `/sitemap-sellers.xml` joins the index only when opted-in seller snapshots exist; it lists each
+  profile pair and its bounded public ad snapshot from D1, omitting snapshots older than seven
+  days. `/sitemap-ads.xml` joins the index only when recent listing IDs exist. This is a sample of
   public listing pages seen in the past 24 hours, not a catalog or proof of continued availability.
   D1 failures fall back to static discovery. No sitemap request fetches upstream data.
-  All three endpoints redirect query strings to the clean request-origin URL (301). URL entries
+  All four endpoints redirect query strings to the clean request-origin URL (301). URL entries
   provide `mk`, `en` and `x-default` alternates. Observation times are not modification dates.
 
 ## MCP endpoint (`/mcp`)
@@ -577,7 +578,7 @@ middleware in `src/server/api/app.ts`.
 | `POST /mcp` (any `/mcp` method) | `rate:mcp:<cf-connecting-ip>` | 120 requests / 60 s per IP |
 | `get_ad_images` MCP tool call | `agent:images:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (dedicated fail-closed scope) |
 | Optional `ask_reklama55` tool call (only when `MCP_ASK_ENABLED=true\|1`) | `agent:delegation:<cf-connecting-ip>` (`AGENT_RATE_LIMITER`) | 20 requests / 60 s per IP (fail-closed scope) |
-| `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, `/sitemap-pages.xml`, `/sitemap-ads.xml` | not limited | — |
+| `/api/openapi.json`, `/openapi.json`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, `/sitemap-pages.xml`, `/sitemap-ads.xml`, `/sitemap-sellers.xml` | not limited | — |
 
 - The API and MCP buckets have separate keys, so each IP independently gets 120/min on REST and
   120/min on MCP (both use the same 120/60 binding policy). `get_ad_images` adds a separate

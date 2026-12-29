@@ -130,8 +130,15 @@ Routes are locale-prefixed: `/{locale}` where locale is `mk` (default) or `en`; 
   (logo/cover, verified/premium/company status, location, description/slogan, website/socials,
   company address, categories, contact intents shown by default) and all compact seller ads in a grid
   with cached server-side paging; non-Premium/empty sellers are 404 and never linked. Seller pages
-  are `noindex, follow`, have no JSON-LD, use a dynamic seller OG summary card, and are absent from
-  sitemap/API/MCP/agent tools.
+  are `noindex, follow` by default, have no JSON-LD and use a dynamic seller OG summary card.
+  The signed-in owner can enable **Profile indexing** in Account → Profile for a public Premium
+  profile: the profile pair and its public ad URLs (a bounded fair share, up to 1,000) join
+  `/sitemap-sellers.xml` (in `/sitemap.xml` when populated), a bounded scheduled refresh updates
+  the public snapshot and submits new URLs through IndexNow, and the seller page becomes
+  indexable. Disabling removes the
+  snapshot from the sitemap and returns the page to `noindex, follow`. Seller pages and indexing
+  state remain absent from public API/MCP/agent tools and contact details stay out of metadata/OG
+  cards.
 - Compare, Saved (Ads / Searches / Collections), Account (messages, my ads, profile,
   login/register/reset), Post ad wizard.
 - Header & preferences: compact white sticky header with primary navigation, account action on the

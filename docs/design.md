@@ -62,13 +62,13 @@ Use the ink lowercase lettering and cobalt numerals as a single wordmark, or pri
 - Show the actual buyer-facing presentation: cover image, formatted price, location, specs and
   description. Keep a compact preview beside the desktop editor, then show the full listing on
   review. Publishing is a separate, explicit seller action, never an AI action.
-- My ads offers one quiet **Request recrawl** action per approved, owned listing next to View/Edit
-  (pending-review listings do not show it). The
-  helper copy must state that it submits to Bing and other IndexNow engines and adds the listing
-  to the manual Google Search Console review queue, without guaranteeing indexing. Show a
-  pending/cooldown row as **Requested** with its date instead of an active button; report the
-  actual IndexNow outcome (submitted, deduplicated, queued for retry or unavailable) in the
-  panel notice.
+- Account → Profile has one quiet **Profile indexing** section: a single switch, not per-listing
+  controls. Copy must say the public profile and its public listings (up to 1,000) enter the
+  sitemap and refresh periodically, new listings go to Bing/IndexNow, Google indexing is not
+  guaranteed, and the profile's visible contact details may appear in search results. Show the
+  last refresh time and ad count when enabled; explain unavailable state for accounts without a
+  public Premium profile, while still allowing an enabled profile to be switched off if it later
+  becomes unavailable.
 
 ## Listing details
 
